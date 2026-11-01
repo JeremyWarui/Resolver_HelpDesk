@@ -128,6 +128,9 @@ if not os.getenv("DATABASE_URL"):
 DATABASES = {
     "default": dj_database_url.config(conn_health_checks=True),
 }
+# A pooled connection (Neon's "-pooler" host, PgBouncer in transaction mode)
+# cannot hold the server-side cursor that .iterator() would open.
+DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = "-pooler." in os.environ["DATABASE_URL"]
 
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -192,16 +195,29 @@ STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "/media/"
+# How long an attachment link handed to a viewer keeps working, in seconds.
+ATTACHMENT_LINK_MAX_AGE = int(os.getenv("ATTACHMENT_LINK_MAX_AGE", str(2 * 60 * 60)))
 MEDIA_ROOT = BASE_DIR / "media"
+
+# Uploads go to a private Vercel Blob store when one is connected (Vercel keeps
+# no files between requests), and to MEDIA_ROOT otherwise.
+USE_VERCEL_BLOB = bool(os.getenv("BLOB_READ_WRITE_TOKEN") or os.getenv("BLOB_STORE_ID"))
 
 STORAGES = {
     "default": {
-        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "BACKEND": (
+            "apps.common.storage.VercelBlobStorage"
+            if USE_VERCEL_BLOB
+            else "django.core.files.storage.FileSystemStorage"
+        ),
     },
     "staticfiles": {
         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
     },
 }
+if USE_VERCEL_BLOB:
+    # Lets the Vercel SDK read its OIDC token from each request's headers.
+    MIDDLEWARE.append("apps.common.storage.VercelRequestHeadersMiddleware")
 
 WHITENOISE_AUTOREFRESH = DEBUG
 WHITENOISE_USE_FINDERS = DEBUG

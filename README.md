@@ -15,7 +15,8 @@ complexity that the current need does not justify.
 Resolver_HelpDesk/
 ├── backend/     Django 6.0 + DRF 3.16 + PostgreSQL
 ├── frontend/    React + TypeScript + Vite
-├── docs/        Briefing and the reports styling guide
+├── docs/        Briefing, reports styling guide, deploy-vercel.md
+├── vercel.json  Vercel deployment: web app at /, API at /api/
 ├── CLAUDE.md    What the system does and how it is built
 ├── README.md
 └── CHANGELOG.md
@@ -58,8 +59,8 @@ installs to a phone's home screen from the browser.
 ```bash
 cd backend
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env          # then fill in DB + secret values
+pip install -r requirements-dev.txt   # the server: uv venv; uv pip install -r requirements.txt
+cp .env.example .env          # then fill in DATABASE_URL and the secret
 python manage.py migrate
 SEED_DEFAULT_PASSWORD='<demo password>' python manage.py seed
 python manage.py runserver

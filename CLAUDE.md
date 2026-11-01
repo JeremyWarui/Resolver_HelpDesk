@@ -35,6 +35,10 @@ SEED_DEFAULT_PASSWORD='<demo password>' ../venv/Scripts/python manage.py seed   
 # makemigrations with no database configured:
 ../venv/Scripts/python manage.py makemigrations --settings=resolver.test_settings
 
+# Two writers at once, on the PostgreSQL in DATABASE_URL (a throwaway test_ database;
+# these skip on the SQLite suite). Run after any change to a ticket or account write.
+../venv/Scripts/python -m pytest tests/test_concurrency_postgres.py --ds=resolver.test_settings_postgres -q --no-cov --create-db
+
 # Frontend (from frontend/)
 npx tsc -b --noEmit     # the fast check — run it after any type or API change
 npm run build
@@ -77,7 +81,7 @@ backend/apps/
 ├── notifications/ Notification and the emitters that write it
 ├── system_feedback/ SystemFeedback — what people say about the system itself
 ├── analytics/     the metrics engine and the one reporting endpoint
-└── common/        roles, pagination, admin, the seed command
+└── common/        roles, pagination, mail, the seed command
 ```
 
 A request goes `resolver/urls.py` → `api_urls.py` → `apps/<app>/urls.py` →
@@ -128,7 +132,7 @@ is known on the first render — which is why no route guard has a loading state
 and why the axios interceptor can read the token before React has mounted. It
 is also the only session state reachable from non-React code and the only one
 that syncs across tabs. React Query owns the part the server can change under
-you: `useUserData` re-validates the cached role against `/auth/me/`.
+you: `useRoleCheck` re-validates the cached role against `/auth/me/`.
 `useAuth` holds nothing but the three mutations.
 
 **Say a thing once.** Before adding a map, a badge or a dialog footer, check
@@ -260,7 +264,8 @@ is the only place either is defined.
 Escalation is structural: technician → HOS → HOD, on the priority's two
 thresholds, run by `process_auto_escalations --scheduled` every
 `ESCALATION_INTERVAL_MINUTES` (15). On the Windows server,
-`scripts/windows/register-escalation-task.ps1` registers that task once. A vacant
+`scripts/windows/register-escalation-task.ps1` registers that task, reading the
+interval from `backend/.env`; run it again after changing it. A vacant
 post is skipped and the ticket keeps climbing. There is no separate SLA-breach
 job: overdue is computed live, and escalation is the alert.
 
@@ -318,6 +323,12 @@ attachments) return a bare array. Notifications return `{results, unread_count,
 has_more}`, 50 at a time unless `?limit=` (at most 100) says otherwise, paged
 with `?before=<id>`. The Notifications page asks for 20 and offers Load more.
 
+**A paged table sorts and searches on the server.** `/tickets/` takes
+`?search=` (ticket number, service item, description) and `?ordering=` (a
+column, `-` to reverse), both applied after scope and across every page.
+`TicketTable` sends them whenever it has `pagination`; sorting or searching the
+rows the browser holds would only ever see one page.
+
 **Everything is snake_case.**
 
 Ratings read over a period, by when they were given: `/tickets/feedback/`
@@ -369,8 +380,8 @@ green for all of them. Run the Playwright suite after UI changes;
   `report_data`, which calls `metrics` over `reporting_ticket_qs`. Never
   compute a figure there. Every role with reports gets both files: the admin,
   manager, HOD and HOS their Reports page, the technician their own work
-  (`summary_rows`) (`XLSX_ROLES`, `PDF_ROLES`,
-  mirrored by `REPORT_DOWNLOADS` in `src/constants/analytics.ts`).
+  (`summary_rows`) (`REPORT_ROLES`, mirrored by `REPORT_DOWNLOADS` in
+  `src/constants/analytics.ts`).
   `test_the_workbook_says_what_the_reports_page_says` holds the two together.
   Times in both are Kenyan time.
 - **Every grouped query needs its own `order_by()`.** An inherited ordering

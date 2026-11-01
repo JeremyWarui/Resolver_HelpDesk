@@ -7,7 +7,9 @@ who may delete.
 import io
 
 import pytest
+from django.core.files.base import ContentFile
 from django.urls import reverse
+from rest_framework.test import APIClient
 
 from apps.tickets.models import TicketAttachment
 from apps.tickets.attachments import MAX_ATTACHMENTS_PER_TICKET
@@ -152,3 +154,88 @@ def test_every_other_type_is_refused(
     assert resp.status_code == 400
     assert "not permitted" in resp.data["detail"]
     assert not TicketAttachment.objects.exists()
+
+
+# ── Signed links and the Vercel Blob storage ─────────────────────────────────
+
+
+def _upload(api, user, ticket):
+    api.force_authenticate(user)
+    resp = api.post(
+        reverse("ticket-attachments", args=[ticket.pk]),
+        {"files": an_image()},
+        format="multipart",
+    )
+    assert resp.status_code == 201, resp.data
+    return resp.data[0]
+
+
+@pytest.mark.django_db
+def test_attachment_link_serves_the_file_without_a_login(media, api, requester, nrb_electrical_ticket):
+    row = _upload(api, requester, nrb_electrical_ticket)
+    assert "/api/v1/attachments/" in row["url"]
+
+    anonymous = APIClient()
+    resp = anonymous.get(row["url"])
+    assert resp.status_code == 200
+    assert resp["Content-Type"] == row["mime_type"]
+    assert resp.content[:2] == b"\xff\xd8"  # still a JPEG
+    assert resp["Cache-Control"].startswith("private")
+
+
+@pytest.mark.django_db
+def test_a_tampered_attachment_link_is_refused(media, api, requester, nrb_electrical_ticket):
+    row = _upload(api, requester, nrb_electrical_ticket)
+    resp = APIClient().get(row["url"].rstrip("/") + "x/")
+    assert resp.status_code == 404
+
+
+@pytest.mark.django_db
+def test_an_expired_attachment_link_is_refused(media, api, requester, nrb_electrical_ticket, settings):
+    row = _upload(api, requester, nrb_electrical_ticket)
+    settings.ATTACHMENT_LINK_MAX_AGE = -1
+    assert APIClient().get(row["url"]).status_code == 404
+
+
+def test_vercel_blob_storage_round_trip(monkeypatch):
+    """The storage backend's calls into the Blob SDK, against an in-memory store."""
+    import types
+
+    from vercel.blob import BlobNotFoundError
+
+    from apps.common.storage import VercelBlobStorage
+
+    store = {}
+
+    def head(name):
+        if name not in store:
+            raise BlobNotFoundError()
+        return types.SimpleNamespace(size=len(store[name]))
+
+    def delete(name):
+        if name not in store:
+            raise BlobNotFoundError()
+        del store[name]
+
+    def put(name, data, *, access, content_type):
+        assert access == "private"
+        assert content_type == "image/jpeg"
+        store[name] = bytes(data)
+
+    fake = types.SimpleNamespace(
+        put_blob=put,
+        get_blob=lambda name, access: types.SimpleNamespace(body=store[name]),
+        head_blob=head,
+        delete_blob=delete,
+    )
+    monkeypatch.setitem(__import__("sys").modules, "vercel.blob.sync", fake)
+
+    storage = VercelBlobStorage()
+    name = storage.save("tickets/1/attachments/a.jpg", ContentFile(b"jpeg-bytes"))
+    assert name == "tickets/1/attachments/a.jpg"
+    assert storage.exists(name) and storage.size(name) == 10
+    with storage.open(name) as f:
+        assert f.read() == b"jpeg-bytes"
+    storage.delete(name)
+    storage.delete(name)  # a second delete is not an error
+    assert not storage.exists(name)

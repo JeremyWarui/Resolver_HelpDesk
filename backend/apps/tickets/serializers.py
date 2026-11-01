@@ -28,6 +28,7 @@ from apps.tickets.models import (
 from apps.tickets.constants import ALL_STATUSES, PENDING_REASON_CODES
 from apps.tickets.sla import is_overdue, sla_outcome
 from apps.accounts.serializers import UserMinSerializer
+from apps.tickets.attachment_links import signed_url
 
 User = get_user_model()
 
@@ -370,7 +371,7 @@ class TicketFeedbackRowSerializer(serializers.ModelSerializer):
 
 
 class TicketAttachmentSerializer(serializers.ModelSerializer):
-    """An attachment, with an absolute URL and the size of the stored file."""
+    """An attachment, with a signed link to it and the size of the stored file."""
 
     uploaded_by = UserMinSerializer(read_only=True)
     url = serializers.SerializerMethodField()
@@ -389,10 +390,8 @@ class TicketAttachmentSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_url(self, obj):
-        request = self.context.get("request")
-        if request:
-            return request.build_absolute_uri(obj.file.url)
-        return obj.file.url
+        # A signed, expiring link: the file has no public address of its own.
+        return signed_url(obj, self.context.get("request"))
 
 
 class TicketLogSerializer(serializers.ModelSerializer):

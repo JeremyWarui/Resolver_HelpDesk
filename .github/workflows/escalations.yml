@@ -1,0 +1,68 @@
+# Resolver's escalation check for the Vercel deployment.
+#
+# On a server, Windows Task Scheduler runs this command every 15 minutes
+# (scripts/windows/register-escalation-task.ps1). Vercel's free plan only allows
+# daily cron jobs, so GitHub runs it instead, straight against the database.
+#
+# Needs these repository secrets (Settings → Secrets and variables → Actions),
+# with the same values as the Vercel project's environment variables:
+#   DATABASE_URL, SECRET_KEY, FRONTEND_URL
+#   EMAIL_HOST, EMAIL_PORT, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD,
+#   DEFAULT_FROM_EMAIL, EMAIL_SEND_ONLY_TO   (optional: without EMAIL_HOST no mail is sent)
+#
+# GitHub may start a scheduled run a few minutes late, and pauses schedules
+# in a repository with no commits for 60 days; re-enable it from the Actions tab.
+
+name: Escalation check
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: escalations
+  cancel-in-progress: false
+
+jobs:
+  escalate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SECRET_KEY: ${{ secrets.SECRET_KEY }}
+      FRONTEND_URL: ${{ secrets.FRONTEND_URL }}
+      EMAIL_HOST: ${{ secrets.EMAIL_HOST }}
+      EMAIL_PORT: ${{ secrets.EMAIL_PORT || '587' }}
+      EMAIL_HOST_USER: ${{ secrets.EMAIL_HOST_USER }}
+      EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
+      DEFAULT_FROM_EMAIL: ${{ secrets.DEFAULT_FROM_EMAIL }}
+      EMAIL_SEND_ONLY_TO: ${{ secrets.EMAIL_SEND_ONLY_TO }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: backend/.python-version
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Skip when the deployment is not configured
+        id: configured
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$SECRET_KEY" ]; then
+            echo "DATABASE_URL or SECRET_KEY secret missing; nothing to do."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run the escalation check
+        if: steps.configured.outputs.ok == 'true'
+        run: python manage.py process_auto_escalations --scheduled
