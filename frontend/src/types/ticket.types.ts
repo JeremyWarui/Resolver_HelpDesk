@@ -44,6 +44,8 @@ export interface Feedback {
 export interface Ticket {
   id: number;
   ticket_no: string;
+  /** The job card it was raised on; null for a ticket raised alone. */
+  job_card_no?: string | null;
   description: string;
   status: 'open' | 'assigned' | 'in_progress' | 'pending' | 'resolved' | 'closed';
   priority?: Priority;
@@ -127,6 +129,22 @@ export interface CreateTicketPayload {
     facility: number;
     detail: string;
   };
+}
+
+/** One line of a job card: what a ticket raised alone asks for, less the phone. */
+export type JobCardJobPayload = Omit<CreateTicketPayload, 'contact_phone'>;
+
+export interface CreateJobCardPayload {
+  jobs: JobCardJobPayload[];
+  /** Asked once, and carried by every job on the card. */
+  contact_phone?: string;
+}
+
+/** POST /job-cards/ answers with the card's number and each job's, in order. */
+export interface CreatedJobCard {
+  id: number;
+  card_no: string;
+  jobs: { id: number; ticket_no: string }[];
 }
 
 // Params for GET /tickets/ — role scoping enforced server-side from JWT.

@@ -15,7 +15,7 @@ test('the dashboard leads with what needs the requester, and My Tickets keeps th
   await expect(page.getByText('Total Tickets')).toHaveCount(0);
 
   // Every card on the dashboard is a request still in flight, and opens it.
-  const cards = page.locator('main section[aria-labelledby="active-heading"] button[aria-label*="TKT-"]');
+  const cards = page.locator('main section[aria-labelledby="active-heading"]').locator('button[aria-label*="TKT-"], button[aria-label*="JC-"]');
   if (await cards.count()) {
     const label = (await cards.first().getAttribute('aria-label'))!;
     const ticketNo = label.split(', ').pop()!;

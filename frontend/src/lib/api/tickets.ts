@@ -6,6 +6,8 @@ import type {
   EscalationStatus,
   Ticket,
   CreateTicketPayload,
+  CreateJobCardPayload,
+  CreatedJobCard,
   TicketsParams,
   TicketTimelineEvent,
 } from '@/types';
@@ -75,6 +77,12 @@ export async function getTicketById(id: number): Promise<Ticket> {
 
 export async function createTicket(payload: CreateTicketPayload): Promise<Ticket> {
   const { data } = await apiClient.post<Ticket>('/tickets/', payload);
+  return data;
+}
+
+/** Raise several jobs on one job card. Each job is a ticket routed on its own. */
+export async function createJobCard(payload: CreateJobCardPayload): Promise<CreatedJobCard> {
+  const { data } = await apiClient.post<CreatedJobCard>('/job-cards/', payload);
   return data;
 }
 

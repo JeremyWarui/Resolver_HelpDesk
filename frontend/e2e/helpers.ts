@@ -107,35 +107,38 @@ export async function authHeaders(request: APIRequestContext, email: string): Pr
 }
 
 /** Raise a ticket through the wizard as whoever is signed in, at an office in
- *  Nairobi, and return what the server answered: its number and id. */
+ *  Nairobi: a job card with this one job on it. Returns what the server
+ *  answered for the job: its number and id. */
 export async function raiseTicket(
   page: Page,
   { trade, item, description, where, beforeReview }: {
     trade: string; item: string; description: string; where: string;
-    /** Runs with the location filled, before the review step. */
+    /** Runs with the job's details filled, before it goes on the card. */
     beforeReview?: (wizard: Locator) => Promise<void>;
   },
 ): Promise<{ ticket_no: string; id: number }> {
   await page.getByRole('button', { name: 'New Ticket' }).first().click();
   const wizard = page.getByRole('dialog');
+  // Step 1: trade, then facility, then the fault.
   await wizard.getByRole('button', { name: trade }).click();
-  await wizard.getByRole('button', { name: item }).click();
-  await wizard.getByRole('button', { name: 'Next' }).click();
-  await wizard.getByPlaceholder('Describe the fault — what is wrong, and since when…').fill(description);
   await wizard.getByRole('button', { name: 'Office' }).click();
   await wizard.getByRole('combobox').last().click();
   await page.getByRole('option', { name: NRB_OFFICE_BLOCK }).click();
-  await wizard.getByLabel('Where in it').fill(where);
-  await beforeReview?.(wizard);
+  await wizard.getByRole('button', { name: item }).click();
   await wizard.getByRole('button', { name: 'Next' }).click();
+  // Step 2: where in it, and the details.
+  await wizard.getByLabel('Where in it').fill(where);
+  await wizard.getByPlaceholder('Describe the fault — what is wrong, and since when…').fill(description);
+  await beforeReview?.(wizard);
+  await wizard.getByRole('button', { name: 'Add to job card' }).click();
 
   const created = page.waitForResponse(
-    (r) => /\/tickets\/$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST' && r.ok(),
+    (r) => /\/job-cards\/$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST' && r.ok(),
   );
-  await wizard.getByRole('button', { name: 'Submit request' }).click();
+  await wizard.getByRole('button', { name: /Submit job card/ }).click();
   const body = await (await created).json();
-  expect(body.ticket_no, 'the backend must allocate a ticket number').toBeTruthy();
-  return body;
+  expect(body.jobs?.[0]?.ticket_no, 'the backend must allocate a ticket number').toBeTruthy();
+  return body.jobs[0];
 }
 
 /** As the technician, with the ticket's sheet open: resolve it with `note`. */

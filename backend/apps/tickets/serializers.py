@@ -20,6 +20,7 @@ from apps.tickets.phone import (
 from apps.sla.models import Priority
 from apps.facilities.models import Facility
 from apps.tickets.models import (
+    JobCard,
     Ticket,
     TicketAttachment,
     TicketComment,
@@ -92,6 +93,10 @@ class TicketReadSerializer(serializers.ModelSerializer):
     raised_by = UserMinSerializer(read_only=True)
     requester_campus = _CampusMinSerializer(read_only=True)
     facility = serializers.CharField(source="facility.name", read_only=True)
+    # The sheet it was raised on, so a row can say which jobs came together.
+    job_card_no = serializers.CharField(
+        source="job_card.card_no", read_only=True, allow_null=True, default=None
+    )
     is_breaching = serializers.SerializerMethodField()
     has_feedback = serializers.SerializerMethodField()
     # The label, not the code: a cell renders words, and filtering is server-side.
@@ -104,6 +109,7 @@ class TicketReadSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "ticket_no",
+            "job_card_no",
             "raised_by",
             "requester_campus",
             "service_item",
@@ -230,42 +236,140 @@ class TicketCreateSerializer(serializers.Serializer):
 
     @transaction.atomic
     def create(self, validated_data):
-        """Write the ticket and its `created` log row, together.
-
-        Campus, trade and priority are derived: the requester's home campus,
-        the service item's trade, and the lowest priority until the HOS sets one.
-        """
-        request = self.context["request"]
-        priority = Priority.default()
-        location = validated_data["location"]
-
-        # The clock starts at creation: time spent unassigned is what the SLA measures.
-        now = timezone.now()
-        response_due_at, resolution_due_at = priority.due_dates(now)
-
-        ticket = Ticket.objects.create(
-            raised_by=request.user,
-            requester_campus_id=request.user.campus_id,
-            service_item=validated_data["service_item"],
-            trade=validated_data["service_item"].trade,
-            priority=priority,
-            facility=location["facility"],
-            location_detail=location["detail"],
-            description=validated_data.get("description", ""),
+        """Write the ticket and its `created` log row, together."""
+        return raise_ticket(
+            self.context["request"].user,
+            validated_data,
             contact_phone=validated_data["contact_phone"],
-            clock_started_at=now,
-            response_due_at=response_due_at,
-            resolution_due_at=resolution_due_at,
         )
 
-        TicketLog.objects.create(
-            ticket=ticket,
-            event_type="created",
-            actor=request.user,
-            to_value=ticket.ticket_no,
-        )
 
-        return ticket
+def raise_ticket(user, job, *, contact_phone, job_card=None, ticket_no=None):
+    """Write one ticket and its `created` log row. The caller holds the transaction.
+
+    `job` is validated input: `service_item`, `location` and `description`.
+    Campus, trade and priority are derived: the requester's home campus, the
+    service item's trade, and the lowest priority until the HOS sets one.
+    """
+    priority = Priority.default()
+    location = job["location"]
+
+    # The clock starts at creation: time spent unassigned is what the SLA measures.
+    now = timezone.now()
+    response_due_at, resolution_due_at = priority.due_dates(now)
+
+    ticket = Ticket.objects.create(
+        ticket_no=ticket_no,
+        job_card=job_card,
+        raised_by=user,
+        requester_campus_id=user.campus_id,
+        service_item=job["service_item"],
+        trade=job["service_item"].trade,
+        priority=priority,
+        facility=location["facility"],
+        location_detail=location["detail"],
+        description=job.get("description", ""),
+        contact_phone=contact_phone,
+        clock_started_at=now,
+        response_due_at=response_due_at,
+        resolution_due_at=resolution_due_at,
+    )
+
+    TicketLog.objects.create(
+        ticket=ticket,
+        event_type="created",
+        actor=user,
+        to_value=ticket.ticket_no,
+    )
+
+    return ticket
+
+
+# Enough for a walk round a block; a longer list is two cards.
+MAX_JOBS_PER_CARD = 20
+
+
+class JobInputSerializer(serializers.Serializer):
+    """One line of a job card: the same three things a ticket raised alone asks for."""
+
+    service_item = serializers.PrimaryKeyRelatedField(
+        queryset=ServiceItem.objects.filter(
+            is_active=True, trade__is_active=True
+        ).select_related("trade")
+    )
+    location = LocationInputSerializer()
+    description = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class JobCardCreateSerializer(serializers.Serializer):
+    """Raising a job card: several jobs at once, each routed on its own.
+
+    Each job becomes a Ticket numbered `<card_no>/<n>` in the order given, and
+    routes exactly as a ticket raised alone would. The contact number is asked
+    once and travels with every job.
+    """
+
+    jobs = JobInputSerializer(many=True)
+    contact_phone = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=32,
+        help_text=CONTACT_PHONE_HELP,
+    )
+
+    def validate_contact_phone(self, value):
+        """Normalise to E.164, rejecting anything that is not a Kenyan number."""
+        try:
+            return normalise_phone(value)
+        except InvalidPhoneNumber as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+
+    def validate_jobs(self, jobs):
+        if not jobs:
+            raise serializers.ValidationError("A job card needs at least one job.")
+        if len(jobs) > MAX_JOBS_PER_CARD:
+            raise serializers.ValidationError(
+                f"A job card holds at most {MAX_JOBS_PER_CARD} jobs."
+            )
+        return jobs
+
+    def validate(self, attrs):
+        """Every job is at the requester's home campus, as for a ticket raised alone."""
+        campus_id = self.context["request"].user.campus_id
+        if campus_id is None:
+            raise serializers.ValidationError("User has no campus assigned.")
+        errors = [
+            {"location": "The facility is not on the requester's campus."}
+            if job["location"]["facility"].campus_id != campus_id
+            else {}
+            for job in attrs["jobs"]
+        ]
+        if any(errors):
+            raise serializers.ValidationError({"jobs": errors})
+        return attrs
+
+    @transaction.atomic
+    def create(self, validated_data):
+        """Write the card and every job on it, or none of them."""
+        user = self.context["request"].user
+        phone = validated_data["contact_phone"]
+        card = JobCard.objects.create(
+            raised_by=user,
+            requester_campus_id=user.campus_id,
+            contact_phone=phone,
+        )
+        card.raised_tickets = [
+            raise_ticket(
+                user,
+                job,
+                contact_phone=phone,
+                job_card=card,
+                ticket_no=f"{card.card_no}/{n}",
+            )
+            for n, job in enumerate(validated_data["jobs"], start=1)
+        ]
+        return card
 
 
 class TicketStatusUpdateSerializer(serializers.Serializer):

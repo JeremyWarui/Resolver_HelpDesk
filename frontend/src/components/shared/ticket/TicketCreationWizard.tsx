@@ -1,12 +1,13 @@
-// Raising a ticket, in three steps: trade and service item, then the fault and
-// where it is, then review.
+// Raising a job card: one or more jobs, each built in two steps, then the card.
 //
-// The payload is { service_item, description, contact_phone?, location }. Trade
-// and priority are derived server-side: the requester grades nothing and routes
-// nothing.
+// A job is the trade, the facility and the fault (step 1), then where in the
+// facility, a description and any photos (step 2). Step 3 is the card: every
+// job so far, a way to add another or copy one to another room, the contact
+// number once, and submit. Each job becomes its own ticket on the server, so
+// it routes, is assigned and is tracked exactly as one raised alone.
 //
-// Every ticket names a facility off the register and says where in it, in one
-// line. The type tiles only narrow the facility list.
+// Trade and priority are derived server-side: the requester grades nothing
+// and routes nothing. The type tiles only narrow the facility list.
 
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -14,6 +15,7 @@ import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
 import { toast } from 'sonner';
 import {
   ChevronLeft, ChevronRight, Check, Loader2, CheckCircle2, MapPin, Phone,
+  Plus, Copy, Pencil, Trash2, Info,
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -29,9 +31,10 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { useAuthStore } from '@/stores/authStore';
-import { createTicket, uploadAttachments } from '@/lib/api/tickets';
+import { createJobCard, uploadAttachments } from '@/lib/api/tickets';
 import { useCatalog, useCampusFacilities } from '@/hooks/useCatalogue';
 import type { CatalogItem, CatalogTrade } from '@/lib/api/catalogue';
+import type { CreatedJobCard } from '@/types';
 import { TradeIcon } from '@/components/shared/ticket/TradeIcon';
 import {
   FACILITY_TILES,
@@ -41,9 +44,9 @@ import {
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-/** Pre-fill: opens the wizard on this trade's fault list rather than the
- *  trade tiles. The service item is always chosen here, in step 1 — the
- *  requester's catalogue cards name a trade and stop there. */
+/** Pre-fill: opens the wizard on this trade rather than the trade tiles. The
+ *  service item is always chosen here, in step 1 — the requester's catalogue
+ *  cards name a trade and stop there. */
 export interface TicketQuickStart {
   tradeCode?: string;
 }
@@ -58,10 +61,23 @@ interface TicketCreationWizardProps {
 type Step = 1 | 2 | 3;
 type SubStep = 'trade' | 'item';
 
+/** One job on the card, as the requester built it. */
+interface DraftJob {
+  key: number;
+  trade: CatalogTrade;
+  item: CatalogItem;
+  typeCode: FacilityTypeValue;
+  facilityId: number;
+  facilityName: string;
+  detail: string;
+  description: string;
+  files: File[];
+}
+
 const STEP_LABELS: Record<Step, string> = {
   1: 'Choose service',
   2: 'Provide details',
-  3: 'Review & submit',
+  3: 'Job card',
 };
 
 // ── Sub-components ─────────────────────────────────────────────────────────────
@@ -132,12 +148,12 @@ function TileRow<K extends string>({ items, selected, onSelect, columns }: {
   );
 }
 
-function ReviewRow({ label, children }: { label: string; children: React.ReactNode }) {
+/** A small uppercase heading over one part of a form, as "Where is it?" was. */
+function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="px-3 sm:px-4 py-3 flex items-center justify-between gap-3 sm:gap-4">
-      <span className="text-sm font-medium text-muted-foreground shrink-0 w-24 sm:w-28">{label}</span>
-      <span className="text-sm text-foreground text-right flex-1 min-w-0 break-words">{children}</span>
-    </div>
+    <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+      {children}
+    </p>
   );
 }
 
@@ -149,20 +165,24 @@ export function TicketCreationWizard({ isOpen, onOpenChange, onSuccess, quickSta
   const queryClient = useQueryClient();
   const invalidate = useTicketInvalidate();
 
-  // Wizard state
+  // The job being built
   const [step, setStep]                     = useState<Step>(1);
   const [subStep, setSubStep]               = useState<SubStep>(
     quickStart?.tradeCode ? 'item' : 'trade');
   const [trade, setTrade]                   = useState<CatalogTrade | null>(null);
   const [item, setItem]                     = useState<CatalogItem | null>(null);
   const [description, setDescription]       = useState('');
-  const [contactPhone, setContactPhone]     = useState('');
   const [attachments, setAttachments]       = useState<File[]>([]);
   const [typeCode, setTypeCode]             = useState<FacilityTypeValue | null>(null);
   const [facilityId, setFacilityId]         = useState<number | null>(null);
   const [locationDetail, setLocationDetail] = useState('');
+  // The card
+  const [jobs, setJobs]                     = useState<DraftJob[]>([]);
+  const [editing, setEditing]               = useState<number | null>(null);
+  const [nextKey, setNextKey]               = useState(1);
+  const [contactPhone, setContactPhone]     = useState('');
   const [submitting, setSubmitting]         = useState<false | 'creating' | 'uploading'>(false);
-  const [submitted, setSubmitted]           = useState(false);
+  const [submitted, setSubmitted]           = useState<CreatedJobCard | null>(null);
 
   // Data — two queries for the whole wizard. Facilities come back once for the
   // campus and are grouped here, so clicking through the tiles costs nothing.
@@ -185,6 +205,20 @@ export function TicketCreationWizard({ isOpen, onOpenChange, onSuccess, quickSta
     [facilities, typeCode],
   );
 
+  /** The card's jobs, grouped by facility in the order each first appears. */
+  const groups = useMemo(() => {
+    const byFacility = new Map<number, { name: string; type: string; rows: { job: DraftJob; index: number }[] }>();
+    jobs.forEach((job, index) => {
+      const group = byFacility.get(job.facilityId)
+        ?? { name: job.facilityName, type: FACILITY_TILES[job.typeCode].label, rows: [] };
+      group.rows.push({ job, index });
+      byFacility.set(job.facilityId, group);
+    });
+    return [...byFacility.values()];
+  }, [jobs]);
+
+  const tradeCount = useMemo(() => new Set(jobs.map((j) => j.trade.code)).size, [jobs]);
+
   // ── State sync during render (adjust-during-render pattern) ──────────────────
 
   const [prevIsOpen, setPrevIsOpen]         = useState(isOpen);
@@ -200,12 +234,14 @@ export function TicketCreationWizard({ isOpen, onOpenChange, onSuccess, quickSta
       setTrade(null); // resolved below, once the catalogue loads
       setItem(null);
       setDescription('');
-      setContactPhone('');
       setAttachments([]);
       setTypeCode(null);
       setFacilityId(null);
       setLocationDetail('');
-      setSubmitted(false);
+      setJobs([]);
+      setEditing(null);
+      setContactPhone('');
+      setSubmitted(null);
     }
   }
 
@@ -223,15 +259,17 @@ export function TicketCreationWizard({ isOpen, onOpenChange, onSuccess, quickSta
    * reference check fires only on a refetch and leaves the item list empty.
    *
    * `subStep` is the guard against re-resolving: stepping back to the trade
-   * tiles clears it, and this must not immediately undo that.
+   * tiles clears it, and this must not immediately undo that. `jobs` is the
+   * other: once the card has a job, the next one starts from the last trade.
    */
-  if (isOpen && !trade && subStep === 'item' && quickStart?.tradeCode && trades.length > 0) {
+  if (isOpen && !trade && subStep === 'item' && quickStart?.tradeCode && trades.length > 0 && jobs.length === 0) {
     const found = trades.find((t) => t.code === quickStart.tradeCode);
     if (found) setTrade(found);
   }
 
-  // Picking a trade, or going back to change it, swaps the list under the
-  // pressed button; focus moves to the new list rather than the dialog's top.
+  // Picking a trade swaps the list under the pressed button; focus moves to
+  // the first thing still to choose — the facility, or the fault when the
+  // facility came over from the last job.
   const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (isOpen && step === 1) bodyRef.current?.querySelector<HTMLElement>('[data-options] button')?.focus();
@@ -242,57 +280,132 @@ export function TicketCreationWizard({ isOpen, onOpenChange, onSuccess, quickSta
     setFacilityId(null);
   }
 
-  const locationValid = facilityId != null && locationDetail.trim().length > 0;
-
   const canAdvance = useMemo(() => {
-    if (step === 1) return item != null && subStep === 'item';
-    if (step === 2) return description.trim().length >= 3 && locationValid;
-    return true;
-  }, [step, item, subStep, description, locationValid]);
+    if (step === 1) return subStep === 'item' && item != null && facilityId != null;
+    if (step === 2) return description.trim().length >= 3 && locationDetail.trim().length > 0;
+    return jobs.length > 0;
+  }, [step, subStep, item, facilityId, description, locationDetail, jobs.length]);
+
+  /** Put the job being built onto the card, or back in its place when edited. */
+  function commitJob() {
+    if (!trade || !item || !typeCode || facilityId == null) return;
+    const job: DraftJob = {
+      key: editing != null ? jobs[editing].key : nextKey,
+      trade,
+      item,
+      typeCode,
+      facilityId,
+      facilityName: facilities.find((f) => f.id === facilityId)?.name ?? `#${facilityId}`,
+      detail: locationDetail.trim(),
+      description: description.trim(),
+      files: attachments,
+    };
+    if (editing != null) {
+      setJobs((all) => all.map((j, i) => (i === editing ? job : j)));
+    } else {
+      setJobs((all) => [...all, job]);
+      setNextKey((k) => k + 1);
+    }
+    setEditing(null);
+    setStep(3);
+  }
+
+  /** Load a job from the card into the form. */
+  function loadJob(job: DraftJob) {
+    setTrade(job.trade);
+    setItem(job.item);
+    setSubStep('item');
+    setTypeCode(job.typeCode);
+    setFacilityId(job.facilityId);
+    setLocationDetail(job.detail);
+    setDescription(job.description);
+    setAttachments(job.files);
+  }
+
+  function editJob(index: number) {
+    loadJob(jobs[index]);
+    setEditing(index);
+    setStep(2);
+  }
+
+  /** The same fault somewhere else in the facility: only the room is asked again. */
+  function sameIssueAnotherRoom(index: number) {
+    loadJob(jobs[index]);
+    setLocationDetail('');
+    setAttachments([]);
+    setEditing(null);
+    setStep(2);
+  }
+
+  function removeJob(index: number) {
+    const remaining = jobs.filter((_, i) => i !== index);
+    setJobs(remaining);
+    if (remaining.length === 0) startAnotherJob();
+  }
+
+  /** A fresh job that keeps the last trade and facility, since most cards cover one building. */
+  function startAnotherJob() {
+    setItem(null);
+    setLocationDetail('');
+    setDescription('');
+    setAttachments([]);
+    setEditing(null);
+    setSubStep(trade ? 'item' : 'trade');
+    setStep(1);
+  }
 
   async function handleSubmit() {
-    if (!item || !facilityId) return;
+    if (jobs.length === 0) return;
     setSubmitting('creating');
     try {
-      const result = await createTicket({
-        service_item: item.id,
-        description: description.trim(),
+      const result = await createJobCard({
+        jobs: jobs.map((j) => ({
+          service_item: j.item.id,
+          description: j.description,
+          location: { facility: j.facilityId, detail: j.detail },
+        })),
         ...(contactPhone.trim() ? { contact_phone: contactPhone.trim() } : {}),
-        location: { facility: facilityId, detail: locationDetail.trim() },
       });
-      // Attachments go up after the ticket exists — the endpoint is
+
+      // Attachments go up after the tickets exist — the endpoint is
       // /tickets/<id>/attachments/, so there is no id to post to until now.
-      if (attachments.length > 0) {
+      const withFiles = jobs
+        .map((j, i) => ({ files: j.files, created: result.jobs[i] }))
+        .filter(({ files, created }) => files.length > 0 && created);
+      const failed: string[] = [];
+      if (withFiles.length > 0) {
         setSubmitting('uploading');
-        try {
-          await uploadAttachments(result.id, attachments);
-        } catch {
-          // The ticket was created; only the files failed. Reporting a failed
-          // submission here would send the user back to raise a duplicate.
-          toast.warning(
-            `Ticket ${result.ticket_no} created, but the attachments could not be uploaded. ` +
-            `You can add them from the ticket.`,
-          );
-          invalidate();
-          setSubmitted(true);
-          onSuccess?.();
-          return;
+        for (const { files, created } of withFiles) {
+          try {
+            await uploadAttachments(created.id, files);
+          } catch {
+            failed.push(created.ticket_no);
+          }
         }
       }
 
-      toast.success(`Ticket ${result.ticket_no} created`);
+      if (failed.length > 0) {
+        // The card was created; only some files failed. Reporting a failed
+        // submission here would send the user back to raise duplicates.
+        toast.warning(
+          `Job card ${result.card_no} created, but the attachments on ${failed.join(', ')} ` +
+          `could not be uploaded. You can add them from each ticket.`,
+        );
+      } else {
+        toast.success(`Job card ${result.card_no} created`);
+      }
       invalidate();
-      setSubmitted(true);
+      setSubmitted(result);
       onSuccess?.();
     } catch {
-      toast.error('Failed to create ticket. Please try again.');
+      toast.error('Failed to submit the job card. Please try again.');
     } finally {
       setSubmitting(false);
     }
   }
 
   function handleOpenChange(open: boolean) {
-    if (!open) setSubmitted(false);
+    if (!open) setSubmitted(null);
     onOpenChange(open);
   }
 
@@ -304,6 +417,8 @@ export function TicketCreationWizard({ isOpen, onOpenChange, onSuccess, quickSta
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
+  const jobNumber = editing != null ? editing + 1 : jobs.length + 1;
+
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-[680px] w-full flex flex-col p-4 sm:p-6 gap-0 max-h-[90dvh]">
@@ -313,7 +428,7 @@ export function TicketCreationWizard({ isOpen, onOpenChange, onSuccess, quickSta
             {!submitted && <StepIndicator current={step} />}
           </div>
           <DialogDescription>
-            Report a maintenance issue — pick the trade, describe the fault, and say where it is.
+            Report maintenance issues — pick the trade, where it is and what is wrong. Add as many jobs as you need to one job card.
           </DialogDescription>
         </DialogHeader>
 
@@ -325,16 +440,31 @@ export function TicketCreationWizard({ isOpen, onOpenChange, onSuccess, quickSta
               <div className="flex flex-col items-center justify-center py-12 text-center space-y-3">
                 <CheckCircle2 className="h-12 w-12 text-green-500" />
                 <h3 className="text-base font-semibold">Request submitted</h3>
-                <p className="text-sm text-muted-foreground max-w-xs">
-                  Your ticket has been created and routed to the maintenance team at your campus.
+                <p className="text-sm text-muted-foreground max-w-sm">
+                  Job card <span className="font-medium text-foreground">{submitted.card_no}</span> has
+                  {' '}{submitted.jobs.length === 1 ? '1 job' : `${submitted.jobs.length} jobs`}. Each is routed to the
+                  maintenance team at your campus and tracked on its own.
                 </p>
                 <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Close</Button>
               </div>
             )}
 
-            {/* ── Step 1: Service picker ── */}
+            {/* Which job this is, while the card has others */}
+            {!submitted && step !== 3 && jobs.length > 0 && (
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
+                <span>
+                  <span className="font-semibold">{editing != null ? `Editing job ${jobNumber}` : `Adding job ${jobNumber}`}</span>
+                  {' · '}{jobs.length === 1 ? '1 job' : `${jobs.length} jobs`} on this card
+                </span>
+                <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => { setEditing(null); setStep(3); }}>
+                  View job card
+                </Button>
+              </div>
+            )}
+
+            {/* ── Step 1: trade, then facility, then the fault ── */}
             {!submitted && step === 1 && (
-              <div className="space-y-3">
+              <div className="space-y-4">
 
                 {/* The chosen trade, with the way back to the others */}
                 {subStep === 'item' && trade && (
@@ -369,8 +499,8 @@ export function TicketCreationWizard({ isOpen, onOpenChange, onSuccess, quickSta
                             aria-label={t.name}
                             aria-describedby={`tcw-trade-${t.code}`}
                             onClick={() => {
+                              if (t.code !== trade?.code) setItem(null);
                               setTrade(t);
-                              setItem(null);
                               setSubStep('item');
                             }}
                             className="flex items-center gap-3 rounded-lg border bg-background p-3 text-left transition-colors hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -391,9 +521,51 @@ export function TicketCreationWizard({ isOpen, onOpenChange, onSuccess, quickSta
                   </>
                 )}
 
+                {/* Facility — always asked, before the fault */}
+                {subStep === 'item' && (
+                  <div className="rounded-lg border border-border/70 bg-muted/30 p-4">
+                    <div className="mb-3">
+                      <SectionLabel>
+                        <MapPin className="h-3.5 w-3.5" aria-hidden />
+                        Which facility? <span className="text-destructive">*</span>
+                      </SectionLabel>
+                    </div>
+
+                    <div {...(facilityId == null ? { 'data-options': true } : {})}>
+                      <TileRow
+                        columns="grid-cols-3 sm:grid-cols-6"
+                        selected={typeCode}
+                        onSelect={pickType}
+                        items={tiles}
+                      />
+                    </div>
+
+                    {!tile && (
+                      <p className="mt-4 text-center text-xs text-muted-foreground">Select a facility type above to continue</p>
+                    )}
+
+                    {tile && (
+                      <div className="mt-3 border-t border-border/50 pt-3 space-y-1.5">
+                        <Label className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                          {tile.label} <span className="text-destructive">*</span>
+                        </Label>
+                        <Select value={facilityId ? String(facilityId) : ''} onValueChange={(v) => setFacilityId(Number(v))}>
+                          <SelectTrigger className="h-9 text-sm">
+                            <SelectValue placeholder={choices.length === 0 ? 'None listed at your campus' : 'Select one'} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {choices.map((f) => <SelectItem key={f.id} value={String(f.id)}>{f.name}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Service item selection */}
                 {subStep === 'item' && (
-                  <>
+                  <div className="space-y-2">
+                    <SectionLabel>What is the issue? <span className="text-destructive">*</span></SectionLabel>
                     <p className="text-sm text-muted-foreground">Select the closest match to your problem.</p>
                     {loading ? (
                       <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-14 w-full rounded-lg" />)}</div>
@@ -411,18 +583,22 @@ export function TicketCreationWizard({ isOpen, onOpenChange, onSuccess, quickSta
                         ))}
                       </div>
                     )}
-                  </>
+                  </div>
                 )}
               </div>
             )}
 
-            {/* ── Step 2: Details + location ── */}
+            {/* ── Step 2: where in it, and the details ── */}
             {!submitted && step === 2 && (
               <div className="space-y-5">
                 {item && (
                   <div className="flex items-center justify-between gap-2 p-3 rounded-lg border bg-muted/30">
                     <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground">{trade?.name ?? 'Service'}</p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {trade?.name ?? 'Service'}
+                        {facilityId != null && ` · ${facilities.find((f) => f.id === facilityId)?.name ?? ''}`}
+                        {tile && ` (${tile.label})`}
+                      </p>
                       <p className="text-sm font-medium truncate">{item.name}</p>
                     </div>
                     <Button variant="ghost" size="sm" className="text-xs h-auto py-1 shrink-0" onClick={() => { setStep(1); setSubStep('item'); }}>
@@ -430,6 +606,22 @@ export function TicketCreationWizard({ isOpen, onOpenChange, onSuccess, quickSta
                     </Button>
                   </div>
                 )}
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="tcw-where">
+                    Where in it <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="tcw-where"
+                    // The one thing "Same issue, another room" leaves blank.
+                    autoFocus={locationDetail === ''}
+                    maxLength={200}
+                    placeholder={tile?.hint ?? 'e.g. Floor 2, Room 14'}
+                    value={locationDetail}
+                    onChange={(e) => setLocationDetail(e.target.value)}
+                  />
+                  <p className="text-xs text-muted-foreground">Room, floor or spot inside the facility.</p>
+                </div>
 
                 <div className="space-y-1.5">
                   <Label htmlFor="tcw-desc">
@@ -446,6 +638,82 @@ export function TicketCreationWizard({ isOpen, onOpenChange, onSuccess, quickSta
                 </div>
 
                 <div className="space-y-1.5">
+                  <Label>Attachments <span className="text-xs text-muted-foreground">(optional)</span></Label>
+                  <AttachmentUploader
+                    value={attachments}
+                    onChange={setAttachments}
+                    maxFiles={5}
+                    maxSizeMb={10}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* ── Step 3: the job card ── */}
+            {!submitted && step === 3 && (
+              <div className="space-y-4">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="text-sm font-semibold">
+                    Jobs on this card <span className="font-normal text-muted-foreground">({jobs.length})</span>
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {groups.length === 1 ? '1 facility' : `${groups.length} facilities`}
+                    {' · '}{tradeCount === 1 ? '1 trade' : `${tradeCount} trades`}
+                  </p>
+                </div>
+
+                {groups.map((group) => (
+                  <div key={group.name} className="border rounded-lg overflow-hidden">
+                    <div className="flex items-baseline gap-2 border-b bg-muted/30 px-3 sm:px-4 py-2">
+                      <span className="text-sm font-semibold">{group.name}</span>
+                      <span className="text-xs text-muted-foreground">{group.type}</span>
+                    </div>
+                    <ul className="divide-y">
+                      {group.rows.map(({ job, index }) => (
+                        <li key={job.key} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 sm:px-4 py-3">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">
+                            {index + 1}
+                          </span>
+                          <div className="min-w-[12rem] flex-1">
+                            <p className="text-sm font-medium">
+                              {job.item.name}
+                              <span className="ml-2 text-xs font-normal text-muted-foreground">{job.trade.name}</span>
+                            </p>
+                            <p className="text-xs text-muted-foreground break-words">
+                              {job.detail} · {job.description}
+                              {job.files.length > 0 && ` · ${job.files.length === 1 ? '1 file' : `${job.files.length} files`}`}
+                            </p>
+                          </div>
+                          <div className="ml-auto flex items-center gap-1">
+                            <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => sameIssueAnotherRoom(index)}>
+                              <Copy className="h-3.5 w-3.5" aria-hidden />
+                              Same issue, another room
+                            </Button>
+                            <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={`Edit job ${index + 1}`} onClick={() => editJob(index)}>
+                              <Pencil className="h-4 w-4" aria-hidden />
+                            </Button>
+                            <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={`Remove job ${index + 1}`} onClick={() => removeJob(index)}>
+                              <Trash2 className="h-4 w-4" aria-hidden />
+                            </Button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full border-dashed gap-1.5 text-primary"
+                  onClick={startAnotherJob}
+                  disabled={!!submitting}
+                >
+                  <Plus className="h-4 w-4" aria-hidden />
+                  Add another job
+                </Button>
+
+                <div className="space-y-1.5">
                   <Label htmlFor="tcw-phone" className="flex items-center gap-1.5">
                     <Phone className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
                     Contact number <span className="text-xs text-muted-foreground">(optional)</span>
@@ -460,120 +728,17 @@ export function TicketCreationWizard({ isOpen, onOpenChange, onSuccess, quickSta
                     placeholder="0712 345 678"
                   />
                   <p className="text-xs text-muted-foreground">
-                    Just in case the technician needs to call you. Leave it blank to use your own number.
+                    Just in case a technician needs to call you. Leave it blank to use your own number.
                   </p>
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label>Attachments <span className="text-xs text-muted-foreground">(optional)</span></Label>
-                  <AttachmentUploader
-                    value={attachments}
-                    onChange={setAttachments}
-                    maxFiles={5}
-                    maxSizeMb={10}
-                  />
-                </div>
-
-                {/* Location — always asked */}
-                <div className="flex items-center gap-3">
-                  <hr className="flex-1 border-border/60" />
-                  <span className="text-[11px] font-medium uppercase tracking-widest text-muted-foreground whitespace-nowrap">
-                    Location details
+                <div className="flex items-start gap-2 rounded-lg border bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground">
+                  <Info className="h-4 w-4 shrink-0 mt-px" aria-hidden />
+                  <span>
+                    You get one job card number. Each job goes to its own technician and is tracked on its own,
+                    so a finished job does not wait for the others.
                   </span>
-                  <hr className="flex-1 border-border/60" />
                 </div>
-
-                <div className="rounded-lg border border-border/70 bg-muted/30 p-4">
-                  <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground mb-3">
-                    <MapPin className="h-3.5 w-3.5" aria-hidden />
-                    Where is it? <span className="text-destructive">*</span>
-                  </p>
-
-                  <TileRow
-                    columns="grid-cols-3 sm:grid-cols-6"
-                    selected={typeCode}
-                    onSelect={pickType}
-                    items={tiles}
-                  />
-
-                  {!tile && (
-                    <p className="mt-4 text-center text-xs text-muted-foreground">Select a facility type above to continue</p>
-                  )}
-
-                  {tile && (
-                    <div className="mt-3 border-t border-border/50 pt-3 space-y-3">
-                      <div className="space-y-1.5">
-                        <Label className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                          {tile.label} <span className="text-destructive">*</span>
-                        </Label>
-                        <Select value={facilityId ? String(facilityId) : ''} onValueChange={(v) => setFacilityId(Number(v))}>
-                          <SelectTrigger className="h-9 text-sm">
-                            <SelectValue placeholder={choices.length === 0 ? 'None listed at your campus' : 'Select one'} />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {choices.map((f) => <SelectItem key={f.id} value={String(f.id)}>{f.name}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <Label htmlFor="tcw-where" className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                          Where in it <span className="text-destructive">*</span>
-                        </Label>
-                        <Input
-                          id="tcw-where"
-                          className="h-9 text-sm"
-                          maxLength={200}
-                          placeholder={tile.hint}
-                          value={locationDetail}
-                          onChange={(e) => setLocationDetail(e.target.value)}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* ── Step 3: Review ── */}
-            {!submitted && step === 3 && (
-              <div className="space-y-4">
-                <p className="text-sm text-muted-foreground">Review your request before submitting.</p>
-
-                {(trade || item) && (
-                  <div className="space-y-1.5">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Service</p>
-                    <div className="border rounded-lg divide-y">
-                      {trade && <ReviewRow label="Trade">{trade.name}</ReviewRow>}
-                      {item && <ReviewRow label="Service">{item.name}</ReviewRow>}
-                    </div>
-                  </div>
-                )}
-
-                <div className="space-y-1.5">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Request details</p>
-                  <div className="border rounded-lg divide-y">
-                    <ReviewRow label="Description"><span className="whitespace-pre-wrap">{description}</span></ReviewRow>
-                    {contactPhone.trim() && <ReviewRow label="Contact">{contactPhone.trim()}</ReviewRow>}
-                    {facilityId != null && (
-                      <ReviewRow label={tile?.label ?? 'Facility'}>
-                        {choices.find((f) => f.id === facilityId)?.name ?? `#${facilityId}`}
-                      </ReviewRow>
-                    )}
-                    {locationDetail.trim() && <ReviewRow label="Where">{locationDetail.trim()}</ReviewRow>}
-                  </div>
-                </div>
-
-                {attachments.length > 0 && (
-                  <div className="space-y-1.5">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Attachments</p>
-                    <div className="border rounded-lg divide-y">
-                      {attachments.map((f, i) => (
-                        <ReviewRow key={i} label={`File ${i + 1}`}>{f.name}</ReviewRow>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
             )}
           </div>
@@ -589,28 +754,43 @@ export function TicketCreationWizard({ isOpen, onOpenChange, onSuccess, quickSta
                 size="sm"
                 onClick={() => {
                   if (step === 1) {
-                    if (subStep === 'item') { goBackToTrades(); return; }
+                    if (subStep === 'item' && jobs.length === 0) { goBackToTrades(); return; }
+                    if (jobs.length > 0) { setEditing(null); setStep(3); return; }
                     onOpenChange(false);
+                  } else if (step === 2) {
+                    setStep(1);
+                    setSubStep('item');
                   } else {
-                    setStep((s) => (s - 1) as Step);
-                    if (step === 2) setSubStep('item');
+                    onOpenChange(false);
                   }
                 }}
                 disabled={!!submitting}
                 className="gap-1"
               >
                 <ChevronLeft className="h-4 w-4" />
-                {step === 1 && subStep === 'trade' ? 'Cancel' : 'Back'}
+                {step === 3 || (step === 1 && subStep === 'trade' && jobs.length === 0)
+                  ? 'Cancel'
+                  : step === 1 && jobs.length > 0 ? 'Back to job card' : 'Back'}
               </Button>
 
-              {step < 3 ? (
-                <Button size="sm" onClick={() => setStep((s) => (s + 1) as Step)} disabled={!canAdvance} className="gap-1">
+              {step === 1 && (
+                <Button size="sm" onClick={() => setStep(2)} disabled={!canAdvance} className="gap-1">
                   Next <ChevronRight className="h-4 w-4" />
                 </Button>
-              ) : (
-                <Button size="sm" onClick={handleSubmit} disabled={!!submitting} className="gap-1.5">
+              )}
+              {step === 2 && (
+                <Button size="sm" onClick={commitJob} disabled={!canAdvance} className="gap-1">
+                  {editing != null ? 'Save job' : 'Add to job card'} <ChevronRight className="h-4 w-4" />
+                </Button>
+              )}
+              {step === 3 && (
+                <Button size="sm" onClick={handleSubmit} disabled={!!submitting || !canAdvance} className="gap-1.5">
                   {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                  {submitting === 'uploading' ? 'Uploading attachments…' : submitting ? 'Submitting…' : 'Submit request'}
+                  {submitting === 'uploading'
+                    ? 'Uploading attachments…'
+                    : submitting
+                      ? 'Submitting…'
+                      : `Submit job card (${jobs.length === 1 ? '1 job' : `${jobs.length} jobs`})`}
                 </Button>
               )}
             </div>

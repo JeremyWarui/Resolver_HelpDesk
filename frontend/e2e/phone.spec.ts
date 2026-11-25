@@ -145,7 +145,7 @@ test('a requester pages through every active request on the dashboard', async ({
   await signIn(page, 'requester');
   const total = await (await apiGet(page, `/tickets/?mine=1&status=active&page_size=1`)).count;
   const section = page.locator('main section[aria-labelledby="active-heading"]');
-  const cards = section.locator('button[aria-label*="TKT-"]');
+  const cards = section.locator('button[aria-label*="TKT-"], button[aria-label*="JC-"]');
   const more = section.getByRole('button', { name: /^Show \d+ more/ });
   await expect(section.getByRole('button', { name: 'All my tickets' })).toBeHidden();
 

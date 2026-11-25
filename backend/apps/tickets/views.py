@@ -31,6 +31,7 @@ from apps.tickets.models import (
     TicketComment,
 )
 from apps.tickets.serializers import (
+    JobCardCreateSerializer,
     TicketCreateSerializer,
     TicketReadSerializer,
     TicketDetailReadSerializer,
@@ -445,6 +446,31 @@ class TicketListCreateView(generics.ListCreateAPIView):
             qs = qs.filter(q_overdue())
 
         return qs
+
+
+class JobCardCreateView(APIView):
+    """POST /job-cards/ — raise several jobs on one sheet.
+
+    Anyone may, as with a single ticket. Each job is a ticket that routes and
+    notifies exactly as one raised alone; the card only groups them.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = JobCardCreateSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        card = serializer.save()
+        for ticket in card.raised_tickets:
+            emit_ticket_created(ticket)
+        return Response(
+            {
+                "id": card.id,
+                "card_no": card.card_no,
+                "jobs": [{"id": t.id, "ticket_no": t.ticket_no} for t in card.raised_tickets],
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class TicketFilterOptionsView(APIView):

@@ -62,14 +62,18 @@ test('a requester raises a plumbing ticket with an office-block location', async
   await page.getByRole('button', { name: 'New Ticket' }).first().click();
   const wizard = page.getByRole('dialog');
 
-  // ── Step 1: trade, then service item ──────────────────────────────────────
+  // ── Step 1: trade, then facility, then the fault ──────────────────────────
   await wizard.getByRole('button', { name: PLUMBING.trade }).click();
+  // A location is a facility off the register plus where in it.
+  await wizard.getByRole('button', { name: 'Office' }).click();
+  await wizard.getByRole('combobox').last().click();
+  await page.getByRole('option', { name: NRB_OFFICE_BLOCK }).click();
   await wizard.getByRole('button', { name: PLUMBING.item }).click();
   await wizard.getByRole('button', { name: 'Next' }).click();
 
-  // ── Step 2: description and location ──────────────────────────────────────
+  // ── Step 2: where in it, the description and a photo ──────────────────────
+  await wizard.getByLabel('Where in it').fill(`Floor 2, Room ${suffix.slice(-3)}`);
   await wizard.getByPlaceholder('Describe the fault — what is wrong, and since when…').fill(DESCRIPTION);
-  await wizard.getByPlaceholder('0712 345 678').fill('0712 345 678');
 
   // The uploader stages the file; the request goes out after the ticket exists.
   // The assertion that matters is the POST below, not the file row.
@@ -79,20 +83,15 @@ test('a requester raises a plumbing ticket with an office-block location', async
     buffer: EVIDENCE_PNG,
   });
   await expect(wizard.getByText(EVIDENCE_NAME)).toBeVisible();
+  await wizard.getByRole('button', { name: 'Add to job card' }).click();
 
-  await wizard.getByRole('button', { name: 'Office' }).click();
-  // A location is a facility off the register plus where in it.
-  await wizard.getByRole('combobox').last().click();
-  await page.getByRole('option', { name: NRB_OFFICE_BLOCK }).click();
-  await wizard.getByLabel('Where in it').fill(`Floor 2, Room ${suffix.slice(-3)}`);
-  await wizard.getByRole('button', { name: 'Next' }).click();
-
-  // ── Step 3: review and submit ─────────────────────────────────────────────
+  // ── Step 3: the job card, with the contact number, and submit ─────────────
   await expect(wizard.getByText(PLUMBING.item)).toBeVisible();
+  await wizard.getByPlaceholder('0712 345 678').fill('0712 345 678');
 
   const created = page.waitForResponse(
     (r) =>
-      /\/tickets\/$/.test(new URL(r.url()).pathname) &&
+      /\/job-cards\/$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'POST' &&
       r.ok(),
   );
@@ -100,16 +99,17 @@ test('a requester raises a plumbing ticket with an office-block location', async
     (r) =>
       r.url().includes('/attachments/') && r.request().method() === 'POST' && r.ok(),
   );
-  await wizard.getByRole('button', { name: 'Submit request' }).click();
+  await wizard.getByRole('button', { name: /Submit job card/ }).click();
   const body = await (await created).json();
   expect((await uploaded).status(), 'the staged file must actually be uploaded').toBe(201);
 
-  // Create answers `{id, ticket_no}` and nothing else — deliberately, so the
-  // caller refetches through the scoped read path rather than trusting a
-  // write response. That the ticket opens unassigned is asserted in the next
-  // test, where the Claim button only renders for `open` + no assignee.
-  ticketNo = body.ticket_no;
-  ticketId = body.id;
+  // Create answers the card and each job's `{id, ticket_no}` and nothing
+  // else — deliberately, so the caller refetches through the scoped read path
+  // rather than trusting a write response. That the ticket opens unassigned is
+  // asserted in the next test, where the Claim button only renders for
+  // `open` + no assignee.
+  ticketNo = body.jobs[0].ticket_no;
+  ticketId = body.jobs[0].id;
   expect(ticketNo, 'the backend must allocate a ticket number').toBeTruthy();
 
   await expect(wizard.getByText('Request submitted')).toBeVisible();

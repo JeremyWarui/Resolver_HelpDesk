@@ -1,0 +1,188 @@
+"""A job card: one sheet from one requester, listing several jobs.
+
+Each job is a ticket that routes, notifies and is worked exactly as one raised
+alone. The card groups them and gives them one number to quote.
+"""
+
+import pytest
+from django.urls import reverse
+
+from apps.notifications.models import Notification
+from apps.tickets.models import JobCard, Ticket, TicketLog
+from apps.tickets.serializers import MAX_JOBS_PER_CARD
+from tests import factories
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def tap(plumbing):
+    return factories.make_service_item(plumbing, "Leaking tap or pipe")
+
+
+@pytest.fixture
+def light(electrical):
+    return factories.make_service_item(electrical, "Lighting fault")
+
+
+@pytest.fixture
+def hostel(nrb, facility_types):
+    return factories.make_facility(nrb, "Mekatilili", facility_types["hostel"])
+
+
+@pytest.fixture
+def quarters(nrb, facility_types):
+    return factories.make_facility(nrb, "Staff Quarters A", facility_types["residential"])
+
+
+def _job(item, facility, detail, description="Needs fixing"):
+    return {
+        "service_item": item.pk,
+        "location": {"facility": facility.pk, "detail": detail},
+        "description": description,
+    }
+
+
+@pytest.fixture
+def three_jobs(tap, light, hostel, quarters):
+    """The same fault in two rooms of one hostel, and a light in another building."""
+    return [
+        _job(tap, hostel, "Room 12", "Tap drips all night"),
+        _job(tap, hostel, "Room 14", "Tap drips all night"),
+        _job(light, quarters, "Corridor, 2nd floor", "Two tubes out"),
+    ]
+
+
+def _raise(api, jobs, **extra):
+    return api.post(reverse("job-card-create"), {"jobs": jobs, **extra}, format="json")
+
+
+def test_each_job_becomes_a_ticket_numbered_under_the_card(
+    api, requester, three_jobs, plumbing, electrical, priorities
+):
+    api.force_authenticate(requester)
+    response = _raise(api, three_jobs, contact_phone="0712 345 678")
+
+    assert response.status_code == 201
+    body = response.json()
+    card = JobCard.objects.get(pk=body["id"])
+    assert card.card_no == f"JC-NRB-{card.pk:05d}"
+    assert body["card_no"] == card.card_no
+    assert [j["ticket_no"] for j in body["jobs"]] == [
+        f"{card.card_no}/1",
+        f"{card.card_no}/2",
+        f"{card.card_no}/3",
+    ]
+
+    tickets = [Ticket.objects.get(pk=j["id"]) for j in body["jobs"]]
+    assert [t.trade for t in tickets] == [plumbing, plumbing, electrical]
+    assert [t.location_detail for t in tickets] == ["Room 12", "Room 14", "Corridor, 2nd floor"]
+    for t in tickets:
+        assert t.job_card == card
+        assert t.raised_by == requester
+        assert t.status == "open"
+        assert t.contact_phone == "+254712345678"
+        assert TicketLog.objects.filter(ticket=t, event_type="created").count() == 1
+    assert card.contact_phone == "+254712345678"
+
+
+def test_each_job_reaches_only_its_own_trade(
+    api, requester, three_jobs, nrb_plumber, nrb_electrician, priorities
+):
+    """Routing is per job: a mixed card is not one queue's work."""
+    api.force_authenticate(requester)
+    body = _raise(api, three_jobs).json()
+    plumbing_nos = {j["ticket_no"] for j in body["jobs"][:2]}
+    electrical_nos = {body["jobs"][2]["ticket_no"]}
+
+    api.force_authenticate(nrb_plumber)
+    listed = {r["ticket_no"] for r in api.get(reverse("ticket-list")).json()["results"]}
+    assert listed == plumbing_nos
+
+    api.force_authenticate(nrb_electrician)
+    listed = {r["ticket_no"] for r in api.get(reverse("ticket-list")).json()["results"]}
+    assert listed == electrical_nos
+
+
+def test_supervisors_hear_of_every_job(api, requester, three_jobs, nrb_hos, priorities):
+    """Each job waits to be assigned on its own, so each is announced."""
+    api.force_authenticate(requester)
+    _raise(api, three_jobs)
+    assert Notification.objects.filter(user=nrb_hos, event_type="ticket_created").count() == 3
+
+
+def test_one_bad_job_raises_nothing(api, requester, three_jobs, tap, msa, facility_types, priorities):
+    """All or nothing: half a card would leave the requester unsure what went in."""
+    elsewhere = factories.make_facility(msa, "Mombasa Block", facility_types["building"])
+    jobs = [three_jobs[0], _job(tap, elsewhere, "Room 1")]
+
+    api.force_authenticate(requester)
+    response = _raise(api, jobs)
+
+    assert response.status_code == 400
+    errors = response.json()["jobs"]
+    assert errors[0] == {}
+    assert "location" in errors[1]
+    assert not JobCard.objects.exists()
+    assert not Ticket.objects.exists()
+
+
+def test_a_card_needs_a_job(api, requester, priorities):
+    api.force_authenticate(requester)
+    response = _raise(api, [])
+    assert response.status_code == 400
+    assert "jobs" in response.json()
+
+
+def test_a_card_holds_a_bounded_number_of_jobs(api, requester, tap, hostel, priorities):
+    api.force_authenticate(requester)
+    jobs = [_job(tap, hostel, f"Room {n}") for n in range(MAX_JOBS_PER_CARD + 1)]
+    response = _raise(api, jobs)
+    assert response.status_code == 400
+    assert not Ticket.objects.exists()
+
+
+def test_a_retired_service_cannot_go_on_a_card(api, requester, tap, hostel, priorities):
+    tap.is_active = False
+    tap.save(update_fields=["is_active"])
+    api.force_authenticate(requester)
+    response = _raise(api, [_job(tap, hostel, "Room 1")])
+    assert response.status_code == 400
+    assert not Ticket.objects.exists()
+
+
+def test_every_job_needs_where_in_the_facility(api, requester, tap, hostel, priorities):
+    api.force_authenticate(requester)
+    response = _raise(api, [_job(tap, hostel, "  ")])
+    assert response.status_code == 400
+    assert "location" in response.json()["jobs"][0]
+
+
+def test_someone_without_a_campus_cannot_raise_one(api, three_jobs, priorities):
+    nowhere = factories.make_user("nowhere")
+    api.force_authenticate(nowhere)
+    assert _raise(api, three_jobs).status_code == 400
+
+
+def test_signing_in_is_required(api, three_jobs):
+    assert _raise(api, three_jobs).status_code == 401
+
+
+def test_a_list_row_says_which_card_it_came_on(
+    api, requester, three_jobs, nrb_electrical_ticket, priorities
+):
+    """A ticket raised alone has no card; one raised on a card names it."""
+    api.force_authenticate(requester)
+    card_no = _raise(api, three_jobs).json()["card_no"]
+
+    rows = api.get(reverse("ticket-list"), {"mine": "1"}).json()["results"]
+    by_no = {r["ticket_no"]: r["job_card_no"] for r in rows}
+    assert by_no[nrb_electrical_ticket.ticket_no] is None
+    assert {v for k, v in by_no.items() if k.startswith(card_no)} == {card_no}
+
+
+def test_searching_the_card_number_finds_every_job_on_it(api, requester, three_jobs, priorities):
+    api.force_authenticate(requester)
+    card_no = _raise(api, three_jobs).json()["card_no"]
+    rows = api.get(reverse("ticket-list"), {"mine": "1", "search": card_no}).json()["results"]
+    assert len(rows) == 3

@@ -19,17 +19,67 @@ from django.utils import timezone
 from apps.tickets.constants import LEVELS, PENDING_REASONS, STATUSES
 
 
+class JobCard(models.Model):
+    """One sheet from one requester listing several jobs, each its own Ticket.
+
+    The card carries who raised it, where, and how to reach them. Everything
+    that moves (status, assignee, clock, rating) stays on its tickets, so a
+    card has no state of its own: its progress is read off its jobs.
+    """
+
+    # Null only between the insert and the update that follows it, as on Ticket.
+    card_no = models.CharField(max_length=24, unique=True, null=True, blank=True)
+    raised_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="raised_job_cards",
+    )
+    requester_campus = models.ForeignKey(
+        "org.Campus",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    contact_phone = models.CharField(max_length=32, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        app_label = "tickets"
+        ordering = ["-created_at", "-id"]
+
+    def save(self, *args, **kwargs):
+        """Allocate the card number on the first save."""
+        if self.card_no:
+            return super().save(*args, **kwargs)
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+            self.card_no = f"JC-{self.requester_campus.code.upper()}-{self.pk:05d}"
+            super().save(update_fields=["card_no"])
+
+    def __str__(self):
+        return self.card_no or "JobCard (unsaved)"
+
+
 class Ticket(models.Model):
-    """A service request.
+    """A service request: one job, at one place, for one trade.
 
     No history and no derived figures on this row. Every change of state goes
-    through `tickets.lifecycle`, never a direct write from a view.
+    through `tickets.lifecycle`, never a direct write from a view. A ticket
+    raised on a job card is numbered `<card_no>/<n>`; one raised alone keeps
+    the `TKT-` number.
     """
 
     # Null only between the insert and the update that follows it: the number
     # is built from the pk, and an empty string would collide on the unique
     # index the moment two tickets were raised at once.
     ticket_no = models.CharField(max_length=24, unique=True, null=True, blank=True)
+    # The sheet this job was raised on, if any. Tickets raised alone have none.
+    job_card = models.ForeignKey(
+        JobCard,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="jobs",
+    )
     raised_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,

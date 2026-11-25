@@ -12,6 +12,7 @@ from apps.tickets.views import (
     EscalationPreviewView,
     EscalationRunView,
     EscalationStatusView,
+    JobCardCreateView,
     TicketAssignView,
     TicketAttachmentView,
     TicketClaimView,
@@ -30,6 +31,7 @@ urlpatterns = [
     path("escalations/", EscalationStatusView.as_view(), name="escalation-status"),
     path("escalations/preview/", EscalationPreviewView.as_view(), name="escalation-preview"),
     path("escalations/run/", EscalationRunView.as_view(), name="escalation-run"),
+    path("job-cards/", JobCardCreateView.as_view(), name="job-card-create"),
     path("tickets/", TicketListCreateView.as_view(), name="ticket-list"),
     path(
         "tickets/filter-options/",
