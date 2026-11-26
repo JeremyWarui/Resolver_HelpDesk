@@ -1,28 +1,46 @@
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
-import { ChevronDown } from 'lucide-react';
-import { RANGES, RANGE_KEYS, type RangeKey } from '@/constants/analytics';
+import { Check, ChevronDown } from 'lucide-react';
+import { RANGE_KEYS, fiscalPeriods, fyName, periodLabel, samePeriod, type ReportPeriod } from '@/constants/analytics';
 
 interface Props {
-  value: RangeKey;
-  onChange: (key: RangeKey) => void;
+  value: ReportPeriod;
+  onChange: (period: ReportPeriod) => void;
+  /** Also offer financial years and their quarters. */
+  fiscal?: boolean;
 }
 
 /** Picks the window a report is read over. */
-export default function RangeSelector({ value, onChange }: Props) {
+export default function RangeSelector({ value, onChange, fiscal = false }: Props) {
+  const item = (period: ReportPeriod, label = periodLabel(period)) => (
+    <DropdownMenuItem key={periodLabel(period)} onClick={() => onChange(period)} className="justify-between gap-4">
+      {label}
+      {samePeriod(period, value) && <Check className="h-3.5 w-3.5" />}
+    </DropdownMenuItem>
+  );
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm">
-          {RANGES[value].label} <ChevronDown className="ml-1 h-3 w-3" />
+          {periodLabel(value)} <ChevronDown className="ml-1 h-3 w-3" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {RANGE_KEYS.map((key) => (
-          <DropdownMenuItem key={key} onClick={() => onChange(key)}>
-            {RANGES[key].label}
-          </DropdownMenuItem>
-        ))}
+      <DropdownMenuContent align="end" className="max-h-[70vh] overflow-y-auto">
+        {fiscal && <DropdownMenuLabel className="text-xs text-muted-foreground">Rolling</DropdownMenuLabel>}
+        {RANGE_KEYS.map((key) => item({ kind: 'range', key }))}
+        {fiscal && fiscalPeriods().map((year) => {
+          const [whole, ...quarters] = year;
+          const fy = whole.kind === 'fiscal' ? whole.fy : 0;
+          return [
+            <DropdownMenuSeparator key={`sep-${fy}`} />,
+            <DropdownMenuLabel key={`label-${fy}`} className="text-xs text-muted-foreground">
+              Financial year {fyName(fy)}
+            </DropdownMenuLabel>,
+            item(whole, 'Whole year'),
+            ...quarters.map((q) => item(q, q.kind === 'fiscal' ? `Quarter ${q.quarter}` : periodLabel(q))),
+          ];
+        })}
       </DropdownMenuContent>
     </DropdownMenu>
   );

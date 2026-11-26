@@ -2,6 +2,7 @@
 `/analytics/` says for the same role and period."""
 
 import io
+import re
 from datetime import timedelta
 
 import pytest
@@ -9,6 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
 
+from apps.accounts.identity import display_name
 from apps.tickets.lifecycle import assign_ticket, rate_ticket, transition_status
 from tests import factories
 
@@ -46,7 +48,8 @@ def _workbook(api, user, **params):
 
 
 def _summary(wb):
-    return {row[0]: row[1] for row in wb["Summary"].iter_rows(values_only=True) if row and row[0]}
+    """The first sheet's label and value pairs: what the report covers, then its figures."""
+    return {row[0]: row[1] for row in wb.worksheets[0].iter_rows(values_only=True) if row and row[0]}
 
 
 def _sheet(wb, name):
@@ -88,11 +91,15 @@ def test_the_downloads_need_a_login(api):
 # ─── What each workbook holds ───────────────────────────────────────────────
 
 
-EVERY_CAMPUS_SHEETS = [
-    "Summary", "Tickets raised", "Facility Health", "Campuses", "Trades", "Trades by campus",
-    "Holds", "Tickets",
+SECTION_SHEETS = [
+    "1 Summary", "2 Status", "2 Priority", "3 Movement", "3 Live now", "3 On hold", "3 Waiting longest",
+    "4 Service delivered", "4 Tickets raised", "4 Facility Health", "5 Indicators",
 ]
-ONE_CAMPUS_SHEETS = ["Summary", "Tickets raised", "Facility Health", "Technicians", "Trades", "Holds", "Tickets"]
+EVERY_CAMPUS_SHEETS = SECTION_SHEETS + [
+    "6 Campuses", "6 Trades", "6 Trades by campus", "7 Attention", "8 Watchlist", "Tickets",
+]
+ONE_CAMPUS_SHEETS = SECTION_SHEETS + ["6 Technicians", "6 Trades", "7 Attention", "8 Watchlist", "Tickets"]
+TECHNICIAN_SHEETS = ["1 Overview", "2 Areas of work", "3 Jobs", "4 By trade", "5 On hold"]
 
 
 @pytest.mark.parametrize(
@@ -119,8 +126,9 @@ def test_a_technician_workbook_is_their_own_jobs_without_colleagues(
     factories.make_ticket(requester, nrb, electrical, assigned_to=colleague)
 
     wb = _workbook(api, nrb_electrician)
-    assert "By technician" not in wb.sheetnames and "By campus" not in wb.sheetnames
-    assert {t["Assigned to"] for t in _sheet(wb, "Tickets")} == {
+    assert wb.sheetnames == TECHNICIAN_SHEETS
+    assert _sheet(wb, "2 Areas of work") == [{"Trade": "Electrical", "Campus": "Nairobi"}]
+    assert {t["Assigned to"] for t in _sheet(wb, "3 Jobs")} == {
         f"{nrb_electrician.first_name} {nrb_electrician.last_name}".strip()
         or nrb_electrician.username
     }
@@ -150,7 +158,7 @@ def test_the_workbook_says_what_the_reports_page_says(api, nrb_electrician, work
             seconds=totals["resolution_seconds_avg"]
         )
 
-    rows = list(wb["By trade"].iter_rows(values_only=True))
+    rows = list(wb["4 By trade"].iter_rows(values_only=True))
     sheet = {r[0]: dict(zip(rows[0], r)) for r in rows[1:]}
     assert set(sheet) == {row["label"] for row in page["breakdown"]}
     for row in page["breakdown"]:
@@ -353,7 +361,7 @@ def test_a_supervisors_workbook_says_what_their_reports_page_says(
     wb = _workbook(api, user, days=30)
 
     _assert_workbook_matches(wb, page)
-    people = {r["Technician"]: r for r in _sheet(wb, "Technicians")}
+    people = {r["Technician"]: r for r in _sheet(wb, "6 Technicians")}
     mine = next(t for t in page["technicians"] if t["key"] == nrb_electrician.pk)
     assert people[mine["label"]]["Open now"] == 2  # two live, one of them overdue
     assert idle.pk in {t["key"] for t in page["technicians"]}
@@ -368,15 +376,13 @@ def test_a_supervisors_pdf_prints_the_pages_technician_figures(
     user = request.getfixturevalue(role)
     api.force_authenticate(user)
     page = api.get(reverse("analytics:overview"), {"days": 30}).json()
-    words = _pdf_words(api, user, monkeypatch, days=30)
+    _, tables = _pdf(api, user, monkeypatch, days=30)
 
-    # The name column is a paragraph; the table's own strings follow its last heading, row by row.
-    start = words.index("Time to resolve", words.index("Technicians")) + 2
-    assert len(page["technicians"]) == 2
-    for n, t in enumerate(page["technicians"]):
-        row = words[start + 5 * n:start + 5 * (n + 1)]
+    rows = _table(tables, "Technician")
+    assert len(page["technicians"]) == len(rows) == 2
+    for row, t in zip(rows, page["technicians"]):
         assert row == [
-            str(t["total"]), str(t["open_now"]), _cell_text(t["resolution_sla_pct"]),
+            t["label"], str(t["total"]), str(t["open_now"]), _cell_text(t["resolution_sla_pct"]),
             _duration_text(t["resolution_seconds_avg"]), _rating_text(t["rating_avg"]),
         ]
 
@@ -400,7 +406,7 @@ def _seconds(value):
 def _assert_workbook_matches(wb, page):
     """Every figure on every sheet, against the page's own envelope."""
     current, before = page["current"], page["previous"]
-    headline = {r["Figure"]: r for r in _sheet_from(wb, "Summary", "Figure") if r["Figure"]}
+    headline = {r["Figure"]: r for r in _sheet_from(wb, "1 Summary", "Figure") if r["Figure"]}
     assert headline["Raised"]["Value"] == current["total"]
     assert headline["Raised"]["Period before"] == before["total"]
     assert headline["Resolved"]["Value"] == current["settled"]
@@ -412,24 +418,24 @@ def _assert_workbook_matches(wb, page):
     assert headline["Time to resolve"]["Period before"] == _seconds(before["resolution_seconds_avg"])
     assert "Open right now" not in headline
     assert headline["Rating"]["Value"] == current["rating_avg"]
-    assert [(r["Reason"], r["On hold now"], r["By trade"]) for r in _sheet(wb, "Holds")] == [
+    assert [(r["Reason"], r["On hold now"], r["By trade"]) for r in _sheet(wb, "3 On hold")] == [
         (b["label"], b["total"], " · ".join(f"{t['label']} {t['total']}" for t in b["trades"]) or None)
         for b in page["bottlenecks"]
     ]
 
     if "technicians" in page:
-        assert _sheet(wb, "Technicians") == [
+        assert _sheet(wb, "6 Technicians") == [
             {"Technician": t["label"], "Jobs": t["total"], "Open now": t["open_now"],
              "Resolved on time": _pct(t["resolution_sla_pct"]), "Time to resolve": _seconds(t["resolution_seconds_avg"]),
              "Rating": t["rating_avg"]}
             for t in page["technicians"]
         ]
-        assert "Campuses" not in wb.sheetnames and "Trades by campus" not in wb.sheetnames
+        assert "6 Campuses" not in wb.sheetnames and "6 Trades by campus" not in wb.sheetnames
         page = {**page, "campuses": [], "trade_by_campus": None}
     else:
-        assert "Technicians" not in wb.sheetnames
+        assert "6 Technicians" not in wb.sheetnames
 
-    campuses = {r["Campus"]: r for r in _sheet(wb, "Campuses")} if page["campuses"] else {}
+    campuses = {r["Campus"]: r for r in _sheet(wb, "6 Campuses")} if page["campuses"] else {}
     assert set(campuses) == {c["label"] for c in page["campuses"]}
     for c in page["campuses"]:
         assert campuses[c["label"]] == {
@@ -439,23 +445,24 @@ def _assert_workbook_matches(wb, page):
             "Technicians": c["technicians"], "Jobs each": c["jobs_each"],
         }
 
-    assert _sheet(wb, "Trades") == [
-        {"Trade": t["label"], "Raised": t["total"], "Resolved on time": _pct(t["resolution_sla_pct"]), "Rating": t["rating_avg"]}
+    assert _sheet(wb, "6 Trades") == [
+        {"Trade": t["label"], "Raised": t["total"], "Settled": t["settled"],
+         "Resolved on time": _pct(t["resolution_sla_pct"]), "Rating": t["rating_avg"]}
         for t in page["trades"]
     ]
 
     grid = page["trade_by_campus"]
     if grid:
-        rows = {r["Campus"]: r for r in _sheet(wb, "Trades by campus")}
+        rows = {r["Campus"]: r for r in _sheet(wb, "6 Trades by campus")}
         for row in grid["rows"]:
             assert rows[row["campus"]] == {
                 "Campus": row["campus"], **{t: row["counts"].get(t, 0) for t in grid["trades"]}, "All": row["total"]}
         assert rows["All"] == {
             "Campus": "All", **{t: grid["totals"].get(t, 0) for t in grid["trades"]}, "All": grid["total"]}
 
-    assert [(r["Raised"], r["Settled"]) for r in _sheet(wb, "Tickets raised")] == [
+    assert [(r["Raised"], r["Settled"]) for r in _sheet(wb, "4 Tickets raised")] == [
         (p["total"], p["settled"]) for p in page["trend"]]
-    assert [(r["Building"], r["Faults"], r["Open now"]) for r in _sheet(wb, "Facility Health")] == [
+    assert [(r["Building"], r["Faults"], r["Open now"]) for r in _sheet(wb, "4 Facility Health")] == [
         (f["label"], f["total"], f["open_now"]) for f in page["facilities"]]
 
 
@@ -474,14 +481,13 @@ def _sheet_from(wb, name, heading):
 def test_the_managers_pdf_prints_the_pages_campus_figures(api, monkeypatch, manager, worked):
     api.force_authenticate(manager)
     page = api.get(reverse("analytics:overview"), {"days": 30}).json()
-    words = _pdf_words(api, manager, monkeypatch, days=30)
+    _, tables = _pdf(api, manager, monkeypatch, days=30)
 
-    # The name column is a paragraph; the table's own strings follow its last heading, row by row.
-    start = words.index("Jobs each") + 1
-    for n, c in enumerate(page["campuses"]):
-        row = words[start + 9 * n:start + 9 * (n + 1)]
-        assert row[:4] == [str(c["total"]), str(c["open_now"]), str(c["overdue"]), str(c["at_hod"])]
-        assert row[7] == str(c["technicians"]) and row[4] == _cell_text(c["resolution_sla_pct"])
+    rows = _table(tables, "Campus", "Raised")
+    assert [r[0] for r in rows] == [c["label"] for c in page["campuses"]]
+    for row, c in zip(rows, page["campuses"]):
+        assert row[1:5] == [str(c["total"]), str(c["open_now"]), str(c["overdue"]), str(c["at_hod"])]
+        assert row[8] == str(c["technicians"]) and row[5] == _cell_text(c["resolution_sla_pct"])
 
 
 def _cell_text(pct):
@@ -508,12 +514,12 @@ def test_the_manager_workbook_lists_facility_health_and_attention(
 
     wb = _workbook(api, manager, days=30)
 
-    (row,) = _sheet(wb, "Facility Health")
+    (row,) = _sheet(wb, "4 Facility Health")
     assert (row["Building"], row["Campus"], row["Faults"], row["By trade"]) == ("Wamalwa", "Nairobi", 3, "Electrical 3")
     assert row["Keeps coming back"] == "Faulty socket 3×"
     assert row["Suggests"] == "Electrical survey"
-    attention = [r for r in wb["Summary"].iter_rows(values_only=True) if r and r[0] == "Facility"]
-    assert attention and "Wamalwa" in attention[0][1]
+    attention = [r for r in _sheet(wb, "7 Attention") if r["About"] == "Facility"]
+    assert attention and "Wamalwa" in attention[0]["Point"]
 
 
 def test_a_campus_narrows_the_managers_downloads(api, manager, worked, nrb):
@@ -521,7 +527,7 @@ def test_a_campus_narrows_the_managers_downloads(api, manager, worked, nrb):
 
     assert _summary(wb)["Covers"] == "Nairobi campus"
     assert {t["Campus"] for t in _sheet(wb, "Tickets")} == {"Nairobi"}
-    assert [r["Campus"] for r in _sheet(wb, "Campuses")] == ["Nairobi"]
+    assert [r["Campus"] for r in _sheet(wb, "6 Campuses")] == ["Nairobi"]
     api.force_authenticate(manager)
     response = api.get(reverse(PDF), {"campus": nrb.pk})
     assert response.status_code == 200
@@ -540,24 +546,29 @@ def test_only_an_every_campus_report_takes_a_campus(api, request, worked, msa, r
     assert api.get(reverse(XLSX), {"campus": msa.pk}).status_code == 400
 
 
-EVERY_CAMPUS_PDF = ["Headline figures", "Needs your attention", "Tickets raised", "Facility Health", "Campuses",
-                    "Trades", "Trades by campus", "On hold now, by reason"]
-CAMPUS_TABLE_COLUMNS = {"Raised", "Resolved", "Resolved on time", "With HOD", "Jobs each"}
-ONE_CAMPUS_PDF = ["Headline figures", "Needs your attention", "Tickets raised", "Facility Health", "Technicians",
-                  "Trades", "On hold now, by reason"]
+QUARTERLY_SECTIONS = [
+    "1. EXECUTIVE SUMMARY", "2. WORK STATUS", "3. BACKLOG AND HOLDS", "4. WORK DONE",
+    "5. INDICATOR PERFORMANCE (SERVICE TARGETS)", None, "7. ATTENTION, CHALLENGES AND RECOMMENDATIONS",
+    "8. OVERDUE AND ESCALATION WATCHLIST", "9. APPROVAL",
+]
+EVERY_CAMPUS_PDF = [t or "6. CAMPUSES AND TRADES" for t in QUARTERLY_SECTIONS]
+ONE_CAMPUS_PDF = [t or "6. TECHNICIANS AND TRADES" for t in QUARTERLY_SECTIONS]
+CAMPUS_TABLE_COLUMNS = {"Raised", "Resolved on time", "With HOD", "Jobs per technician"}
 
 
 @pytest.mark.parametrize(
     "role, sections, words_present, absent",
     [
-        ("manager", EVERY_CAMPUS_PDF, CAMPUS_TABLE_COLUMNS, ("Trade performance",)),
-        ("admin_user", EVERY_CAMPUS_PDF, CAMPUS_TABLE_COLUMNS, ("Trade performance",)),
-        ("nrb_hos", ONE_CAMPUS_PDF, set(), ("Campuses", "Trades by campus", "Trade performance", "Where my jobs stand")),
-        ("nrb_hod", ONE_CAMPUS_PDF, set(), ("Campuses", "Trades by campus", "Trade performance", "Where my jobs stand")),
+        ("manager", EVERY_CAMPUS_PDF, CAMPUS_TABLE_COLUMNS | {"Campuses", "Trades by campus"},
+         ("6. TECHNICIANS AND TRADES", "Trade performance")),
+        ("admin_user", EVERY_CAMPUS_PDF, CAMPUS_TABLE_COLUMNS | {"Campuses", "Trades by campus"},
+         ("6. TECHNICIANS AND TRADES", "Trade performance")),
+        ("nrb_hos", ONE_CAMPUS_PDF, {"Technicians", "Trades"}, ("Campuses", "Trades by campus", "Trade performance")),
+        ("nrb_hod", ONE_CAMPUS_PDF, {"Technicians", "Trades"}, ("Campuses", "Trades by campus", "Trade performance")),
     ],
 )
 def test_a_pdf_follows_its_reports_page(api, monkeypatch, request, worked, role, sections, words_present, absent):
-    words = _pdf_words(api, request.getfixturevalue(role), monkeypatch)
+    words, _ = _pdf(api, request.getfixturevalue(role), monkeypatch)
 
     positions = [words.index(title) for title in sections]
     assert positions == sorted(positions)
@@ -566,47 +577,64 @@ def test_a_pdf_follows_its_reports_page(api, monkeypatch, request, worked, role,
         assert title not in words
 
 
-def _pdf_words(api, user, monkeypatch, **params):
-    """Every heading, cell and legend label the PDF is built from."""
-    from reportlab.graphics.charts import legends
+def _pdf(api, user, monkeypatch, **params):
+    """Every paragraph the PDF is built from, and every table as rows of cell text.
+
+    A cell that is a paragraph reads as its text; a drawn cell (a pill, a bar) as None.
+    """
+    from html import unescape
+
     from reportlab import platypus
 
-    words = []
+    words, tables = [], []
+
+    def text(cell):
+        if isinstance(cell, str):
+            return cell
+        if isinstance(cell, platypus.Paragraph):
+            return unescape(cell.text)
+        return None
 
     class Paragraph(platypus.Paragraph):
-        def __init__(self, text, *args, **kwargs):
-            words.append(text)
-            super().__init__(text, *args, **kwargs)
+        def __init__(self, markup, *args, **kwargs):
+            words.append(unescape(markup))
+            super().__init__(markup, *args, **kwargs)
 
     class Table(platypus.Table):
         def __init__(self, rows, *args, **kwargs):
-            words.extend(cell for row in rows for cell in row if isinstance(cell, str))
+            tables.append([[text(cell) for cell in row] for row in rows])
             super().__init__(rows, *args, **kwargs)
-
-    class Legend(legends.Legend):
-        def __setattr__(self, name, value):
-            if name == "colorNamePairs":
-                words.extend(label for _, label in value)
-            super().__setattr__(name, value)
 
     monkeypatch.setattr(platypus, "Paragraph", Paragraph)
     monkeypatch.setattr(platypus, "Table", Table)
-    monkeypatch.setattr(legends, "Legend", Legend)
     api.force_authenticate(user)
     response = api.get(reverse(PDF), params)
     assert response.status_code == 200 and response.content.startswith(b"%PDF")
-    return words
+    return words, tables
+
+
+def _table(tables, *headings):
+    """The body rows of the one table whose heading row starts with `headings`."""
+    (found,) = [t for t in tables if t and tuple(t[0][: len(headings)]) == headings]
+    return found[1:]
 
 
 def test_a_one_trade_technicians_pdf_has_no_trade_sections(
     api, monkeypatch, nrb_electrician, nrb_hos, nrb_electrical_ticket
 ):
     assign_ticket(nrb_electrical_ticket, nrb_electrician, nrb_hos)
-    words = _pdf_words(api, nrb_electrician, monkeypatch)
+    words, tables = _pdf(api, nrb_electrician, monkeypatch)
 
-    assert "Where my jobs stand" in words and "Finished" in words
-    for absent in ("Trade", "Trade performance", "Settled", "Avg resp."):
-        assert absent not in words
+    assert [w for w in words if w[:2] in {f"{n}." for n in range(1, 8)} and w.isupper()] == [
+        "1. OVERVIEW", "2. AREAS OF WORK", "3. JOBS IN THE PERIOD", "4. ACHIEVEMENTS AND OUTCOMES",
+        "5. CHALLENGES ENCOUNTERED", "6. RECOMMENDATIONS AND WAY FORWARD", "7. VERIFICATION",
+    ]
+    assert "1. Electrical at Nairobi campus." in words
+    (job,) = _table(tables, "Date", "Job")
+    assert job[1] == f"{nrb_electrical_ticket.ticket_no}: {nrb_electrical_ticket.service_item.name}"
+    assert "Trade performance" not in words
+    # Response time is how fast work is assigned, which is the HOS's figure.
+    assert "Time to respond" not in words
 
 
 def test_a_two_trade_technicians_pdf_keeps_its_trade_sections(
@@ -615,8 +643,212 @@ def test_a_two_trade_technicians_pdf_keeps_its_trade_sections(
     both = factories.make_technician("elec_and_plumb", nrb, [electrical, plumbing])
     assign_ticket(nrb_electrical_ticket, both, nrb_hos)
     assign_ticket(nrb_plumbing_ticket, both, nrb_hos)
-    words = _pdf_words(api, both, monkeypatch)
+    words, tables = _pdf(api, both, monkeypatch)
 
-    assert {"Where my jobs stand", "Trade", "Trade performance", "Finished"} <= set(words)
-    # Response time is how fast work is assigned, which is the HOS's figure.
+    assert "Trade performance" in words
+    assert {r[0] for r in _table(tables, "Trade", "Raised")} == {"Electrical", "Plumbing"}
     assert "Avg resp." not in words
+
+
+# ─── The quarterly report's sections ────────────────────────────────────────
+
+
+def _current_quarter():
+    from apps.analytics import metrics
+
+    now = timezone.now()
+    month = timezone.localtime(now, metrics.REPORT_TZ).month
+    return metrics.fy_of(now), (month - metrics.FY_START_MONTH) % 12 // 3 + 1
+
+
+def test_a_quarter_names_the_report_and_its_file(api, manager, worked):
+    fy, quarter = _current_quarter()
+    api.force_authenticate(manager)
+    response = api.get(reverse(XLSX), {"fy": fy, "quarter": quarter})
+    wb = load_workbook(io.BytesIO(response.content))
+
+    assert f'-fy{fy}-{(fy + 1) % 100:02d}-q{quarter}.xlsx"' in response["Content-Disposition"]
+    heading = [r[0] for r in wb["1 Summary"].iter_rows(max_row=4, values_only=True)]
+    assert heading[:3] == ["KENYA SCHOOL OF GOVERNMENT", "Administration Department, Maintenance Section",
+                           "QUARTERLY REPORT ON MAINTENANCE SERVICES"]
+    assert heading[3].startswith(f"Financial Year {fy}/{(fy + 1) % 100:02d}, Quarter {quarter} (")
+
+
+def test_a_running_quarter_says_its_figures_are_as_at_now(api, monkeypatch, manager, worked):
+    fy, quarter = _current_quarter()
+    words, _ = _pdf(api, manager, monkeypatch, fy=fy, quarter=quarter)
+    assert any(w.endswith("The quarter is still running.") for w in words)
+
+    words, _ = _pdf(api, manager, monkeypatch, fy=fy - 1)
+    assert "ANNUAL REPORT ON MAINTENANCE SERVICES" in words
+    assert not any("still running" in w for w in words)
+
+
+def _summary_text(wb):
+    """The paragraph under the Summary label on the first sheet."""
+    rows = [r[0] for r in wb.worksheets[0].iter_rows(values_only=True)]
+    return rows[rows.index("Summary") + 1]
+
+
+def test_the_summary_is_written_from_the_figures(api, manager, worked):
+    api.force_authenticate(manager)
+    now = api.get(reverse("analytics:overview")).json()["current"]
+    text = _summary_text(_workbook(api, manager))
+
+    assert text == _summary_text(_workbook(api, manager))
+    assert f"{now['total']} maintenance tickets were raised across every campus" in text
+    assert f"Right now {now['open_backlog']} tickets are open: {now['overdue']} overdue" in text
+    assert f"over {now['rating_count']} rating" in text
+
+
+def test_an_empty_period_says_nothing_was_raised(api, manager, nrb):
+    wb = _workbook(api, manager)
+    assert _summary_text(wb).startswith("No maintenance tickets were raised across every campus")
+
+
+def test_status_and_priority_total_the_tickets_raised(api, manager, worked):
+    wb = _workbook(api, manager)
+    raised = len(_sheet(wb, "Tickets"))
+    status = {r["Status"]: r["Tickets"] for r in _sheet(wb, "2 Status")}
+
+    assert status["Total"] == raised == 3
+    assert (status["Closed"], status["On hold"], status["Open"]) == (1, 1, 1)
+    assert {r["Priority"]: r["Tickets"] for r in _sheet(wb, "2 Priority")}["Total"] == raised
+
+
+def test_movement_and_live_work_are_the_metrics_figures(api, manager, worked):
+    from apps.analytics import metrics
+    from apps.tickets.scope import reporting_ticket_qs
+
+    wb = _workbook(api, manager)
+    moved = metrics.movement(reporting_ticket_qs(manager, "manager"), metrics.resolve_window({}))
+    rows = {r["In the period"]: r["Times"] for r in _sheet(wb, "3 Movement")}
+    assert (rows["Handed to a technician"], rows["Marked resolved"], rows["Closed"]) == (
+        moved["assigned"], moved["resolved"], moved["closed"]) == (2, 1, 1)
+    live = {r["Right now"]: r["Tickets"] for r in _sheet(wb, "3 Live now")}
+    assert (live["Waiting for a technician"], live["On hold"], live["Open now"]) == (1, 1, 2)
+
+
+def test_waiting_longest_puts_the_oldest_clock_first_and_says_what_it_waits_on(api, manager, worked):
+    _, held, waiting = worked
+    factories.age_ticket(waiting, days=3)
+    rows = _sheet(_workbook(api, manager), "3 Waiting longest")
+
+    assert [r["Ticket"] for r in rows] == [waiting.ticket_no, held.ticket_no]
+    assert rows[0]["Waiting on"] == "Assignment by the HOS" and rows[0]["Days"] == 3
+    assert rows[1]["Waiting on"] == "On hold: Material not in store"
+
+
+def test_the_watchlist_is_overdue_work_most_late_first(api, manager, requester, nrb, electrical, priorities,
+                                                       nrb_electrician):
+    def late(hours, **kwargs):
+        t = factories.make_ticket(requester, nrb, electrical, **kwargs)
+        type(t).objects.filter(pk=t.pk).update(resolution_due_at=timezone.now() - timedelta(hours=hours))
+        return t
+
+    slightly = late(2, status="in_progress", assigned_to=nrb_electrician)
+    badly = late(50, current_level="hod")
+    late(80, status="pending", pending_reason="material_not_in_store")  # a hold is never overdue
+    rows = _sheet(_workbook(api, manager), "8 Watchlist")
+
+    assert [r["Ticket"] for r in rows] == [badly.ticket_no, slightly.ticket_no]
+    assert (rows[0]["Days late"], rows[0]["Level"], rows[0]["With"]) == (2, "HOD", "Not assigned")
+    assert rows[1]["With"] == f"{nrb_electrician.first_name} {nrb_electrician.last_name}".strip() or \
+        nrb_electrician.username
+
+
+def test_the_indicators_read_the_period_and_the_year_to_date(api, manager, worked):
+    from apps.analytics import metrics
+    from apps.tickets.scope import reporting_ticket_qs
+
+    factories.age_ticket(worked[2], days=45)
+    window = metrics.resolve_window({"days": 30})
+    qs = reporting_ticket_qs(manager, "manager")
+    period, year = metrics.totals(qs, window), metrics.totals(qs, metrics.fy_to_date(window))
+    rows = {r["Code"]: r for r in _sheet(_workbook(api, manager, days=30), "5 Indicators")}
+
+    assert rows["M1"]["Target"] == pytest.approx(metrics.SLA_TARGET_PCT / 100)
+    assert rows["M1"]["Period"] == _pct(period["resolution_sla_pct"])
+    assert rows["M1"]["Financial year to date"] == _pct(year["resolution_sla_pct"])
+    assert rows["M2"]["Target"] == "Not set"
+    assert (rows["M6"]["Period"], rows["M6"]["Financial year to date"]) == (period["escalated"], year["escalated"])
+    assert rows["M4"]["Period"] == period["rating_avg"]
+
+
+@pytest.mark.parametrize("role", ["admin_user", "manager", "nrb_hos", "nrb_hod", "nrb_electrician"])
+def test_every_report_is_signed_off_by_the_hos_and_the_hod(api, monkeypatch, request, worked, role):
+    _, tables = _pdf(api, request.getfixturevalue(role), monkeypatch)
+    (sign_off,) = [t for t in tables if t and t[0][2:] == ["Name", "Signature", "Date"]]
+    assert [row[:2] for row in sign_off] == [
+        ["<b>Prepared by</b>", "Head of Section (HOS), Maintenance"],
+        ["<b>Approved by</b>", "Head of Department (HOD), Administration"],
+    ]
+
+
+def test_a_long_table_runs_on_across_pages_under_its_heading(
+    api, monkeypatch, manager, requester, nrb, electrical, priorities
+):
+    from reportlab import rl_config
+
+    from apps.analytics import export
+
+    for _ in range(40):
+        t = factories.make_ticket(requester, nrb, electrical)
+        type(t).objects.filter(pk=t.pk).update(resolution_due_at=timezone.now() - timedelta(hours=2))
+    monkeypatch.setattr(export, "WATCHLIST_ROWS", 40)
+    # Plain page streams, so the text printed on each page can be counted.
+    monkeypatch.setattr(rl_config, "pageCompression", 0)
+    api.force_authenticate(manager)
+    pdf = api.get(reverse(PDF)).content
+
+    # The watchlist splits rather than jumping whole, and its heading row repeats on the page it runs on to.
+    # "Days late" wraps in its narrow column, so its two words are drawn one above the other.
+    assert len(re.findall(rb"\(Days\) Tj T\*[^(]*\(late\) Tj", pdf)) >= 2
+
+
+def test_a_logo_in_place_is_printed(api, monkeypatch, tmp_path, manager, worked):
+    from PIL import Image as PilImage
+
+    from apps.analytics import export
+
+    logo = tmp_path / "ksg-logo.png"
+    PilImage.new("RGB", (120, 90), "#7F622C").save(logo)
+    monkeypatch.setattr(export, "LOGO", logo)
+    api.force_authenticate(manager)
+    response = api.get(reverse(PDF))
+    assert response.status_code == 200 and b"/Subtype /Image" in response.content
+
+
+@pytest.mark.parametrize("role", ["manager", "nrb_hos", "nrb_electrician"])
+def test_no_data_table_is_held_whole_on_one_page(api, monkeypatch, request, worked, role):
+    """Only the section band, the lines to write on and the sign-off are kept together; every
+    table of figures or tickets runs on across a page break."""
+    from reportlab import platypus
+
+    held = []
+
+    class KeepTogether(platypus.KeepTogether):
+        def __init__(self, flowables, *args, **kwargs):
+            held.extend(f for f in flowables if isinstance(f, platypus.Table))
+            super().__init__(flowables, *args, **kwargs)
+
+    monkeypatch.setattr(platypus, "KeepTogether", KeepTogether)
+    _pdf(api, request.getfixturevalue(role), monkeypatch)
+
+    def value(cell):
+        # A table holds a flowable cell as a one-item tuple.
+        return cell[0] if isinstance(cell, (list, tuple)) and len(cell) == 1 else cell
+
+    def kind(t):
+        cells = [[value(c) for c in row] for row in t._cellvalues]
+        first = getattr(cells[0][0], "text", cells[0][0])
+        if len(cells) == 1 and len(cells[0]) == 1 and str(first)[:2] in {f"{n}." for n in range(1, 10)}:
+            return "band"
+        if [getattr(c, "text", c) for c in cells[0][2:]] == ["Name", "Signature", "Date"]:
+            return "sign-off"
+        if all(len(row) == 2 and type(row[1]).__name__ == "WriteIn" for row in cells):
+            return "write-in"
+        return f"data: {[getattr(c, 'text', c) for c in cells[0]]}"
+
+    kinds = {kind(t) for t in held}
+    assert held and kinds <= {"band", "sign-off", "write-in"}, kinds

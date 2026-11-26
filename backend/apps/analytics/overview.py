@@ -70,7 +70,7 @@ def build(qs, window: dict, role: str = "manager", campus_ids=None) -> dict:
         ),
         "facilities": facility_rows,
         "trades": [
-            {k: row[k] for k in ("key", "label", "total", "resolution_sla_pct", "rating_avg")}
+            {k: row[k] for k in ("key", "label", "total", "settled", "resolution_sla_pct", "rating_avg")}
             for row in trade_rows
         ],
         "trend": metrics.trend(qs, window, window["bucket"]),
@@ -302,7 +302,7 @@ def _insights(campuses, campus_rows, trade_rows, cells, gaps, facilities, techni
             out.append({
                 "kind": "technician",
                 "text": f"{person['label']}: {person['total']} jobs, {person['resolution_sla_pct']:g}% on time, "
-                        f"the lowest of {len(measured_people)} technicians.",
+                        f"the lowest of {len(measured_people)} technicians with {CELL_MIN_TICKETS} or more jobs.",
             })
 
     if gaps:

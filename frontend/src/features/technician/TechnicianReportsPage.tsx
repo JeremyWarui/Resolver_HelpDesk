@@ -7,7 +7,7 @@ import HoldsPanel from '@/components/shared/data/HoldsPanel';
 import RangeSelector from '@/components/shared/data/RangeSelector';
 import ReportDownloads from '@/components/shared/data/ReportDownloads';
 import { useAnalytics } from '@/hooks/useAnalytics';
-import { RANGES, type RangeKey } from '@/constants/analytics';
+import { DEFAULT_PERIOD, periodParams, type ReportPeriod } from '@/constants/analytics';
 import { SCOPE_SUBTITLE } from '@/constants/roles';
 import { formatSeconds } from '@/utils/date';
 
@@ -18,9 +18,9 @@ import { formatSeconds } from '@/utils/date';
  * the same headline (`summary_rows` in `analytics/export.py`).
  */
 export default function TechnicianReportsPage() {
-  const [range, setRange] = useState<RangeKey>('month');
-  const { days, bucket } = RANGES[range];
-  const params = { days, bucket };
+  const [period, setPeriod] = useState<ReportPeriod>(DEFAULT_PERIOD);
+  const params = periodParams(period);
+  const { bucket } = params;
 
   const { data, loading } = useAnalytics(params);
   // A trade pie for one trade is a whole circle; it is shown only when the period's
@@ -89,7 +89,7 @@ export default function TechnicianReportsPage() {
         <p className="text-sm text-muted-foreground">{SCOPE_SUBTITLE.technician}</p>
         <div className="flex flex-wrap items-center gap-2">
           <ReportDownloads role="technician" params={params} />
-          <RangeSelector value={range} onChange={setRange} />
+          <RangeSelector value={period} onChange={setPeriod} fiscal />
         </div>
       </div>
 

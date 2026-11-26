@@ -345,7 +345,7 @@ def test_the_insights_name_the_weakest_technician_for_a_supervisor(
     texts = [i["text"] for i in _get(api, nrb_hos, days=30)["insights"] if i["kind"] == "technician"]
 
     name = next(r["label"] for r in _get(api, nrb_hos, days=30)["technicians"] if r["key"] == nrb_electrician.pk)
-    assert texts == [f"{name}: 10 jobs, 40% on time, the lowest of 2 technicians."]
+    assert texts == [f"{name}: 10 jobs, 40% on time, the lowest of 2 technicians with 10 or more jobs."]
 
 
 def test_no_technician_is_named_when_everyone_meets_the_target(

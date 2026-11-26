@@ -12,7 +12,7 @@ import ReportDownloads from '@/components/shared/data/ReportDownloads';
 import FacilityPatternTable from '@/components/shared/data/FacilityPatternTable';
 import { useOverview } from '@/hooks/useAnalytics';
 import { useCampuses } from '@/hooks/useOrganizations';
-import { RANGES, type RangeKey } from '@/constants/analytics';
+import { DEFAULT_PERIOD, periodParams, type ReportPeriod } from '@/constants/analytics';
 import type { OverviewEnvelope, OverviewInsight } from '@/types';
 import { belowTarget, formatPct as pct } from '@/utils/format';
 import { EVERY_CAMPUS_ROLES, SCOPE_SUBTITLE } from '@/constants/roles';
@@ -36,11 +36,12 @@ const KIND_LABEL: Record<OverviewInsight['kind'], { text: string; tone: string }
  */
 export default function OverviewReportsPage({ role }: { role: 'admin' | 'manager' | 'hod' | 'hos' }) {
   const everyCampus = EVERY_CAMPUS_ROLES.includes(role);
-  const [range, setRange] = useState<RangeKey>('month');
+  const [period, setPeriod] = useState<ReportPeriod>(DEFAULT_PERIOD);
   const [campus, setCampus] = useState<number | null>(null);
-  const { days, bucket } = RANGES[range];
+  const params = periodParams(period);
+  const { bucket } = params;
   const { campuses } = useCampuses({ enabled: everyCampus });
-  const { data, loading, error } = useOverview({ days, bucket, ...(campus ? { campus } : {}) });
+  const { data, loading, error } = useOverview({ ...params, ...(campus ? { campus } : {}) });
 
   return (
     <div className="flex-1 overflow-y-auto bg-muted/30 p-3 sm:p-4 space-y-4">
@@ -62,8 +63,8 @@ export default function OverviewReportsPage({ role }: { role: 'admin' | 'manager
               </SelectContent>
             </Select>
           )}
-          <RangeSelector value={range} onChange={setRange} />
-          <ReportDownloads role={role} params={{ days, bucket, campus: campus ?? undefined }} />
+          <RangeSelector value={period} onChange={setPeriod} fiscal />
+          <ReportDownloads role={role} params={{ ...params, campus: campus ?? undefined }} />
         </div>
       </div>
 

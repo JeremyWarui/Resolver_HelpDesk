@@ -22,7 +22,7 @@ export function useAnalytics(params?: AnalyticsParams, options?: { enabled?: boo
 /** The Reports overview of the manager, HOD or HOS for a period; the manager's optionally for one campus. */
 export function useOverview(params: OverviewParams) {
   const { data, isLoading, error } = useQuery<OverviewEnvelope>({
-    queryKey: ['analytics', 'overview', params.days, params.bucket, params.campus ?? null],
+    queryKey: ['analytics', 'overview', params.days ?? null, params.fy ?? null, params.quarter ?? null, params.bucket, params.campus ?? null],
     queryFn: () => getOverview(params),
     staleTime: 2 * 60 * 1000,
   });

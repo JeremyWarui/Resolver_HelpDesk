@@ -6,6 +6,9 @@ export interface AnalyticsParams {
   date_from?: string;
   date_to?: string;
   days?: number;
+  /** A financial year, by the year it starts, and optionally a quarter of it (1 to 4). Wins over days and dates. */
+  fy?: number;
+  quarter?: number;
   /** One or two of: trade, facility, campus, technician, status. */
   group_by?: string;
   bucket?: Bucket;
@@ -90,6 +93,8 @@ export interface AnalyticsEnvelope {
 
 export interface OverviewParams {
   days?: number;
+  fy?: number;
+  quarter?: number;
   bucket?: Bucket;
   /** A campus id: every section narrows to it. */
   campus?: number;
@@ -151,7 +156,7 @@ export interface OverviewEnvelope {
   previous: PeriodBefore;
   insights: OverviewInsight[];
   facilities: OverviewFacility[];
-  trades: { key: number; label: string; total: number; resolution_sla_pct: number | null; rating_avg: number | null }[];
+  trades: { key: number; label: string; total: number; settled: number; resolution_sla_pct: number | null; rating_avg: number | null }[];
   /** The manager's: every campus. */
   campuses?: OverviewCampus[];
   trade_by_campus?: {

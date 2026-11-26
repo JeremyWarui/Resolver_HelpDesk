@@ -61,7 +61,7 @@ function FeedbackTab({ role }: { role: UserRole }) {
         <p className="text-sm text-muted-foreground">
           {SUBTITLES[role] ?? 'Submitted ratings and comments'}
         </p>
-        <RangeSelector value={range} onChange={pickRange} />
+        <RangeSelector value={{ kind: 'range', key: range }} onChange={(p) => p.kind === 'range' && pickRange(p.key)} />
       </div>
 
       <div className="grid grid-cols-1 items-start gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">

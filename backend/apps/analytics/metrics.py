@@ -61,6 +61,11 @@ BUCKETS = {"day": TruncDay, "week": TruncWeek, "month": TruncMonth}
 # not in UTC; the exports print times in it too.
 REPORT_TZ = ZoneInfo("Africa/Nairobi")
 
+# Kenya's financial year runs 1 July to 30 June, in four quarters from July.
+FY_START_MONTH = 7
+# The earliest financial year a report may ask for.
+FIRST_FY = 2000
+
 DEFAULT_DAYS = 30
 MAX_DAYS = 3650
 
@@ -92,6 +97,7 @@ DIMENSIONS = {
     "service_item": (F("service_item__id"), F("service_item__name"), None),
     "technician": (F("assigned_to__id"), _TECHNICIAN_NAME, "assigned_to"),
     "status": (F("status"), F("status"), None),
+    "priority": (F("priority__rank"), F("priority__name"), None),
 }
 
 
@@ -114,19 +120,65 @@ def _days(value) -> int:
         return DEFAULT_DAYS
 
 
+def fy_of(moment) -> int:
+    """The financial year a moment falls in, named by the year it starts: 2026 for 2026/27."""
+    local = timezone.localtime(moment, REPORT_TZ)
+    return local.year if local.month >= FY_START_MONTH else local.year - 1
+
+
+def fy_bounds(fy: int, quarter=None):
+    """The first and last instant of a financial year, or of one of its quarters, in Kenyan time."""
+    first, months = (0, 12) if quarter is None else ((quarter - 1) * 3, 3)
+    start_month = FY_START_MONTH - 1 + first
+    end_month = start_month + months
+    start = datetime(fy + start_month // 12, start_month % 12 + 1, 1, tzinfo=REPORT_TZ)
+    end = datetime(fy + end_month // 12, end_month % 12 + 1, 1, tzinfo=REPORT_TZ)
+    return start, end - timedelta(microseconds=1)
+
+
+def _fiscal_period(params, now):
+    """The `?fy=` year, and `?quarter=` within it, as a period; None unless both are good.
+
+    A period that has not started yet is not one.
+    """
+    fy, quarter = params.get("fy"), params.get("quarter")
+    if not (isinstance(fy, str | int) and str(fy).isdigit()):
+        return None
+    fy = int(fy)
+    if quarter in (None, ""):
+        quarter = None
+    elif str(quarter) in ("1", "2", "3", "4"):
+        quarter = int(quarter)
+    else:
+        return None
+    if not FIRST_FY <= fy <= fy_of(now):
+        return None
+    start, end = fy_bounds(fy, quarter)
+    if start > now:
+        return None
+    return {"fy": fy, "quarter": quarter, "from": start, "to": end}
+
+
 def resolve_window(params) -> dict:
     """The period being reported on, and how finely a trend over it is cut.
+
+    `?fy=` (with `?quarter=` 1 to 4) wins, then `date_from` with `date_to`, then
+    `days`. A financial period still running is counted up to now; the full
+    period stays under `window["period"]` for the report's title.
 
     Every bad value falls back to the default window rather than raising. These
     arrive straight off the query string, and a client should not be able to
     500 the page by typing a date wrong.
     """
+    now = timezone.now()
+    period = _fiscal_period(params, now)
     date_from = _aware(params.get("date_from"))
     date_to = _aware(params.get("date_to"))
-    if date_from and date_to and date_from <= date_to:
+    if period:
+        window = {"from": period["from"], "to": min(period["to"], now), "period": period}
+    elif date_from and date_to and date_from <= date_to:
         window = {"from": date_from, "to": date_to}
     else:
-        now = timezone.now()
         window = {"from": now - timedelta(days=_days(params.get("days"))), "to": now}
 
     bucket = params.get("bucket")
@@ -146,6 +198,12 @@ def previous_window(window: dict) -> dict:
         "to": window["from"] - timedelta(microseconds=1),
         "bucket": window["bucket"],
     }
+
+
+def fy_to_date(window: dict) -> dict:
+    """From the start of the window's financial year to the end of the window."""
+    fy = window["period"]["fy"] if "period" in window else fy_of(window["to"])
+    return {"from": fy_bounds(fy)[0], "to": window["to"], "bucket": window["bucket"]}
 
 
 def before(qs, window) -> dict:
@@ -338,6 +396,35 @@ def group(qs, window: dict, dimensions) -> list:
         # bucket first is what a chart and a table both want anyway.
         .order_by("-total")
     ]
+
+
+# The trail events `movement` counts, in the order a report lists them.
+MOVEMENT_EVENTS = ("assigned", "reassigned", "resolved", "reopened", "closed", "escalated_hos", "escalated_hod")
+
+
+def movement(qs, window: dict) -> dict:
+    """How often each thing happened to the work in the window, from the trail.
+
+    By when it happened, whenever the ticket was raised, so a job raised last
+    quarter and resolved in this one counts here. An escalation counts under
+    the level it reached.
+    """
+    rows = (
+        TicketLog.objects.filter(
+            ticket__in=qs.order_by().values("pk"),
+            created_at__gte=window["from"],
+            created_at__lte=window["to"],
+        )
+        .values("event_type", "to_value")
+        .annotate(n=Count("id"))
+        .order_by()
+    )
+    counts = dict.fromkeys(MOVEMENT_EVENTS, 0)
+    for row in rows:
+        key = f"escalated_{row['to_value']}" if row["event_type"] == "escalated" else row["event_type"]
+        if key in counts:
+            counts[key] += row["n"]
+    return counts
 
 
 def bottlenecks(qs) -> list:
