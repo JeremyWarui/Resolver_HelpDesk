@@ -39,8 +39,8 @@ interface NavItem {
   icon: React.ElementType;
   /** Which live count to append to the label, if any. */
   count?: SidebarCount;
-  /** Opens the ticket wizard instead of routing to a section. */
-  opensWizard?: boolean;
+  /** Opens the request sheet instead of routing to a section. */
+  opensSheet?: boolean;
   /** A tab of another section: routed and rendered, but not listed in the
    *  sidebar, which marks `parent` instead and names the header after it. */
   parent?: string;
@@ -61,6 +61,9 @@ interface RoleNav {
 /** The account's own raised tickets, which every staff role has beside its workspace. */
 const MY_REQUESTS: NavItem = { id: 'myRequests', path: 'my-requests', label: 'My Requests', icon: Inbox, account: true };
 
+/** One job card the account sent, at `cards/<card number>`, under the list it belongs to. */
+const card = (parent: string): NavItem => ({ id: 'card', path: 'cards', label: 'Job card', icon: ClipboardList, parent });
+
 /** The HOS and the HOD read the same sections; scope is what differs, and the server decides it. */
 const SUPERVISOR_ITEMS: NavItem[] = [
   { id: 'dashboard',   path: '',            label: 'Dashboard',    icon: LayoutDashboard },
@@ -73,6 +76,7 @@ const SUPERVISOR_ITEMS: NavItem[] = [
   { id: 'feedback',    path: 'feedback',    label: 'Feedback',     icon: MessageSquare },
   { id: 'notifications', path: 'notifications', label: 'Notifications', icon: Bell, count: 'notifications' },
   MY_REQUESTS,
+  card('myRequests'),
   // A bulk action's result, for the R6 visual spec. Never built.
   ...(import.meta.env.DEV ? [{ id: 'bulkResult', path: 'bulk-result', label: 'Tickets', icon: ClipboardList, parent: 'tickets' }] : []),
 ];
@@ -82,8 +86,9 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
     items: [
       { id: 'dashboard',    path: '',        label: 'Dashboard',  icon: LayoutDashboard },
       { id: 'userTickets',  path: 'tickets', label: 'My Tickets', icon: ClipboardList, desktopOnly: true },
-      { id: 'submitTicket', path: 'new',     label: 'New Ticket', icon: PlusCircle, opensWizard: true },
+      { id: 'submitTicket', path: 'new',     label: 'New Ticket', icon: PlusCircle, opensSheet: true },
       { id: 'notifications', path: 'notifications', label: 'Notifications', icon: Bell, count: 'notifications' },
+      card('userTickets'),
     ],
     search: 'userTickets',
   },
@@ -99,6 +104,7 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
       { id: 'feedback',        path: 'feedback',  label: 'My Feedback',      icon: MessageSquare },
       { id: 'notifications', path: 'notifications', label: 'Notifications', icon: Bell, count: 'notifications' },
       MY_REQUESTS,
+      card('myRequests'),
       // The empty, loading and error states side by side, for the R7 visual spec. Never built.
       ...(import.meta.env.DEV ? [{ id: 'states', path: 'states', label: 'My Jobs', icon: Wrench, parent: 'dashboard' }] : []),
     ],
@@ -127,6 +133,7 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
       { id: 'feedback',    path: 'feedback',    label: 'Feedback',    icon: MessageSquare },
       { id: 'notifications', path: 'notifications', label: 'Notifications', icon: Bell, count: 'notifications' },
       MY_REQUESTS,
+      card('myRequests'),
     ],
     subtitle: 'Manager Portal',
     search: 'tickets',
@@ -145,6 +152,7 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
       { id: 'system-feedback', path: 'system-feedback', label: 'System Feedback', icon: MessagesSquare, count: 'systemFeedback' },
       { id: 'notifications', path: 'notifications', label: 'Notifications', icon: Bell, count: 'notifications' },
       MY_REQUESTS,
+      card('myRequests'),
     ],
     search: 'tickets',
   },

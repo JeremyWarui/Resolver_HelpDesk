@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { login, uniqueSuffix, USERS, PLUMBING, NRB_OFFICE_BLOCK, API, authHeaders, jobRows, openSearched } from './helpers';
+import { login, uniqueSuffix, USERS, PLUMBING, NRB_OFFICE_BLOCK, API, authHeaders, jobRows, openSearched, startRequest, fillFacility, sendRequest } from './helpers';
 
 // The path the whole product exists to serve: a requester raises a ticket
 // through the wizard, the technician it routes to claims it and works it, and
@@ -55,60 +55,32 @@ const EVIDENCE_NAME = 'evidence.png';
 test('a requester raises a plumbing ticket with an office-block location', async ({ page }) => {
   await login(page, USERS.requester);
 
-  await page.getByRole('button', { name: 'New Ticket' }).first().click();
-  const wizard = page.getByRole('dialog');
+  // A kind of work, then a facility off the register and where in it, the fault and a photo.
+  const plumbing = await startRequest(page, PLUMBING.trade);
+  await fillFacility(page, plumbing, 0, 'Office', NRB_OFFICE_BLOCK, [[1, PLUMBING.item, `Floor 2 Room ${suffix.slice(-3)}`, DESCRIPTION]]);
 
-  // ── Step 1: trade, then facility, then the fault ──────────────────────────
-  await wizard.getByRole('button', { name: PLUMBING.trade }).click();
-  // A location is a facility off the register plus where in it.
-  await wizard.getByRole('button', { name: 'Office' }).click();
-  await wizard.getByRole('combobox').last().click();
-  await page.getByRole('option', { name: NRB_OFFICE_BLOCK }).click();
-  await wizard.getByRole('button', { name: PLUMBING.item }).click();
-  await wizard.getByRole('button', { name: 'Next' }).click();
-
-  // ── Step 2: where in it, the description and a photo ──────────────────────
-  await wizard.getByLabel('Where in it').fill(`Floor 2, Room ${suffix.slice(-3)}`);
-  await wizard.getByPlaceholder('Describe the fault — what is wrong, and since when…').fill(DESCRIPTION);
-
-  // The uploader stages the file; the request goes out after the ticket exists.
-  // The assertion that matters is the POST below, not the file row.
-  await wizard.locator('input[type="file"]').setInputFiles({
+  // The photo is held on the sheet; the request goes out after the ticket exists.
+  // The assertion that matters is the POST below, not the button.
+  await plumbing.getByLabel('Photo file for row 1').setInputFiles({
     name: EVIDENCE_NAME,
     mimeType: 'image/png',
     buffer: EVIDENCE_PNG,
   });
-  await expect(wizard.getByText(EVIDENCE_NAME)).toBeVisible();
-  await wizard.getByRole('button', { name: 'Add to job card' }).click();
+  await expect(plumbing.getByRole('button', { name: 'Photos for row 1: 1' })).toBeVisible();
 
-  // ── Step 3: the job card, with the contact number, and submit ─────────────
-  await expect(wizard.getByText(PLUMBING.item)).toBeVisible();
-  await wizard.getByPlaceholder('0712 345 678').fill('0712 345 678');
-
-  const created = page.waitForResponse(
-    (r) =>
-      /\/job-cards\/$/.test(new URL(r.url()).pathname) &&
-      r.request().method() === 'POST' &&
-      r.ok(),
-  );
   const uploaded = page.waitForResponse(
-    (r) =>
-      r.url().includes('/attachments/') && r.request().method() === 'POST' && r.ok(),
+    (r) => r.url().includes('/attachments/') && r.request().method() === 'POST' && r.ok(),
   );
-  await wizard.getByRole('button', { name: /Submit job card/ }).click();
-  const body = await (await created).json();
-  expect((await uploaded).status(), 'the staged file must actually be uploaded').toBe(201);
+  const card = await sendRequest(page);
+  expect((await uploaded).status(), 'the photo must actually be uploaded').toBe(201);
 
   // Create answers the card and each job's `{id, ticket_no}` and nothing
-  // else — deliberately, so the caller refetches through the scoped read path
-  // rather than trusting a write response. That the ticket opens unassigned is
-  // asserted in the next test, where the Claim button only renders for
-  // `open` + no assignee.
-  ticketNo = body.jobs[0].ticket_no;
-  ticketId = body.jobs[0].id;
+  // else, so the caller refetches through the scoped read path rather than
+  // trusting a write response. That the ticket opens unassigned is asserted in
+  // the next test, where the Claim button only renders for `open` + no assignee.
+  ticketNo = card.jobs[0].ticket_no;
+  ticketId = card.jobs[0].id;
   expect(ticketNo, 'the backend must allocate a ticket number').toBeTruthy();
-
-  await expect(wizard.getByText('Request submitted')).toBeVisible();
 });
 
 test('the ticket reaches the plumbing technician at that campus', async ({ page }) => {
@@ -170,10 +142,8 @@ test('the assignee resolves it, and the requester sees it resolved', async ({ pa
   await sheet.getByRole('button', { name: /^Resolve( only)?$/ }).click();
   await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Resolved');
 
-  // And the requester sees the result — the half that matters to them. Read it
-  // off the list row rather than opening the ticket: resolved work waiting on
-  // the requester raises a "Rate resolution" prompt, which intercepts the
-  // click on the dashboard.
+  // And the requester sees the result, the half that matters to them, on the
+  // list row.
   await login(page, USERS.requester);
   const row = await myTicketRow(page);
   await expect(row.getByText('Resolved')).toBeVisible();
@@ -187,20 +157,18 @@ test('the assignee resolves it, and the requester sees it resolved', async ({ pa
   await page.keyboard.press('Escape');
   await expect(detail).toBeHidden();
 
-  // Rating is the requester's half of the lifecycle: feedback, then close.
-  // The Actions cell keys on `has_feedback`, which list rows carry; `feedback`
-  // is on the detail shape alone.
-  await expect(row.getByRole('button', { name: 'Rate & close' })).toBeVisible();
-  await row.getByRole('button', { name: 'Rate & close' }).click();
-
-  const rating = page.getByRole('dialog').filter({ hasText: 'Rate resolution' });
-  await rating.getByLabel('4 stars').click();
-  await rating.getByRole('button', { name: 'Submit & close ticket' }).click();
-  await expect(rating).toBeHidden({ timeout: 20_000 });
+  // Rating is the requester's half of the lifecycle: one press of the stars
+  // rates it and closes it. The cell keys on `has_feedback`, which list rows
+  // carry; `feedback` is on the detail shape alone.
+  const stars = row.getByRole('radiogroup', { name: `Rate ${ticketNo}` });
+  await expect(stars.getByRole('radio')).toHaveCount(5);
+  const rated = page.waitForResponse((r) => r.url().includes('/feedback/') && r.request().method() === 'POST');
+  await stars.getByRole('radio', { name: '4 stars' }).click();
+  expect((await rated).ok(), 'the rating must be accepted').toBeTruthy();
 
   const ratedRow = page.getByRole('row').filter({ hasText: ticketNo });
   await expect(ratedRow.getByText('Closed')).toBeVisible({ timeout: 20_000 });
-  await expect(ratedRow.getByRole('button', { name: 'Rate & close' })).toHaveCount(0);
+  await expect(ratedRow.getByRole('radiogroup')).toHaveCount(0);
 });
 
 test('a technician at the same campus but a different trade cannot see it', async ({ request }) => {

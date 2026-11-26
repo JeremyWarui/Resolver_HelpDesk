@@ -1,62 +1,35 @@
 import { test, expect } from '@playwright/test';
-import { login, uniqueSuffix, USERS, PLUMBING, CARPENTRY, NRB_OFFICE_BLOCK } from './helpers';
+import { login, USERS, PLUMBING, CARPENTRY, NRB_OFFICE_BLOCK, startRequest, fillFacility, sendRequest } from './helpers';
 
-// One job card, three jobs: a leaking tap in two rooms of the same block, and
-// a door in a third. Each job is a ticket numbered under the card, routed to
-// its own trade.
-test('a requester raises several jobs on one job card', async ({ page }) => {
-  const suffix = uniqueSuffix();
+// One job card, three jobs: a leaking tap named in two rooms of the same block,
+// which is two jobs, and a door in a third. Each job is a ticket numbered under
+// the card and routed to its own trade, and the card page follows them all.
+test('a requester raises several jobs on one job card, and follows them on it', async ({ page }) => {
+  const room = 100 + (Date.now() % 800);
   await login(page, USERS.requester);
-  await page.getByRole('button', { name: 'New Ticket' }).first().click();
-  const wizard = page.getByRole('dialog');
 
-  // ── Job 1: trade, facility, fault; then where in it ───────────────────────
-  await wizard.getByRole('button', { name: PLUMBING.trade }).click();
-  await wizard.getByRole('button', { name: 'Office' }).click();
-  await wizard.getByRole('combobox').last().click();
-  await page.getByRole('option', { name: NRB_OFFICE_BLOCK }).click();
-  await wizard.getByRole('button', { name: PLUMBING.item }).click();
-  await wizard.getByRole('button', { name: 'Next' }).click();
-  await wizard.getByLabel('Where in it').fill(`Room 1${suffix.slice(-2)}`);
-  await wizard.getByPlaceholder('Describe the fault — what is wrong, and since when…').fill('E2E card — tap drips all night');
-  await wizard.getByRole('button', { name: 'Add to job card' }).click();
+  const plumbing = await startRequest(page, PLUMBING.trade);
+  await fillFacility(page, plumbing, 0, 'Office', NRB_OFFICE_BLOCK, [[1, PLUMBING.item, `Room ${room}, ${room + 1}`, 'E2E card: tap drips all night']]);
+  await expect(plumbing.getByText('2 jobs', { exact: true })).toBeVisible();
 
-  // ── Job 2: the same fault in another room asks only for the room ──────────
-  await wizard.getByRole('button', { name: 'Same issue, another room' }).click();
-  const where = wizard.getByLabel('Where in it');
-  await expect(where).toHaveValue('');
-  await expect(where).toBeFocused();
-  await expect(wizard.getByPlaceholder('Describe the fault — what is wrong, and since when…'))
-    .toHaveValue('E2E card — tap drips all night');
-  await where.fill(`Room 2${suffix.slice(-2)}`);
-  await wizard.getByRole('button', { name: 'Add to job card' }).click();
+  const sheet = page.getByRole('dialog', { name: 'New request' });
+  await sheet.getByRole('button', { name: `Add ${CARPENTRY.trade}` }).click();
+  const carpentry = sheet.getByRole('region', { name: CARPENTRY.trade });
+  await fillFacility(page, carpentry, 0, 'Office', NRB_OFFICE_BLOCK, [[1, CARPENTRY.item, 'Main entrance', 'E2E card: door drags on the floor']]);
+  await expect(sheet.locator('footer')).toContainText(`3 jobs · 1 facility · goes to ${PLUMBING.trade}, ${CARPENTRY.trade}`);
 
-  // ── Job 3: another trade; the facility carries over from the last job ─────
-  await wizard.getByRole('button', { name: 'Add another job' }).click();
-  await expect(wizard.getByText('Adding job 3')).toBeVisible();
-  await wizard.getByRole('button', { name: 'Change' }).click();
-  await wizard.getByRole('button', { name: CARPENTRY.trade }).click();
-  await wizard.getByRole('button', { name: CARPENTRY.item }).click();
-  await wizard.getByRole('button', { name: 'Next' }).click();
-  await wizard.getByLabel('Where in it').fill('Ground floor, main entrance');
-  await wizard.getByPlaceholder('Describe the fault — what is wrong, and since when…').fill('E2E card — door drags on the floor');
-  await wizard.getByRole('button', { name: 'Add to job card' }).click();
+  const card = await sendRequest(page);
+  expect(card.card_no).toMatch(/^JC-NRB-\d{5}$/);
+  expect(card.jobs.map((j) => j.ticket_no)).toEqual([`${card.card_no}/1`, `${card.card_no}/2`, `${card.card_no}/3`]);
 
-  await expect(wizard.getByText('Jobs on this card')).toContainText('(3)');
-  await expect(wizard.getByText('1 facility · 2 trades')).toBeVisible();
+  const sent = page.getByRole('dialog', { name: 'Request sent' });
+  await expect(sent.getByRole('listitem')).toHaveText([/Plumbing · 2 jobs/, /Carpentry · 1 job/]);
 
-  const created = page.waitForResponse(
-    (r) => /\/job-cards\/$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST' && r.ok(),
-  );
-  await wizard.getByRole('button', { name: 'Submit job card (3 jobs)' }).click();
-  const body = await (await created).json();
-
-  expect(body.card_no).toMatch(/^JC-NRB-\d{5}$/);
-  expect(body.jobs.map((j: { ticket_no: string }) => j.ticket_no)).toEqual([
-    `${body.card_no}/1`,
-    `${body.card_no}/2`,
-    `${body.card_no}/3`,
-  ]);
-  await expect(wizard.getByText('Request submitted')).toBeVisible();
-  await expect(wizard.getByText(body.card_no)).toBeVisible();
+  // The card page: every job on it, each its own row under its kind of work.
+  await sent.getByRole('button', { name: 'Open job card' }).click();
+  await expect(page).toHaveURL(new RegExp(`/user/cards/${card.card_no}$`));
+  await expect(page.locator('header h1')).toHaveText(card.card_no);
+  await expect(page.getByText('0 of 3 done')).toBeVisible();
+  await expect(page.getByRole('table', { name: `${PLUMBING.trade} jobs` }).getByRole('row')).toHaveCount(2);
+  await expect(page.getByRole('table', { name: `${CARPENTRY.trade} jobs` }).getByRole('row')).toHaveCount(1);
 });

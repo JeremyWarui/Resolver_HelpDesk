@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 // Types shared by the component layer: permissions, filter pills and the
 // notification feed.
 
@@ -17,7 +19,7 @@ export interface PermissionMap {
 
 export interface FilterPill {
   key: string;
-  label: string;
+  label: ReactNode;
   /** How many the chip would show, when the page knows. */
   count?: number;
 }

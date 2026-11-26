@@ -12,7 +12,7 @@ export type CatalogItem = Pick<ServiceItem, 'id' | 'name' | 'is_active'>;
 
 export type CatalogTrade = Trade & { items: CatalogItem[] };
 
-/** A facility type. The wizard reads `facility_type` off an existing facility
+/** A facility type. The request sheet reads `facility_type` off an existing facility
  *  on the campus; creating the first facility of a type has no such row, so the
  *  admin form asks for the list itself. */
 export async function getFacilityTypes(): Promise<CodeRef[]> {

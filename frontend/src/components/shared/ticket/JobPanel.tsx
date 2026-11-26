@@ -2,8 +2,9 @@
 // and the one place to act on it. What each viewer sees is `PANEL`.
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Camera, ChevronLeft, ChevronRight, Link2, MoreHorizontal, RotateCcw, Send, X } from 'lucide-react';
+import { Camera, ChevronLeft, ChevronRight, ClipboardList, Link2, MoreHorizontal, RotateCcw, Send, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -21,7 +22,8 @@ import { ActivityList, Avatar } from '@/components/shared/ticket/ActivityList';
 import { CommentList } from '@/components/shared/ticket/CommentList';
 import { Photo } from '@/components/shared/ticket/Photo';
 import { UpdateTab, type UpdateAction } from '@/components/shared/ticket/UpdateTab';
-import { RatingModal } from '@/features/user/RatingModal';
+import { Stars } from '@/components/shared/ticket/Stars';
+import { useRating } from '@/hooks/tickets/useRating';
 import {
   useTicketAttachments, useTicketComments, useTicketDetail, useTicketInvalidate, useTicketTimeline,
 } from '@/hooks/tickets/useTicketDetail';
@@ -118,7 +120,7 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
   const { comments, loading: commentsLoading } = useTicketComments(readsComments ? ticket.id : null);
 
   // The card's jobs, or for a technician those on it that are theirs.
-  const cardJobs = useCardJobs(ticket.job_card_no);
+  const { jobs: cardJobs } = useCardJobs(ticket.job_card_no, asRequester);
   const forYou = viewer === 'technician' && mine;
   const siblings = forYou ? cardJobs.filter((t) => t.assigned_to?.id === me?.id) : cardJobs;
   const at = siblings.findIndex((t) => t.id === ticket.id);
@@ -217,7 +219,7 @@ function Fact({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-/** What the viewer can do to the job as a whole: assign it, claim it, rate it, reopen it, or share it. */
+/** What the viewer can do to the job as a whole: assign it, claim it, rate it, reopen it, share it, or go to its card. */
 function HeaderActions({ ticket, viewer, canAssign, canReopen }: {
   ticket: Ticket;
   viewer: PanelViewer;
@@ -226,8 +228,9 @@ function HeaderActions({ ticket, viewer, canAssign, canReopen }: {
 }) {
   const me = useAuthStore((s) => s.user);
   const role = useRole();
+  const navigate = useNavigate();
   const jobs = useJobActions();
-  const [rating, setRating] = useState(false);
+  const { rate: giveRating, busy: rating } = useRating();
   const [reopening, setReopening] = useState(false);
   const [busy, setBusy] = useState(false);
   const invalidate = useTicketInvalidate();
@@ -262,18 +265,20 @@ function HeaderActions({ ticket, viewer, canAssign, canReopen }: {
           {jobs.busy.has(ticket.id) ? 'Claiming…' : 'Claim'}
         </Button>
       )}
-      {rate && <Button size="sm" className="h-7.5 text-detail" onClick={() => setRating(true)}>Rate &amp; close</Button>}
+      {rate && <Stars label={ticket.ticket_no} disabled={rating} onRate={(stars) => giveRating([ticket], stars)} />}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="size-8" aria-label="More actions"><MoreHorizontal /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={copyLink}><Link2 />Copy link</DropdownMenuItem>
+          {viewer === 'requester' && ticket.job_card_no && (
+            <DropdownMenuItem onSelect={() => navigate(`${ROLE_BASE[role ?? 'user']}/cards/${ticket.job_card_no}`)}><ClipboardList />Open the job card</DropdownMenuItem>
+          )}
           {canReopen && <DropdownMenuItem onSelect={() => setReopening(true)}><RotateCcw />Reopen</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {rating && <RatingModal ticket={ticket} open onClose={() => setRating(false)} onSuccess={() => setRating(false)} />}
       <ConfirmDialog
         open={reopening}
         onOpenChange={(open) => !open && setReopening(false)}

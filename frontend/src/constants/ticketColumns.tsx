@@ -6,12 +6,14 @@ import { Play, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Pill } from '@/components/shared/ticket/Pill';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
+import { Stars } from '@/components/shared/ticket/Stars';
 import { age } from '@/utils/date';
 import type { Ticket, TicketsParams, UserRole } from '@/types';
 
 /** What a row's buttons do, handed to the table by the page that owns them. */
 export interface TicketActions {
-  onRate?: (ticket: Ticket) => void;
+  /** Rates a resolved job, which closes it. */
+  onRate?: (ticket: Ticket, stars: number) => void;
   onResume?: (ticket: Ticket) => void;
   onChangeReason?: (ticket: Ticket) => void;
 }
@@ -130,12 +132,13 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
       // `has_feedback`, not `feedback`: list rows carry only the flag.
       if (ticket.status === 'resolved' && !ticket.has_feedback) {
         return (
-          <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); table.options.meta?.actions.onRate?.(ticket); }}>
-            Rate &amp; close
-          </Button>
+          <span onClick={(e) => e.stopPropagation()}>
+            <Stars label={ticket.ticket_no} onRate={(stars) => table.options.meta?.actions.onRate?.(ticket, stars)} />
+          </span>
         );
       }
-      return ticket.has_feedback ? muted('Rated') : null;
+      if (!ticket.has_feedback) return null;
+      return ticket.rating ? <Stars value={ticket.rating} size="sm" /> : muted('Rated');
     },
   },
 };

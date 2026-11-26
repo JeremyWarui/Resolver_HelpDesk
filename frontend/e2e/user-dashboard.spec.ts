@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login, USERS, jobRows } from './helpers';
+import { login, USERS } from './helpers';
 
 // The requester's dashboard is what needs them now, not a second My Tickets:
 // no figure cards and no ticket table, which stay on My Tickets.
@@ -28,21 +28,16 @@ test('the dashboard leads with what needs the requester, and My Tickets keeps th
   const headings = await page.locator('main h3').allInnerTexts();
   expect(headings.indexOf('Report a fault')).toBe(0);
 
-  // A star on a fix waiting for a rating opens the rating dialog with it chosen.
-  // Closed without sending, so nothing is rated.
+  // A fix waiting for a rating is rated in its row, five stars with none chosen.
+  // Nothing is pressed here: a press rates it and closes it.
   const rateColumn = page.getByRole('region', { name: 'Rate your fixes' });
   await expect(rateColumn).toBeVisible();
-  const fourStars = rateColumn.getByRole('button', { name: 'Rate 4 stars' }).first();
+  const stars = rateColumn.getByRole('radiogroup').first();
   // Wait for the column to settle: counting during the load reads zero.
-  await expect(fourStars.or(rateColumn.getByText('Nothing to rate'))).toBeVisible({ timeout: 20_000 });
-  if (await fourStars.count()) {
-    await fourStars.click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.getByText('Rate resolution')).toBeVisible();
-    await expect(dialog.getByRole('radio', { name: '4 stars' })).toHaveAttribute('aria-checked', 'true');
-    await expect(dialog.getByRole('button', { name: 'Submit & close ticket' })).toBeEnabled();
-    await page.keyboard.press('Escape');
-    await expect(dialog).toBeHidden();
+  await expect(stars.or(rateColumn.getByText('Nothing to rate'))).toBeVisible({ timeout: 20_000 });
+  if (await stars.count()) {
+    await expect(stars.getByRole('radio')).toHaveCount(5);
+    await expect(stars.getByRole('radio', { checked: true })).toHaveCount(0);
   } else {
     await expect(rateColumn.getByText('Nothing to rate')).toBeVisible();
   }
@@ -55,24 +50,18 @@ test('the dashboard leads with what needs the requester, and My Tickets keeps th
   await expect(page.getByRole('columnheader', { name: 'Description' })).toHaveCount(0);
 });
 
-// Arrow keys move through the stars; from nothing chosen, Left lands on five.
+// Arrow keys move along the stars without rating; from nothing chosen, Left lands on five.
 test('the rating stars answer the arrow keys', async ({ page }) => {
   await login(page, USERS.requester);
-  await page.getByRole('link', { name: 'My Tickets' }).click();
-  const rate = page.getByRole('button', { name: 'Rate & close' }).first();
-  await expect(jobRows(page).first()).toBeVisible({ timeout: 20_000 });
-  test.skip(!(await rate.count()), 'the requester has nothing waiting for a rating');
+  const rateColumn = page.getByRole('region', { name: 'Rate your fixes' });
+  await expect(rateColumn.getByRole('radiogroup').first().or(rateColumn.getByText('Nothing to rate'))).toBeVisible({ timeout: 20_000 });
+  const stars = rateColumn.getByRole('radiogroup').first();
+  test.skip(!(await stars.count()), 'the requester has nothing waiting for a rating');
 
-  await rate.click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('radio', { name: '1 star' }).focus();
+  await stars.getByRole('radio', { name: '1 star' }).focus();
   await page.keyboard.press('ArrowLeft');
-  await expect(dialog.getByRole('radio', { name: '5 stars' })).toHaveAttribute('aria-checked', 'true');
-  await expect(dialog.getByRole('radio', { name: '5 stars' })).toBeFocused();
+  await expect(stars.getByRole('radio', { name: '5 stars' })).toHaveAttribute('aria-checked', 'true');
+  await expect(stars.getByRole('radio', { name: '5 stars' })).toBeFocused();
   await page.keyboard.press('ArrowLeft');
-  await expect(dialog.getByRole('radio', { name: '4 stars' })).toHaveAttribute('aria-checked', 'true');
-
-  // Closed without sending, so nothing is rated.
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
+  await expect(stars.getByRole('radio', { name: '4 stars' })).toHaveAttribute('aria-checked', 'true');
 });

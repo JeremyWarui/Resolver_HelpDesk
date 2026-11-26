@@ -215,7 +215,8 @@ export async function serve(page: Page, handlers: Handler[], now = NOW) {
 
 /** Stops the page's clock where it is, so a countdown holds still for the screenshot. */
 export async function still(page: Page) {
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 300));
+  // Far enough ahead that a busy machine has not already passed it.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 2000));
 }
 
 /** Opens a route once the page and its fonts have settled. */
@@ -223,4 +224,80 @@ export async function open(page: Page, path: string) {
   await page.goto(path);
   await page.evaluate(() => document.fonts.ready);
   await page.waitForLoadState('networkidle');
+}
+
+// ── The requester: Caroline's new request (S5, R5, R3) and her job card (S6, R4) ──
+
+const CATALOG = ([
+  [4, 'Plumbing', 'PLUMB', ['Leaking tap or pipe', 'Blocked toilet, sink or drain', 'Burst pipe', 'No water supply']],
+  [5, 'Electrical', 'ELEC', ['Lighting fault', 'Power outage in room', 'Faulty appliance']],
+  [1, 'Carpentry', 'CARP', ['Broken door handle', 'Loose window hinge']],
+  [2, 'Masonry', 'MAS', ['Plaster repair', 'Cracked floor tile']],
+  [3, 'Painting', 'PAINT', ['Peeling paint']],
+] as const).map(([id, name, code, items]) => ({
+  id, name, code, is_active: true, items: items.map((item, i) => ({ id: id * 100 + i, name: item, is_active: true })),
+}));
+
+const FACILITY_TYPE: Record<string, [number, string]> = { hostel: [1, 'Hostel'], office_block: [2, 'Office Block'], building: [3, 'Building'] };
+const FACILITIES = ([
+  [11, 'Mekatilili', 'hostel'], [12, 'Wamalwa', 'hostel'], [13, 'Administration Block', 'office_block'],
+  [14, 'Main Kitchen', 'building'], [15, 'Conference Centre', 'building'],
+] as const).map(([id, name, code]) => ({
+  id, name, campus: 1, campus_name: 'Nairobi', facility_type: FACILITY_TYPE[code][0], facility_type_code: code, facility_type_name: FACILITY_TYPE[code][1],
+}));
+
+const requesterShell: Handler = (path) => {
+  if (path === '/catalog/') return CATALOG;
+  if (path === '/facilities/') return FACILITIES;
+  if (path === '/job-cards/') return { id: 42, card_no: 'JC-NRB-00042', jobs: Array.from({ length: 12 }, (_, i) => ({ id: 4201 + i, ticket_no: `JC-NRB-00042/${i + 1}` })) };
+  return undefined;
+};
+
+export const S5: Handler[] = [shell(CAROLINE, 4), requesterShell];
+
+/** One job on Caroline's card, as her job card lists it. */
+const cardJob = (n: number, issue: string, trade: typeof PLUMBING, facility: string, detail: string, status: Ticket['status'], who: User | null, extra: Partial<Ticket> = {}) =>
+  job(`JC-NRB-00042/${n}`, issue, facility, detail, { id: 4200 + n, trade, status, assigned_to: who, created_at: at('21:40'), ...extra } as Partial<Ticket>);
+const [, ELECTRICAL, CARPENTRY, MASONRY, PAINTING] = TRADES;
+
+/** S6: the card well under way, four jobs waiting for a rating. */
+const S6_JOBS = [
+  cardJob(1, 'Leaking tap or pipe', PLUMBING, 'Mekatilili', 'Room 12', 'resolved', ESTHER),
+  cardJob(2, 'Leaking tap or pipe', PLUMBING, 'Mekatilili', 'Room 14', 'resolved', ESTHER),
+  cardJob(3, 'Blocked toilet, sink or drain', PLUMBING, 'Admin Block', 'GF washroom', 'in_progress', ESTHER),
+  cardJob(4, 'Burst pipe', PLUMBING, 'Main Kitchen', 'Under the sink', 'closed', ESTHER, { has_feedback: true, rating: 5 }),
+  cardJob(5, 'Lighting fault', ELECTRICAL, 'Mekatilili', 'Room 14', 'resolved', KEVIN),
+  cardJob(6, 'Power outage in room', ELECTRICAL, 'Admin Block', 'Office 3', 'resolved', KEVIN),
+  cardJob(7, 'Faulty appliance', ELECTRICAL, 'Main Kitchen', 'Cooking area', 'in_progress', KEVIN),
+  cardJob(8, 'Broken door handle', CARPENTRY, 'Wamalwa', 'Room 4', 'closed', KEVIN, { has_feedback: true, rating: 4 }),
+  cardJob(9, 'Loose window hinge', CARPENTRY, 'Wamalwa', 'Room 6', 'closed', KEVIN, { has_feedback: true, rating: 5 }),
+  cardJob(10, 'Plaster repair', MASONRY, 'Main Kitchen', 'Store', 'assigned', KEVIN),
+  cardJob(11, 'Cracked floor tile', MASONRY, 'Main Kitchen', 'Store', 'assigned', KEVIN),
+  cardJob(12, 'Peeling paint', PAINTING, 'Admin Block', 'Office 3', 'assigned', KEVIN),
+];
+
+/** R4: the morning it was sent, Carpentry still waiting for its section head. */
+const R4_JOBS = [
+  cardJob(1, 'Leaking tap or pipe', PLUMBING, 'Mekatilili', 'Room 12', 'closed', ESTHER, { created_at: at('08:45') }),
+  cardJob(2, 'Leaking tap or pipe', PLUMBING, 'Mekatilili', 'Room 14', 'in_progress', ESTHER),
+  cardJob(3, 'Blocked toilet, sink or drain', PLUMBING, 'Admin Block', 'GF washroom', 'in_progress', ESTHER),
+  cardJob(4, 'Lighting fault', ELECTRICAL, 'Mekatilili', 'Room 14', 'assigned', KEVIN),
+  cardJob(5, 'Power outage in room', ELECTRICAL, 'Admin Block', 'Office 3', 'assigned', KEVIN),
+  cardJob(6, 'Faulty appliance', ELECTRICAL, 'Main Kitchen', 'Cooking area', 'assigned', KEVIN),
+  cardJob(7, 'Plaster repair', MASONRY, 'Main Kitchen', 'Store', 'in_progress', KEVIN),
+  cardJob(8, 'Broken door handle', CARPENTRY, 'Wamalwa', 'Room 4', 'open', null),
+  cardJob(9, 'Loose window hinge', CARPENTRY, 'Wamalwa', 'Room 6', 'open', null),
+  cardJob(10, 'Cracked floor tile', MASONRY, 'Main Kitchen', 'Store', 'in_progress', KEVIN),
+  cardJob(11, 'Cracked floor tile', MASONRY, 'Main Kitchen', 'Kitchen door', 'in_progress', KEVIN),
+];
+
+const cardOf = (jobs: Ticket[]): Handler => (path, q) =>
+  (path === '/tickets/' && q.get('search') === 'JC-NRB-00042' ? paged(jobs) : undefined);
+export const S6: Handler[] = [shell(CAROLINE, 4), requesterShell, cardOf(S6_JOBS)];
+export const R4: Handler[] = [shell(CAROLINE, 4), requesterShell, cardOf(R4_JOBS)];
+
+/** Takes the focus off whatever was last typed in, as a screen at rest has it. */
+export async function rest(page: Page) {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.mouse.move(0, 0);
 }

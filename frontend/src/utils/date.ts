@@ -99,3 +99,9 @@ export function dueWhen(iso: string, now: number = Date.now()): string {
   const day = sameDay(d, new Date(now)) ? 'today' : sameDay(d, tomorrow) ? 'tomorrow' : dayMonth(d);
   return `${day}, ${hhmm(d)}`;
 }
+
+/** "25 Nov, 21:40": a moment with its day, however long ago. */
+export function shortDateTime(iso: string): string {
+  const d = new Date(iso);
+  return `${dayMonth(d)}, ${hhmm(d)}`;
+}

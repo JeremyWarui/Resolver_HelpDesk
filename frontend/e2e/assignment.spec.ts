@@ -77,19 +77,14 @@ test('the assignee resolves it, and the requester closes it', async ({ page }) =
 
   await resolveFromSheet(page, 'Replaced the cistern inlet valve and tested the flush.');
 
-  // Closing is the requester's, not the technician's. Read the row rather than
-  // opening the ticket: a resolved job raises the rating prompt over the list.
+  // Closing is the requester's, not the technician's: rating it closes it.
   await login(page, USERS.requester);
   await openSearched(page, '/user/tickets', ticketNo);
   const row = jobRows(page).filter({ hasText: ticketNo });
   await expect(row).toBeVisible({ timeout: 20_000 });
   await expect(row.getByText('Resolved')).toBeVisible();
 
-  await row.getByRole('button', { name: 'Rate & close' }).click();
-  const rating = page.getByRole('dialog').filter({ hasText: 'Rate resolution' });
-  await rating.getByLabel('5 stars').click();
-  await rating.getByRole('button', { name: 'Submit & close ticket' }).click();
-  await expect(rating).toBeHidden({ timeout: 20_000 });
+  await row.getByRole('radiogroup', { name: `Rate ${ticketNo}` }).getByRole('radio', { name: '5 stars' }).click();
 
   const closedRow = page.getByRole('row').filter({ hasText: ticketNo });
   await expect(closedRow.getByText('Closed')).toBeVisible({ timeout: 20_000 });

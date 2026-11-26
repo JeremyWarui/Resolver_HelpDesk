@@ -1,11 +1,9 @@
-import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/shared/data/DataTable';
 import { StatCardRow } from '@/components/shared/data/StatCard';
-import { RatingModal } from './RatingModal';
+import { useRating } from '@/hooks/tickets/useRating';
 import { useTicketFigures } from '@/hooks/tickets/useTicketFigures';
-import type { Ticket } from '@/types';
 
 interface MyTicketsPageProps {
   onNavigate?: (section: 'dashboard' | 'userTickets' | 'submitTicket') => void;
@@ -14,7 +12,7 @@ interface MyTicketsPageProps {
 
 /** The tickets this account raised: a requester's My Tickets, and every staff role's My Requests. */
 const MyTicketsPage = ({ onNavigate, onTicketSelect }: MyTicketsPageProps) => {
-  const [ratingTicket, setRatingTicket] = useState<Ticket | null>(null);
+  const { rate } = useRating();
   const figures = useTicketFigures('requester');
   const raise = (label: string) => <Button onClick={() => onNavigate?.('submitTicket')}><Plus />{label}</Button>;
 
@@ -25,13 +23,9 @@ const MyTicketsPage = ({ onNavigate, onTicketSelect }: MyTicketsPageProps) => {
       <DataTable
         view="myTickets"
         onOpen={(t) => onTicketSelect?.(t.id)}
-        actions={{ onRate: setRatingTicket }}
+        actions={{ onRate: (t, stars) => rate([t], stars) }}
         empty={{ title: 'No requests yet', body: 'When you report something, you can follow every job here.', action: raise('New request') }}
       />
-      {/* RatingModal refreshes the ticket lists itself. */}
-      {ratingTicket && (
-        <RatingModal ticket={ratingTicket} open onClose={() => setRatingTicket(null)} onSuccess={() => setRatingTicket(null)} />
-      )}
     </div>
   );
 };

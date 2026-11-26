@@ -56,7 +56,7 @@ function sectionKeys(role) {
   return [...new Set([...keys.filter((k) => k.indent === top).map((k) => k.key), ...devOnly])];
 }
 
-const wizardIds = [...nav.matchAll(/id:\s*'([^']+)'[^\n]*opensWizard/g)].map((m) => m[1]);
+const sheetIds = [...nav.matchAll(/id:\s*'([^']+)'[^\n]*opensSheet/g)].map((m) => m[1]);
 const problems = [];
 
 for (const role of ROLES) {
@@ -65,8 +65,8 @@ for (const role of ROLES) {
   if (!ids) { problems.push(`${role}: no ROLE_NAV entry`); continue; }
   if (!keys) { problems.push(`${role}: could not read its sections from ${SECTIONS}`); continue; }
 
-  // A nav item that opens the wizard is an action, not a section.
-  const routed = ids.filter((id) => !wizardIds.includes(id));
+  // A nav item that opens the request sheet is an action, not a section.
+  const routed = ids.filter((id) => !sheetIds.includes(id));
   for (const id of routed) {
     if (!keys.includes(id)) problems.push(`${role}: nav item '${id}' has no section; the click does nothing`);
   }

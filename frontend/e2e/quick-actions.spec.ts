@@ -1,58 +1,47 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { login, PLUMBING, USERS } from './helpers';
 
 // The requester's dashboard cards name a trade and nothing else. Clicking one
-// must open the wizard already on that trade's fault list — step 1, sub-step
-// "item" — not on the trade tiles and not on an empty list.
+// opens the request sheet with that kind of work already on it, its issues
+// ready to pick, not an empty sheet.
 //
-// The empty-list case is the one worth guarding. The wizard resolves the
-// pre-filled trade out of the cached catalogue, and `useQuery` hands back the
-// same array on every render once it is cached: a resolver that waits for that
-// array's identity to change only fires on a refetch, leaving the list empty
-// until the round trip lands. `tsc` has no opinion about any of it.
+// The empty case is the one worth guarding. The sheet resolves the trade out
+// of the cached catalogue, and `useQuery` hands back the same array on every
+// render once it is cached: code that waits for that array's identity to
+// change only fires on a refetch. `tsc` has no opinion about any of it.
 
-test('a service card opens the wizard on that trade\'s service items', async ({ page }) => {
+/** The issues the sheet offers for a kind of work already on it. */
+async function issuesOffered(page: Page, trade: string): Promise<string[]> {
+  const section = page.getByRole('dialog', { name: 'New request' }).getByRole('region', { name: trade });
+  await expect(section).toBeVisible();
+  await section.getByRole('combobox', { name: 'Issue for row 1' }).click();
+  const options = page.getByRole('option');
+  await expect(options.first()).toBeVisible();
+  const names = await options.allInnerTexts();
+  await page.keyboard.press('Escape');
+  return names;
+}
+
+test('a service card opens the sheet on that trade, its issues ready to pick', async ({ page }) => {
   await login(page, USERS.requester);
-
   const card = page.getByRole('button', { name: `${PLUMBING.trade} Services` });
   await expect(card).toBeVisible({ timeout: 20_000 });
   await card.click();
-
-  const wizard = page.getByRole('dialog');
-  await expect(wizard).toBeVisible();
-
-  // The chosen-trade bar says which trade we are inside, so this asserts the
-  // pre-fill resolved rather than merely that a list rendered.
-  await expect(wizard.getByText(PLUMBING.trade, { exact: true })).toBeVisible();
-
-  // The trade's own items, not "No services listed under this trade."
-  await expect(wizard.getByRole('button', { name: PLUMBING.item })).toBeVisible();
+  expect(await issuesOffered(page, PLUMBING.trade)).toContain(PLUMBING.item);
 });
 
 // Opening a second time with a different trade must resolve that trade too.
-// The first open populates the wizard's idea of the catalogue; if resolution
-// depends on that changing, every later open shows an empty list.
 test('a second card, opened after the first, resolves its own trade', async ({ page }) => {
   await login(page, USERS.requester);
+  await page.getByRole('button', { name: `${PLUMBING.trade} Services` }).click();
+  expect(await issuesOffered(page, PLUMBING.trade)).toContain(PLUMBING.item);
 
-  const plumbing = page.getByRole('button', { name: `${PLUMBING.trade} Services` });
-  await expect(plumbing).toBeVisible({ timeout: 20_000 });
-  await plumbing.click();
-
-  const wizard = page.getByRole('dialog');
-  await expect(wizard.getByRole('button', { name: PLUMBING.item })).toBeVisible();
-
-  // Close, then open a different trade.
   await page.keyboard.press('Escape');
-  await expect(wizard).toBeHidden();
+  await expect(page.getByRole('dialog')).toBeHidden();
 
-  const carpentry = page.getByRole('button', { name: 'Carpentry Services' });
-  await carpentry.click();
-
-  await expect(wizard).toBeVisible();
-  await expect(wizard.getByText('Carpentry', { exact: true })).toBeVisible();
-  await expect(
-    wizard.getByText('No services listed under this trade.'),
-    'the second open must resolve its trade, not fall back to an empty list',
-  ).toBeHidden();
+  await page.getByRole('button', { name: 'Carpentry Services' }).click();
+  const sheet = page.getByRole('dialog', { name: 'New request' });
+  await expect(sheet.getByRole('region', { name: 'Carpentry' })).toBeVisible();
+  await expect(sheet.getByRole('region', { name: PLUMBING.trade }), 'the sheet starts afresh').toHaveCount(0);
+  expect((await issuesOffered(page, 'Carpentry')).length).toBeGreaterThan(0);
 });

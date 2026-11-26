@@ -2,7 +2,7 @@ import { AlertCircle, Wrench } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCatalog } from '@/hooks/useCatalogue';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
-import type { TicketQuickStart } from '@/components/shared/ticket/TicketCreationWizard';
+import type { RequestStart } from '@/components/shared/request/NewRequestSheet';
 
 // The requester's view of the catalogue: one card per kind of maintenance work.
 //
@@ -10,17 +10,17 @@ import type { TicketQuickStart } from '@/components/shared/ticket/TicketCreation
 // requester is never shown that word: they are picking a kind of work, and who
 // ends up doing it is the system's problem, not theirs.
 //
-// A card names the trade and nothing else; the faults under it are the
-// wizard's first step.
+// A card names the trade and nothing else; the faults under it are picked on the
+// request sheet.
 
 interface QuickActionsProps {
-  /** The trade the requester picked. The wizard opens on that trade's fault
+  /** The trade the requester picked. The sheet opens on that trade's fault
    *  list, which is where a service item is actually chosen. */
-  onServiceSelect: (quickStart: TicketQuickStart) => void;
+  onServiceSelect: (quickStart: RequestStart) => void;
 }
 
 const QuickActions = ({ onServiceSelect }: QuickActionsProps) => {
-  // The same list the wizard opens on: every campus runs all five trades.
+  // The same list the sheet offers: every campus runs all five trades.
   const { data: services = [], isLoading, error } = useCatalog();
 
   if (isLoading) {

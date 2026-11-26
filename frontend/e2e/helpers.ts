@@ -106,39 +106,73 @@ export async function authHeaders(request: APIRequestContext, email: string): Pr
   return { Authorization: `Bearer ${(await res.json()).accessToken}` };
 }
 
-/** Raise a ticket through the wizard as whoever is signed in, at an office in
- *  Nairobi: a job card with this one job on it. Returns what the server
- *  answered for the job: its number and id. */
+/** An issue as the request sheet takes it: its row number, the fault, the room or rooms, and a word on it. */
+export type IssueLine = [n: number, issue: string, rooms: string, description?: string];
+
+/**
+ * Fills facility block `nth` of a kind of work on the request sheet, as a
+ * person would: the type and then the facility on a computer, or the one
+ * facility list on a phone, then each issue.
+ */
+export async function fillFacility(page: Page, section: Locator, nth: number, type: string, facility: string, issues: IssueLine[]) {
+  const phone = (page.viewportSize()?.width ?? 1440) < 640;
+  if (phone) {
+    await section.getByRole('combobox', { name: 'Facility', exact: true }).nth(nth).click();
+    await page.getByRole('option', { name: `${facility} · ${type}` }).click();
+  } else {
+    await section.getByRole('combobox', { name: 'Type of facility' }).nth(nth).click();
+    await page.getByRole('option', { name: type, exact: true }).click();
+    await section.getByRole('combobox', { name: 'Facility of that type' }).nth(nth).click();
+    await page.getByRole('option', { name: facility, exact: true }).click();
+  }
+  for (const [i, [n, issue, rooms, description]] of issues.entries()) {
+    if (i > 0) await section.getByRole('button', { name: 'Add issue' }).nth(nth).click();
+    await section.getByRole('combobox', { name: `Issue for row ${n}` }).click();
+    await page.getByRole('option', { name: issue, exact: true }).click();
+    await section.getByRole('textbox', { name: `Room for row ${n}` }).fill(rooms);
+    if (description) await section.getByRole('textbox', { name: `Description for row ${n}` }).fill(description);
+  }
+}
+
+/** Opens the request sheet and adds a kind of work to it; returns its section. */
+export async function startRequest(page: Page, trade: string): Promise<Locator> {
+  await page.getByRole('button', { name: 'New Ticket' }).first().click();
+  const sheet = page.getByRole('dialog', { name: 'New request' });
+  const phone = (page.viewportSize()?.width ?? 1440) < 640;
+  await sheet.getByRole('button', { name: phone ? trade : `Add ${trade}`, exact: true }).click();
+  return sheet.getByRole('region', { name: trade });
+}
+
+/** Reviews and sends what the sheet holds; returns the card the server made. */
+export async function sendRequest(page: Page): Promise<{ card_no: string; jobs: { id: number; ticket_no: string }[] }> {
+  const phone = (page.viewportSize()?.width ?? 1440) < 640;
+  await page.getByRole('dialog').getByRole('button', { name: phone ? 'Review' : 'Review and submit', exact: true }).click();
+  const created = page.waitForResponse(
+    (r) => /\/job-cards\/$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST' && r.ok(),
+  );
+  await page.getByRole('dialog').getByRole('button', { name: 'Send request' }).click();
+  const body = await (await created).json();
+  await expect(page.getByRole('dialog', { name: 'Request sent' })).toBeVisible();
+  return body;
+}
+
+/** Raise one job, on a card of its own, as whoever is signed in, at an office in
+ *  Nairobi. Returns what the server answered for the job: its number and id. */
 export async function raiseTicket(
   page: Page,
   { trade, item, description, where, beforeReview }: {
     trade: string; item: string; description: string; where: string;
-    /** Runs with the job's details filled, before it goes on the card. */
-    beforeReview?: (wizard: Locator) => Promise<void>;
+    /** Runs with the job written, before it is reviewed. */
+    beforeReview?: (sheet: Locator) => Promise<void>;
   },
 ): Promise<{ ticket_no: string; id: number }> {
-  await page.getByRole('button', { name: 'New Ticket' }).first().click();
-  const wizard = page.getByRole('dialog');
-  // Step 1: trade, then facility, then the fault.
-  await wizard.getByRole('button', { name: trade }).click();
-  await wizard.getByRole('button', { name: 'Office' }).click();
-  await wizard.getByRole('combobox').last().click();
-  await page.getByRole('option', { name: NRB_OFFICE_BLOCK }).click();
-  await wizard.getByRole('button', { name: item }).click();
-  await wizard.getByRole('button', { name: 'Next' }).click();
-  // Step 2: where in it, and the details.
-  await wizard.getByLabel('Where in it').fill(where);
-  await wizard.getByPlaceholder('Describe the fault — what is wrong, and since when…').fill(description);
-  await beforeReview?.(wizard);
-  await wizard.getByRole('button', { name: 'Add to job card' }).click();
-
-  const created = page.waitForResponse(
-    (r) => /\/job-cards\/$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST' && r.ok(),
-  );
-  await wizard.getByRole('button', { name: /Submit job card/ }).click();
-  const body = await (await created).json();
-  expect(body.jobs?.[0]?.ticket_no, 'the backend must allocate a ticket number').toBeTruthy();
-  return body.jobs[0];
+  const section = await startRequest(page, trade);
+  await fillFacility(page, section, 0, 'Office', NRB_OFFICE_BLOCK, [[1, item, where, description]]);
+  await beforeReview?.(page.getByRole('dialog'));
+  const card = await sendRequest(page);
+  expect(card.jobs?.[0]?.ticket_no, 'the backend must allocate a ticket number').toBeTruthy();
+  await page.keyboard.press('Escape');
+  return card.jobs[0];
 }
 
 /** As the technician, with the job's panel open on a job under way: resolve it with `note`. */

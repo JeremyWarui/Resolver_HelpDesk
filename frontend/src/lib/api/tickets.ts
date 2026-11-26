@@ -86,6 +86,15 @@ export async function createJobCard(payload: CreateJobCardPayload): Promise<Crea
   return data;
 }
 
+/**
+ * More jobs on a card already sent, answered as a new card is. The backend's
+ * brief: typed here and served by the visual fixtures until it exists.
+ */
+export async function addJobsToCard(cardNo: string, payload: CreateJobCardPayload): Promise<CreatedJobCard> {
+  const { data } = await apiClient.post<CreatedJobCard>(`/job-cards/${cardNo}/jobs/`, payload);
+  return data;
+}
+
 // ── Actions ───────────────────────────────────────────────────────────────────
 
 /**
@@ -228,6 +237,14 @@ export async function reopenTicket(id: number): Promise<Ticket> {
 /** The assignee starting a job: assigned to in progress, with a short note. */
 export async function startWork(id: number): Promise<Ticket> {
   return updateTicketStatus(id, 'in_progress', 'Started work');
+}
+
+/**
+ * The requester withdraws a job nobody has been assigned yet. The backend's
+ * brief, as `addJobsToCard` is.
+ */
+export async function cancelJob(id: number, reason: string): Promise<void> {
+  await apiClient.post(`/tickets/${id}/cancel/`, { reason });
 }
 
 /**

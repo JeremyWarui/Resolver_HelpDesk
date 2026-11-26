@@ -95,6 +95,8 @@ export interface Ticket {
   /** Whether the requester has rated it. Sent on list rows; use this there.
    *  The rating object itself stays on the detail view. */
   has_feedback?: boolean;
+  /** The stars it was given, on a list row: the backend's brief, absent until it serves it. */
+  rating?: number | null;
 
   /** Past its resolution deadline right now, decided server-side. A paused
    *  ticket is never breaching. Read this, never `resolution_due_at` against

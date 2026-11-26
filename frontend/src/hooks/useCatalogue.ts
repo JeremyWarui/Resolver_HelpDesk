@@ -29,7 +29,7 @@ export function useCatalog() {
 
 /** Every facility at a campus, in one call.
  *
- *  Small and stable, so the wizard groups it by type in the client and offers
+ *  Small and stable, so the request sheet groups it by type in the client and offers
  *  only the types the campus has something to pick from. */
 export function useCampusFacilities(campusId: number | null | undefined) {
   return useQuery<Facility[]>({

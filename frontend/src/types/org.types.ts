@@ -42,7 +42,7 @@ export interface Facility {
 
 /** A trade — Carpentry, Plumbing, and so on. Both the catalogue's top level
  *  and the technician scoping boundary, so its `code` is the one the seed, the
- *  roster and the wizard's icons share. */
+ *  roster and the request sheet's icons share. */
 export interface Trade {
   id: number;
   name: string;

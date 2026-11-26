@@ -33,6 +33,9 @@
   --note-done-border: #dcfce7;
   --photo-tag: rgb(0 0 0 / 0.45);
 
+  /* The new request sheet's ground, behind its white cards */
+  --sheet: #f7f7f8;
+
   /* Table rows: a group's header, a ticked row, and a row just after a bulk action */
   --row-group: #fafafa;
   --row-selected: #f3f8ff;
@@ -150,6 +153,7 @@
   --color-note-done-bg: var(--note-done-bg);
   --color-note-done-border: var(--note-done-border);
   --color-photo-tag: var(--photo-tag);
+  --color-sheet: var(--sheet);
   --color-row-group: var(--row-group);
   --color-row-selected: var(--row-selected);
   --color-row-done: var(--row-done);
@@ -208,6 +212,7 @@
   --shadow-panel: 0 24px 64px rgb(0 0 0 / 0.16), 0 0 0 1px rgb(0 0 0 / 0.04);
   --shadow-segment: 0 1px 2px rgb(0 0 0 / 0.08);
   --shadow-current: inset 3px 0 0 var(--action);
+  --shadow-dialog: 0 30px 80px rgb(0 0 0 / 0.3);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);

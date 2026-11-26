@@ -5,21 +5,21 @@ import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Pill } from '@/components/shared/ticket/Pill';
 import { EmptyState } from '@/components/shared/feedback/EmptyState';
-import type { TicketQuickStart } from '@/components/shared/ticket/TicketCreationWizard';
+import type { RequestStart } from '@/components/shared/request/NewRequestSheet';
 import QuickActions from './QuickActions';
-import { RatingModal } from './RatingModal';
+import { Stars } from '@/components/shared/ticket/Stars';
+import { useRating } from '@/hooks/tickets/useRating';
 import { useAuthStore } from '@/stores/authStore';
 import { useTickets } from '@/hooks/tickets/useTickets';
 import { timeAgo } from '@/utils/date';
-import { cn } from '@/lib/utils';
 import type { Ticket } from '@/types';
 
 interface UserDashboardProps {
-  /** The shell owns the wizard, so this page opens it by navigating, with the
+  /** The shell owns the request sheet, so this page opens it by navigating, with the
    *  chosen service along. */
   onNavigate?: (
     section: 'dashboard' | 'userTickets' | 'submitTicket',
-    quickStart?: TicketQuickStart,
+    quickStart?: RequestStart,
   ) => void;
   onTicketSelect?: (id: number) => void;
 }
@@ -45,7 +45,7 @@ const UserDashboard = ({ onNavigate, onTicketSelect }: UserDashboardProps) => {
   const userData = useAuthStore((s) => s.user);
   const inFlight = useTickets({ mine: 1, status: 'active', page_size: ACTIVE_LIMIT });
   const resolved = useTickets({ mine: 1, status: 'resolved', page_size: AWAITING_LIMIT });
-  const [rating, setRating] = useState<{ ticket: Ticket; stars: number } | null>(null);
+  const { rate } = useRating();
   const [shown, setShown] = useState(ACTIVE_STEP);
 
   const loading = inFlight.loading || resolved.loading;
@@ -106,7 +106,7 @@ const UserDashboard = ({ onNavigate, onTicketSelect }: UserDashboardProps) => {
                       key={t.id}
                       ticket={t}
                       onOpen={() => onTicketSelect?.(t.id)}
-                      onRate={(stars) => setRating({ ticket: t, stars })}
+                      onRate={(stars) => rate([t], stars)}
                     />
                   ))}
                 </ul>
@@ -168,28 +168,16 @@ const UserDashboard = ({ onNavigate, onTicketSelect }: UserDashboardProps) => {
           )}
         </section>
       </div>
-
-      {rating && (
-        <RatingModal
-          ticket={rating.ticket}
-          initialRating={rating.stars}
-          open
-          onClose={() => setRating(null)}
-          onSuccess={() => setRating(null)}
-        />
-      )}
     </div>
   );
 };
 
-/** A finished job waiting on the requester. Picking a star opens the rating
- *  dialog with it chosen, where a comment can be added before it is sent. */
+/** A finished job waiting on the requester. Picking a star rates it, which closes it. */
 function RateRow({ ticket, onOpen, onRate }: {
   ticket: Ticket;
   onOpen: () => void;
   onRate: (stars: number) => void;
 }) {
-  const [hovered, setHovered] = useState(0);
   return (
     <li className="px-4 py-3" aria-label={`${titleOf(ticket)}, ${ticket.ticket_no}`}>
       <button type="button" onClick={onOpen} className="block w-full text-left">
@@ -199,27 +187,7 @@ function RateRow({ ticket, onOpen, onRate }: {
           {ticket.resolved_at && ` · ${timeAgo(ticket.resolved_at)}`}
         </p>
       </button>
-      <div className="mt-2 flex items-center gap-0.5" onMouseLeave={() => setHovered(0)}>
-        {[1, 2, 3, 4, 5].map((n) => (
-          <button
-            key={n}
-            type="button"
-            aria-label={`Rate ${n} star${n === 1 ? '' : 's'}`}
-            onMouseEnter={() => setHovered(n)}
-            onFocus={() => setHovered(n)}
-            onBlur={() => setHovered(0)}
-            onClick={() => onRate(n)}
-            className="p-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-          >
-            <Star
-              className={cn(
-                'h-5 w-5 transition-colors',
-                n <= hovered ? 'fill-amber-400 text-amber-400' : 'text-gray-300',
-              )}
-            />
-          </button>
-        ))}
-      </div>
+      <Stars className="mt-2" label={ticket.ticket_no} onRate={onRate} />
     </li>
   );
 }

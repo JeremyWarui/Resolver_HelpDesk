@@ -5,7 +5,6 @@ import { apiGet, login, USERS } from './helpers';
 // comments load a page at a time, and a star narrows them. Read-only; the
 // seeded demo data rates fixes every day.
 
-const STAR_LABELS = ['', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent'];
 
 interface Summary {
   count: number;
@@ -72,7 +71,7 @@ test('a star shows only its ratings, and the figures stay whole', async ({ page 
   const rows = comments.getByRole('listitem');
   await expect(rows).toHaveCount(shown);
   // Every row is a two-star rating.
-  await expect(rows.filter({ has: page.getByText(STAR_LABELS[2], { exact: true }) })).toHaveCount(shown);
+  await expect(rows.filter({ has: page.getByRole('img', { name: '2 of 5 stars' }) })).toHaveCount(shown);
   // The figures still cover every star.
   await expect(ratings.getByText(new RegExp(`^${summary.count} ratings, `))).toBeVisible();
 

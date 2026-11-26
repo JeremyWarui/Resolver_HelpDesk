@@ -86,7 +86,7 @@ export function TradeForm({
               className="h-10 font-mono"
             />
             <p className="text-xs text-gray-500">
-              Short and stable — technician assignments and the ticket wizard's icons
+              Short and stable — technician assignments and the request sheet's icons
               both key off it.
             </p>
           </div>

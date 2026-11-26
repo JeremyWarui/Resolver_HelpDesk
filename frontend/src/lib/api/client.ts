@@ -186,7 +186,7 @@ export function rows<T>(data: T[] | Page<T>): T[] {
 /**
  * Every row of a paged list, following `next` to the end.
  *
- * For the lists a page renders whole — facilities in the wizard's dropdown,
+ * For the lists a page renders whole — facilities in the request sheet's list,
  * users in the admin table. Stopping at the first page hands the caller a
  * silent subset.
  */

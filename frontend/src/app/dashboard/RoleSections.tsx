@@ -4,7 +4,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { JobPanel } from '@/components/shared/ticket/JobPanel';
 import type { UpdateAction } from '@/components/shared/ticket/UpdateTab';
-import { TicketCreationWizard, type TicketQuickStart } from '@/components/shared/ticket/TicketCreationWizard';
+import { NewRequestSheet, type RequestStart } from '@/components/shared/request/NewRequestSheet';
 import { useAuthStore } from '@/stores/authStore';
 import { DataTable } from '@/components/shared/data/DataTable';
 import { ROLE_NAV, sectionFromPath, sectionHref } from '@/constants/roleNav';
@@ -15,6 +15,7 @@ import MyJobs from '@/features/technician/MyJobs';
 import UserDashboard from '@/features/user/UserDashboard';
 import MyTicketsPage from '@/features/user/MyTicketsPage';
 import NotificationsPage from '@/features/shared/NotificationsPage';
+import JobCardView from '@/features/shared/JobCardView';
 import type { UserRole } from '@/types';
 
 const RoleTicketsPage = lazy(() => import('@/features/shared/RoleTicketsPage'));
@@ -40,9 +41,11 @@ interface SectionCtx {
   /** What the role's ticket figures and rows cover, for the Tickets page's header. */
   scope: string;
   /** Move to another of this role's sections, by nav id. A section that opens
-   *  the wizard takes an optional pre-fill; the shell owns the only wizard. */
-  onNavigate: (sectionId: string, quickStart?: TicketQuickStart) => void;
+   *  the request sheet takes where to start it; the shell owns the only sheet. */
+  onNavigate: (sectionId: string, start?: RequestStart) => void;
   userId?: number;
+  /** The job card the address names, under `cards/`. */
+  cardNo: string;
 }
 
 /** A page with a header of its own: a line under the title, or a title other than its section's name. */
@@ -54,9 +57,20 @@ const hasOwnHeader = (s: Section): s is OwnHeader => typeof s === 'object' && s 
 
 type SupervisorRole = 'hos' | 'hod';
 
+/** One job card the account sent, under the list it was reached from. */
+function cardPage({ cardNo, onTicketSelect, onNavigate }: SectionCtx, under: string): OwnHeader {
+  return {
+    page: <JobCardView cardNo={cardNo} onTicketSelect={onTicketSelect} onAddJobs={() => onNavigate('submitTicket', { cardNo })} />,
+    title: cardNo,
+    subtitle: `${under} › Job card`,
+  };
+}
+
 /** What each role's sections render, keyed by the ids in `ROLE_NAV`. `scripts/check-nav.mjs` holds the two together. */
 const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> = {
-  admin: ({ onTicketSelect, onNavigate, scope }) => ({
+  admin: (ctx) => {
+    const { onTicketSelect, onNavigate, scope } = ctx;
+    return {
     dashboard: <AdminDashboard onNavigate={onNavigate} />,
     tickets: { page: <RoleTicketsPage onTicketSelect={onTicketSelect} />, subtitle: scope },
     reports: <OverviewReportsPage role="admin" />,
@@ -69,10 +83,14 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     'system-feedback': <SystemFeedbackPage />,
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
     myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
-  }),
+    card: cardPage(ctx, 'My Requests'),
+  };
+  },
   // Read-only across every campus. The manager opens no ticket, so only
   // Notifications and My Requests, both about tickets they raised, get `onTicketSelect`.
-  manager: ({ onTicketSelect, onNavigate, scope }) => ({
+  manager: (ctx) => {
+    const { onTicketSelect, onNavigate, scope } = ctx;
+    return {
     dashboard: <OverviewDashboard role="manager" onNavigate={onNavigate} />,
     tickets: { page: <RoleTicketsPage />, subtitle: scope },
     reports: <OverviewReportsPage role="manager" />,
@@ -82,11 +100,15 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     feedback: <FeedbackTab role="manager" />,
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
     myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
-  }),
+    card: cardPage(ctx, 'My Requests'),
+  };
+  },
   hos: (ctx) => supervisor('hos', ctx),
   hod: (ctx) => supervisor('hod', ctx),
   // My Jobs' tabs each have an address, and every one is the same MyJobs element, so moving between them keeps the page.
-  technician: ({ onTicketSelect, onNavigate, userId }) => ({
+  technician: (ctx) => {
+    const { onTicketSelect, onNavigate, userId } = ctx;
+    return {
     dashboard: <MyJobs tab="active" onTicketSelect={onTicketSelect} />,
     available: <MyJobs tab="available" onTicketSelect={onTicketSelect} />,
     pending: <MyJobs tab="pending" onTicketSelect={onTicketSelect} panel={<PendingWorkView role="technician" onTicketSelect={onTicketSelect} embedded />} />,
@@ -112,19 +134,26 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     feedback: <FeedbackTab role="technician" />,
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
     myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
+    card: cardPage(ctx, 'My Requests'),
     ...(import.meta.env.DEV
       ? { states: { page: <StatesPage />, title: 'Empty, loading and error states', subtitle: 'One look across the app' } }
       : {}),
-  }),
-  user: ({ onTicketSelect, onNavigate }) => ({
+  };
+  },
+  user: (ctx) => {
+    const { onTicketSelect, onNavigate } = ctx;
+    return {
     dashboard: <UserDashboard onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
     userTickets: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
+    card: cardPage(ctx, 'My Tickets'),
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
-  }),
+  };
+  },
 };
 
 /** The HOS and the HOD read the same sections; the server scopes each to their own. */
-function supervisor(role: SupervisorRole, { onTicketSelect, onNavigate, scope }: SectionCtx): Record<string, Section> {
+function supervisor(role: SupervisorRole, ctx: SectionCtx): Record<string, Section> {
+  const { onTicketSelect, onNavigate, scope } = ctx;
   return {
     dashboard: <OverviewDashboard role={role} onNavigate={onNavigate} />,
     tickets: { page: <RoleTicketsPage onTicketSelect={onTicketSelect} />, subtitle: scope },
@@ -136,6 +165,7 @@ function supervisor(role: SupervisorRole, { onTicketSelect, onNavigate, scope }:
     feedback: <FeedbackTab role={role} />,
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
     myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
+    card: cardPage(ctx, 'My Requests'),
     ...(import.meta.env.DEV
       ? { bulkResult: { page: <BulkResultPage />, subtitle: 'Nairobi campus · Plumbing' } }
       : {}),
@@ -144,7 +174,7 @@ function supervisor(role: SupervisorRole, { onTicketSelect, onNavigate, scope }:
 
 /**
  * A role's workspace: the section its URL names, in the shell, with the two
- * things reachable from anywhere: a job's panel and the creation wizard.
+ * things reachable from anywhere: a job's panel and the request sheet.
  *
  * The open job is `?job=<id>`, so Back closes it. `/<base>/jobs/<id>` is the
  * link to one job, and opens it over the role's first section.
@@ -173,36 +203,38 @@ export function RoleSections({ role }: { role: UserRole }) {
     : undefined;
 
   const active = sectionFromPath(nav, location.pathname);
-  // A section that opens the wizard is an address, not a page: /user/new is the wizard.
-  const opensWizard = nav.items.find((item) => item.id === active)?.opensWizard ?? false;
-  const [wizardOpen, setWizardOpen] = useState(opensWizard);
-  const [quickStart, setQuickStart] = useState<TicketQuickStart | undefined>(undefined);
+  // A section that opens the sheet is an address, not a page: /user/new is the sheet.
+  const opensSheet = nav.items.find((item) => item.id === active)?.opensSheet ?? false;
+  const [sheetOpen, setSheetOpen] = useState(opensSheet);
+  const [start, setStart] = useState<RequestStart | undefined>(undefined);
+  const cardNo = active === 'card' ? decodeURIComponent(location.pathname.split('/')[3] ?? '') : '';
   const [prevPathname, setPrevPathname] = useState(location.pathname);
 
   if (prevPathname !== location.pathname) {
     setPrevPathname(location.pathname);
-    if (opensWizard) setWizardOpen(true);
+    if (opensSheet) setSheetOpen(true);
   }
 
   useEffect(() => {
     if (linked) navigate(`${sectionHref(role, nav.items[0].id)}?job=${linked}`, { replace: true });
   }, [linked, role, nav, navigate]);
 
-  // The wizard is a dialog, so its address is rewritten away once it has opened.
+  // The sheet is a dialog, so its address is rewritten away once it has opened.
   useEffect(() => {
-    if (opensWizard) navigate(sectionHref(role, nav.items[0].id), { replace: true });
-  }, [opensWizard, role, nav, navigate]);
+    if (opensSheet) navigate(sectionHref(role, nav.items[0].id), { replace: true });
+  }, [opensSheet, role, nav, navigate]);
 
-  const handleNavigate = (sectionId: string, quick?: TicketQuickStart) => {
-    if (nav.items.find((i) => i.id === sectionId)?.opensWizard) {
-      setQuickStart(quick);
-      setWizardOpen(true);
+  // Raising a request is open to every role, from anywhere, whether or not its sidebar has a link for it.
+  const handleNavigate = (sectionId: string, from?: RequestStart) => {
+    if (sectionId === 'submitTicket' || nav.items.find((i) => i.id === sectionId)?.opensSheet) {
+      setStart(from);
+      setSheetOpen(true);
       return;
     }
     navigate(sectionHref(role, sectionId));
   };
 
-  const sections = SECTIONS[role]({ onTicketSelect: selectJob, onNavigate: handleNavigate, userId, scope });
+  const sections = SECTIONS[role]({ onTicketSelect: selectJob, onNavigate: handleNavigate, userId, scope, cardNo });
   const section = sections[active] ?? sections[nav.items[0].id];
   const own = hasOwnHeader(section) ? section : null;
 
@@ -214,13 +246,13 @@ export function RoleSections({ role }: { role: UserRole }) {
         <JobPanel ticketId={openJob} initial={initialAction} onOpen={(id) => selectJob(id)} onClose={() => selectJob(null)} />
       )}
 
-      <TicketCreationWizard
-        isOpen={wizardOpen}
-        quickStart={quickStart}
+      <NewRequestSheet
+        open={sheetOpen}
+        start={start}
         onOpenChange={(open) => {
-          setWizardOpen(open);
+          setSheetOpen(open);
           // Cleared on close so the next plain "New Ticket" opens at the start.
-          if (!open) setQuickStart(undefined);
+          if (!open) setStart(undefined);
         }}
       />
     </AppShell>

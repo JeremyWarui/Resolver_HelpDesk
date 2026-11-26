@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import RangeSelector from '@/components/shared/data/RangeSelector';
-import { RatingStars } from '@/components/shared/ticket/RatingWidget';
+import { Stars } from '@/components/shared/ticket/Stars';
 import { useFeedback, useFeedbackSummary } from '@/hooks/tickets/useTickets';
 import type { FeedbackWindow, TicketFeedbackRow } from '@/lib/api/tickets';
 import { RANGES, type RangeKey } from '@/constants/analytics';
@@ -84,7 +84,7 @@ function FeedbackTab({ role }: { role: UserRole }) {
                     {summary.average?.toFixed(1)}
                   </span>
                   <div className="space-y-1">
-                    <RatingStars rating={Math.round(summary.average ?? 0)} />
+                    <Stars value={Math.round(summary.average ?? 0)} />
                     <p className="text-xs text-gray-500">
                       {summary.count} rating{summary.count === 1 ? '' : 's'}, {summary.commented} with a
                       comment
@@ -206,7 +206,7 @@ function FeedbackItem({ row, role }: { row: TicketFeedbackRow; role: UserRole })
             {who} · rated {formatDateTime(row.created_at)}
           </p>
         </div>
-        <RatingStars rating={row.rating} className="shrink-0" />
+        <Stars value={row.rating} className="shrink-0" />
       </div>
       {row.comment.trim() ? (
         <p className="text-sm text-gray-700 whitespace-pre-wrap mt-2 pl-3 border-l-2 border-amber-300">
