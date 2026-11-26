@@ -1,0 +1,435 @@
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useQueries } from '@tanstack/react-query';
+import { flexRender, getCoreRowModel, useReactTable } from '@tanstack/react-table';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Filter, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuRadioGroup,
+  DropdownMenuRadioItem, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { FilterPills } from '@/components/shared/data/FilterPills';
+import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
+import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
+import { BulkBar } from '@/components/shared/data/BulkBar';
+import { ResultToast } from '@/components/shared/data/ResultToast';
+import { useTickets, useTicketFilterOptions } from '@/hooks/tickets/useTickets';
+import { useCardTotals } from '@/hooks/tickets/useCardTotals';
+import { useCatalog } from '@/hooks/useCatalogue';
+import { usePermissions, useRole } from '@/lib/auth/permissions';
+import { getTickets } from '@/lib/api/tickets';
+import { cn } from '@/lib/utils';
+import { COLUMNS, VIEWS, seesPriority, type ColumnId, type TicketActions, type TicketView } from '@/constants/ticketColumns';
+import type { BulkResult, CardTotals, Ticket, TicketsParams } from '@/types';
+
+const PAGE_SIZE = 20;
+const SELECT_TRACK = '28px';
+/** How long a row stays tinted after a bulk action changed it, or failed to. */
+const FLASH_MS = 5000;
+
+interface DataTableProps {
+  view: TicketView;
+  /** Pinned on top of the view's own, e.g. the technician's own id. */
+  params?: Partial<TicketsParams>;
+  /** Waits, e.g. until the signed-in user's id is known. */
+  skip?: boolean;
+  /** Opens a row; a role that opens no ticket passes none. */
+  onOpen?: (ticket: Ticket) => void;
+  actions?: TicketActions;
+  /** What an empty list says when no filter is narrowing it. */
+  empty: { title: string; body: string; action?: ReactNode };
+  /** A bulk result already on screen, for the R6 design page. */
+  initialResult?: BulkResult;
+}
+
+/**
+ * Every ticket list: the page's view from `VIEWS`, its chips, trade, grouping
+ * and columns, paged, sorted and searched on the server. A role that can
+ * assign ticks rows and acts on them from the bulk bar.
+ */
+export function DataTable({ view, params, skip = false, onOpen, actions = {}, empty, initialResult }: DataTableProps) {
+  'use no memo';
+  const config = VIEWS[view];
+  const role = useRole();
+  const { canAssignTicket } = usePermissions();
+  const selects = !!config.selects && canAssignTicket;
+
+  const [urlParams, setUrlParams] = useSearchParams();
+  const search = urlParams.get('search') ?? '';
+  const firstChip = config.chips[0]?.key ?? 'all';
+  const [chip, setChip] = useState(firstChip);
+  const [trade, setTrade] = useState<number | null>(null);
+  const [page, setPage] = useState(0);
+  const [ordering, setOrdering] = useState<string | undefined>(undefined);
+  const [grouped, setGrouped] = useState(!!config.groups);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [hidden, setHidden] = useState<Set<ColumnId>>(() => new Set([
+    ...(config.hidden ?? []),
+    ...(config.columns.includes('priority') && !seesPriority(role) ? ['priority' as const] : []),
+    // Every row is one person's, so who has it says nothing.
+    ...(params?.assigned_to ? ['technician' as const] : []),
+  ]));
+  const [selected, setSelected] = useState<Map<number, Ticket>>(new Map());
+  const [result, setResult] = useState<BulkResult | null>(initialResult ?? null);
+  const [flash, setFlash] = useState<Map<number, boolean>>(() => new Map(initialResult?.jobs.map((j) => [j.id, j.ok])));
+
+  // Any change to what is listed starts again at page 1, with nothing ticked.
+  const [listedBy, setListedBy] = useState(search);
+  if (listedBy !== search) {
+    setListedBy(search);
+    setPage(0);
+    setSelected(new Map());
+  }
+  const relist = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPage(0); setSelected(new Map()); };
+
+  const base: Partial<TicketsParams> = {
+    ...config.params, ...params,
+    ...(trade ? { trade } : {}),
+    ...(search ? { search } : {}),
+  };
+  const chipParams = config.chips.find((c) => c.key === chip)?.params ?? {};
+  const { tickets, totalTickets, loading } = useTickets(
+    { ...base, ...chipParams, ordering, page: page + 1, page_size: PAGE_SIZE },
+    skip,
+  );
+
+  const counts = useQueries({
+    queries: config.chips.map((c) => ({
+      queryKey: ['tickets', 'count', base, c.key],
+      queryFn: () => getTickets({ ...base, ...c.params, page_size: 1 }).then((r) => r.count),
+      enabled: !skip,
+    })),
+  });
+
+  const shown = [...config.columns, ...(config.hidden ?? [])].filter((id) => !hidden.has(id));
+  const tracks = [...(selects ? [SELECT_TRACK] : []), ...shown.map((id) => COLUMNS[id].track)];
+  // Fixed tracks set the narrowest the grid can be, with 100px for each fractional one; past that it scrolls.
+  const minWidth = tracks.reduce((sum, t) => sum + (t.endsWith('px') ? parseInt(t, 10) : 100), 28 + (tracks.length - 1) * 12);
+  const grid = { gridTemplateColumns: tracks.join(' '), minWidth };
+
+  const table = useReactTable({
+    data: tickets,
+    columns: shown.map((id) => COLUMNS[id]),
+    getCoreRowModel: getCoreRowModel(),
+    getRowId: (t) => String(t.id),
+    manualSorting: true,
+    meta: { actions, flash },
+  });
+  const rowsById = new Map(table.getRowModel().rows.map((r) => [r.original.id, r]));
+
+  const groups = useMemo(() => groupByCard(tickets, grouped), [tickets, grouped]);
+  const totals = useCardTotals(groups.filter((g) => g.card).map((g) => g.card!));
+
+  const filtered = chip !== firstChip || trade != null || !!search;
+  const clearFilters = () => {
+    relist(setChip)(firstChip);
+    setTrade(null);
+    if (search) setUrlParams((p) => { p.delete('search'); return p; });
+  };
+
+  const tick = (jobs: Ticket[], on: boolean) => setSelected((prev) => {
+    const next = new Map(prev);
+    for (const t of jobs) {
+      if (on) next.set(t.id, t);
+      else next.delete(t.id);
+    }
+    return next;
+  });
+  const tickState = (jobs: Ticket[]): boolean | 'indeterminate' => {
+    const n = jobs.filter((t) => selected.has(t.id)).length;
+    return n === 0 ? false : n === jobs.length ? true : 'indeterminate';
+  };
+
+  const clearResult = useCallback(() => setResult(null), []);
+  const onResult = (r: BulkResult) => {
+    setResult(r);
+    setSelected(new Map());
+    setFlash(new Map(r.jobs.map((j) => [j.id, j.ok])));
+    setTimeout(() => setFlash(new Map()), FLASH_MS);
+  };
+
+  const row = (ticket: Ticket) => {
+    const r = rowsById.get(ticket.id);
+    if (!r) return null;
+    const ticked = selected.has(ticket.id);
+    const flashed = flash.get(ticket.id);
+    return (
+      <div
+        key={ticket.id}
+        role="row"
+        data-job
+        aria-selected={selects ? ticked : undefined}
+        tabIndex={onOpen ? 0 : undefined}
+        onClick={onOpen ? () => onOpen(ticket) : undefined}
+        onKeyDown={onOpen ? (e) => { if (e.key === 'Enter') onOpen(ticket); } : undefined}
+        style={grid}
+        className={cn(
+          // The line sits above the row's 44px, as the kit draws it.
+          'box-content grid h-11 items-center gap-3 border-t border-divider px-3.5 text-ui',
+          onOpen && 'cursor-pointer hover:bg-row-group focus-visible:bg-row-group focus-visible:outline-none',
+          ticked && 'bg-row-selected hover:bg-row-selected',
+          flashed === true && 'bg-row-done',
+          flashed === false && 'bg-row-failed',
+          !ticked && flashed == null && config.tint?.(ticket),
+        )}
+      >
+        {selects && (
+          <span role="cell" onClick={(e) => e.stopPropagation()}>
+            <Checkbox checked={ticked} onCheckedChange={(on) => tick([ticket], on === true)} aria-label={`Select ${ticket.ticket_no}`} />
+          </span>
+        )}
+        {r.getVisibleCells().map((cell) => (
+          <span key={cell.id} role="cell" className="min-w-0">{flexRender(cell.column.columnDef.cell, cell.getContext())}</span>
+        ))}
+      </div>
+    );
+  };
+
+  const pages = Math.ceil(totalTickets / PAGE_SIZE);
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      {!config.bare && <div className="flex flex-wrap items-center gap-2">
+        {config.chips.length > 0 && (
+          <FilterPills
+            pills={config.chips.map((c, i) => ({ key: c.key, label: c.label, count: counts[i]?.data ?? undefined }))}
+            active={chip}
+            onChange={relist(setChip)}
+          />
+        )}
+        {search && (
+          <button
+            type="button"
+            onClick={() => setUrlParams((p) => { p.delete('search'); return p; })}
+            className="inline-flex h-7.5 items-center gap-1.5 rounded-full border border-chip-border bg-page px-3 text-ui font-semibold text-text-body hover:bg-subtle"
+            aria-label={`Clear the search for ${search}`}
+          >
+            “{search}” <X className="size-3.5" aria-hidden />
+          </button>
+        )}
+        <span className="flex-1" />
+        {config.tradeFilter && <TradeFilter value={trade} onChange={relist(setTrade)} />}
+        {config.groups && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline">Group: {grouped ? 'Job card' : 'None'} <ChevronDown /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuRadioGroup value={grouped ? 'card' : 'none'} onValueChange={(v) => setGrouped(v === 'card')}>
+                <DropdownMenuRadioItem value="card">Job card</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="none">None</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="icon" aria-label="Columns"><Filter /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {[...config.columns, ...(config.hidden ?? [])].filter((id) => id !== 'job' && typeof COLUMNS[id].header === 'string').map((id) => (
+              <DropdownMenuCheckboxItem
+                key={id}
+                checked={!hidden.has(id)}
+                onCheckedChange={(on) => setHidden((prev) => {
+                  const next = new Set(prev);
+                  if (on) next.delete(id);
+                  else next.add(id);
+                  return next;
+                })}
+              >
+                {COLUMNS[id].header as string}
+              </DropdownMenuCheckboxItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>}
+
+      <div className="overflow-x-auto rounded-lg border border-card-border bg-card">
+        <div role="table" aria-label="Tickets" aria-rowcount={totalTickets}>
+          <div role="rowgroup">
+            <div role="row" style={grid} className="grid h-9.5 items-center gap-3 px-3.5 text-xs font-medium text-text-muted">
+              {selects && (
+                <span role="columnheader">
+                  <Checkbox checked={tickState(tickets)} onCheckedChange={(on) => tick(tickets, on === true)} aria-label="Select all" disabled={!tickets.length} />
+                </span>
+              )}
+              {shown.map((id) => <HeaderCell key={id} id={id} ordering={ordering} onSort={relist(setOrdering)} />)}
+            </div>
+          </div>
+          {loading ? (
+            <SkeletonRows label="Loading jobs…" className="border-t border-divider" />
+          ) : tickets.length === 0 ? (
+            <div className="border-t border-divider">
+              {filtered ? (
+                <EmptyState kind="no-match" title="No jobs match" body="Nothing here for these filters. Try another." action={<Button variant="outline" onClick={clearFilters}>Clear filters</Button>} />
+              ) : (
+                <EmptyState kind="empty" title={empty.title} body={empty.body} action={empty.action} />
+              )}
+            </div>
+          ) : groups.map((g) => (
+            <div role="rowgroup" key={g.card ?? 'single'}>
+              {g.header && (
+                <GroupHeader
+                  group={g}
+                  totals={g.card ? totals.get(g.card) : undefined}
+                  tradeName={trade != null ? g.jobs[0]?.trade?.name : undefined}
+                  open={!collapsed.has(g.key)}
+                  onToggle={() => setCollapsed((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(g.key)) next.delete(g.key);
+                    else next.add(g.key);
+                    return next;
+                  })}
+                  ticked={selects ? tickState(g.jobs) : undefined}
+                  onTick={(on) => tick(g.jobs, on)}
+                />
+              )}
+              {!collapsed.has(g.key) && g.jobs.map(row)}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {pages > 1 && (
+        <div className="flex items-center justify-between gap-3 text-ui text-text-muted">
+          <span className="tabular-nums">{totalTickets} jobs</span>
+          <span className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => setPage(page - 1)} disabled={page === 0}>Previous</Button>
+            <span className="font-semibold text-text">Page {page + 1} of {pages}</span>
+            <Button variant="outline" size="sm" onClick={() => setPage(page + 1)} disabled={page + 1 >= pages}>Next</Button>
+          </span>
+        </div>
+      )}
+
+      {selected.size > 0 && <BulkBar jobs={[...selected.values()]} onClear={() => setSelected(new Map())} onResult={onResult} />}
+      {result && selected.size === 0 && (
+        <ResultToast result={result} onResult={onResult} onDone={clearResult} />
+      )}
+    </div>
+  );
+}
+
+interface Group {
+  key: string;
+  /** The job card's number; none for the tickets raised alone. */
+  card: string | null;
+  /** Drawn only when grouping and some row is on a card. */
+  header: boolean;
+  jobs: Ticket[];
+}
+
+/** The page's rows under their job cards, in order of first appearance, the tickets raised alone last. */
+function groupByCard(tickets: Ticket[], grouped: boolean): Group[] {
+  if (!grouped || !tickets.some((t) => t.job_card_no)) return [{ key: 'all', card: null, header: false, jobs: tickets }];
+  const byCard = new Map<string, Ticket[]>();
+  const singles: Ticket[] = [];
+  for (const t of tickets) {
+    if (!t.job_card_no) singles.push(t);
+    else byCard.set(t.job_card_no, [...(byCard.get(t.job_card_no) ?? []), t]);
+  }
+  const groups: Group[] = [...byCard].map(([card, jobs]) => ({ key: card, card, header: true, jobs }));
+  if (singles.length) groups.push({ key: 'single', card: null, header: true, jobs: singles });
+  return groups;
+}
+
+function GroupHeader({ group, totals, tradeName, open, onToggle, ticked, onTick }: {
+  group: Group;
+  totals?: CardTotals;
+  /** The trade the table is narrowed to, which the header says it is showing. */
+  tradeName?: string;
+  open: boolean;
+  onToggle: () => void;
+  ticked?: boolean | 'indeterminate';
+  onTick: (on: boolean) => void;
+}) {
+  const name = group.card ?? 'Single tickets';
+  const n = group.jobs.length;
+  const meta = group.card
+    ? [
+        totals?.requester,
+        [
+          totals ? `${totals.jobs} job${totals.jobs === 1 ? '' : 's'}` : `${n} job${n === 1 ? '' : 's'}`,
+          totals && totals.facilities > 1 ? `${totals.facilities} facilities` : null,
+          totals?.trades.length === 1 ? totals.trades[0] : totals && tradeName && totals.jobs > n ? `showing ${n} ${tradeName}` : null,
+        ].filter(Boolean).join(' · '),
+      ].filter(Boolean).join(' · ')
+    : `${n} job${n === 1 ? '' : 's'}`;
+  return (
+    <div role="row" data-group className="box-content flex h-10 items-center gap-3 border-t border-card-border bg-row-group px-3.5 text-ui">
+      <span role="cell" className="flex min-w-0 flex-1 items-center gap-3">
+        {ticked !== undefined && (
+          <Checkbox
+            checked={ticked}
+            onCheckedChange={(on) => onTick(on === true)}
+            aria-label={`Select all on ${name}`}
+          />
+        )}
+        <button type="button" onClick={onToggle} aria-expanded={open} aria-label={open ? `Collapse ${name}` : `Expand ${name}`} className="text-text-muted">
+          {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+        </button>
+        <span className="font-semibold">{name}</span>
+        <span className="truncate text-text-muted">{meta}</span>
+        {totals && (
+          <span className="ml-auto flex shrink-0 items-center gap-2">
+            <span className="text-xs tabular-nums text-text-muted">{totals.done}/{totals.jobs} done</span>
+            <span className="h-1 w-22.5 overflow-hidden rounded-full bg-chip-border" aria-hidden>
+              <span className="block h-full bg-tone-green" style={{ width: `${(totals.done / totals.jobs) * 100}%` }} />
+            </span>
+          </span>
+        )}
+      </span>
+    </div>
+  );
+}
+
+function HeaderCell({ id, ordering, onSort }: { id: ColumnId; ordering?: string; onSort: (o: string | undefined) => void }) {
+  const col = COLUMNS[id];
+  const header = typeof col.header === 'string' ? col.header : flexRender(col.header, {} as never);
+  if (!col.sortField) return <span role="columnheader" className="min-w-0 truncate">{header}</span>;
+  const field = col.sortField;
+  const reversed = field.startsWith('-') ? field.slice(1) : `-${field}`;
+  const state = ordering === field ? 'ascending' : ordering === reversed ? 'descending' : 'none';
+  return (
+    <span role="columnheader" aria-sort={state} className="min-w-0">
+      <button
+        type="button"
+        onClick={() => onSort(state === 'ascending' ? reversed : state === 'descending' ? undefined : field)}
+        className="inline-flex items-center gap-1 hover:text-text"
+      >
+        {header}
+        {state === 'ascending' && <ArrowUp className="size-3" aria-hidden />}
+        {state === 'descending' && <ArrowDown className="size-3" aria-hidden />}
+      </button>
+    </span>
+  );
+}
+
+/** The trade dropdown: options from the caller's own rows, so none leads to a trade they are refused. */
+function TradeFilter({ value, onChange }: { value: number | null; onChange: (id: number | null) => void }) {
+  const { trades } = useTicketFilterOptions();
+  const catalog = useCatalog().data ?? [];
+  const codeOf = (name: string) => catalog.find((t) => t.name === name)?.code;
+  const current = trades.find((t) => t.id === value);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" aria-label={`Trade: ${current?.name ?? 'every trade'}`}>
+          {current ? <TradeBadge code={codeOf(current.name)} name={current.name} /> : 'Every trade'}
+          <ChevronDown />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuRadioGroup value={String(value ?? 'all')} onValueChange={(v) => onChange(v === 'all' ? null : Number(v))}>
+          <DropdownMenuRadioItem value="all">Every trade</DropdownMenuRadioItem>
+          {trades.map((t) => (
+            <DropdownMenuRadioItem key={t.id} value={String(t.id)}>
+              <TradeBadge code={codeOf(t.name)} name={t.name} />
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

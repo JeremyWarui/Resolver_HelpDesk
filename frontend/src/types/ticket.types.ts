@@ -74,6 +74,8 @@ export interface Ticket {
   viewer_is_requester?: boolean;
   /** The facility's name, on a list row. */
   facility?: string;
+  /** Where in the facility, on a list row: the backend's brief; until it serves it, the facility alone shows. */
+  location_detail?: string;
   /** The full location, on the detail shape. */
   location?: TicketLocation | null;
 
@@ -220,4 +222,39 @@ export interface EscalationMove {
   campus: string;
   from_level: 'technician' | 'hos';
   to_level: 'hos' | 'hod';
+}
+
+/** One job's outcome in a bulk action. `reason` says why a job was left as it was. */
+export interface BulkJobResult {
+  id: number;
+  ticket_no: string;
+  ok: boolean;
+  reason?: string;
+  /** Who holds the job now, when someone else took it first. */
+  holder?: { id: number; full_name: string } | null;
+}
+
+/**
+ * What a bulk assign answers: a result per job, in the order asked.
+ *
+ * `undo_token` comes from the bulk endpoint the backend has yet to build; until
+ * then the jobs are assigned one call at a time and there is nothing to undo.
+ */
+export interface BulkResult {
+  assignee: { id: number; full_name: string };
+  jobs: BulkJobResult[];
+  undo_token?: string;
+  /** Seconds the undo stays open. */
+  undo_seconds?: number;
+}
+
+/** A whole job card as the table's group header counts it, across every trade on it. */
+export interface CardTotals {
+  card_no: string;
+  requester: string;
+  jobs: number;
+  facilities: number;
+  done: number;
+  /** The trades on the card, by name. */
+  trades: string[];
 }

@@ -42,7 +42,7 @@ export function StatCard({ icon: Icon, tone, label, value, detail, alert = false
 /** A row of stat cards, one line on a wide screen whatever the count. */
 export function StatCardRow({ cards, loading }: { cards: (StatCardProps & { id: string })[]; loading: boolean }) {
   return (
-    <div className={cn('grid gap-3.5', GRID[cards.length] ?? 'grid-cols-2 lg:grid-cols-4')}>
+    <div className={cn('grid gap-2.5', GRID[cards.length] ?? 'grid-cols-2 lg:grid-cols-4')}>
       {cards.map(({ id, ...card }) => <StatCard key={id} {...card} loading={loading} />)}
     </div>
   );

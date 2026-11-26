@@ -5,7 +5,9 @@ import { SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { TicketDetailPage } from '@/app/dashboard/TicketDetailPage';
 import { TicketCreationWizard, type TicketQuickStart } from '@/components/shared/ticket/TicketCreationWizard';
 import { useAuthStore } from '@/stores/authStore';
+import { DataTable } from '@/components/shared/data/DataTable';
 import { ROLE_NAV, sectionFromPath, sectionHref } from '@/constants/roleNav';
+import { EVERY_CAMPUS_ROLES } from '@/constants/roles';
 import AdminDashboard from '@/features/admin/AdminDashboard';
 import OverviewDashboard from '@/features/shared/OverviewDashboard';
 import MyJobs from '@/features/technician/MyJobs';
@@ -26,22 +28,23 @@ const SystemFeedbackPage = lazy(() => import('@/features/admin/SystemFeedbackPag
 const PendingWorkView = lazy(() => import('@/features/shared/PendingWorkView'));
 const EscalatedWorkView = lazy(() => import('@/features/shared/EscalatedWorkView'));
 const FeedbackTab = lazy(() => import('@/features/shared/FeedbackTab'));
-const TechTickets = lazy(() => import('@/features/technician/TechTickets'));
-const TechSectionTickets = lazy(() => import('@/features/technician/TechSectionTickets'));
 const TechnicianReportsPage = lazy(() => import('@/features/technician/TechnicianReportsPage'));
 // Development only, so the production build never contains it.
 const StatesPage = import.meta.env.DEV ? lazy(() => import('@/app/dev/StatesPage')) : () => null;
+const BulkResultPage = import.meta.env.DEV ? lazy(() => import('@/app/dev/BulkResultPage')) : () => null;
 
 interface SectionCtx {
   onTicketSelect: (id: number | null) => void;
+  /** What the role's ticket figures and rows cover, for the Tickets page's header. */
+  scope: string;
   /** Move to another of this role's sections, by nav id. A section that opens
    *  the wizard takes an optional pre-fill; the shell owns the only wizard. */
   onNavigate: (sectionId: string, quickStart?: TicketQuickStart) => void;
   userId?: number;
 }
 
-/** A page whose header is not its section's own name. */
-interface OwnHeader { page: ReactNode; title: string; subtitle: string }
+/** A page with a header of its own: a line under the title, or a title other than its section's name. */
+interface OwnHeader { page: ReactNode; title?: string; subtitle?: string }
 
 type Section = ReactNode | OwnHeader;
 
@@ -51,9 +54,9 @@ type SupervisorRole = 'hos' | 'hod';
 
 /** What each role's sections render, keyed by the ids in `ROLE_NAV`. `scripts/check-nav.mjs` holds the two together. */
 const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> = {
-  admin: ({ onTicketSelect, onNavigate }) => ({
+  admin: ({ onTicketSelect, onNavigate, scope }) => ({
     dashboard: <AdminDashboard onNavigate={onNavigate} />,
-    tickets: <RoleTicketsPage role="admin" onTicketSelect={onTicketSelect} />,
+    tickets: { page: <RoleTicketsPage onTicketSelect={onTicketSelect} />, subtitle: scope },
     reports: <OverviewReportsPage role="admin" />,
     technicians: <TechniciansPage />,
     facilities: <FacilitiesPage />,
@@ -67,9 +70,9 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
   }),
   // Read-only across every campus. The manager opens no ticket, so only
   // Notifications and My Requests, both about tickets they raised, get `onTicketSelect`.
-  manager: ({ onTicketSelect, onNavigate }) => ({
+  manager: ({ onTicketSelect, onNavigate, scope }) => ({
     dashboard: <OverviewDashboard role="manager" onNavigate={onNavigate} />,
-    tickets: <RoleTicketsPage role="manager" />,
+    tickets: { page: <RoleTicketsPage />, subtitle: scope },
     reports: <OverviewReportsPage role="manager" />,
     technicians: <TechniciansPage manage={false} />,
     facilities: <FacilitiesPage manage={false} />,
@@ -86,8 +89,23 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     available: <MyJobs tab="available" onTicketSelect={onTicketSelect} />,
     pending: <MyJobs tab="pending" onTicketSelect={onTicketSelect} panel={<PendingWorkView role="technician" onTicketSelect={onTicketSelect} embedded />} />,
     escalated: <MyJobs tab="escalated" onTicketSelect={onTicketSelect} panel={<EscalatedWorkView role="technician" onTicketSelect={onTicketSelect} embedded />} />,
-    assignedTickets: <MyJobs tab="assigned" onTicketSelect={onTicketSelect} panel={<TechTickets currentTechnicianId={userId} onTicketSelect={onTicketSelect} />} />,
-    section: <TechSectionTickets onTicketSelect={onTicketSelect} />,
+    assignedTickets: (
+      <MyJobs tab="assigned" onTicketSelect={onTicketSelect} panel={
+        <div className="p-4 sm:p-5">
+          <DataTable view="myJobs" params={{ assigned_to: userId }} skip={!userId} onOpen={(t) => onTicketSelect(t.id)}
+            empty={{ title: 'No jobs yet', body: 'Jobs assigned to you, finished ones included, show up here.' }} />
+        </div>
+      } />
+    ),
+    section: {
+      page: (
+        <div className="px-5 py-4">
+          <DataTable view="section" onOpen={(t) => onTicketSelect(t.id)}
+            empty={{ title: 'Nothing in your trades', body: 'Jobs in your trades at your campus show up here, whoever has them.' }} />
+        </div>
+      ),
+      subtitle: 'Everything in your trades at your campus, whoever has it',
+    },
     reports: <TechnicianReportsPage />,
     feedback: <FeedbackTab role="technician" />,
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
@@ -104,10 +122,10 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
 };
 
 /** The HOS and the HOD read the same sections; the server scopes each to their own. */
-function supervisor(role: SupervisorRole, { onTicketSelect, onNavigate }: SectionCtx): Record<string, Section> {
+function supervisor(role: SupervisorRole, { onTicketSelect, onNavigate, scope }: SectionCtx): Record<string, Section> {
   return {
-    dashboard: <OverviewDashboard role={role} onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
-    tickets: <RoleTicketsPage role={role} onTicketSelect={onTicketSelect} />,
+    dashboard: <OverviewDashboard role={role} onNavigate={onNavigate} />,
+    tickets: { page: <RoleTicketsPage onTicketSelect={onTicketSelect} />, subtitle: scope },
     pending: <PendingWorkView role={role} onTicketSelect={onTicketSelect} />,
     escalated: <EscalatedWorkView role={role} onTicketSelect={onTicketSelect} />,
     technicians: <TechniciansPage manage={false} />,
@@ -116,6 +134,9 @@ function supervisor(role: SupervisorRole, { onTicketSelect, onNavigate }: Sectio
     feedback: <FeedbackTab role={role} />,
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
     myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
+    ...(import.meta.env.DEV
+      ? { bulkResult: { page: <BulkResultPage />, subtitle: 'Nairobi campus · Plumbing' } }
+      : {}),
   };
 }
 
@@ -127,7 +148,10 @@ export function RoleSections({ role }: { role: UserRole }) {
   const nav = ROLE_NAV[role];
   const location = useLocation();
   const navigate = useNavigate();
-  const userId = useAuthStore((s) => s.user?.id);
+  const user = useAuthStore((s) => s.user);
+  const userId = user?.id;
+  // "Nairobi campus · every trade" for a campus role, "Every campus · every trade" above it.
+  const scope = `${EVERY_CAMPUS_ROLES.includes(role) || !user?.home_campus_name ? 'Every campus' : `${user.home_campus_name} campus`} · every trade`;
   const [selectedTicketId, setSelectedTicketId] = useState<number | null>(null);
 
   const active = sectionFromPath(nav, location.pathname);
@@ -158,7 +182,7 @@ export function RoleSections({ role }: { role: UserRole }) {
     navigate(sectionHref(role, sectionId));
   };
 
-  const sections = SECTIONS[role]({ onTicketSelect: setSelectedTicketId, onNavigate: handleNavigate, userId });
+  const sections = SECTIONS[role]({ onTicketSelect: setSelectedTicketId, onNavigate: handleNavigate, userId, scope });
   const section = sections[active] ?? sections[nav.items[0].id];
   const own = hasOwnHeader(section) ? section : null;
 

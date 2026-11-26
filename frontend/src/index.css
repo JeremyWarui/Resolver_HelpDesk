@@ -25,6 +25,21 @@
   --action: #2b7fff;
   --link: #1d5fd6;
 
+  /* Table rows: a group's header, a ticked row, and a row just after a bulk action */
+  --row-group: #fafafa;
+  --row-selected: #f3f8ff;
+  --row-done: #f7fdf9;
+  --row-failed: #fef2f2;
+
+  /* The dark bulk bar and result toast */
+  --dark: #18181b;
+  --dark-raised: #27272a;
+  --dark-line: #3f3f46;
+  --dark-muted: #a1a1aa;
+  --dark-text: #e4e4e7;
+  --dark-danger: #fca5a5;
+  --dark-link: #93c5fd;
+
   /* The sidebar, the auth panel and the avatar */
   --sidebar-from: #3a2a12;
   --sidebar-to: #5c4420;
@@ -89,9 +104,11 @@
 
   /* Type sizes the Tailwind scale lacks */
   --text-micro: 11px;
+  --text-micro--line-height: normal;
   --text-ui: 13px;
   --text-ui--line-height: normal;
   --text-detail: 12.5px;
+  --text-detail--line-height: normal;
   --text-title: 26px;
   --text-title--line-height: 1.1;
   --text-title--letter-spacing: -0.015em;
@@ -116,6 +133,17 @@
   --color-text-faint: var(--text-faint);
   --color-action: var(--action);
   --color-link: var(--link);
+  --color-row-group: var(--row-group);
+  --color-row-selected: var(--row-selected);
+  --color-row-done: var(--row-done);
+  --color-row-failed: var(--row-failed);
+  --color-dark: var(--dark);
+  --color-dark-raised: var(--dark-raised);
+  --color-dark-line: var(--dark-line);
+  --color-dark-muted: var(--dark-muted);
+  --color-dark-text: var(--dark-text);
+  --color-dark-danger: var(--dark-danger);
+  --color-dark-link: var(--dark-link);
 
   --color-sidebar-from: var(--sidebar-from);
   --color-sidebar-to: var(--sidebar-to);
@@ -157,6 +185,7 @@
   --shadow-card: 0 1px 2px rgb(24 24 27 / 0.04);
   --shadow-sidebar: 0 12px 32px rgb(58 42 18 / 0.22), inset 0 0 0 1px rgb(255 255 255 / 0.06);
   --shadow-lime: 0 0 10px var(--lime);
+  --shadow-float: 0 16px 40px rgb(0 0 0 / 0.25);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);

@@ -41,15 +41,19 @@ function navIds(role) {
   return [...chunk.matchAll(/\bid:\s*'([^']+)'/g)].map((m) => m[1]);
 }
 
-/** Section keys per role: a JSX value, or a `{ page: … }` with its own header. */
+/** Section keys per role: a JSX value, bare or in parentheses, or a `{ page: … }` with its own header. */
 function sectionKeys(role) {
   let chunk = roleChunk(sections, 'const SECTIONS', role);
   if (chunk === null) return null;
   if (/=>\s*supervisor\(/.test(chunk)) chunk = sections.slice(sections.indexOf('function supervisor('));
   chunk = chunk.slice(0, chunk.indexOf('\n  };') === -1 ? undefined : chunk.indexOf('\n  };'));
-  const jsx = [...chunk.matchAll(/^\s+'?([A-Za-z][\w-]*)'?:\s*</gm)].map((m) => m[1]);
-  const own = [...chunk.matchAll(/'?([A-Za-z][\w-]*)'?:\s*\{\s*page:/g)].map((m) => m[1]);
-  return [...jsx, ...own];
+  // A key at the literal's shallowest indent is a section; a deeper one belongs to a value.
+  const keys = [...chunk.matchAll(/^([ \t]+)'?([A-Za-z][\w-]*)'?:\s*(?:\(\s*$|\(?<|\{\s*page:)/gm)]
+    .map((m) => ({ indent: m[1].length, key: m[2] }));
+  const top = Math.min(...keys.map((k) => k.indent));
+  // A development-only section sits inside a spread, deeper, and is a section all the same.
+  const devOnly = [...chunk.matchAll(/'?([A-Za-z][\w-]*)'?:\s*\{\s*page:/g)].map((m) => m[1]);
+  return [...new Set([...keys.filter((k) => k.indent === top).map((k) => k.key), ...devOnly])];
 }
 
 const wizardIds = [...nav.matchAll(/id:\s*'([^']+)'[^\n]*opensWizard/g)].map((m) => m[1]);

@@ -8,7 +8,6 @@ import OpenWorkBars from '@/components/shared/data/OpenWorkBars';
 import PeriodPicker from '@/components/shared/data/PeriodPicker';
 import TechnicianTable from '@/components/shared/data/TechnicianTable';
 import { TicketVolumeChart } from '@/components/shared/data/TicketVolumeChart';
-import WaitingList from '@/features/shared/WaitingList';
 import { EVERY_CAMPUS_ROLES, SCOPE_SUBTITLE } from '@/constants/roles';
 import { useDashboard } from '@/hooks/useAnalytics';
 import type { DashboardEnvelope, DashboardPeriod } from '@/types';
@@ -23,7 +22,6 @@ interface OverviewDashboardProps {
   role: 'manager' | 'hod' | 'hos';
   /** Moves to another section of the role's layout, by nav id. */
   onNavigate: (section: string) => void;
-  onTicketSelect?: (id: number) => void;
 }
 
 /**
@@ -31,10 +29,9 @@ interface OverviewDashboardProps {
  * and over the last seven days, at a glance; Reports reads any other period.
  * Every figure comes from `/analytics/dashboard/`. The server decides what the
  * role reads: every campus and the Campuses table for the manager; open work
- * by trade, the tickets waiting for a technician and the technicians for an
- * HOS or HOD.
+ * by trade and the technicians for an HOS or HOD.
  */
-export default function OverviewDashboard({ role, onNavigate, onTicketSelect }: OverviewDashboardProps) {
+export default function OverviewDashboard({ role, onNavigate }: OverviewDashboardProps) {
   const [trendDays, setTrendDays] = useState<DashboardPeriod>(7);
   const [openDays, setOpenDays] = useState<DashboardPeriod | null>(null);
   const { data, loading, error } = useDashboard({ trend_days: trendDays, open_days: openDays });
@@ -92,14 +89,7 @@ export default function OverviewDashboard({ role, onNavigate, onTicketSelect }: 
               description="The last seven days. Open, overdue and with HOD are right now."
             />
           ) : (
-            <>
-              <WaitingList
-                waiting={data?.waiting ?? null}
-                onTicketSelect={onTicketSelect}
-                onSeeAll={() => onNavigate('tickets')}
-              />
-              <TechnicianTable rows={data?.technicians ?? null} target={data?.target_pct} variant="week" />
-            </>
+            <TechnicianTable rows={data?.technicians ?? null} target={data?.target_pct} variant="week" />
           )}
           <FacilityHealthSummary rows={data?.facilities ?? null} onSeeMore={() => onNavigate('reports')} />
         </>

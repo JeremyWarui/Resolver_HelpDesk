@@ -9,16 +9,12 @@
 import { useMemo } from 'react';
 import { Clock, ShieldAlert, TrendingUp } from 'lucide-react';
 import { useTickets } from '@/hooks/tickets/useTickets';
-import { TicketTable } from '@/components/shared/ticket/TicketTable';
+import { DataTable } from '@/components/shared/data/DataTable';
 import { StatCard } from '@/components/shared/data/StatCard';
 import { useAuthStore } from '@/stores/authStore';
 import type { Ticket } from '@/types';
-import WorkQueueShell from './WorkQueueShell';
 
 type EscalatedRole = 'technician' | 'hos' | 'hod';
-
-/** Stable reference: a fresh array each render would re-memo the column map. */
-const HIDE_FOR_TECHNICIAN = ['assigned_to'];
 
 interface Props {
   role: EscalatedRole;
@@ -47,79 +43,35 @@ const EMPTY_DESCRIPTION: Record<EscalatedRole, string> = {
 export default function EscalatedWorkView({ role, onTicketSelect, embedded = false }: Props) {
   const userId = useAuthStore((st) => st.user?.id);
   const isTechnician = role === 'technician';
-
   // A technician's list waits for their id, so an unnarrowed request never fires.
-  const { tickets, loading } = useTickets(
-    {
-      escalated: '1',
-      page_size: 100,
-      ...(isTechnician && userId ? { assigned_to: userId } : {}),
-    },
-    isTechnician && !userId,
-  );
+  const mine = isTechnician && userId ? { assigned_to: userId } : {};
+  const waiting = isTechnician && !userId;
 
+  // Every escalated job, for the figures; the table pages its own rows.
+  const { tickets } = useTickets({ escalated: '1', page_size: 100, ...mine }, waiting);
   const byLevel = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const t of tickets) {
-      const key = t.current_level ?? 'unknown';
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
+    for (const t of tickets) counts.set(t.current_level ?? 'unknown', (counts.get(t.current_level ?? 'unknown') ?? 0) + 1);
     return counts;
   }, [tickets]);
-
   // `is_breaching` comes from the server, which leaves paused tickets out.
   const breaching = tickets.filter((t: Ticket) => t.is_breaching).length;
-  const total = tickets.length;
 
   return (
-    <WorkQueueShell
-      title="Escalated"
-      subtitle={SUBTITLE[role]}
-      embedded={embedded}
-      loading={loading}
-      empty={total === 0 ? { icon: ShieldAlert, title: 'Nothing has escalated', text: EMPTY_DESCRIPTION[role] } : null}
-    >
-      <div className="grid gap-3 sm:grid-cols-3">
-        <StatCard icon={ShieldAlert} tone="red" label="Escalated" value={total} />
+    <div className={embedded ? 'flex flex-col gap-3.5 p-4 sm:p-5' : 'flex flex-col gap-3.5 px-5 py-4'}>
+      <p className="text-ui text-text-label">{SUBTITLE[role]}</p>
+      <div className="grid gap-3.5 sm:grid-cols-3">
+        <StatCard icon={ShieldAlert} tone="red" label="Escalated" value={tickets.length} />
         <StatCard icon={Clock} tone="red" label="Past their deadline" value={breaching} alert={breaching > 0} />
-        <StatCard
-          icon={TrendingUp}
-          tone="amber"
-          label="With the HOD"
-          value={byLevel.get('hod') ?? 0}
-          detail={`${byLevel.get('hos') ?? 0} with the HOS`}
-        />
+        <StatCard icon={TrendingUp} tone="amber" label="With the HOD" value={byLevel.get('hod') ?? 0} detail={`${byLevel.get('hos') ?? 0} with the HOS`} />
       </div>
-
-      <TicketTable
-        tickets={tickets}
-        variant="queue"
-        loading={loading}
-        title="Escalated tickets"
-        onRowClick={(t) => onTicketSelect?.(t.id)}
-        searchPlaceholder="Search by ticket number or job…"
-        emptyMessage="Nothing has escalated"
-        emptyDescription={EMPTY_DESCRIPTION[role]}
-        rowClassName={(t) =>
-          t.is_breaching
-            ? 'border-l-2 border-pill-overdue bg-pill-overdue-bg/40'
-            : ''
-        }
-        // Every row is the technician's own, so who has it says nothing.
-        hideColumns={isTechnician ? HIDE_FOR_TECHNICIAN : undefined}
+      <DataTable
+        view="escalated"
+        params={mine}
+        skip={waiting}
+        onOpen={(t) => onTicketSelect?.(t.id)}
+        empty={{ title: 'Nothing has escalated', body: EMPTY_DESCRIPTION[role] }}
       />
-
-      {!embedded && (
-        <p className="flex items-start gap-2 text-sm text-muted-foreground">
-          <TrendingUp className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>
-            Escalation is automatic and structural — nobody chose to send these
-            up. A ticket that escalates is one the section did not close in the
-            time its priority allows, so a rising count here is a capacity or
-            triage signal, not a discipline one.
-          </span>
-        </p>
-      )}
-    </WorkQueueShell>
+    </div>
   );
 }

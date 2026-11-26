@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login, PLUMBING, USERS, raiseTicket, resolveFromSheet, uniqueSuffix } from './helpers';
+import { assignTicked, jobRows, login, openSearched, PLUMBING, USERS, raiseTicket, resolveFromSheet, tickJob, uniqueSuffix } from './helpers';
 
 // Assignment is where routing stops being automatic: the HOS reads the ticket,
 // picks who does it, and grades its urgency in the same action — a requester
@@ -21,35 +21,12 @@ test('a requester raises an unassigned ticket', async ({ page }) => {
 });
 
 test('the HOS assigns it to a technician and sets the priority', async ({ page }) => {
+  // Assigning one job is ticking one row: the bulk bar is the only way in.
   await login(page, USERS.hos);
-  await page.goto('/hos/tickets');
-
-  await page.locator('main').getByPlaceholder(/Search/i).first().fill(ticketNo);
-  await expect(page.getByText(ticketNo, { exact: false }).first()).toBeVisible({ timeout: 20_000 });
-  await page.getByText(ticketNo, { exact: false }).first().click();
-
-  // Assign only shows while the ticket is open — a settled one must be reopened
-  // first, which is the server's rule too.
-  const detail = page.getByRole('dialog').first();
-  await detail.getByRole('button', { name: 'Assign', exact: true }).click();
-
-  const modal = page.getByRole('dialog').last();
-  await expect(modal.getByText('Assign ticket')).toBeVisible();
-
-  // Priority sits above the technician list on purpose: how urgent this is
-  // decides who can realistically take it now. It opened at Low.
-  await expect(modal.getByText(/Opened at Low/)).toBeVisible();
-  await modal.getByRole('combobox').click();
-  await page.getByRole('option', { name: 'High', exact: true }).click();
-  await expect(modal.getByText(/re-timed from when the ticket was raised/)).toBeVisible();
-
-  await modal.getByRole('button', { name: /Esther/ }).first().click();
-
-  const assigned = page.waitForResponse(
-    (r) => r.url().includes('/assign/') && r.request().method() === 'POST',
-  );
-  await modal.getByRole('button', { name: 'Assign', exact: true }).click();
-  expect((await assigned).status(), 'assignment must be accepted').toBe(200);
+  await openSearched(page, '/hos/tickets', ticketNo);
+  await tickJob(page, ticketNo);
+  expect(await assignTicked(page, /Esther/, 'High'), 'assignment must be accepted').toEqual([200]);
+  await expect(page.getByRole('status').filter({ hasText: '1 job assigned to Esther' })).toBeVisible();
 });
 
 test('the technician receives it, at the priority the HOS set', async ({ page }) => {
@@ -57,16 +34,15 @@ test('the technician receives it, at the priority the HOS set', async ({ page })
   await page.goto('/tech/assigned');
 
   await expect(page.getByText(ticketNo, { exact: false }).first()).toBeVisible({ timeout: 20_000 });
-  const row = page.locator('tbody tr').filter({ hasText: ticketNo }).first();
+  const row = jobRows(page).filter({ hasText: ticketNo }).first();
   await expect(row).toContainText('High');
   await expect(row).toContainText(/Assigned/i);
 });
 
 test('the trail records who assigned it, to whom', async ({ page }) => {
   await login(page, USERS.hos);
-  await page.goto('/hos/tickets');
-  await page.locator('main').getByPlaceholder(/Search/i).first().fill(ticketNo);
-  await page.getByText(ticketNo, { exact: false }).first().click();
+  await openSearched(page, '/hos/tickets', ticketNo);
+  await jobRows(page).filter({ hasText: ticketNo }).first().click();
 
   const sheet = page.getByRole('dialog').first();
   await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toHaveText(/Assigned$/, { timeout: 20_000 });
@@ -77,9 +53,8 @@ test('the assignee starts the work the HOS handed them', async ({ page }) => {
   // Assigned is not started. Start work moves it on, with no status to pick
   // from a list.
   await login(page, USERS.technician);
-  await page.goto('/tech/assigned');
-  await page.locator('main').getByPlaceholder(/Search/i).first().fill(ticketNo);
-  await page.getByText(ticketNo, { exact: false }).first().click();
+  await openSearched(page, '/tech/assigned', ticketNo);
+  await jobRows(page).filter({ hasText: ticketNo }).first().click();
 
   const sheet = page.getByRole('dialog').first();
   const started = page.waitForResponse(
@@ -97,18 +72,16 @@ test('the assignee resolves it, and the requester closes it', async ({ page }) =
   // reaches resolved in ticket-lifecycle.spec.ts; this reaches it down the
   // assigned path, where the status modal offers in_progress -> resolved.
   await login(page, USERS.technician);
-  await page.goto('/tech/assigned');
-  await page.locator('main').getByPlaceholder(/Search/i).first().fill(ticketNo);
-  await page.getByText(ticketNo, { exact: false }).first().click();
+  await openSearched(page, '/tech/assigned', ticketNo);
+  await jobRows(page).filter({ hasText: ticketNo }).first().click();
 
   await resolveFromSheet(page, 'Replaced the cistern inlet valve and tested the flush.');
 
   // Closing is the requester's, not the technician's. Read the row rather than
   // opening the ticket: a resolved job raises the rating prompt over the list.
   await login(page, USERS.requester);
-  await page.getByRole('link', { name: 'My Tickets', exact: true }).click();
-  await page.locator('main').getByPlaceholder(/Search/i).first().fill(ticketNo);
-  const row = page.getByRole('row').filter({ hasText: ticketNo });
+  await openSearched(page, '/user/tickets', ticketNo);
+  const row = jobRows(page).filter({ hasText: ticketNo });
   await expect(row).toBeVisible({ timeout: 20_000 });
   await expect(row.getByText('Resolved')).toBeVisible();
 

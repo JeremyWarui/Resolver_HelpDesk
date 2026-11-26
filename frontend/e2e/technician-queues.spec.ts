@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login, USERS, API, authHeaders } from './helpers';
+import { login, USERS, API, authHeaders, jobRows } from './helpers';
 
 // The technician's On Hold and Escalated tabs list only what is assigned to
 // them, which is narrower than their server scope — a technician's
@@ -34,7 +34,7 @@ test('the On Hold tab lists only the technician\'s own held jobs', async ({ page
   ).toBeTruthy();
 
   // Wait for one outcome first: counting rows before the list has loaded reads zero.
-  const rows = page.locator('tbody tr');
+  const rows = jobRows(page);
   const empty = page.getByText('Nothing is on hold').first();
   await expect(rows.first().or(empty)).toBeVisible({ timeout: 20_000 });
 
@@ -67,13 +67,13 @@ test('the Escalated tab lists only the technician\'s own late jobs', async ({ pa
     'escalated is scoped to what the technician holds, not the whole trade',
   ).toBeTruthy();
 
-  const rows = page.locator('tbody tr');
+  const rows = jobRows(page);
   const empty = page.getByText('Nothing has escalated').first();
   await expect(rows.first().or(empty)).toBeVisible({ timeout: 20_000 });
   if (await empty.isVisible()) return;
 
-  // Every row is theirs, so the Assigned To column is left out altogether.
-  await expect(page.locator('table thead th').filter({ hasText: 'Assigned To' })).toHaveCount(0);
+  // Every row is theirs, so the Technician column is left out altogether.
+  await expect(page.getByRole('columnheader', { name: 'Technician' })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: /^Escalated/ })).toHaveText(`Escalated${await rows.count()}`);
 });
 
@@ -115,7 +115,7 @@ test('Section Tickets asks for live work by default', async ({ page }) => {
   await page.getByRole('link', { name: 'Section Tickets' }).click();
   await expect(page).toHaveURL(/\/tech\/section$/);
   await listRequest;
-  for (const row of await page.locator('tbody tr').all()) {
+  for (const row of await jobRows(page).all()) {
     await expect(row).not.toContainText(/Resolved|Closed/);
   }
 });

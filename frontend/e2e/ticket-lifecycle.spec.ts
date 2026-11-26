@@ -1,5 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
-import { login, uniqueSuffix, USERS, PLUMBING, NRB_OFFICE_BLOCK, API, authHeaders } from './helpers';
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { login, uniqueSuffix, USERS, PLUMBING, NRB_OFFICE_BLOCK, API, authHeaders, jobRows, openSearched } from './helpers';
 
 // The path the whole product exists to serve: a requester raises a ticket
 // through the wizard, the technician it routes to claims it and works it, and
@@ -25,19 +25,15 @@ const COMMENT = `Washer is worn through; replacing it today (${suffix}).`;
 let ticketNo = '';
 let ticketId = 0;
 
-/**
- * The ticket-table search box. Its placeholder differs by page — "Search..."
- * on the shared table, "Search by ID or title..." on the technician queue — so
- * match the accessible name loosely rather than pinning one page's copy.
- */
-const searchBox = (page: Page) => page.getByRole('textbox', { name: /search/i }).first();
+/** The requester's My Tickets, searched for this ticket; returns its row. */
+async function myTicketRow(page: Page): Promise<Locator> {
+  await openSearched(page, '/user/tickets', ticketNo);
+  return jobRows(page).filter({ hasText: ticketNo });
+}
 
-/** Open the ticket by number from a list page and wait for the detail sheet. */
+/** Open the ticket from the requester's My Tickets and wait for the detail sheet. */
 async function openTicket(page: Page): Promise<void> {
-  await searchBox(page).fill(ticketNo);
-  const row = page.getByText(ticketNo, { exact: false }).first();
-  await expect(row).toBeVisible();
-  await row.click();
+  await (await myTicketRow(page)).click();
   await expect(page.getByRole('dialog').getByText(ticketNo)).toBeVisible();
 }
 
@@ -150,7 +146,6 @@ test('claiming drives it from open straight to in progress', async ({ page }) =>
 
 test('while it is in progress the requester sees the trail but not the comments', async ({ page }) => {
   await login(page, USERS.requester);
-  await page.getByRole('link', { name: 'My Tickets', exact: true }).click();
   await openTicket(page);
 
   const sheet = page.getByRole('dialog');
@@ -181,10 +176,7 @@ test('the assignee resolves it, and the requester sees it resolved', async ({ pa
   // the requester raises a "Rate resolution" prompt, which intercepts the
   // click on the dashboard.
   await login(page, USERS.requester);
-  await page.getByRole('link', { name: 'My Tickets', exact: true }).click();
-  await searchBox(page).fill(ticketNo);
-  const row = page.getByRole('row').filter({ hasText: ticketNo });
-  await expect(row).toBeVisible();
+  const row = await myTicketRow(page);
   await expect(row.getByText('Resolved')).toBeVisible();
 
   // Resolved, the requester can read what the technician wrote, but not reply.

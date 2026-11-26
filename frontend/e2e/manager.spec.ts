@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { API, bearer, login, USERS } from './helpers';
+import { API, bearer, login, USERS, jobRows } from './helpers';
 
 // The manager reads the whole organisation: the admin's sections, read-only,
 // without the configuration screens. The ticket table lists every campus;
@@ -30,7 +30,7 @@ test('the manager lists every campus’s tickets but cannot open one', async ({ 
   await login(page, USERS.manager);
   await page.getByRole('link', { name: 'Tickets', exact: true }).click();
 
-  const rows = page.locator('tbody tr');
+  const rows = jobRows(page);
   await expect(rows.first()).toBeVisible({ timeout: 20_000 });
 
   // The list the table reads holds tickets from every campus. Asked per campus,

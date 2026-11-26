@@ -10,22 +10,21 @@ import { toast } from 'sonner';
  * Toasts only: a form that wants field-level errors calls `form.setError`
  * itself, where it knows its own field names.
  */
+/** Every message in a DRF error body, in order; empty when the body has none. */
+export function drfMessages(error: unknown): string[] {
+  const data = (error as { response?: { data?: Record<string, unknown> } })?.response?.data;
+  if (!data || typeof data !== 'object') return [];
+  return Object.values(data)
+    .map((val) => (Array.isArray(val) ? val.join(' ') : String(val)))
+    .filter(Boolean);
+}
+
 export function handleDRFError(
   error: unknown,
   options: { fallbackMessage?: string } = {},
 ): void {
   const { fallbackMessage = 'An error occurred' } = options;
-  const data = (error as { response?: { data?: Record<string, unknown> } })?.response?.data;
-
-  if (!data || typeof data !== 'object') {
-    toast.error(fallbackMessage);
-    return;
-  }
-
-  const messages = Object.values(data)
-    .map((val) => (Array.isArray(val) ? val.join(' ') : String(val)))
-    .filter(Boolean);
-
+  const messages = drfMessages(error);
   if (messages.length === 0) toast.error(fallbackMessage);
   else messages.forEach((message) => toast.error(message));
 }

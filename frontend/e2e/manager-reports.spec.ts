@@ -26,10 +26,12 @@ test('the manager reads every section in order, matching the overview', async ({
   await openReports(page);
   const data = await overview(page, '?days=30&bucket=day');
 
-  const sections = await page.locator('main [aria-label]').evaluateAll((els) =>
+  // Sections arrive as their figures load, so the order is read once they all have.
+  const sections = () => page.locator('main [aria-label]').evaluateAll((els) =>
     els.map((e) => e.getAttribute('aria-label')).filter((l) =>
       ['Needs your attention', 'Facility Health', 'Campuses', 'Trades', 'Trades by campus'].includes(l!)));
-  expect(sections).toEqual(['Needs your attention', 'Facility Health', 'Campuses', 'Trades', 'Trades by campus']);
+  await expect.poll(sections, { timeout: 20_000 })
+    .toEqual(['Needs your attention', 'Facility Health', 'Campuses', 'Trades', 'Trades by campus']);
 
   await expect(page.getByText('Resolved on time', { exact: true }).first()).toBeVisible();
   const attention = page.getByLabel('Needs your attention', { exact: true });

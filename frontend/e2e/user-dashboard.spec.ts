@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login, USERS } from './helpers';
+import { login, USERS, jobRows } from './helpers';
 
 // The requester's dashboard is what needs them now, not a second My Tickets:
 // no figure cards and no ticket table, which stay on My Tickets.
@@ -49,7 +49,7 @@ test('the dashboard leads with what needs the requester, and My Tickets keeps th
 
   await page.getByRole('button', { name: 'All my tickets' }).click();
   await expect(page.locator('header h1')).toHaveText('My Tickets');
-  await expect(page.locator('main table')).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Tickets' })).toBeVisible();
   await expect(page.getByText('Total Tickets')).toBeVisible();
   // The requester wrote the description; their own table leaves it out.
   await expect(page.getByRole('columnheader', { name: 'Description' })).toHaveCount(0);
@@ -60,7 +60,7 @@ test('the rating stars answer the arrow keys', async ({ page }) => {
   await login(page, USERS.requester);
   await page.getByRole('link', { name: 'My Tickets' }).click();
   const rate = page.getByRole('button', { name: 'Rate & close' }).first();
-  await expect(page.locator('tbody tr').first()).toBeVisible({ timeout: 20_000 });
+  await expect(jobRows(page).first()).toBeVisible({ timeout: 20_000 });
   test.skip(!(await rate.count()), 'the requester has nothing waiting for a rating');
 
   await rate.click();

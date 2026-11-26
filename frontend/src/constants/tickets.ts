@@ -2,7 +2,7 @@
  * Shared constants for the Resolver ticketing system
  */
 
-import type { FilterPill, Ticket } from '@/types';
+import type { Ticket } from '@/types';
 
 // Status display names.
 //
@@ -86,13 +86,3 @@ export const HELD_STATUSES: Ticket['status'][] = ['assigned', 'in_progress', 'pe
  *  `apps/tickets/constants.py`. */
 export const ESCALATED_LEVELS: NonNullable<Ticket['current_level']>[] = ['hos', 'hod'];
 
-/**
- * A status filter row: "All" and then the statuses a page offers, labelled
- * from `STATUS_LABELS`.
- */
-export function statusPills(statuses: Ticket['status'][]): FilterPill[] {
-  return [
-    { key: 'all', label: 'All' },
-    ...statuses.map((status) => ({ key: status, label: STATUS_LABELS[status], variant: status })),
-  ];
-}

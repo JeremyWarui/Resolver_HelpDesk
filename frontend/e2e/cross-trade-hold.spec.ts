@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { login, CARPENTRY, USERS, raiseTicket, resolveFromSheet, uniqueSuffix, API, bearer } from './helpers';
+import { assignTicked, jobRows, login, CARPENTRY, openSearched, USERS, raiseTicket, resolveFromSheet, tickJob, uniqueSuffix, API, bearer } from './helpers';
 
 // A job in a trade the usual technician does not work, held part-way through.
 //
@@ -29,14 +29,10 @@ const HOLD_NOTE = 'Hinge set is out of stock; requisition raised with stores.';
 let ticketNo = '';
 let ticketId = 0;
 
-const searchBox = (page: Page) => page.getByRole('textbox', { name: /search/i }).first();
-
-/** Open the ticket from whichever list page is showing, and wait for the sheet. */
-async function openTicket(page: Page): Promise<void> {
-  await searchBox(page).fill(ticketNo);
-  const row = page.getByText(ticketNo, { exact: false }).first();
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  await row.click();
+/** Open the ticket from the list at `path`, searched for it, and wait for the sheet. */
+async function openTicket(page: Page, path: string): Promise<void> {
+  await openSearched(page, path, ticketNo);
+  await jobRows(page).filter({ hasText: ticketNo }).first().click();
   await expect(page.getByRole('dialog').first().getByText(ticketNo)).toBeVisible();
 }
 
@@ -51,33 +47,20 @@ test('a requester raises a carpentry ticket, which routes on the item, not on th
 
 test('the HOS is offered the carpenters and not the plumber, and assigns one', async ({ page }) => {
   await login(page, USERS.hos);
-  await page.goto('/hos/tickets');
-  await openTicket(page);
+  await openSearched(page, '/hos/tickets', ticketNo);
+  const bar = await tickJob(page, ticketNo);
 
-  const detail = page.getByRole('dialog').first();
-  await detail.getByRole('button', { name: 'Assign', exact: true }).click();
-
-  const modal = page.getByRole('dialog').last();
-  await expect(modal.getByText('Assign ticket')).toBeVisible();
-
-  // The list is scoped to the ticket's trade as well as its campus. Esther
+  // The list is scoped to the job's trade as well as its campus. Esther
   // Wairimu is at Nairobi like Anthony and holds only (Nairobi, Plumbing), so
-  // she is the one name that must not appear — offering her would let the HOS
+  // she is the one name that must not appear: offering her would let the HOS
   // build an assignment the server then refuses.
-  await expect(modal.getByRole('button', { name: /Anthony/ })).toBeVisible({ timeout: 20_000 });
-  await expect(modal.getByRole('button', { name: /Esther/ })).toHaveCount(0);
+  await bar.getByRole('combobox', { name: 'Assign to' }).click();
+  await expect(page.getByRole('option', { name: /Anthony/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('option', { name: /Esther/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
   // Priority is the HOS's call, never the requester's: it opened at Low.
-  await expect(modal.getByText(/Opened at Low/)).toBeVisible();
-  await modal.getByRole('combobox').click();
-  await page.getByRole('option', { name: 'Medium', exact: true }).click();
-
-  await modal.getByRole('button', { name: /Anthony/ }).first().click();
-  const assigned = page.waitForResponse(
-    (r) => r.url().includes('/assign/') && r.request().method() === 'POST',
-  );
-  await modal.getByRole('button', { name: 'Assign', exact: true }).click();
-  expect((await assigned).status(), 'assignment must be accepted').toBe(200);
+  expect(await assignTicked(page, /Anthony/, 'Medium'), 'assignment must be accepted').toEqual([200]);
 });
 
 test('the plumber cannot see it, and is refused it by id', async ({ page }) => {
@@ -86,11 +69,10 @@ test('the plumber cannot see it, and is refused it by id', async ({ page }) => {
 
   // The list first: scope is applied at the queryset, so this is not a hidden
   // row but an absent one.
-  await page.goto('/tech/section');
-  // Loaded first: rows of their own trade show before absence means anything.
-  await expect(page.locator('tbody tr').first()).toBeVisible({ timeout: 20_000 });
-  await searchBox(page).fill(ticketNo);
-  await expect(page.getByText(ticketNo, { exact: false })).toHaveCount(0);
+  await page.goto(`/tech/section?search=${ticketNo}`);
+  // The search ran and found nothing: the list says so, rather than still loading.
+  await expect(page.getByText('No jobs match')).toBeVisible({ timeout: 20_000 });
+  await expect(jobRows(page)).toHaveCount(0);
 
   // Then by id, because the pk is client-supplied and a list that omits a row
   // proves nothing about the endpoint that takes its number.
@@ -111,8 +93,7 @@ test('the plumber cannot see it, and is refused it by id', async ({ page }) => {
 
 test('the carpenter starts work and puts it on hold with a reason from the list', async ({ page }) => {
   await login(page, USERS.technicianOtherTrade);
-  await page.goto('/tech/assigned');
-  await openTicket(page);
+  await openTicket(page, '/tech/assigned');
 
   const sheet = page.getByRole('dialog').first();
   await sheet.getByRole('button', { name: 'Start work' }).click();
@@ -147,16 +128,14 @@ test('the carpenter starts work and puts it on hold with a reason from the list'
 
 test('while it is held, the requester reads why and the technician’s note', async ({ page }) => {
   await login(page, USERS.technicianOtherTrade);
-  await page.goto('/tech/assigned');
-  await openTicket(page);
+  await openTicket(page, '/tech/assigned');
   const sheet = page.getByRole('dialog').first();
   await sheet.getByPlaceholder('Add a comment…').fill(HOLD_NOTE);
   await sheet.getByRole('button', { name: 'Send' }).click();
   await expect(sheet.getByText(HOLD_NOTE)).toBeVisible();
 
   await login(page, USERS.requester);
-  await page.getByRole('link', { name: 'My Tickets', exact: true }).click();
-  await openTicket(page);
+  await openTicket(page, '/user/tickets');
   const detail = page.getByRole('dialog').first();
   await expect(detail.getByText(HOLD_REASON).first()).toBeVisible();
   await expect(detail.getByText('Notes from the maintenance team')).toBeVisible();
@@ -174,7 +153,7 @@ test('the hold shows why, and reaches the On Hold tab', async ({ page }) => {
   await page.getByRole('tab', { name: /^On Hold/ }).click();
   await expect(page).toHaveURL(/\/tech\/pending$/);
 
-  const row = page.locator('tbody tr').filter({ hasText: ticketNo }).first();
+  const row = jobRows(page).filter({ hasText: ticketNo }).first();
   await expect(row, 'a job this technician just held must be in their held queue').toBeVisible({
     timeout: 20_000,
   });
@@ -189,7 +168,7 @@ test('resuming it and resolving it settles the ticket', async ({ page }) => {
   await login(page, USERS.technicianOtherTrade);
   await page.goto('/tech/pending');
 
-  const row = page.locator('tbody tr').filter({ hasText: ticketNo }).first();
+  const row = jobRows(page).filter({ hasText: ticketNo }).first();
   await expect(row).toBeVisible({ timeout: 20_000 });
   await row.getByRole('button', { name: 'Resume' }).click();
 
@@ -206,20 +185,18 @@ test('resuming it and resolving it settles the ticket', async ({ page }) => {
   expect((await resumed).status(), 'pending must return to in progress').toBe(200);
 
   // Off the held queue, because it is no longer held.
-  await expect(page.locator('tbody tr').filter({ hasText: ticketNo })).toHaveCount(0, {
+  await expect(jobRows(page).filter({ hasText: ticketNo })).toHaveCount(0, {
     timeout: 20_000,
   });
 
-  await page.goto('/tech/assigned');
-  await openTicket(page);
+  await openTicket(page, '/tech/assigned');
   await resolveFromSheet(page, 'New hinges fitted, frame packed out, door latches.');
 });
 
 test('the requester sees it resolved, and the plumber still cannot', async ({ page }) => {
   await login(page, USERS.requester);
-  await page.getByRole('link', { name: 'My Tickets', exact: true }).click();
-  await searchBox(page).fill(ticketNo);
-  const row = page.getByRole('row').filter({ hasText: ticketNo });
+  await openSearched(page, '/user/tickets', ticketNo);
+  const row = jobRows(page).filter({ hasText: ticketNo });
   await expect(row).toBeVisible({ timeout: 20_000 });
   await expect(row.getByText('Resolved')).toBeVisible();
 

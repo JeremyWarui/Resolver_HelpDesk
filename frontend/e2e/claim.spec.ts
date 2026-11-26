@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login, PLUMBING, USERS, raiseTicket, uniqueSuffix, API, bearer } from './helpers';
+import { jobRows, login, openSearched, PLUMBING, USERS, raiseTicket, uniqueSuffix, API, bearer } from './helpers';
 
 // Claiming is the technician half of assignment: nobody hands the ticket over,
 // they take it. It is two hops in one action — open → assigned → in_progress —
@@ -61,11 +61,12 @@ test('the HOS is not offered a claim — supervisors assign, they do not take', 
   });
   expect(res.status(), 'only technicians may claim').toBe(403);
 
-  await page.goto('/hos/tickets');
-  await page.locator('main').getByPlaceholder(/Search/i).first().fill(ticketNo);
-  await page.getByText(ticketNo, { exact: false }).first().click();
+  // The HOS assigns by ticking the row; the job's own sheet offers no claim.
+  await openSearched(page, '/hos/tickets', ticketNo);
+  await expect(page.getByRole('checkbox', { name: `Select ${ticketNo}` })).toBeVisible();
+  await jobRows(page).filter({ hasText: ticketNo }).first().click();
   const sheet = page.getByRole('dialog').first();
-  await expect(sheet.getByRole('button', { name: 'Assign', exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(sheet.getByText(ticketNo).first()).toBeVisible({ timeout: 20_000 });
   await expect(sheet.getByRole('button', { name: 'Claim' })).toHaveCount(0);
 });
 

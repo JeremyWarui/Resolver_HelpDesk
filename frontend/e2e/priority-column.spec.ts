@@ -9,15 +9,15 @@ import { login, loginAsAdmin, USERS } from './helpers';
 // but not removed: the Columns menu turns it on, and the ticket detail carries
 // it for everyone regardless.
 //
-// Checked in a browser because the rule only shows once rendered: it is one
-// line in `TicketTable` (`priority: showsPriority`, spread after the variant's
-// own map), and `tsc` cannot see whether a column reaches the screen.
+// Checked in a browser because the rule only shows once rendered: it is
+// `seesPriority` in `constants/ticketColumns.tsx`, read once by `DataTable`,
+// and `tsc` cannot see whether a column reaches the screen.
 
 const PRIORITY = 'Priority';
 
-/** The header cells of the first ticket table on the page. */
+/** The header cells of the ticket table on the page. */
 function headers(page: Page) {
-  return page.locator('table thead th');
+  return page.getByRole('table', { name: 'Tickets' }).getByRole('columnheader');
 }
 
 test('the HOS sees Priority by default — they are the one who set it', async ({ page }) => {
@@ -59,7 +59,7 @@ test('the admin gets Priority hidden, and can turn it on', async ({ page }) => {
   // Hidden, not removed — the column is still in the table and the Columns
   // menu is how anyone who wants it gets it back.
   await page.getByRole('button', { name: 'Columns' }).click();
-  await page.getByRole('menuitemcheckbox', { name: 'priority' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Priority' }).click();
   await page.keyboard.press('Escape');
 
   await expect(

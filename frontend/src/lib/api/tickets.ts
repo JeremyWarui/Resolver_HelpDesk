@@ -110,6 +110,16 @@ export async function assignTicket(
   return data;
 }
 
+/**
+ * Undoes a bulk assign while its window is open.
+ *
+ * The backend's brief: the endpoint arrives with bulk assign in phase 6, and
+ * until then no result carries a token, so nothing calls this.
+ */
+export async function undoBulkAssign(token: string): Promise<void> {
+  await apiClient.post('/tickets/bulk-assign/undo/', { token });
+}
+
 // ── Status update ─────────────────────────────────────────────────────────────
 
 export async function updateTicketStatus(

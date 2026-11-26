@@ -1,0 +1,229 @@
+// Every ticket table's columns, defined once, and what each page's table shows.
+// A page names its view; `DataTable` reads the rest from here.
+
+import type { ColumnDef, RowData } from '@tanstack/react-table';
+import { Play, RefreshCw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Pill } from '@/components/shared/ticket/Pill';
+import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
+import { age } from '@/utils/date';
+import type { Ticket, TicketsParams, UserRole } from '@/types';
+
+/** What a row's buttons do, handed to the table by the page that owns them. */
+export interface TicketActions {
+  onRate?: (ticket: Ticket) => void;
+  onResume?: (ticket: Ticket) => void;
+  onChangeReason?: (ticket: Ticket) => void;
+}
+
+declare module '@tanstack/react-table' {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  interface TableMeta<TData extends RowData> {
+    actions: TicketActions;
+    /** Rows a bulk action just changed (true) or could not (false). */
+    flash: Map<number, boolean>;
+  }
+}
+
+export type ColumnId =
+  | 'job' | 'issue' | 'trade' | 'where' | 'priority' | 'status' | 'technician' | 'age'
+  | 'raisedBy' | 'reason' | 'heldFor' | 'resume' | 'rate';
+
+/** Live work past its target reads Overdue in place of its status. */
+const isOverdue = (t: Ticket) => !!t.is_breaching && t.status !== 'pending' && t.status !== 'resolved' && t.status !== 'closed';
+
+const muted = (text: string) => <span className="text-text-muted">{text}</span>;
+
+/** Each column: its grid track, and the `?ordering=` field it sorts by when it sorts. */
+export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string; track: string }> = {
+  job: {
+    id: 'job', header: 'Job', sortField: 'ticket_no', track: '150px',
+    cell: ({ row }) => <span className="font-mono text-xs text-text-body">{row.original.ticket_no}</span>,
+  },
+  issue: {
+    id: 'issue', header: 'Issue', track: 'minmax(0,1.4fr)',
+    cell: ({ row }) => {
+      const text = row.original.service_item?.name ?? row.original.description;
+      return <span className="block truncate font-medium" title={text}>{text}</span>;
+    },
+  },
+  trade: {
+    id: 'trade', header: 'Trade', sortField: 'trade__name', track: '120px',
+    cell: ({ row }) => <TradeBadge code={row.original.trade?.code} name={row.original.trade?.name} />,
+  },
+  where: {
+    id: 'where', header: 'Where', track: 'minmax(0,1.2fr)',
+    cell: ({ row }) => {
+      const { facility, location_detail } = row.original;
+      const text = [facility, location_detail].filter(Boolean).join(' · ');
+      return text ? <span className="block truncate text-text-body" title={text}>{text}</span> : muted('—');
+    },
+  },
+  priority: {
+    id: 'priority', header: 'Priority', track: '90px',
+    cell: ({ row }) => <Pill priority={row.original.priority} />,
+  },
+  status: {
+    id: 'status', header: 'Status', sortField: 'status', track: '110px',
+    cell: ({ row }) => <Pill tone={isOverdue(row.original) ? 'overdue' : row.original.status} />,
+  },
+  technician: {
+    id: 'technician', header: 'Technician', track: '150px',
+    cell: ({ row, table }) => {
+      const who = row.original.assigned_to?.full_name;
+      // A job a bulk action could not change names who holds it instead, in red.
+      const lost = table.options.meta?.flash.get(row.original.id) === false;
+      return who ? <span className={`block truncate ${lost ? 'font-semibold text-pill-critical' : ''}`}>{who}</span> : muted('Unassigned');
+    },
+  },
+  age: {
+    id: 'age', header: 'Age', sortField: '-created_at', track: '70px',
+    cell: ({ row }) => <span className="tabular-nums text-text-muted" title={new Date(row.original.created_at).toLocaleString()}>{age(row.original.created_at)}</span>,
+  },
+  raisedBy: {
+    id: 'raisedBy', header: 'Raised by', track: '150px',
+    cell: ({ row }) => <span className="block truncate">{row.original.raised_by?.full_name ?? '—'}</span>,
+  },
+  reason: {
+    id: 'reason', header: 'Reason', track: 'minmax(0,1.2fr)',
+    cell: ({ row }) => (
+      <span className="block min-w-0">
+        <span className="block font-medium">{row.original.pending_reason_display ?? '—'}</span>
+        {row.original.pending_reason_note && (
+          <span className="block truncate text-xs text-text-muted" title={row.original.pending_reason_note}>{row.original.pending_reason_note}</span>
+        )}
+      </span>
+    ),
+  },
+  heldFor: {
+    id: 'heldFor', header: 'On hold for', track: '110px',
+    cell: ({ row }) => {
+      const pausedAt = row.original.paused_at;
+      if (!pausedAt) return muted('—');
+      const days = Math.floor((Date.now() - new Date(pausedAt).getTime()) / 86_400_000);
+      // The colour deepens with age and always sits beside the number.
+      const tone = days >= 30 ? 'text-pill-overdue' : days >= 7 ? 'text-pill-progress' : 'text-text';
+      return <span className={`font-medium tabular-nums ${tone}`}>{days === 0 ? 'Today' : days === 1 ? '1 day' : `${days} days`}</span>;
+    },
+  },
+  resume: {
+    id: 'resume', header: () => <span className="sr-only">Actions</span>, track: '160px',
+    cell: ({ row, table }) => {
+      const { onResume, onChangeReason } = table.options.meta?.actions ?? {};
+      return (
+        <span className="flex items-center gap-1.5">
+          <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); onResume?.(row.original); }}>
+            <Play />Resume
+          </Button>
+          <Button variant="ghost" size="sm" title="Still blocked, but for a different reason" aria-label="Change the reason"
+            onClick={(e) => { e.stopPropagation(); onChangeReason?.(row.original); }}>
+            <RefreshCw />
+          </Button>
+        </span>
+      );
+    },
+  },
+  rate: {
+    id: 'rate', header: () => <span className="sr-only">Actions</span>, track: '130px',
+    cell: ({ row, table }) => {
+      const ticket = row.original;
+      // `has_feedback`, not `feedback`: list rows carry only the flag.
+      if (ticket.status === 'resolved' && !ticket.has_feedback) {
+        return (
+          <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); table.options.meta?.actions.onRate?.(ticket); }}>
+            Rate &amp; close
+          </Button>
+        );
+      }
+      return ticket.has_feedback ? muted('Rated') : null;
+    },
+  },
+};
+
+/** A status chip above the table: what it narrows the list to. */
+export interface Chip {
+  key: string;
+  label: string;
+  params: Partial<TicketsParams>;
+}
+
+const ALL: Chip = { key: 'all', label: 'All', params: {} };
+const UNASSIGNED: Chip = { key: 'open', label: 'Unassigned', params: { status: 'open' } };
+const IN_PROGRESS: Chip = { key: 'in_progress', label: 'In progress', params: { status: 'in_progress' } };
+const ON_HOLD: Chip = { key: 'pending', label: 'On hold', params: { status: 'pending' } };
+const OVERDUE: Chip = { key: 'overdue', label: 'Overdue', params: { overdue: '1' } };
+const RESOLVED: Chip = { key: 'resolved', label: 'Resolved', params: { status: 'resolved' } };
+
+export type TicketView = 'tickets' | 'section' | 'myJobs' | 'myTickets' | 'pending' | 'escalated' | 'bulkResult';
+
+export interface ViewConfig {
+  columns: ColumnId[];
+  /** Columns the Columns menu offers, off until turned on. */
+  hidden?: ColumnId[];
+  /** Status chips, the first chosen at the start; none for a view with one status. */
+  chips: Chip[];
+  /** Pinned to the view's purpose and never cleared from the toolbar. */
+  params?: Partial<TicketsParams>;
+  /** Rows group under their job card. */
+  groups?: true;
+  /** Rows tick for a bulk action, for a role that can assign. */
+  selects?: true;
+  /** The trade dropdown: off where every row is already one person's. */
+  tradeFilter?: true;
+  /** A row needing attention, tinted. */
+  tint?: (ticket: Ticket) => string | undefined;
+  /** No toolbar: the rows alone. */
+  bare?: true;
+}
+
+export const VIEWS: Record<TicketView, ViewConfig> = {
+  // Every ticket in the role's scope: S1.
+  tickets: {
+    columns: ['job', 'issue', 'trade', 'where', 'priority', 'status', 'technician', 'age'],
+    hidden: ['raisedBy'],
+    chips: [ALL, UNASSIGNED, IN_PROGRESS, ON_HOLD, OVERDUE],
+    groups: true, selects: true, tradeFilter: true,
+  },
+  // A technician's trades at their campus, whoever has the job; live work first.
+  section: {
+    columns: ['job', 'issue', 'trade', 'where', 'priority', 'status', 'technician', 'age'],
+    chips: [{ key: 'active', label: 'Active', params: { status: 'active' } }, UNASSIGNED, IN_PROGRESS, ON_HOLD, OVERDUE, ALL],
+    tradeFilter: true,
+  },
+  // Every job assigned to the technician, finished ones included.
+  myJobs: {
+    columns: ['job', 'issue', 'trade', 'where', 'priority', 'status', 'age'],
+    chips: [ALL, { key: 'assigned', label: 'Assigned', params: { status: 'assigned' } }, IN_PROGRESS, ON_HOLD, RESOLVED],
+  },
+  // What the account raised itself: My Tickets, and every staff role's My Requests.
+  myTickets: {
+    columns: ['job', 'issue', 'where', 'status', 'technician', 'age', 'rate'],
+    hidden: ['priority'],
+    chips: [ALL, UNASSIGNED, IN_PROGRESS, ON_HOLD, RESOLVED, { key: 'closed', label: 'Closed', params: { status: 'closed' } }],
+    params: { mine: 1 },
+  },
+  // Everything on hold says the same status, so the reason and how long take its place.
+  pending: {
+    columns: ['job', 'issue', 'trade', 'where', 'reason', 'heldFor', 'technician', 'resume'],
+    chips: [],
+    params: { status: 'pending' },
+    tint: (t) => ((Date.now() - new Date(t.paused_at ?? Date.now()).getTime()) / 86_400_000 >= 30 ? 'bg-pill-overdue-bg/40' : undefined),
+  },
+  escalated: {
+    columns: ['job', 'issue', 'trade', 'where', 'priority', 'status', 'technician', 'age'],
+    chips: [],
+    params: { escalated: '1' },
+    tint: (t) => (t.is_breaching ? 'bg-pill-overdue-bg/40' : undefined),
+  },
+  // The jobs a bulk action just touched, as R6 draws them under its result.
+  bulkResult: {
+    columns: ['job', 'issue', 'where', 'status', 'technician'],
+    chips: [],
+    bare: true,
+  },
+};
+
+/** Priority is on by default for the two roles who act on it: the HOS sets it, and the technician works by it. */
+export function seesPriority(role: UserRole | null): boolean {
+  return role === 'hos' || role === 'technician';
+}

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page, type Response } from '@playwright/test';
 
 // Accounts created by `backend/manage.py seed`. Every seeded user shares one
 // password — the SEED_DEFAULT_PASSWORD the seed was run with — so the suite
@@ -175,3 +175,42 @@ export function latestResetLink(email: string): string | null {
   }
   return null;
 }
+
+/** Every job row in the ticket table on screen; a job card's header row is not one. */
+export const jobRows = (page: Page) => page.locator('[role="row"][data-job]');
+
+/** Opens a ticket list already searched for `q`, as the top bar's search leaves it. */
+export async function openSearched(page: Page, path: string, q: string): Promise<void> {
+  await page.goto(`${path}?search=${encodeURIComponent(q)}`);
+  await expect(jobRows(page).filter({ hasText: q }).first()).toBeVisible({ timeout: 20_000 });
+}
+
+/** Ticks a job in the table; the bulk bar appears with it. */
+export async function tickJob(page: Page, ticketNo: string): Promise<Locator> {
+  await page.getByRole('checkbox', { name: `Select ${ticketNo}` }).click();
+  return page.getByRole('toolbar', { name: 'Bulk actions' });
+}
+
+/** Assigns the ticked jobs from the bulk bar, at `priority` if given; returns each assign call's status. */
+export async function assignTicked(page: Page, technician: RegExp, priority?: string): Promise<number[]> {
+  const bar = page.getByRole('toolbar', { name: 'Bulk actions' });
+  await bar.getByRole('combobox', { name: 'Assign to' }).click();
+  await page.getByRole('option', { name: technician }).click();
+  if (priority) {
+    await bar.getByRole('combobox', { name: 'Priority' }).click();
+    await page.getByRole('option', { name: priority, exact: true }).click();
+  }
+  // Every answer counted, not the first one N times: the jobs are assigned one call each.
+  const statuses: number[] = [];
+  const count = (r: Response) => {
+    if (r.url().includes('/assign/') && r.request().method() === 'POST') statuses.push(r.status());
+  };
+  page.on('response', count);
+  await bar.getByRole('button', { name: /^Assign \d+ jobs?$/ }).click();
+  await expect(page.getByRole('status').filter({ hasText: / assigned to / })).toBeVisible({ timeout: 20_000 });
+  page.off('response', count);
+  return statuses;
+}
+
+/** A row's job number cell, wherever the row's tick box puts it. */
+export const jobCell = (row: Locator) => row.getByRole('cell').filter({ hasText: /^(TKT|JC)-/ }).first();

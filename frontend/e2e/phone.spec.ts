@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { login, loginAsAdmin, raiseTicket, USERS, PLUMBING, apiGet } from './helpers';
+import { login, loginAsAdmin, raiseTicket, USERS, PLUMBING, apiGet, jobRows } from './helpers';
 
 // On a phone the menu opens what each role acts on out and about, and no page
 // is wider than the screen. The registers a requester or technician reads at a
@@ -87,7 +87,7 @@ test('a technician opens a ticket on a phone and its actions fit the screen', as
   await login(page, USERS.technician);
   // My Jobs is cards; Section Tickets always has rows to open.
   await page.goto('/tech/section');
-  const row = page.locator('tbody tr').first();
+  const row = jobRows(page).first();
   await expect(row).toBeVisible({ timeout: 20_000 });
   await row.click();
 

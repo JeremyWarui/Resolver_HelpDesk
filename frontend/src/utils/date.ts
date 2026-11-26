@@ -19,14 +19,20 @@ export function formatDateTime(iso: string): string {
 
 /** "5m ago", "3h ago", "2d ago", then the date once it is a week old. */
 export function timeAgo(dateString: string): string {
+  const short = age(dateString);
+  return short === 'now' ? 'Just now' : /\d[mhd]$/.test(short) ? `${short} ago` : short;
+}
+
+/** How long since a moment, as a table's Age column shows it: "12m", "2h", "3d", then the date. */
+export function age(dateString: string): string {
   const date = new Date(dateString);
   const mins = Math.floor((Date.now() - date.getTime()) / 60000);
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1) return 'now';
+  if (mins < 60) return `${mins}m`;
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
+  if (hrs < 24) return `${hrs}h`;
   const days = Math.floor(hrs / 24);
-  if (days < 7) return `${days}d ago`;
+  if (days < 7) return `${days}d`;
   return date.toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 

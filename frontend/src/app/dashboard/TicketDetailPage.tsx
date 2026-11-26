@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import {
-  UserCheck, RefreshCw, AlertCircle,
+import { RefreshCw, AlertCircle,
   RotateCcw, Star, Hand, CheckCheck, Play, Paperclip, FileText, PauseCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -15,7 +14,6 @@ import { TicketTimeline } from '@/components/shared/ticket/TicketTimeline';
 import { TicketProgress } from '@/components/shared/ticket/TicketProgress';
 import CommentThread from '@/components/shared/ticket/CommentThread';
 import { StatusUpdateModal } from '@/features/technician/StatusUpdateModal';
-import { AssignmentModal } from '@/features/shared/AssignmentModal';
 import { RatingModal } from '@/features/user/RatingModal';
 import { ConfirmDialog } from '@/components/shared/feedback/ConfirmDialog';
 import { useTicketAttachments, useTicketDetail, useTicketInvalidate, useTicketTimeline } from '@/hooks/tickets/useTicketDetail';
@@ -28,7 +26,7 @@ import { formatDateTime } from '@/utils/date';
 import { formatPhoneLocal } from '@/utils/phone';
 import { formatBytes } from '@/utils/format';
 import { ESCALATION_LEVEL } from '@/constants/roles';
-import { HELD_STATUSES, REQUESTER_COMMENT_STATUSES, WORKING_STATUSES, PILL, type PillTone } from '@/constants/tickets';
+import { HELD_STATUSES, REQUESTER_COMMENT_STATUSES, PILL, type PillTone } from '@/constants/tickets';
 import type { Ticket } from '@/types';
 
 type ActiveModal = 'status' | 'assign' | 'rate' | 'reopen' | null;
@@ -198,15 +196,6 @@ export function TicketDetailPage({ ticketId, open, onClose }: TicketDetailPagePr
     ticket != null &&
     HELD_STATUSES.includes(ticket.status);
 
-  const showAssign =
-    permissions.canAssignTicket && ticket?.status === 'open';
-
-  const showReassign =
-    permissions.canAssignTicket &&
-    ticket != null &&
-    WORKING_STATUSES.includes(ticket.status) &&
-    ticket.assigned_to != null;
-
   const showConfirmResolved =
     permissions.canCloseTicket &&
     ticket?.status === 'resolved' &&
@@ -274,7 +263,7 @@ export function TicketDetailPage({ ticketId, open, onClose }: TicketDetailPagePr
             </DialogHeader>
 
             {/* ── Action toolbar ─────────────────────────────────────────────── */}
-            {(showClaim || showStartWork || showStatusUpdate || showAssign || showReassign || showConfirmResolved || showReopen) && (
+            {(showClaim || showStartWork || showStatusUpdate || showConfirmResolved || showReopen) && (
               <div className="px-4 sm:px-6 py-3 border-b bg-muted/30 shrink-0 flex flex-wrap items-center justify-between gap-2">
                 {/* Secondary actions — left */}
                 <div className="flex items-center gap-2 flex-wrap">
@@ -297,18 +286,6 @@ export function TicketDetailPage({ ticketId, open, onClose }: TicketDetailPagePr
                     >
                       <Hand className="h-3.5 w-3.5 mr-1.5" />
                       {jobs.busy.has(ticket.id) ? 'Claiming…' : 'Claim'}
-                    </Button>
-                  )}
-                  {showAssign && (
-                    <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => setActiveModal('assign')}>
-                      <UserCheck className="h-3.5 w-3.5 mr-1.5" />
-                      Assign
-                    </Button>
-                  )}
-                  {showReassign && (
-                    <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => setActiveModal('assign')}>
-                      <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
-                      Reassign
                     </Button>
                   )}
                   {showStartWork && (
@@ -537,14 +514,6 @@ export function TicketDetailPage({ ticketId, open, onClose }: TicketDetailPagePr
               open={activeModal === 'status'}
               onClose={() => setActiveModal(null)}
               onSuccess={onModalSuccess}
-            />
-
-            <AssignmentModal
-              ticket={ticket}
-              open={activeModal === 'assign'}
-              onClose={() => setActiveModal(null)}
-              onSuccess={onModalSuccess}
-              mode={showReassign && ticket.assigned_to != null ? 'reassign' : 'assign'}
             />
 
             {activeModal === 'rate' && (

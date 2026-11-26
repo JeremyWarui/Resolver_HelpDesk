@@ -73,6 +73,8 @@ const SUPERVISOR_ITEMS: NavItem[] = [
   { id: 'feedback',    path: 'feedback',    label: 'Feedback',     icon: MessageSquare },
   { id: 'notifications', path: 'notifications', label: 'Notifications', icon: Bell, count: 'notifications' },
   MY_REQUESTS,
+  // A bulk action's result, for the R6 visual spec. Never built.
+  ...(import.meta.env.DEV ? [{ id: 'bulkResult', path: 'bulk-result', label: 'Tickets', icon: ClipboardList, parent: 'tickets' }] : []),
 ];
 
 export const ROLE_NAV: Record<UserRole, RoleNav> = {

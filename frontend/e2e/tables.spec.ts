@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { apiGet, login, loginAsAdmin, USERS } from './helpers';
+import { apiGet, jobCell, jobRows, login, loginAsAdmin, USERS } from './helpers';
 
 // Two things `tsc` and `npm run build` are both happy with, because neither is
 // a type error: a list that silently stops short, and a string built from the
@@ -43,20 +43,17 @@ test('searching a service name shown in the table finds its row', async ({ page 
   await login(page, USERS.technician);
   await page.goto('/tech/assigned');
 
-  const firstRow = page.locator('tbody tr').first();
+  const firstRow = jobRows(page).first();
   await expect(firstRow).toBeVisible({ timeout: 20_000 });
 
-  // Title is the second cell; the first is the ticket number.
-  const serviceName = (await firstRow.locator('td').nth(1).innerText()).trim();
+  // Issue is the second cell; the first is the job number.
+  const serviceName = (await firstRow.getByRole('cell').nth(1).innerText()).trim();
   expect(serviceName.length, 'need a service name to search for').toBeGreaterThan(0);
 
-  // Same selector as assignment.spec.ts and claim.spec.ts: the box's own
-  // placeholder ends in an ellipsis, not three dots.
-  await page.locator('main').getByPlaceholder(/Search/i).first().fill(serviceName);
-
-  const matches = page.locator('tbody tr');
-  await expect(matches.first()).toBeVisible();
-  await expect(matches.first().locator('td').nth(1)).toHaveText(serviceName);
+  await page.goto(`/tech/assigned?search=${encodeURIComponent(serviceName)}`);
+  const matches = jobRows(page);
+  await expect(matches.first()).toBeVisible({ timeout: 20_000 });
+  await expect(matches.first().getByRole('cell').nth(1)).toHaveText(serviceName);
 });
 
 // A rail that re-cuts the rows instead of filtering them is invisible to `tsc`
@@ -93,7 +90,7 @@ test('the rail filters the list, it never restructures the card', async ({ page 
 test('search and sort on the tickets table reach past the first page', async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto('/dashboard/tickets');
-  const rows = page.locator('tbody tr');
+  const rows = jobRows(page);
   await expect(rows.first()).toBeVisible({ timeout: 20_000 });
 
   // The oldest ticket, which the default newest-first order puts on a late page.
@@ -104,16 +101,22 @@ test('search and sort on the tickets table reach past the first page', async ({ 
   await page.getByRole('button', { name: 'Next' }).click();
   await expect(page.getByText(/^Page 2 of/)).toBeVisible();
 
-  await page.locator('main').getByPlaceholder(/Search/i).first().fill(oldest);
+  const box = page.getByRole('search').getByRole('searchbox', { name: 'Search' });
+  await box.fill(oldest);
+  await box.press('Enter');
   await expect(rows).toHaveCount(1, { timeout: 20_000 });
-  await expect(rows.first().locator('td').first()).toHaveText(oldest);
-  await expect(page.getByText('Page 1 of 1')).toBeVisible();
+  await expect(jobCell(rows.first())).toHaveText(oldest);
+  // One page of results has no pager.
+  await expect(page.getByText(/^Page \d+ of/)).toHaveCount(0);
 
-  await page.locator('main').getByPlaceholder(/Search/i).first().fill('');
+  await page.getByRole('button', { name: `Clear the search for ${oldest}` }).click();
   await expect(async () => expect(await rows.count()).toBeGreaterThan(1)).toPass({ timeout: 20_000 });
 
-  await page.locator('th').filter({ hasText: 'ID' }).getByRole('button').click();
-  await expect(rows.first().locator('td').first()).toHaveText(lowest, { timeout: 20_000 });
+  // Grouped by job card, the order within the page still comes from the server.
+  await page.getByRole('button', { name: /^Group:/ }).click();
+  await page.getByRole('menuitemradio', { name: 'None' }).click();
+  await page.getByRole('columnheader', { name: 'Job' }).getByRole('button').click();
+  await expect(jobCell(rows.first())).toHaveText(lowest, { timeout: 20_000 });
 });
 
 // The top bar's box searches the role's ticket table on the server: Ctrl K
@@ -132,13 +135,14 @@ test('the top bar search opens the ticket table already searched, from any page'
 
   await expect(page).toHaveURL((url) => url.pathname === '/dashboard/tickets' && url.searchParams.get('search') === ticketNo);
   await expect(page.locator('header h1')).toHaveText('Tickets');
-  const rows = page.locator('tbody tr');
+  const rows = jobRows(page);
   await expect(rows).toHaveCount(1, { timeout: 20_000 });
-  await expect(rows.first().locator('td').first()).toHaveText(ticketNo);
-  await expect(page.locator('main').getByPlaceholder(/Search/i).first()).toHaveValue(ticketNo);
+  await expect(jobCell(rows.first())).toHaveText(ticketNo);
+  await expect(page.getByRole('button', { name: `Clear the search for ${ticketNo}` })).toBeVisible();
 
   // A search for nothing that exists finds nothing, rather than everything.
   await box.fill('NO-SUCH-TICKET-000');
   await box.press('Enter');
-  await expect(page.locator('main').getByRole('cell').getByText('No tickets found')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('No jobs match')).toBeVisible({ timeout: 20_000 });
+  await expect(rows).toHaveCount(0);
 });

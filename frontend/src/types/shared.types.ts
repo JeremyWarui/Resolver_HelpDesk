@@ -1,7 +1,5 @@
-// Types shared by the component layer: permissions, table variants, filter
-// pills and the notification feed.
-
-import type { Ticket } from './ticket.types';
+// Types shared by the component layer: permissions, filter pills and the
+// notification feed.
 
 /**
  * What a role may do to a ticket it can already see. Guards the buttons on the
@@ -15,20 +13,13 @@ export interface PermissionMap {
   canCloseTicket: boolean;
   canReopenTicket: boolean;
 }
-
-export type TicketTableVariant =
-  | 'queue'       // Escalated work — HOS, HOD and technician
-  | 'admin'       // The Tickets page — every ticket in the caller's scope
-  | 'my-tickets'  // A requester's own tickets
-  | 'pending'     // Work on hold — why, for how long, and who to ask
-  | 'my-jobs'     // A technician's own jobs — when each is due, never who has it
-  | 'section';    // A technician's trades at their campus — who has each, and when it is due
+    // A technician's trades at their campus — who has each, and when it is due
 
 export interface FilterPill {
   key: string;
   label: string;
-  /** A ticket status tints the pill with that status's colour; `danger` is Overdue's red. */
-  variant?: Ticket['status'] | 'danger';
+  /** How many the chip would show, when the page knows. */
+  count?: number;
 }
 
 /** Mirrors `SystemFeedback.CATEGORIES`. */
