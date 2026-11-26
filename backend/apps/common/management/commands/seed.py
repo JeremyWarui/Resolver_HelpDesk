@@ -12,6 +12,7 @@ from collections import defaultdict
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
 from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -402,7 +403,7 @@ SUPERVISORS = {
     "BAR": (("Cherop", "Kiptoo"), ("Mercy", "Jepkosgei")),
 }
 
-DEMO_TICKET_COUNT = 420
+DEMO_TICKET_COUNT = 100
 DEMO_WINDOW_DAYS = 90
 # Past this age every demo ticket is finished (`STATUS_BY_AGE`).
 SETTLED_AFTER_DAYS = 14
@@ -483,6 +484,8 @@ class Command(BaseCommand):
             )
 
         self._check_demo_tables()
+        # Every demo account shares the one password, so it is hashed once.
+        password_hash = make_password(password)
 
         with transaction.atomic():
             self._seed_facility_types()
@@ -493,11 +496,11 @@ class Command(BaseCommand):
             self._seed_service_items(trades)
             self._seed_facilities(campuses)
 
-            self._seed_admin(password)
-            self._seed_director(password)
-            posts = self._seed_supervisors(campuses, password)
-            self._seed_technicians(campuses, trades, password)
-            requesters = self._seed_requesters(campuses, password)
+            self._seed_admin(password_hash)
+            self._seed_director(password_hash)
+            posts = self._seed_supervisors(campuses, password_hash)
+            self._seed_technicians(campuses, trades, password_hash)
+            requesters = self._seed_requesters(campuses, password_hash)
 
             if options["no_demo"]:
                 self.stdout.write("  Demo tickets: skipped (--no-demo)")
@@ -746,7 +749,7 @@ class Command(BaseCommand):
 
     _usernames = None
 
-    def _make_user(self, first, last, password, campus=None):
+    def _make_user(self, first, last, password_hash, campus=None):
         """Create a person from their name the way the app creates them from an
         email: address first (`first.last@ksg.ac.ke`), username derived back out
         of it, so seeded accounts are indistinguishable from registered ones.
@@ -774,7 +777,7 @@ class Command(BaseCommand):
             },
         )
         if created:
-            user.set_password(password)
+            user.password = password_hash
             user.save(update_fields=["password"])
         # The admin has no campus: they are not based at one.
         if campus is not None and user.campus_id != campus.pk:
@@ -797,8 +800,8 @@ class Command(BaseCommand):
         campus = user.campus
         self._roster.append((role, campus.code if campus else "-", user.email))
 
-    def _seed_admin(self, password):
-        user = self._make_user("System", "Administrator", password)
+    def _seed_admin(self, password_hash):
+        user = self._make_user("System", "Administrator", password_hash)
         if not user.is_staff:
             user.is_staff = True
             user.is_superuser = True
@@ -806,22 +809,22 @@ class Command(BaseCommand):
         self._set_role(user, "admin")
         self.stdout.write("  admin: 1")
 
-    def _seed_director(self, password):
+    def _seed_director(self, password_hash):
         """The manager: reads every campus and opens no ticket."""
-        user = self._make_user("Wanjiku", "Kamau", password)
+        user = self._make_user("Wanjiku", "Kamau", password_hash)
         self._set_role(user, "manager")
         self.stdout.write("  manager: 1 (director)")
 
-    def _seed_supervisors(self, campuses, password):
+    def _seed_supervisors(self, campuses, password_hash):
         """Create both posts per campus. Returns `{campus_code: (hod, hos)}`."""
         posts = {}
         for campus_code, ((hod_first, hod_last), (hos_first, hos_last)) in SUPERVISORS.items():
             campus = campuses[campus_code]
 
-            hod = self._make_user(hod_first, hod_last, password, campus)
+            hod = self._make_user(hod_first, hod_last, password_hash, campus)
             self._set_role(hod, "hod", campus=campus)
 
-            hos = self._make_user(hos_first, hos_last, password, campus)
+            hos = self._make_user(hos_first, hos_last, password_hash, campus)
             self._set_role(hos, "hos", campus=campus)
 
             posts[campus_code] = (hod, hos)
@@ -829,7 +832,7 @@ class Command(BaseCommand):
         self.stdout.write(f"  hod: {len(SUPERVISORS)}   hos: {len(SUPERVISORS)}")
         return posts
 
-    def _seed_technicians(self, campuses, trades, password):
+    def _seed_technicians(self, campuses, trades, password_hash):
         """One technician per staffed trade, plus a multi-trade finisher at Nairobi.
 
         The role row alone grants a technician nothing — access comes from the
@@ -841,7 +844,7 @@ class Command(BaseCommand):
             campus = campuses[campus_code]
             for trade_code in trade_codes:
                 first, last = next(names)
-                user = self._make_user(first, last, password, campus)
+                user = self._make_user(first, last, password_hash, campus)
                 self._set_role(
                     user,
                     "technician",
@@ -859,7 +862,7 @@ class Command(BaseCommand):
         ]
         for campus_code, first, last, trade_codes in multi_trade:
             campus = campuses[campus_code]
-            user = self._make_user(first, last, password, campus)
+            user = self._make_user(first, last, password_hash, campus)
             self._set_role(
                 user,
                 "technician",
@@ -870,13 +873,13 @@ class Command(BaseCommand):
 
         self.stdout.write(f"  technician: {count}")
 
-    def _seed_requesters(self, campuses, password):
+    def _seed_requesters(self, campuses, password_hash):
         codes = list(campuses)
         requesters = []
         for index, (first, last) in enumerate(REQUESTER_NAMES):
             campus_code = codes[index % len(codes)]
             user = self._make_user(
-                first, last, password, campuses[campus_code]
+                first, last, password_hash, campuses[campus_code]
             )
             self._set_role(user, "user")
             requesters.append(user)
@@ -1353,8 +1356,11 @@ class Command(BaseCommand):
         self._write_comment(
             ticket, technician, when, rng.choice(PROGRESS_NOTES), status_at(when),
         )
-        if hos is not None and rng.random() < 0.35:
-            when = by_now(started_at, started_at + timedelta(hours=rng.randint(4, 30)), now, rng)
+        # A held job is always chased, after the hold began: the requester reads that one.
+        paused = Ticket.objects.filter(pk=ticket.pk).values_list("paused_at", flat=True).first()
+        if hos is not None and (paused is not None or rng.random() < 0.35):
+            since = paused or started_at
+            when = by_now(since, since + timedelta(hours=rng.randint(4, 30)), now, rng)
             self._write_comment(
                 ticket, hos, when, rng.choice(SUPERVISOR_NOTES), status_at(when),
             )

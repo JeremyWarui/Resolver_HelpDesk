@@ -27,6 +27,16 @@ def seeded(django_db_setup, django_db_blocker, tmp_path_factory):
         call_command("flush", interactive=False, stdout=io.StringIO())
 
 
+def test_every_seeded_account_signs_in_with_the_seed_password(seeded):
+    from django.contrib.auth import get_user_model
+
+    users = get_user_model().objects.all()
+    assert users.count() > 40
+    for user in users:
+        assert user.check_password("seed-test-only"), user.email
+        assert not user.check_password("wrong-password"), user.email
+
+
 def test_every_demo_ticket_is_at_its_requesters_own_campus(seeded):
     tickets = Ticket.objects.all()
     assert tickets.count() > 100
