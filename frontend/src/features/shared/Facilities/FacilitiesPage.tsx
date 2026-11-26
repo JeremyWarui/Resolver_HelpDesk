@@ -3,7 +3,8 @@ import { Building2, MapPin, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { RailLayout, RailEmptyState, type RailGroup } from '@/components/shared/data/RailLayout';
+import { RailLayout, type RailGroup } from '@/components/shared/data/RailLayout';
+import { EmptyState } from '@/components/shared/feedback/EmptyState';
 import { useFacilityHealth, type FacilityHealthRow } from '@/hooks/useAnalytics';
 import FacilityForm from './FacilityForm';
 import { UnifiedDetailsSheet } from '@/components/shared/ticket/UnifiedDetailsSheet';
@@ -118,7 +119,7 @@ export default function FacilitiesPage({ manage = true }: FacilitiesPageProps = 
           </p>
         </div>
         {manage && (
-          <Button size="sm" variant="brand" className="gap-1.5 shrink-0" onClick={() => setFormOpen(true)}>
+          <Button size="sm" className="gap-1.5 shrink-0" onClick={() => setFormOpen(true)}>
             <Plus className="h-4 w-4" />
             Add Facility
           </Button>
@@ -131,10 +132,11 @@ export default function FacilitiesPage({ manage = true }: FacilitiesPageProps = 
             {[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}
           </div>
         ) : visible.length === 0 ? (
-          <RailEmptyState
-            icon={<Building2 className="h-10 w-10" />}
+          <EmptyState
+            kind={search ? 'no-match' : 'empty'}
+            icon={search ? undefined : Building2}
             title={search ? 'No facilities match your search' : `No facilities at ${heading}`}
-            hint={search
+            body={search
               ? 'Try a name, campus or type.'
               : 'Add one so tickets can be raised against it.'}
           />
@@ -219,7 +221,7 @@ function FacilityRow({ row, onView }: { row: FacilityHealthRow; onView: () => vo
       {row.escalated > 0 && (
         <Badge
           variant="outline"
-          className="text-xs shrink-0 text-status-escalated border-status-escalated/30 bg-status-escalated/5"
+          className="text-xs shrink-0 text-pill-overdue border-transparent bg-pill-overdue-bg"
           title="Tickets that climbed above the technician"
         >
           {row.escalated} escalated
@@ -229,7 +231,7 @@ function FacilityRow({ row, onView }: { row: FacilityHealthRow; onView: () => vo
       <Badge
         variant="outline"
         className={`text-xs shrink-0 ${
-          row.open === 0 ? 'text-gray-400' : 'text-status-open border-status-open/30 bg-status-open/5'
+          row.open === 0 ? 'text-gray-400' : 'text-pill-open border-transparent bg-pill-open-bg'
         }`}
         title="Tickets open here now"
       >

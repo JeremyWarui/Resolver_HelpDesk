@@ -27,9 +27,9 @@ type Field = (typeof FIELDS)[number]['key'];
 
 /** Severity colour from position in the ladder, so a renamed level still reads right. */
 function severityDot(index: number, total: number): React.CSSProperties {
-  const tokens = ['--priority-low', '--priority-medium', '--priority-high', '--priority-critical'];
+  const tokens = ['--pill-low', '--pill-medium', '--pill-high', '--pill-critical'];
   const slot = total <= 1 ? 0 : Math.round((index / (total - 1)) * (tokens.length - 1));
-  return { backgroundColor: `var(${tokens[Math.min(slot, tokens.length - 1)]}-text)` };
+  return { backgroundColor: `var(${tokens[Math.min(slot, tokens.length - 1)]})` };
 }
 
 /** One duration: shown in words, edited in minutes, saved on Enter. */

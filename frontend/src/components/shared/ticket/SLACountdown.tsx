@@ -27,9 +27,9 @@ function formatDuration(ms: number): string {
 }
 
 const SLA_COLOR: Record<SLAState, string> = {
-  ok:      'var(--sla-ok)',
-  warning: 'var(--sla-warning)',
-  breach:  'var(--sla-breach)',
+  ok:      'var(--tone-green)',
+  warning: 'var(--tone-amber)',
+  breach:  'var(--tone-red)',
 };
 
 interface SLACountdownProps {

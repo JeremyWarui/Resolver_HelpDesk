@@ -1,7 +1,7 @@
 import { AlertCircle, Wrench } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCatalog } from '@/hooks/useCatalogue';
-import { TradeIcon } from '@/components/shared/ticket/TradeIcon';
+import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import type { TicketQuickStart } from '@/components/shared/ticket/TicketCreationWizard';
 
 // The requester's view of the catalogue: one card per kind of maintenance work.
@@ -63,7 +63,7 @@ const QuickActions = ({ onServiceSelect }: QuickActionsProps) => {
             onClick={() => onServiceSelect({ tradeCode: service.code })}
             className="flex w-full flex-col items-center gap-2.5 rounded-xl border border-border bg-card p-4 text-center transition-colors hover:border-primary/40 hover:bg-muted/40"
           >
-            <TradeIcon code={service.code} />
+            <TradeBadge code={service.code} />
             <span className="text-[13px] font-semibold leading-tight text-foreground">
               {service.name} Services
             </span>

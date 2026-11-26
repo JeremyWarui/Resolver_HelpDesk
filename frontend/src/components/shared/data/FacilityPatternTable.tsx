@@ -1,4 +1,5 @@
-import { tradeTheme } from '@/constants/catalogue';
+import { tradeLook } from '@/constants/catalogue';
+import { TONE } from '@/constants/colors';
 import type { OverviewFacility } from '@/types';
 import { formatSeconds } from '@/utils/date';
 import { cn } from '@/lib/utils';
@@ -36,7 +37,7 @@ export default function FacilityPatternTable({ rows, detail = false }: { rows: O
               <td className="p-2">
                 <div className="flex h-3 overflow-hidden rounded" style={{ width: `${(row.total / most) * 100}%` }} aria-hidden>
                   {row.trades.map((t) => (
-                    <span key={t.label} style={{ width: `${(t.total / row.total) * 100}%`, background: tradeTheme(t.code).color }} />
+                    <span key={t.label} style={{ width: `${(t.total / row.total) * 100}%`, background: TONE[tradeLook(t.code).tone].colour }} />
                   ))}
                 </div>
                 <div className="mt-1 text-xs text-muted-foreground">

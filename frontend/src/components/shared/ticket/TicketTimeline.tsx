@@ -50,17 +50,17 @@ type EventConfig = {
 };
 
 const EVENT_CONFIG: Record<TicketEventType, EventConfig> = {
-  created:          { Icon: Plus,           colorVar: '--status-assigned',  label: 'Ticket opened'    },
-  assigned:         { Icon: UserPlus,       colorVar: '--status-assigned',  label: 'Assigned'         },
-  reassigned:       { Icon: ArrowRightLeft, colorVar: '--status-assigned',  label: 'Reassigned'       },
-  status_changed:   { Icon: ArrowRight,     colorVar: '--status-progress',  label: 'Status changed'   },
-  comment_added:    { Icon: MessageCircle,  colorVar: '--status-assigned',  label: 'Comment added'    },
-  escalated:        { Icon: ChevronsUp,     colorVar: '--status-escalated', label: 'Escalated'        },
-  resolved:         { Icon: CheckCheck,     colorVar: '--status-resolved',  label: 'Resolved'         },
-  closed:           { Icon: Archive,        colorVar: '--status-closed',    label: 'Closed'           },
-  reopened:         { Icon: Undo2,          colorVar: '--status-assigned',  label: 'Reopened'         },
-  rated:            { Icon: Star,           colorVar: '--status-resolved',  label: 'Rated'            },
-  priority_changed: { Icon: Flag,           colorVar: '--status-progress',  label: 'Priority changed' },
+  created:          { Icon: Plus,           colorVar: '--pill-assigned',  label: 'Ticket opened'    },
+  assigned:         { Icon: UserPlus,       colorVar: '--pill-assigned',  label: 'Assigned'         },
+  reassigned:       { Icon: ArrowRightLeft, colorVar: '--pill-assigned',  label: 'Reassigned'       },
+  status_changed:   { Icon: ArrowRight,     colorVar: '--pill-progress',  label: 'Status changed'   },
+  comment_added:    { Icon: MessageCircle,  colorVar: '--pill-assigned',  label: 'Comment added'    },
+  escalated:        { Icon: ChevronsUp,     colorVar: '--pill-overdue', label: 'Escalated'        },
+  resolved:         { Icon: CheckCheck,     colorVar: '--pill-resolved',  label: 'Resolved'         },
+  closed:           { Icon: Archive,        colorVar: '--pill-closed',    label: 'Closed'           },
+  reopened:         { Icon: Undo2,          colorVar: '--pill-assigned',  label: 'Reopened'         },
+  rated:            { Icon: Star,           colorVar: '--pill-resolved',  label: 'Rated'            },
+  priority_changed: { Icon: Flag,           colorVar: '--pill-progress',  label: 'Priority changed' },
 };
 
 function statusLabel(code: string) {
@@ -134,7 +134,7 @@ function EventRow({
   // An event type this build has no entry for still renders, under its own name.
   const cfg: EventConfig = EVENT_CONFIG[event.event_type as TicketEventType] ?? {
     Icon: Activity,
-    colorVar: '--status-closed',
+    colorVar: '--pill-closed',
     label: event.event_type,
   };
   const { Icon, colorVar, label } = cfg;
@@ -153,7 +153,7 @@ function EventRow({
         {!isLast && (
           <div
             className="w-px flex-1 mt-1"
-            style={{ minHeight: 14, backgroundColor: `color-mix(in srgb, var(${colorVar}) 20%, #e5e7eb)` }}
+            style={{ minHeight: 14, backgroundColor: `color-mix(in srgb, var(${colorVar}) 20%, var(--card-border))` }}
           />
         )}
       </div>

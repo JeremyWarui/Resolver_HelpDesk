@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Card } from '@/components/ui/card';
+import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
 
 /** The frame the Escalated and Pending Work pages share: a heading, then a
  *  skeleton while loading, an empty card when there is nothing, else the page. */
@@ -29,15 +29,9 @@ export default function WorkQueueShell({
       )}
 
       {loading ? (
-        <Skeleton className="h-40 w-full" />
+        <Card><SkeletonRows label="Loading jobs…" /></Card>
       ) : empty ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-14 text-center">
-            <empty.icon className="h-8 w-8 text-muted-foreground" />
-            <p className="text-sm font-medium text-foreground">{empty.title}</p>
-            <p className="text-sm text-muted-foreground">{empty.text}</p>
-          </CardContent>
-        </Card>
+        <Card><EmptyState kind="done" icon={empty.icon} title={empty.title} body={empty.text} /></Card>
       ) : (
         children
       )}

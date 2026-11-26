@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
-import { Suspense, lazy, type ReactNode } from "react";
+import { Suspense, lazy } from "react";
 import { Toaster } from "./components/ui/sonner";
 import { HomeRedirect, ProtectedRoute } from "./app/auth/ProtectedRoute";
 import { LoginForm } from "./app/auth/LoginForm";
@@ -12,23 +12,8 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 import { ROLE_BASE } from "./constants/roles";
 import type { UserRole } from "./types";
 
-// Lazy load main layout components for better code splitting
-const AdminLayout = lazy(() => import("./features/admin/AdminLayout"));
-const UserLayout = lazy(() => import("./features/user/UserLayout"));
-const TechnicianLayout = lazy(() => import("./features/technician/TechnicianLayout"));
-const SupervisorLayout = lazy(() => import("./features/shared/SupervisorLayout"));
-const ManagerLayout = lazy(() => import("./features/manager/ManagerLayout"));
+const RoleSections = lazy(() => import("./app/dashboard/RoleSections").then(m => ({ default: m.RoleSections })));
 const ProfilePage = lazy(() => import("./features/shared/ProfilePage").then(m => ({ default: m.ProfilePage })));
-
-/** The layout each role's pages render in, under `ROLE_BASE[role]`. */
-const LAYOUT: Record<UserRole, ReactNode> = {
-  admin: <AdminLayout />,
-  user: <UserLayout />,
-  technician: <TechnicianLayout />,
-  hos: <SupervisorLayout role="hos" />,
-  hod: <SupervisorLayout role="hod" />,
-  manager: <ManagerLayout />,
-};
 
 const RouteLoading = () => (
   <div className="flex items-center justify-center h-screen">
@@ -60,7 +45,7 @@ const App = () => {
                 element={
                   // Every role may raise tickets, so the requester's pages admit anyone signed in.
                   <ProtectedRoute requiredRoles={role === 'user' ? [] : [role]}>
-                    {LAYOUT[role]}
+                    <RoleSections role={role} />
                   </ProtectedRoute>
                 }
               />

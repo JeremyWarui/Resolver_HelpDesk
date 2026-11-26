@@ -27,7 +27,7 @@ test('the manager dashboard shows the server’s figures and no ticket list', as
   await expect(page.locator('header h1')).toHaveText('Dashboard');
   const data = await dashboard(page);
 
-  const card = (title: string) => page.locator('p', { hasText: new RegExp(`^${title}$`) }).locator('xpath=..');
+  const card = (title: string) => page.getByRole('group', { name: title, exact: true });
   await expect(card('Raised this week')).toContainText(`${data.this_week.total}${data.last_week.total} last week`);
   await expect(card('Resolved this week')).toContainText(`${data.this_week.settled}${data.last_week.settled} last week`);
   await expect(card('Overdue now')).toContainText(`${data.live.overdue}${data.live.at_hod} with the HOD`);
@@ -67,7 +67,7 @@ test('the manager dashboard shows the server’s figures and no ticket list', as
 test('each chart reads its own period, and the cards stay on the week', async ({ page }) => {
   await login(page, USERS.manager);
   const before = await dashboard(page);
-  const raised = page.locator('p', { hasText: /^Raised this week$/ }).locator('xpath=..');
+  const raised = page.getByRole('group', { name: 'Raised this week', exact: true });
 
   await page.getByRole('combobox', { name: 'Raised and resolved period' }).click();
   await page.getByRole('option', { name: 'This quarter' }).click();

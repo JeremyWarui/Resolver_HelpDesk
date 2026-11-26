@@ -65,7 +65,7 @@ export function ForgotPasswordForm() {
                 </FormItem>
               )}
             />
-            <Button type="submit" className="w-full h-11 bg-ksg-brown hover:bg-ksg-brown-deep text-white shadow-lg" disabled={sending}>
+            <Button type="submit" className="w-full h-11 bg-sidebar-to hover:bg-sidebar-from text-white shadow-lg" disabled={sending}>
               {sending ? 'Sending...' : 'Send reset link'}
             </Button>
           </form>

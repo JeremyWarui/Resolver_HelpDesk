@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
-import { StatusBadge } from '@/components/shared/ticket/StatusBadge';
+import { Pill } from '@/components/shared/ticket/Pill';
 import { updateTicketStatus } from '@/lib/api/tickets';
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
 import { useTicketFilterOptions } from '@/hooks/tickets/useTickets';
@@ -119,7 +119,7 @@ export function StatusUpdateModal({ ticket, open, onClose, onSuccess }: StatusUp
           {/* Current status */}
           <div className="flex items-center gap-2 text-sm">
             <span className="text-muted-foreground">Current status:</span>
-            <StatusBadge status={ticket.status} />
+            <Pill tone={ticket.status} />
           </div>
 
           {/* Status radio cards */}
@@ -151,7 +151,7 @@ export function StatusUpdateModal({ ticket, open, onClose, onSuccess }: StatusUp
                       <span className="h-1.5 w-1.5 rounded-full bg-primary-foreground" />
                     )}
                   </span>
-                  <StatusBadge status={s} />
+                  <Pill tone={s} />
                 </button>
               );
             })}

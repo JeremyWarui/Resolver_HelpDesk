@@ -2,7 +2,7 @@ import { Info } from 'lucide-react';
 import { initials } from '@/utils/identity';
 import { useAuthStore } from '@/stores/authStore';
 import { Card } from '@/components/ui/card';
-import { RoleLayout } from '@/components/layout/RoleLayout';
+import { AppShell } from '@/components/layout/AppShell';
 import { ROLE_BADGE_STYLES, ROLE_LABELS } from '@/constants/roles';
 import { cn } from '@/lib/utils';
 
@@ -28,7 +28,7 @@ export function ProfilePage() {
   }
 
   return (
-    <RoleLayout title="My Profile" currentUser={user}>
+    <AppShell>
       <div className="p-4 sm:p-6 bg-gray-50 min-h-full">
         <div className="max-w-3xl space-y-4">
           <Card className="p-5 sm:p-6 flex items-center gap-4 sm:gap-5">
@@ -72,6 +72,6 @@ export function ProfilePage() {
           </Card>
         </div>
       </div>
-    </RoleLayout>
+    </AppShell>
   );
 }

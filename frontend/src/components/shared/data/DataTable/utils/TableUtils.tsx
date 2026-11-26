@@ -3,9 +3,7 @@ import { type ColumnDef } from "@tanstack/react-table";
 import { Eye, Play, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { StatusBadge } from "@/components/shared/ticket/StatusBadge";
-import { EscalationBadge } from "@/components/shared/ticket/EscalationBadge";
-import { PriorityBadge } from "@/components/shared/ticket/PriorityBadge";
+import { Pill } from "@/components/shared/ticket/Pill";
 import { SLACountdown } from "@/components/shared/ticket/SLACountdown";
 import type { Ticket } from "@/types";
 import { sortableHeader } from './sortableHeader';
@@ -117,8 +115,8 @@ export const statusColumn = (header: string = "Status"): ColumnDef<Ticket> => ({
     const ticket = row.original;
     return (
       <div className="flex flex-wrap items-center gap-1">
-        <StatusBadge status={row.getValue("status") as Ticket["status"]} />
-        <EscalationBadge level={ticket.current_level} />
+        <Pill tone={row.getValue("status") as Ticket["status"]} />
+        <Pill level={ticket.current_level} />
       </div>
     );
   },
@@ -128,7 +126,7 @@ export const priorityColumn = (header: string = "Priority"): ColumnDef<Ticket> =
   accessorKey: "priority",
   header,
   cell: ({ row }) => (
-    <PriorityBadge priority={row.getValue("priority") as Ticket["priority"]} />
+    <Pill priority={row.getValue("priority") as Ticket["priority"]} />
   ),
   enableSorting: false,
 });
@@ -232,8 +230,8 @@ export const pendingForColumn = (header: string = "Pending for"): ColumnDef<Tick
     if (!pausedAt) return <div className="text-muted-foreground">—</div>;
     const days = Math.floor((Date.now() - new Date(pausedAt).getTime()) / 86_400_000);
     const tone =
-      days >= 30 ? "text-status-escalated"
-      : days >= 7 ? "text-status-progress"
+      days >= 30 ? "text-pill-overdue"
+      : days >= 7 ? "text-pill-progress"
       : "text-foreground";
     return (
       <div className={`font-medium tabular-nums ${tone}`}>

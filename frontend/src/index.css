@@ -2,165 +2,162 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Every colour and size the design uses. The values are `docs/design/kit/base.py`'s;
+   change them there and here together. */
 :root {
-  --radius: 0.5rem;
+  /* Surfaces and lines */
+  --page: #ffffff;
+  --card: #ffffff;
+  --card-border: #e7e7e9;
+  --divider: #f0f0f1;
+  --subtle: #f4f4f5;
+  --search: #f6f6f7;
+  --control-border: #d4d4d8;
+  --chip-border: #e4e4e7;
 
-  /* ── Status badge colours ─────────────────────────────────────────────────────
-     Each status has three tokens: -bg (light tint), -text (dark readable), -border.
-     Badges, pills and the progress tracker read them by base name.               */
+  /* Text, darkest first */
+  --text: #18181b;
+  --text-body: #3f3f46;
+  --text-label: #52525c;
+  --text-muted: #71717b;
+  --text-faint: #c4c4c8;
 
-  /* open = FluentUI blue */
-  --status-open-bg:     #eff6fc;   /* FluentUI blue tint40 */
-  --status-open-text:   #004578;   /* FluentUI blue shade30 */
-  --status-open-border: #c7e0f4;   /* FluentUI blue tint30 */
+  --action: #2b7fff;
+  --link: #1d5fd6;
 
-  /* assigned = FluentUI blue (same family as open) */
-  --status-assigned-bg:     #eff6fc;   /* FluentUI blue tint40 */
-  --status-assigned-text:   #004578;   /* FluentUI blue shade30 */
-  --status-assigned-border: #c7e0f4;   /* FluentUI blue tint30 */
+  /* The sidebar, the auth panel and the avatar */
+  --sidebar-from: #3a2a12;
+  --sidebar-to: #5c4420;
+  --sidebar-ink: #2b1f0e;
+  --lime: #cbd300;
+  --sidebar-text: rgb(239 230 212 / 0.8);
+  --sidebar-icon: rgb(233 220 194 / 0.65);
+  --sidebar-label: rgb(233 220 194 / 0.5);
+  --sidebar-rule: rgb(255 255 255 / 0.08);
 
-  /* in_progress = FluentUI orange */
-  --status-progress-bg:     #fff4ce;   /* FluentUI warning tint40 */
-  --status-progress-text:   #835a00;   /* FluentUI warning shade30 */
-  --status-progress-border: #fde7a0;   /* FluentUI warning tint30 */
+  /* Status pills: background, then text */
+  --pill-open-bg: #e8f0fe;        --pill-open: #1e4fb0;
+  --pill-assigned-bg: #e0f2f7;    --pill-assigned: #0e5e73;
+  --pill-progress-bg: #fff3cc;    --pill-progress: #6b5100;
+  --pill-hold-bg: #efe9fb;        --pill-hold: #5b2a9e;
+  --pill-resolved-bg: #e3f1e8;    --pill-resolved: #0b5d3b;
+  --pill-closed-bg: #f1f1ef;      --pill-closed: #3d4441;
+  --pill-overdue-bg: #fce4e2;     --pill-overdue: #9a1c12;
 
-  /* pending (On Hold) = FluentUI purple */
-  --status-pending-bg:     #f9f3ff;   /* FluentUI purple tint40 */
-  --status-pending-text:   #3b1a6b;   /* FluentUI purple shade30 */
-  --status-pending-border: #d9b8ff;   /* FluentUI purple tint30 */
+  /* Priority pills */
+  --pill-low-bg: #f4f4f5;         --pill-low: #52525c;
+  --pill-medium-bg: #fef3c7;      --pill-medium: #92400e;
+  --pill-high-bg: #ffedd5;        --pill-high: #c2410c;
+  --pill-critical-bg: #fee2e2;    --pill-critical: #b91c1c;
 
-  /* resolved = FluentUI green */
-  --status-resolved-bg:     #dff6dd;   /* FluentUI success tint40 */
-  --status-resolved-text:   #054b05;   /* FluentUI success shade30 */
-  --status-resolved-border: #a8e5a8;   /* FluentUI success tint30 */
+  /* Tones: stat card icons, trades, counts. A tile is the tone at 8%. */
+  --tone-blue: #2563eb;
+  --tone-amber: #d97706;
+  --tone-violet: #7c3aed;
+  --tone-red: #dc2626;
+  --tone-green: #16a34a;
+  --tone-gold: #f59e0b;
+  --tone-slate: #64748b;
+  --tone-pink: #db2777;
+  --tone-grey: #71717b;
 
-  /* escalated, overdue and missed = FluentUI red */
-  --status-escalated-bg:     #fde7e9;   /* FluentUI danger tint40 */
-  --status-escalated-text:   #a4000b;   /* FluentUI danger shade30 */
-  --status-escalated-border: #f4b9bc;   /* FluentUI danger tint30 */
+  --radius: 10px;
 
-  /* closed = gray (slightly darker text than pending) */
-  --status-closed-bg:     #f3f4f6;   /* gray-100 */
-  --status-closed-text:   #374151;   /* gray-700 */
-  --status-closed-border: #e5e7eb;   /* gray-200 */
-
-  /* approval = amber (ratings, amber badges)  /  approved = emerald */
-  --status-approval-bg:     #fef3c7;   /* amber-100   */
-  --status-approval-text:   #92400e;   /* amber-800   */
-  --status-approval-border: #fde68a;   /* amber-200   */
-
-  /* ── Priority badge colours ───────────────────────────────────────────────── */
-
-  /* critical = red */
-  --priority-critical-bg:     #fee2e2;   /* red-100   */
-  --priority-critical-text:   #b91c1c;   /* red-700   */
-  --priority-critical-border: #fecaca;   /* red-200   */
-
-  /* high = orange */
-  --priority-high-bg:     #ffedd5;   /* orange-100 */
-  --priority-high-text:   #c2410c;   /* orange-700 */
-  --priority-high-border: #fed7aa;   /* orange-200 */
-
-  /* medium = yellow */
-  --priority-medium-bg:     #fef9c3;   /* yellow-100 */
-  --priority-medium-text:   #854d0e;   /* yellow-800 */
-  --priority-medium-border: #fef08a;   /* yellow-200 */
-
-  /* low = slate */
-  --priority-low-bg:     #f1f5f9;   /* slate-100 */
-  --priority-low-text:   #334155;   /* slate-700 */
-  --priority-low-border: #e2e8f0;   /* slate-200 */
-
-  /* ── OKLCH base tokens (SLA countdown, charts, toast colours) ───────────── */
-  --status-open:      oklch(0.52 0.19 261);   /* #0078d4 FluentUI blue */
-  --status-assigned:  oklch(0.52 0.19 261);   /* #0078d4 FluentUI blue (same as open) */
-  --status-progress:  oklch(0.52 0.19 40);    /* #ffaa44 FluentUI orange */
-  --status-pending:   oklch(0.42 0.19 302);   /* #5c2d91 FluentUI purple */
-  --status-resolved:  oklch(0.47 0.17 142);   /* #107c10 FluentUI green */
-  --status-escalated: oklch(0.50 0.24 28);    /* #d13438 FluentUI red */
-  --status-closed:    oklch(0.42 0.02 264);   /* gray */
-
-  --priority-critical: oklch(0.45 0.26 27);
-  --priority-high:     oklch(0.50 0.20 33);
-  --priority-medium:   oklch(0.60 0.18 75);
-  --priority-low:      oklch(0.50 0.18 148);
-
-  /* SLA colours */
-  --sla-ok:      oklch(0.50 0.18 148);
-  --sla-warning: oklch(0.60 0.18 75);
-  --sla-breach:  oklch(0.50 0.24 27);
-
-
-  /* Toast semantic colours */
-  --toast-success-bg:     oklch(0.50 0.18 148 / 0.08);
-  --toast-success-text:   oklch(0.45 0.18 148);
-  --toast-success-border: oklch(0.50 0.18 148 / 0.4);
-  --toast-error-bg:       oklch(0.50 0.24 27 / 0.08);
-  --toast-error-text:     oklch(0.45 0.24 27);
-  --toast-error-border:   oklch(0.50 0.24 27 / 0.4);
-
-  /* KSG brand: the sidebar and the auth panel only. White text holds 5.70:1
-     at the lightest brown. The green is an accent, never behind white text. */
-  --ksg-brown: #7F622C;
-  --ksg-brown-deep: #6E5224;
-  --ksg-brown-mid: #563F1B;
-  --ksg-brown-night: #3E2C12;
-  --ksg-green: #CBD300;
-
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.141 0.005 285.823);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.141 0.005 285.823);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.141 0.005 285.823);
-  --primary: oklch(0.623 0.214 259.815);
-  --primary-foreground: oklch(0.97 0.014 254.604);
-  --secondary: oklch(0.967 0.001 286.375);
-  --secondary-foreground: oklch(0.21 0.006 285.885);
-  --muted: oklch(0.967 0.001 286.375);
-  --muted-foreground: oklch(0.552 0.016 285.938);
-  --accent: oklch(0.967 0.001 286.375);
-  --accent-foreground: oklch(0.21 0.006 285.885);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.92 0.004 286.32);
-  --input: oklch(0.92 0.004 286.32);
-  --ring: oklch(0.623 0.214 259.815);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.141 0.005 285.823);
-  --sidebar-primary: oklch(0.623 0.214 259.815);
-  --sidebar-primary-foreground: oklch(0.97 0.014 254.604);
-  --sidebar-accent: oklch(0.967 0.001 286.375);
-  --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
-  --sidebar-border: oklch(0.92 0.004 286.32);
-  --sidebar-ring: oklch(0.623 0.214 259.815);
-
+  /* The names the shadcn primitives read */
+  --background: var(--page);
+  --foreground: var(--text);
+  --popover: var(--card);
+  --popover-foreground: var(--text);
+  --card-foreground: var(--text);
+  --primary: var(--action);
+  --primary-foreground: #ffffff;
+  --secondary: var(--subtle);
+  --secondary-foreground: var(--text);
+  --muted: var(--subtle);
+  --muted-foreground: var(--text-muted);
+  --accent: var(--subtle);
+  --accent-foreground: var(--text);
+  --destructive: var(--tone-red);
+  --border: var(--card-border);
+  --input: var(--control-border);
+  --ring: var(--action);
 }
 
 @theme inline {
-  /* Status colour tokens */
-  --color-status-open:      var(--status-open);
-  --color-status-assigned:  var(--status-assigned);
-  --color-status-progress:  var(--status-progress);
-  --color-status-pending:   var(--status-pending);
-  --color-status-resolved:  var(--status-resolved);
-  --color-status-escalated: var(--status-escalated);
-  --color-status-closed:    var(--status-closed);
+  --font-sans: 'Public Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
-  /* Priority colour tokens */
-  --color-priority-critical: var(--priority-critical);
-  --color-priority-high:     var(--priority-high);
-  --color-priority-medium:   var(--priority-medium);
-  --color-priority-low:      var(--priority-low);
+  /* Type sizes the Tailwind scale lacks */
+  --text-micro: 11px;
+  --text-ui: 13px;
+  --text-ui--line-height: normal;
+  --text-detail: 12.5px;
+  --text-title: 26px;
+  --text-title--line-height: 1.1;
+  --text-title--letter-spacing: -0.015em;
+  --text-stat: 26px;
+  --text-stat--line-height: 1.15;
+  --text-stat--letter-spacing: -0.02em;
+  /* The browser's own line height, which the kit's text keeps */
+  --leading-natural: normal;
 
-  /* SLA colour tokens */
-  --color-sla-ok:      var(--sla-ok);
-  --color-sla-warning: var(--sla-warning);
-  --color-sla-breach:  var(--sla-breach);
+  --color-page: var(--page);
+  --color-card-border: var(--card-border);
+  --color-divider: var(--divider);
+  --color-subtle: var(--subtle);
+  --color-search: var(--search);
+  --color-control-border: var(--control-border);
+  --color-chip-border: var(--chip-border);
+
+  --color-text: var(--text);
+  --color-text-body: var(--text-body);
+  --color-text-label: var(--text-label);
+  --color-text-muted: var(--text-muted);
+  --color-text-faint: var(--text-faint);
+  --color-action: var(--action);
+  --color-link: var(--link);
+
+  --color-sidebar-from: var(--sidebar-from);
+  --color-sidebar-to: var(--sidebar-to);
+  --color-sidebar-ink: var(--sidebar-ink);
+  --color-lime: var(--lime);
+  --color-sidebar-text: var(--sidebar-text);
+  --color-sidebar-icon: var(--sidebar-icon);
+  --color-sidebar-label: var(--sidebar-label);
+  --color-sidebar-rule: var(--sidebar-rule);
+
+  --color-pill-open-bg: var(--pill-open-bg);         --color-pill-open: var(--pill-open);
+  --color-pill-assigned-bg: var(--pill-assigned-bg); --color-pill-assigned: var(--pill-assigned);
+  --color-pill-progress-bg: var(--pill-progress-bg); --color-pill-progress: var(--pill-progress);
+  --color-pill-hold-bg: var(--pill-hold-bg);         --color-pill-hold: var(--pill-hold);
+  --color-pill-resolved-bg: var(--pill-resolved-bg); --color-pill-resolved: var(--pill-resolved);
+  --color-pill-closed-bg: var(--pill-closed-bg);     --color-pill-closed: var(--pill-closed);
+  --color-pill-overdue-bg: var(--pill-overdue-bg);   --color-pill-overdue: var(--pill-overdue);
+  --color-pill-low-bg: var(--pill-low-bg);           --color-pill-low: var(--pill-low);
+  --color-pill-medium-bg: var(--pill-medium-bg);     --color-pill-medium: var(--pill-medium);
+  --color-pill-high-bg: var(--pill-high-bg);         --color-pill-high: var(--pill-high);
+  --color-pill-critical-bg: var(--pill-critical-bg); --color-pill-critical: var(--pill-critical);
+
+  --color-tone-blue: var(--tone-blue);
+  --color-tone-amber: var(--tone-amber);
+  --color-tone-violet: var(--tone-violet);
+  --color-tone-red: var(--tone-red);
+  --color-tone-green: var(--tone-green);
+  --color-tone-gold: var(--tone-gold);
+  --color-tone-slate: var(--tone-slate);
+  --color-tone-pink: var(--tone-pink);
+  --color-tone-grey: var(--tone-grey);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --radius-sidebar: 18px;
+
+  --shadow-card: 0 1px 2px rgb(24 24 27 / 0.04);
+  --shadow-sidebar: 0 12px 32px rgb(58 42 18 / 0.22), inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  --shadow-lime: 0 0 10px var(--lime);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -169,11 +166,6 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-  --color-ksg-brown: var(--ksg-brown);
-  --color-ksg-brown-deep: var(--ksg-brown-deep);
-  --color-ksg-brown-mid: var(--ksg-brown-mid);
-  --color-ksg-brown-night: var(--ksg-brown-night);
-  --color-ksg-green: var(--ksg-green);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -184,14 +176,6 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
 }
 
 @layer base {
@@ -199,7 +183,6 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
-    font-family: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+    @apply bg-background text-foreground font-sans antialiased;
   }
 }

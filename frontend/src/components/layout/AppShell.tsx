@@ -1,0 +1,127 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Bell, Monitor, Search, X } from 'lucide-react';
+import { AppSidebar, MobileNav } from './AppSidebar';
+import { PageHeader } from './PageHeader';
+import { Initials } from '@/components/shared/data/Initials';
+import { useAuthStore } from '@/stores/authStore';
+import { useUIStore } from '@/stores/uiStore';
+import { useRole } from '@/lib/auth/permissions';
+import { useNotifications } from '@/hooks/useNotifications';
+import { DESK_ROLES, ROLE_BASE } from '@/constants/roles';
+import { ROLE_NAV, sectionFromPath, sectionHref, sectionTitle } from '@/constants/roleNav';
+import type { UserRole } from '@/types';
+
+/**
+ * The frame every signed-in page renders in: the sidebar, the top bar, the page
+ * header and the page.
+ *
+ * The crumb is the sidebar section on screen; the title defaults to it.
+ */
+export function AppShell({ title, subtitle, children }: { title?: string; subtitle?: string; children: ReactNode }) {
+  const role = useRole() ?? 'user';
+  const user = useAuthStore((s) => s.user);
+  const { pathname } = useLocation();
+  // The URL's base names the sections on screen: anyone signed in may open the requester's.
+  const shown = (Object.keys(ROLE_BASE) as UserRole[]).find((r) => pathname === ROLE_BASE[r] || pathname.startsWith(`${ROLE_BASE[r]}/`));
+  const section = shown ? sectionFromPath(ROLE_NAV[shown], pathname) : null;
+  const crumb = shown && section ? sectionTitle(ROLE_NAV[shown], section) : 'My Profile';
+
+  return (
+    <div className="flex h-dvh bg-page">
+      <AppSidebar />
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <TopBar crumb={crumb} name={user?.full_name ?? ''} />
+        {DESK_ROLES.includes(role) && section !== 'myRequests' && user && <DeskNotice userId={user.id} />}
+        <PageHeader title={title ?? crumb} subtitle={subtitle} />
+        <main className="min-w-0 flex-1 overflow-y-auto">{children}</main>
+      </div>
+    </div>
+  );
+}
+
+function TopBar({ crumb, name }: { crumb: string; name: string }) {
+  const role = useRole() ?? 'user';
+  const { unreadCount } = useNotifications();
+  return (
+    <header className="flex h-15 shrink-0 items-center gap-4 border-b border-divider px-3 sm:px-5">
+      <MobileNav />
+      <span className="truncate text-sm font-semibold text-text-muted">
+        <span className="hidden sm:inline">Resolver<span className="mx-1.5 text-text-faint">/</span></span>
+        <span className="text-text">{crumb}</span>
+      </span>
+      <TicketSearch />
+      <span className="flex-1" />
+      <Link
+        to={sectionHref(role, 'notifications')}
+        className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-full text-text-body hover:bg-subtle"
+        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+      >
+        <Bell className="size-5" />
+        {unreadCount > 0 && <span aria-hidden className="absolute right-2.25 top-2 size-2 rounded-full border-2 border-page bg-tone-red" />}
+      </Link>
+      {name && (
+        <span className="inline-flex shrink-0 items-center gap-2.5 rounded-full bg-subtle py-1 pl-1 pr-1 sm:pr-3.5">
+          <Initials name={name} className="bg-sidebar-ink font-extrabold text-lime" />
+          <span data-testid="signed-in-as" className="hidden max-w-48 truncate text-ui font-bold sm:inline">{name}</span>
+        </span>
+      )}
+    </header>
+  );
+}
+
+/** Searches the role's ticket table on the server. Ctrl K (or ⌘K) focuses it from anywhere. */
+function TicketSearch() {
+  const role = useRole() ?? 'user';
+  const navigate = useNavigate();
+  const input = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState('');
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        input.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const q = text.trim();
+    navigate(sectionHref(role, ROLE_NAV[role].search) + (q ? `?search=${encodeURIComponent(q)}` : ''));
+  };
+
+  return (
+    <form role="search" onSubmit={submit} className="relative ml-3 hidden flex-[0_1_420px] md:block">
+      <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-text-muted" aria-hidden />
+      <input
+        ref={input}
+        type="search"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        aria-label="Search"
+        placeholder="Search jobs and job cards"
+        className="h-9 w-full rounded-full border border-transparent bg-search pl-9 pr-16 text-ui text-text outline-none placeholder:text-text-muted focus:border-control-border focus:bg-page"
+      />
+      <kbd className="pointer-events-none absolute right-2.5 top-2 rounded-md border border-chip-border bg-page px-1.5 py-px font-sans text-micro font-semibold text-text-muted">Ctrl K</kbd>
+    </form>
+  );
+}
+
+/** A desk role on a phone: the pages open, but are laid out for a computer. Dismissed per account. */
+function DeskNotice({ userId }: { userId: number }) {
+  const { phoneNoticeDismissedBy, dismissPhoneNotice } = useUIStore();
+  if (phoneNoticeDismissedBy.includes(userId)) return null;
+  return (
+    <div role="note" className="flex items-start gap-2 border-b border-divider bg-subtle px-3 py-2 text-xs text-text-muted sm:hidden">
+      <Monitor className="mt-px size-4 shrink-0" aria-hidden />
+      <p className="flex-1">These pages are laid out for a computer. They open here too; wide tables scroll sideways.</p>
+      <button type="button" onClick={() => dismissPhoneNotice(userId)} className="shrink-0 rounded p-0.5 hover:text-text" aria-label="Dismiss">
+        <X className="size-4" />
+      </button>
+    </div>
+  );
+}

@@ -7,9 +7,9 @@ import {
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { StatusBadge } from '@/components/shared/ticket/StatusBadge';
-import { PriorityBadge } from '@/components/shared/ticket/PriorityBadge';
+import { Pill } from '@/components/shared/ticket/Pill';
 import { SLACountdown } from '@/components/shared/ticket/SLACountdown';
 import { TicketTimeline } from '@/components/shared/ticket/TicketTimeline';
 import { TicketProgress } from '@/components/shared/ticket/TicketProgress';
@@ -28,17 +28,16 @@ import { formatDateTime } from '@/utils/date';
 import { formatPhoneLocal } from '@/utils/phone';
 import { formatBytes } from '@/utils/format';
 import { ESCALATION_LEVEL } from '@/constants/roles';
-import { TokenPill } from '@/components/shared/ticket/TokenPill';
-import { HELD_STATUSES, REQUESTER_COMMENT_STATUSES, WORKING_STATUSES } from '@/constants/tickets';
+import { HELD_STATUSES, REQUESTER_COMMENT_STATUSES, WORKING_STATUSES, PILL, type PillTone } from '@/constants/tickets';
 import type { Ticket } from '@/types';
 
 type ActiveModal = 'status' | 'assign' | 'rate' | 'reopen' | null;
 
 /** The server's verdict on the resolution target (`tickets/sla.py`), as a pill. */
-const SLA_OUTCOME: Record<NonNullable<Ticket['sla_outcome']>, { label: string; token: string }> = {
-  met: { label: 'Met', token: '--status-resolved' },
-  missed: { label: 'Missed', token: '--status-escalated' },
-  overdue: { label: 'Overdue', token: '--status-escalated' },
+const SLA_OUTCOME: Record<NonNullable<Ticket['sla_outcome']>, { label: string; tone: PillTone }> = {
+  met: { label: 'Met', tone: 'resolved' },
+  missed: { label: 'Missed', tone: 'overdue' },
+  overdue: { label: 'Overdue', tone: 'overdue' },
 };
 
 // ── Sub-components ────────────────────────────────────────────────────────────
@@ -74,8 +73,8 @@ function DetailGroup({ title, children }: { title: string; children: React.React
 
 /** A short, tinted note about what is happening now: a hold, a fix, a rating. */
 function Callout({ tone, icon, title, children }: {
-  /** A --status-* token base; its -bg and -text colour the note. */
-  tone: string;
+  /** The pill whose colours the note wears. */
+  tone: PillTone;
   icon: React.ReactNode;
   title: string;
   children: React.ReactNode;
@@ -83,14 +82,13 @@ function Callout({ tone, icon, title, children }: {
   return (
     <section
       aria-label={title}
-      className="rounded-lg border p-4 text-sm"
-      style={{ backgroundColor: `var(${tone}-bg)`, borderColor: `var(${tone}-bg)` }}
+      className={cn('rounded-lg p-4 text-sm', PILL[tone].colours)}
     >
-      <h3 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide" style={{ color: `var(${tone}-text)` }}>
+      <h3 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide">
         {icon}
         {title}
       </h3>
-      <div className="text-gray-800">{children}</div>
+      <div className="text-text">{children}</div>
     </section>
   );
 }
@@ -257,10 +255,10 @@ export function TicketDetailPage({ ticketId, open, onClose }: TicketDetailPagePr
               <div className="pr-8 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-xs text-muted-foreground">{ticket.ticket_no}</span>
-                  <StatusBadge status={ticket.status} />
-                  {ticket.priority && <PriorityBadge priority={ticket.priority} />}
+                  <Pill tone={ticket.status} />
+                  <Pill priority={ticket.priority} />
                   {escalatedTo && (
-                    <TokenPill token="--status-escalated">Escalated to {escalatedTo}</TokenPill>
+                    <Pill tone="overdue">Escalated to {escalatedTo}</Pill>
                   )}
                 </div>
                 <DialogTitle className="mt-1.5 text-lg font-semibold leading-snug text-gray-900">
@@ -420,7 +418,7 @@ export function TicketDetailPage({ ticketId, open, onClose }: TicketDetailPagePr
 
                   {/* Why the job is stopped. The label is resolved server-side. */}
                   {ticket.status === 'pending' && ticket.pending_reason_display && (
-                    <Callout tone="--status-pending" icon={<PauseCircle className="h-4 w-4" />} title="On hold">
+                    <Callout tone="pending" icon={<PauseCircle className="h-4 w-4" />} title="On hold">
                       <p className="font-medium">{ticket.pending_reason_display}</p>
                       {ticket.pending_reason_note && (
                         <p className="mt-1 text-gray-700">{ticket.pending_reason_note}</p>
@@ -430,14 +428,14 @@ export function TicketDetailPage({ ticketId, open, onClose }: TicketDetailPagePr
 
                   {/* What the technician said when they resolved it. */}
                   {resolutionNote && (
-                    <Callout tone="--status-resolved" icon={<CheckCheck className="h-4 w-4" />} title="Resolution">
+                    <Callout tone="resolved" icon={<CheckCheck className="h-4 w-4" />} title="Resolution">
                       <p className="whitespace-pre-wrap">{resolutionNote}</p>
                     </Callout>
                   )}
 
                   {/* The requester's rating. Nested on the detail payload only. */}
                   {ticket.feedback && (
-                    <Callout tone="--status-approval" icon={<Star className="h-4 w-4" />} title="Requester feedback">
+                    <Callout tone="medium" icon={<Star className="h-4 w-4" />} title="Requester feedback">
                       <RatingStars rating={ticket.feedback.rating} comment={ticket.feedback.comment} />
                     </Callout>
                   )}
@@ -504,12 +502,12 @@ export function TicketDetailPage({ ticketId, open, onClose }: TicketDetailPagePr
                               <>
                                 {formatDateTime(ticket.resolution_due_at)}
                                 {ticket.sla_outcome && (
-                                  <TokenPill
-                                    token={SLA_OUTCOME[ticket.sla_outcome].token}
+                                  <Pill
+                                    tone={SLA_OUTCOME[ticket.sla_outcome].tone}
                                     className="ml-1.5 align-middle"
                                   >
                                     {SLA_OUTCOME[ticket.sla_outcome].label}
-                                  </TokenPill>
+                                  </Pill>
                                 )}
                               </>
                             }

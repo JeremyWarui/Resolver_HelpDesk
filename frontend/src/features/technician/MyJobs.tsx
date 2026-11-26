@@ -1,8 +1,9 @@
 import { Suspense, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Hand, Wrench } from 'lucide-react';
+import { Hand } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { Card } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
 import { TabBar } from '@/components/shared/data/TabBar';
 import { StatusUpdateModal } from './StatusUpdateModal';
 import { JobCard, type JobAction } from './JobCard';
@@ -97,9 +98,7 @@ export default function MyJobs({ tab, onTicketSelect, panel }: MyJobsProps) {
 
   const cards = (list: Ticket[], loading: boolean, empty: ReactNode) =>
     loading ? (
-      <div className="grid gap-3 p-4 sm:p-5 md:grid-cols-2 xl:grid-cols-3">
-        {[1, 2, 3].map((i) => <Skeleton key={i} className="h-40 rounded-xl" />)}
-      </div>
+      <SkeletonRows label="Loading jobs…" />
     ) : list.length === 0 ? (
       empty
     ) : (
@@ -147,17 +146,21 @@ export default function MyJobs({ tab, onTicketSelect, panel }: MyJobsProps) {
           className="focus:outline-none"
         >
           {tab === 'active' && cards(active, mine.loading, (
-            <Empty
-              icon={<Wrench className="h-8 w-8" />}
+            <EmptyState
+              kind="done"
               title="No active jobs"
-              hint={claimable.length ? 'There are jobs available to claim.' : 'New jobs assigned to you will appear here.'}
+              body={claimable.length ? 'You are all caught up. There are jobs available to claim.' : 'You are all caught up. New jobs assigned to you show up here.'}
+              action={claimable.length > 0 && (
+                <Button variant="outline" onClick={() => navigate(`${ROLE_BASE.technician}/${TAB_PATH.available}`)}>See available jobs</Button>
+              )}
             />
           ))}
           {tab === 'available' && cards(claimable, available.loading, (
-            <Empty
-              icon={<Hand className="h-8 w-8" />}
+            <EmptyState
+              kind="empty"
+              icon={Hand}
               title="Nothing to claim"
-              hint="Open jobs in your trades at your campus appear here."
+              body="Open jobs in your trades at your campus show up here."
             />
           ))}
           {tab === 'available' && available.totalTickets > claimable.length && (
@@ -167,7 +170,7 @@ export default function MyJobs({ tab, onTicketSelect, panel }: MyJobsProps) {
           )}
           {/* The views behind these tabs load on first visit; only the panel waits. */}
           {tab !== 'active' && tab !== 'available' && (
-            <Suspense fallback={<div className="p-5"><Skeleton className="h-40 rounded-xl" /></div>}>
+            <Suspense fallback={<SkeletonRows label="Loading jobs…" />}>
               {panel}
             </Suspense>
           )}
@@ -182,16 +185,6 @@ export default function MyJobs({ tab, onTicketSelect, panel }: MyJobsProps) {
           onSuccess={() => setUpdating(null)}
         />
       )}
-    </div>
-  );
-}
-
-function Empty({ icon, title, hint }: { icon: ReactNode; title: string; hint: string }) {
-  return (
-    <div className="flex flex-col items-center gap-2 py-14 text-center">
-      <span className="text-gray-300" aria-hidden>{icon}</span>
-      <p className="text-sm font-medium text-gray-600">{title}</p>
-      <p className="text-xs text-gray-500">{hint}</p>
     </div>
   );
 }

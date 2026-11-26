@@ -62,7 +62,7 @@ test('the HOS is not offered a claim — supervisors assign, they do not take', 
   expect(res.status(), 'only technicians may claim').toBe(403);
 
   await page.goto('/hos/tickets');
-  await page.getByPlaceholder(/Search/i).first().fill(ticketNo);
+  await page.locator('main').getByPlaceholder(/Search/i).first().fill(ticketNo);
   await page.getByText(ticketNo, { exact: false }).first().click();
   const sheet = page.getByRole('dialog').first();
   await expect(sheet.getByRole('button', { name: 'Assign', exact: true })).toBeVisible({ timeout: 20_000 });

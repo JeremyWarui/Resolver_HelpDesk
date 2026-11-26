@@ -3,7 +3,8 @@ import { Wrench, Users, Plus, MapPin, Grid3x3 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { RailLayout, RailEmptyState, type RailGroup } from '@/components/shared/data/RailLayout';
+import { RailLayout, type RailGroup } from '@/components/shared/data/RailLayout';
+import { EmptyState } from '@/components/shared/feedback/EmptyState';
 import { useTechnicians } from '@/hooks/useTechnicians';
 import { useAnalytics, useCover } from '@/hooks/useAnalytics';
 import { UserFormDialog } from '@/features/shared/users/UserFormDialog';
@@ -153,7 +154,7 @@ export default function TechniciansPage({ manage = true }: TechniciansPageProps 
         {manage && (
           <Button
             size="sm"
-            variant="brand"
+           
             className="gap-1.5 shrink-0"
             onClick={() => { setEditing(null); setGap(null); setFormOpen(true); }}
           >
@@ -174,10 +175,11 @@ export default function TechniciansPage({ manage = true }: TechniciansPageProps 
             {[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}
           </div>
         ) : visible.length === 0 ? (
-          <RailEmptyState
-            icon={<Wrench className="h-10 w-10" />}
+          <EmptyState
+            kind={search ? 'no-match' : 'empty'}
+            icon={search ? undefined : Wrench}
             title={search ? 'No technicians match your search' : `No technicians at ${heading}`}
-            hint={search
+            body={search
               ? 'Try a name, username or campus.'
               : 'Tickets raised here route to a trade with nobody to be assigned to.'}
           />
@@ -275,7 +277,7 @@ function TechnicianRow({
         <Badge
           variant="outline"
           className={`text-xs shrink-0 ${
-            openCount === 0 ? 'text-gray-400' : 'text-status-open border-status-open/30 bg-status-open/5'
+            openCount === 0 ? 'text-gray-400' : 'text-pill-open border-transparent bg-pill-open-bg'
           }`}
           title="Open tickets currently assigned"
         >

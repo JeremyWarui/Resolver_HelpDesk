@@ -1,0 +1,182 @@
+import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { AppShell } from '@/components/layout/AppShell';
+import { SkeletonRows } from '@/components/shared/feedback/EmptyState';
+import { TicketDetailPage } from '@/app/dashboard/TicketDetailPage';
+import { TicketCreationWizard, type TicketQuickStart } from '@/components/shared/ticket/TicketCreationWizard';
+import { useAuthStore } from '@/stores/authStore';
+import { ROLE_NAV, sectionFromPath, sectionHref } from '@/constants/roleNav';
+import AdminDashboard from '@/features/admin/AdminDashboard';
+import OverviewDashboard from '@/features/shared/OverviewDashboard';
+import MyJobs from '@/features/technician/MyJobs';
+import UserDashboard from '@/features/user/UserDashboard';
+import MyTicketsPage from '@/features/user/MyTicketsPage';
+import NotificationsPage from '@/features/shared/NotificationsPage';
+import type { UserRole } from '@/types';
+
+const RoleTicketsPage = lazy(() => import('@/features/shared/RoleTicketsPage'));
+const OverviewReportsPage = lazy(() => import('@/features/shared/OverviewReportsPage'));
+const TechniciansPage = lazy(() => import('@/features/shared/Technicians/TechniciansPage'));
+const FacilitiesPage = lazy(() => import('@/features/shared/Facilities/FacilitiesPage'));
+const CampusesPage = lazy(() => import('@/features/admin/CampusesPage'));
+const CataloguePage = lazy(() => import('@/features/admin/Catalogue/CataloguePage'));
+const UsersPage = lazy(() => import('@/features/admin/UsersPage'));
+const SLARulesPage = lazy(() => import('@/features/admin/SLARulesPage'));
+const SystemFeedbackPage = lazy(() => import('@/features/admin/SystemFeedbackPage'));
+const PendingWorkView = lazy(() => import('@/features/shared/PendingWorkView'));
+const EscalatedWorkView = lazy(() => import('@/features/shared/EscalatedWorkView'));
+const FeedbackTab = lazy(() => import('@/features/shared/FeedbackTab'));
+const TechTickets = lazy(() => import('@/features/technician/TechTickets'));
+const TechSectionTickets = lazy(() => import('@/features/technician/TechSectionTickets'));
+const TechnicianReportsPage = lazy(() => import('@/features/technician/TechnicianReportsPage'));
+// Development only, so the production build never contains it.
+const StatesPage = import.meta.env.DEV ? lazy(() => import('@/app/dev/StatesPage')) : () => null;
+
+interface SectionCtx {
+  onTicketSelect: (id: number | null) => void;
+  /** Move to another of this role's sections, by nav id. A section that opens
+   *  the wizard takes an optional pre-fill; the shell owns the only wizard. */
+  onNavigate: (sectionId: string, quickStart?: TicketQuickStart) => void;
+  userId?: number;
+}
+
+/** A page whose header is not its section's own name. */
+interface OwnHeader { page: ReactNode; title: string; subtitle: string }
+
+type Section = ReactNode | OwnHeader;
+
+const hasOwnHeader = (s: Section): s is OwnHeader => typeof s === 'object' && s !== null && 'page' in s;
+
+type SupervisorRole = 'hos' | 'hod';
+
+/** What each role's sections render, keyed by the ids in `ROLE_NAV`. `scripts/check-nav.mjs` holds the two together. */
+const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> = {
+  admin: ({ onTicketSelect, onNavigate }) => ({
+    dashboard: <AdminDashboard onNavigate={onNavigate} />,
+    tickets: <RoleTicketsPage role="admin" onTicketSelect={onTicketSelect} />,
+    reports: <OverviewReportsPage role="admin" />,
+    technicians: <TechniciansPage />,
+    facilities: <FacilitiesPage />,
+    campuses: <CampusesPage />,
+    inventory: <CataloguePage />,
+    users: <UsersPage />,
+    'sla-rules': <SLARulesPage />,
+    'system-feedback': <SystemFeedbackPage />,
+    notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
+    myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
+  }),
+  // Read-only across every campus. The manager opens no ticket, so only
+  // Notifications and My Requests, both about tickets they raised, get `onTicketSelect`.
+  manager: ({ onTicketSelect, onNavigate }) => ({
+    dashboard: <OverviewDashboard role="manager" onNavigate={onNavigate} />,
+    tickets: <RoleTicketsPage role="manager" />,
+    reports: <OverviewReportsPage role="manager" />,
+    technicians: <TechniciansPage manage={false} />,
+    facilities: <FacilitiesPage manage={false} />,
+    campuses: <CampusesPage manage={false} />,
+    feedback: <FeedbackTab role="manager" />,
+    notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
+    myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
+  }),
+  hos: (ctx) => supervisor('hos', ctx),
+  hod: (ctx) => supervisor('hod', ctx),
+  // My Jobs' tabs each have an address, and every one is the same MyJobs element, so moving between them keeps the page.
+  technician: ({ onTicketSelect, onNavigate, userId }) => ({
+    dashboard: <MyJobs tab="active" onTicketSelect={onTicketSelect} />,
+    available: <MyJobs tab="available" onTicketSelect={onTicketSelect} />,
+    pending: <MyJobs tab="pending" onTicketSelect={onTicketSelect} panel={<PendingWorkView role="technician" onTicketSelect={onTicketSelect} embedded />} />,
+    escalated: <MyJobs tab="escalated" onTicketSelect={onTicketSelect} panel={<EscalatedWorkView role="technician" onTicketSelect={onTicketSelect} embedded />} />,
+    assignedTickets: <MyJobs tab="assigned" onTicketSelect={onTicketSelect} panel={<TechTickets currentTechnicianId={userId} onTicketSelect={onTicketSelect} />} />,
+    section: <TechSectionTickets onTicketSelect={onTicketSelect} />,
+    reports: <TechnicianReportsPage />,
+    feedback: <FeedbackTab role="technician" />,
+    notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
+    myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
+    ...(import.meta.env.DEV
+      ? { states: { page: <StatesPage />, title: 'Empty, loading and error states', subtitle: 'One look across the app' } }
+      : {}),
+  }),
+  user: ({ onTicketSelect, onNavigate }) => ({
+    dashboard: <UserDashboard onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
+    userTickets: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
+    notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
+  }),
+};
+
+/** The HOS and the HOD read the same sections; the server scopes each to their own. */
+function supervisor(role: SupervisorRole, { onTicketSelect, onNavigate }: SectionCtx): Record<string, Section> {
+  return {
+    dashboard: <OverviewDashboard role={role} onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
+    tickets: <RoleTicketsPage role={role} onTicketSelect={onTicketSelect} />,
+    pending: <PendingWorkView role={role} onTicketSelect={onTicketSelect} />,
+    escalated: <EscalatedWorkView role={role} onTicketSelect={onTicketSelect} />,
+    technicians: <TechniciansPage manage={false} />,
+    facilities: <FacilitiesPage manage={false} />,
+    reports: <OverviewReportsPage role={role} />,
+    feedback: <FeedbackTab role={role} />,
+    notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
+    myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
+  };
+}
+
+/**
+ * A role's workspace: the section its URL names, in the shell, with the two
+ * things reachable from anywhere — a ticket's detail and the creation wizard.
+ */
+export function RoleSections({ role }: { role: UserRole }) {
+  const nav = ROLE_NAV[role];
+  const location = useLocation();
+  const navigate = useNavigate();
+  const userId = useAuthStore((s) => s.user?.id);
+  const [selectedTicketId, setSelectedTicketId] = useState<number | null>(null);
+
+  const active = sectionFromPath(nav, location.pathname);
+  // A section that opens the wizard is an address, not a page: /user/new is the wizard.
+  const opensWizard = nav.items.find((item) => item.id === active)?.opensWizard ?? false;
+  const [wizardOpen, setWizardOpen] = useState(opensWizard);
+  const [quickStart, setQuickStart] = useState<TicketQuickStart | undefined>(undefined);
+  const [prevPathname, setPrevPathname] = useState(location.pathname);
+
+  // A ticket's detail must not stay open over a different page.
+  if (prevPathname !== location.pathname) {
+    setPrevPathname(location.pathname);
+    setSelectedTicketId(null);
+    if (opensWizard) setWizardOpen(true);
+  }
+
+  // The wizard is a dialog, so its address is rewritten away once it has opened.
+  useEffect(() => {
+    if (opensWizard) navigate(sectionHref(role, nav.items[0].id), { replace: true });
+  }, [opensWizard, role, nav, navigate]);
+
+  const handleNavigate = (sectionId: string, quick?: TicketQuickStart) => {
+    if (nav.items.find((i) => i.id === sectionId)?.opensWizard) {
+      setQuickStart(quick);
+      setWizardOpen(true);
+      return;
+    }
+    navigate(sectionHref(role, sectionId));
+  };
+
+  const sections = SECTIONS[role]({ onTicketSelect: setSelectedTicketId, onNavigate: handleNavigate, userId });
+  const section = sections[active] ?? sections[nav.items[0].id];
+  const own = hasOwnHeader(section) ? section : null;
+
+  return (
+    <AppShell title={own?.title} subtitle={own?.subtitle}>
+      <Suspense fallback={<SkeletonRows label="Loading…" />}>{own ? own.page : (section as ReactNode)}</Suspense>
+
+      <TicketDetailPage open={selectedTicketId !== null} ticketId={selectedTicketId} onClose={() => setSelectedTicketId(null)} />
+
+      <TicketCreationWizard
+        isOpen={wizardOpen}
+        quickStart={quickStart}
+        onOpenChange={(open) => {
+          setWizardOpen(open);
+          // Cleared on close so the next plain "New Ticket" opens at the start.
+          if (!open) setQuickStart(undefined);
+        }}
+      />
+    </AppShell>
+  );
+}

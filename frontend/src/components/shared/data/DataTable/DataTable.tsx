@@ -60,6 +60,8 @@ interface DataTableProps<TData, TValue> {
   pageIndex?: number;
   onPageChange?: (pageIndex: number) => void;
   onPageSizeChange?: (pageSize: number) => void;
+  /** The search box's text when the parent holds it. */
+  search?: string;
   onSearchChange?: (value: string) => void;
   /** The text a row is found by when the table searches in the browser. */
   searchText?: (row: TData) => string;
@@ -90,6 +92,7 @@ const DataTable = <TData, TValue>({
   pageIndex: serverPageIndex = 0,
   onPageChange,
   onPageSizeChange,
+  search,
   onSearchChange,
   searchText,
   onSortingChange,
@@ -230,7 +233,7 @@ const DataTable = <TData, TValue>({
     title,
     subtitle,
     handleSearch,
-    searchValue,
+    searchValue: search ?? searchValue,
     searchPlaceholder,
     filters,
     columnVisibilityDropdown,

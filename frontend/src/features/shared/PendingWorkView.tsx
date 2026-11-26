@@ -4,12 +4,12 @@
  * scoped by the server; how long a job has been held is worked out from `paused_at`.
  */
 import { useMemo, useState } from 'react';
-import { AlertCircle, PauseCircle } from 'lucide-react';
+import { AlertCircle, Clock, PauseCircle } from 'lucide-react';
 import { useTickets } from '@/hooks/tickets/useTickets';
 import { CHART_COLORS } from '@/constants/colors';
 import { TicketTable } from '@/components/shared/ticket/TicketTable';
 import ChartCard from '@/components/shared/data/ChartCard';
-import MetricCard from '@/components/shared/data/MetricCard';
+import { StatCard } from '@/components/shared/data/StatCard';
 import { ResumeWorkModal } from '@/components/shared/ticket/ResumeWorkModal';
 import { useAuthStore } from '@/stores/authStore';
 import type { Ticket } from '@/types';
@@ -97,12 +97,14 @@ export default function PendingWorkView({ role, onTicketSelect, embedded = false
         } : null}
       >
         <div className="grid gap-3 sm:grid-cols-2">
-          <MetricCard title="Jobs on hold" value={total} />
-          <MetricCard
-            title="Held over a week"
+          <StatCard icon={PauseCircle} tone="violet" label="Jobs on hold" value={total} />
+          <StatCard
+            icon={Clock}
+            tone="red"
+            label="Held over a week"
             value={stalled}
-            tone={stalled ? 'alert' : 'default'}
-            description={
+            alert={stalled > 0}
+            detail={
               longest && longest.days >= 7 ? `longest ${longest.days} days` : undefined
             }
           />
@@ -150,7 +152,7 @@ export default function PendingWorkView({ role, onTicketSelect, embedded = false
           emptyDescription="Every job in your scope is being worked on or finished."
           rowClassName={(t) =>
             (pendingDays(t) ?? 0) >= 30
-              ? 'border-l-2 border-status-escalated bg-status-escalated/5'
+              ? 'border-l-2 border-pill-overdue bg-pill-overdue-bg/40'
               : ''
           }
         />

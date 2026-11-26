@@ -6,37 +6,31 @@
 // for a frontend release.
 
 import {
-  Hammer, BrickWall, PaintRoller, Droplets, Zap, Wrench,
+  Hammer, BrickWall, Brush, Droplet, Zap, Wrench,
   Building2, BedDouble, Warehouse, Home, TreePine,
   type LucideIcon,
 } from 'lucide-react';
-import { CHART_COLORS } from '@/constants/colors';
+import type { Tone } from '@/constants/colors';
 
 // ── Trades ────────────────────────────────────────────────────────────────────
 
-/** The icon each trade is drawn with, read by both trade pickers: the
- *  requester's catalogue and the ticket wizard. An unknown code gets a spanner. */
-export const TRADE_ICONS: Record<string, LucideIcon> = {
-  CARP: Hammer,
-  MAS: BrickWall,
-  PAINT: PaintRoller,
-  PLUMB: Droplets,
-  ELEC: Zap,
+interface TradeLook {
+  icon: LucideIcon;
+  tone: Tone;
+}
+
+/** Each trade's icon and tone, keyed on the seeded code. Read it through `tradeLook`. */
+const TRADES: Record<string, TradeLook> = {
+  PLUMB: { icon: Droplet,   tone: 'blue' },
+  ELEC:  { icon: Zap,       tone: 'amber' },
+  CARP:  { icon: Hammer,    tone: 'violet' },
+  MAS:   { icon: BrickWall, tone: 'slate' },
+  PAINT: { icon: Brush,     tone: 'pink' },
 };
 
-/** Each trade's colour, from the chart palette, and the tint behind its icon.
- *  Keyed on the seeded code; read it through `tradeTheme`. */
-const TRADE_THEMES: Record<string, { color: string; lightBg: string }> = {
-  PLUMB: { color: CHART_COLORS[0], lightBg: 'bg-blue-100' },
-  CARP:  { color: CHART_COLORS[1], lightBg: 'bg-green-100' },
-  ELEC:  { color: CHART_COLORS[2], lightBg: 'bg-orange-100' },
-  PAINT: { color: CHART_COLORS[4], lightBg: 'bg-purple-100' },
-  MAS:   { color: CHART_COLORS[5], lightBg: 'bg-cyan-100' },
-};
-
-/** A trade's colour and icon tint. An unknown or missing code still renders, in grey. */
-export function tradeTheme(code: string | null | undefined): { color: string; lightBg: string } {
-  return TRADE_THEMES[code ?? ''] ?? { color: '#6B7280', lightBg: 'bg-gray-100' };
+/** A trade's icon and tone. An unknown or missing code still renders, with a spanner in grey. */
+export function tradeLook(code: string | null | undefined): TradeLook {
+  return TRADES[code ?? ''] ?? { icon: Wrench, tone: 'grey' };
 }
 
 // ── Facility types ────────────────────────────────────────────────────────────

@@ -19,6 +19,8 @@ export interface TablePagination {
   pageSize: number;
   onPageChange: (index: number) => void;
   onPageSizeChange: (size: number) => void;
+  /** What the search box shows. */
+  search: string;
   /** The search box's text, as typed. */
   onSearchChange: (text: string) => void;
   /** The API's `ordering` value, or undefined for its default order. */
@@ -147,6 +149,7 @@ export function TicketTable({
       defaultPageSize={pagination?.pageSize ?? defaultPageSize}
       onPageChange={pagination?.onPageChange}
       onPageSizeChange={pagination?.onPageSizeChange}
+      search={pagination?.search}
       onSearchChange={pagination?.onSearchChange}
       searchText={searchText}
       onSortingChange={pagination && ((sorting) => pagination.onOrderingChange(toOrdering(sorting)))}

@@ -1,8 +1,6 @@
 import { Clock, Hand, Play, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { StatusBadge } from '@/components/shared/ticket/StatusBadge';
-import { PriorityBadge } from '@/components/shared/ticket/PriorityBadge';
-import { EscalationBadge } from '@/components/shared/ticket/EscalationBadge';
+import { Pill } from '@/components/shared/ticket/Pill';
 import { timeLeft } from '@/utils/date';
 import { cn } from '@/lib/utils';
 import type { Ticket } from '@/types';
@@ -39,9 +37,9 @@ export function JobCard({ ticket, action, busy, onOpen, onAction }: {
         <div className="px-4 pt-4 pb-3">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-auto font-mono text-[11px] text-gray-500">{ticket.ticket_no}</span>
-            <EscalationBadge level={ticket.current_level} />
-            {ticket.priority && <PriorityBadge priority={ticket.priority} />}
-            <StatusBadge status={ticket.status} />
+            <Pill level={ticket.current_level} />
+            <Pill priority={ticket.priority} />
+            <Pill tone={ticket.status} />
           </div>
           {/* The title opens the ticket, and its hit area covers the whole card. */}
           <button

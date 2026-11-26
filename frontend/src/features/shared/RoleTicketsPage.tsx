@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import TicketStatsCards from '@/components/shared/data/TicketStatsCards';
+import { StatCardRow } from '@/components/shared/data/StatCard';
+import { useTicketFigures } from '@/hooks/tickets/useTicketFigures';
 import { FilterPills } from '@/components/shared/data/FilterPills';
 import { useTicketTableFilters } from '@/components/shared/data/DataTable/utils/TicketTableFilters';
 import { TicketTable } from '@/components/shared/ticket/TicketTable';
@@ -28,6 +29,7 @@ const PILLS: FilterPill[] = [
 export default function RoleTicketsPage({ role, onTicketSelect }: Props) {
   const [activeFilter, setActiveFilter] = useState<string>('all');
   const table = useTicketTable({ defaultPageSize: 20 });
+  const figures = useTicketFigures();
 
   /**
    * The pills and the status dropdown drive the same `statusFilter`, so they
@@ -51,7 +53,7 @@ export default function RoleTicketsPage({ role, onTicketSelect }: Props) {
   return (
     <div className="flex-1 overflow-y-auto p-3 bg-gray-50">
       <p className="text-sm text-gray-600 mb-2">{SCOPE_SUBTITLE[role]}</p>
-      <TicketStatsCards />
+      <StatCardRow {...figures} />
       <div className="space-y-3">
         <FilterPills
           pills={PILLS}

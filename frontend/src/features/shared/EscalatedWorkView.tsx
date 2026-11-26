@@ -7,13 +7,12 @@
  * still sits with the HOS. Rows come from `/tickets/?escalated=1`, scoped by the server.
  */
 import { useMemo } from 'react';
-import { ShieldAlert, TrendingUp } from 'lucide-react';
+import { Clock, ShieldAlert, TrendingUp } from 'lucide-react';
 import { useTickets } from '@/hooks/tickets/useTickets';
 import { TicketTable } from '@/components/shared/ticket/TicketTable';
-import MetricCard from '@/components/shared/data/MetricCard';
-import { ROLE_LABELS } from '@/constants/roles';
+import { StatCard } from '@/components/shared/data/StatCard';
 import { useAuthStore } from '@/stores/authStore';
-import type { Ticket, UserRole } from '@/types';
+import type { Ticket } from '@/types';
 import WorkQueueShell from './WorkQueueShell';
 
 type EscalatedRole = 'technician' | 'hos' | 'hod';
@@ -81,24 +80,14 @@ export default function EscalatedWorkView({ role, onTicketSelect, embedded = fal
       empty={total === 0 ? { icon: ShieldAlert, title: 'Nothing has escalated', text: EMPTY_DESCRIPTION[role] } : null}
     >
       <div className="grid gap-3 sm:grid-cols-3">
-        <MetricCard title="Escalated" value={total} />
-        <MetricCard
-          title="Past their deadline"
-          value={breaching}
-          tone={breaching ? 'alert' : 'default'}
-        />
-        <MetricCard
-          title="Sitting with"
-          value={
-            <span className="space-y-0.5 text-sm font-normal">
-              {[...byLevel].map(([level, count]) => (
-                <span key={level} className="block">
-                  <span className="font-semibold tabular-nums">{count}</span>{' '}
-                  <span className="text-muted-foreground">{ROLE_LABELS[level as UserRole] ?? level}</span>
-                </span>
-              ))}
-            </span>
-          }
+        <StatCard icon={ShieldAlert} tone="red" label="Escalated" value={total} />
+        <StatCard icon={Clock} tone="red" label="Past their deadline" value={breaching} alert={breaching > 0} />
+        <StatCard
+          icon={TrendingUp}
+          tone="amber"
+          label="With the HOD"
+          value={byLevel.get('hod') ?? 0}
+          detail={`${byLevel.get('hos') ?? 0} with the HOS`}
         />
       </div>
 
@@ -113,7 +102,7 @@ export default function EscalatedWorkView({ role, onTicketSelect, embedded = fal
         emptyDescription={EMPTY_DESCRIPTION[role]}
         rowClassName={(t) =>
           t.is_breaching
-            ? 'border-l-2 border-status-escalated bg-status-escalated/5'
+            ? 'border-l-2 border-pill-overdue bg-pill-overdue-bg/40'
             : ''
         }
         // Every row is the technician's own, so who has it says nothing.

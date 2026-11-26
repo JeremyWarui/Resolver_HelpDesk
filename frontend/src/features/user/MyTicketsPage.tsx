@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Plus, Ticket as TicketIcon } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import { EmptyState } from '@/components/shared/feedback/EmptyState';
 import { Button } from '@/components/ui/button';
 import { FilterPills } from '@/components/shared/data/FilterPills';
 import { TicketTable } from '@/components/shared/ticket/TicketTable';
 import { RatingModal } from './RatingModal';
-import TicketStatsCards from '@/components/shared/data/TicketStatsCards';
+import { StatCardRow } from '@/components/shared/data/StatCard';
+import { useTicketFigures } from '@/hooks/tickets/useTicketFigures';
 import { useTicketTable } from '@/hooks/tickets/useTicketTable';
 import { ALL_TICKET_STATUSES, statusPills } from '@/constants/tickets';
 import type { Ticket, TicketsParams } from '@/types';
@@ -23,6 +25,7 @@ const MyTicketsPage = ({ onNavigate, onTicketSelect }: MyTicketsPageProps) => {
   const [ratingTicket, setRatingTicket] = useState<Ticket | null>(null);
 
   const table = useTicketTable({ defaultPageSize: 20, fixedParams: MINE });
+  const figures = useTicketFigures();
   const { tickets, loading, statusFilter: activeFilter, setStatusFilter: handleFilterChange } = table;
 
   function handleRowClick(ticket: Ticket) {
@@ -46,7 +49,7 @@ const MyTicketsPage = ({ onNavigate, onTicketSelect }: MyTicketsPageProps) => {
         <div />
         <Button
           size="sm"
-          variant="brand"
+         
           className="gap-1.5"
           onClick={() => onNavigate?.('submitTicket')}
         >
@@ -57,7 +60,7 @@ const MyTicketsPage = ({ onNavigate, onTicketSelect }: MyTicketsPageProps) => {
 
       {/* Stat cards */}
       <div className="px-4 py-3 border-b bg-background shrink-0">
-        <TicketStatsCards />
+        <StatCardRow {...figures} />
       </div>
 
       {/* Filter pills */}
@@ -73,20 +76,12 @@ const MyTicketsPage = ({ onNavigate, onTicketSelect }: MyTicketsPageProps) => {
       {/* Table area */}
       <div className="flex-1 overflow-auto px-4 py-3">
         {!loading && tickets.length === 0 && activeFilter === 'all' && !table.search ? (
-          /* Empty state — first-time user */
-          <div className="flex flex-col items-center justify-center h-full min-h-[320px] text-center">
-            <div className="rounded-full bg-muted p-5 mb-4">
-              <TicketIcon className="h-8 w-8 text-muted-foreground" />
-            </div>
-            <h3 className="text-base font-semibold mb-1">No tickets yet</h3>
-            <p className="text-sm text-muted-foreground mb-5 max-w-xs">
-              Submit a request and we'll route it to the right team.
-            </p>
-            <Button variant="brand" onClick={() => onNavigate?.('submitTicket')} className="gap-1.5">
-              <Plus className="h-4 w-4" />
-              Raise your first ticket
-            </Button>
-          </div>
+          <EmptyState
+            kind="empty"
+            title="No requests yet"
+            body="When you report something, you can follow every job here."
+            action={<Button onClick={() => onNavigate?.('submitTicket')}><Plus />New request</Button>}
+          />
         ) : (
           <TicketTable
             tickets={tickets}

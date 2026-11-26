@@ -14,9 +14,8 @@ test('the profile opens inside the shell, and My Requests leaves it for the work
   await expect(page.getByRole('heading', { name: 'System Administrator' })).toBeVisible();
   await expect(page.getByText(USERS.admin).first()).toBeVisible();
 
-  // Off the workspace there is nothing to toggle in place.
-  await page.getByRole('button', { name: 'My Requests' }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.getByRole('link', { name: 'My Requests' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/my-requests$/);
   await expect(page.locator('header h1')).toHaveText('My Requests');
 });
 

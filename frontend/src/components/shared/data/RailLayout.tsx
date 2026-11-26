@@ -156,17 +156,3 @@ function RailItem({
     </button>
   );
 }
-
-export function RailEmptyState({ icon, title, hint }: {
-  icon: ReactNode;
-  title: string;
-  hint: string;
-}) {
-  return (
-    <div className="text-center py-16">
-      <div className="mb-3 flex justify-center text-gray-200">{icon}</div>
-      <p className="text-sm font-medium text-gray-600">{title}</p>
-      <p className="text-xs text-gray-400 mt-1">{hint}</p>
-    </div>
-  );
-}

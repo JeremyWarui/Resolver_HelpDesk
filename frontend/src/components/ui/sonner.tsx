@@ -10,12 +10,12 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-bg": "var(--popover)",
           "--normal-text": "var(--foreground)",
           "--normal-border": "var(--border)",
-          "--success-bg": "var(--toast-success-bg)",
-          "--success-text": "var(--toast-success-text)",
-          "--success-border": "var(--toast-success-border)",
-          "--error-bg": "var(--toast-error-bg)",
-          "--error-text": "var(--toast-error-text)",
-          "--error-border": "var(--toast-error-border)",
+          "--success-bg": "var(--pill-resolved-bg)",
+          "--success-text": "var(--pill-resolved)",
+          "--success-border": "var(--pill-resolved-bg)",
+          "--error-bg": "var(--pill-overdue-bg)",
+          "--error-text": "var(--pill-overdue)",
+          "--error-border": "var(--pill-overdue-bg)",
           "--font-weight": "500",
         } as React.CSSProperties
       }

@@ -18,7 +18,16 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', testIgnore: 'visual/**', use: { ...devices['Desktop Chrome'] } },
+    // Each screen against its PNG in docs/design/baselines, with the API served from fixtures.
+    {
+      name: 'visual',
+      testMatch: 'visual/*.spec.ts',
+      snapshotPathTemplate: '../docs/design/baselines/{arg}{ext}',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
+    },
+  ],
   webServer: [
     {
       command: 'node e2e/backend.mjs',

@@ -57,7 +57,7 @@ export function ResetPasswordForm() {
         : 'You will sign in with it from now on, and every other device is signed out.'}
     >
       {dead ? (
-        <Button asChild className="w-full h-11 bg-ksg-brown hover:bg-ksg-brown-deep text-white shadow-lg">
+        <Button asChild className="w-full h-11 bg-sidebar-to hover:bg-sidebar-from text-white shadow-lg">
           <Link to="/forgot-password">Send a new link</Link>
         </Button>
       ) : (
@@ -82,7 +82,7 @@ export function ResetPasswordForm() {
                 )}
               />
             ))}
-            <Button type="submit" className="w-full h-11 bg-ksg-brown hover:bg-ksg-brown-deep text-white shadow-lg" disabled={saving}>
+            <Button type="submit" className="w-full h-11 bg-sidebar-to hover:bg-sidebar-from text-white shadow-lg" disabled={saving}>
               {saving ? 'Saving...' : 'Set new password'}
             </Button>
           </form>

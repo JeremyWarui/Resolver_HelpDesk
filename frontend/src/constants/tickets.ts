@@ -16,16 +16,37 @@ export const STATUS_LABELS: Record<Ticket['status'], string> = {
   closed: 'Closed',
 };
 
-/** Each status's --status-* token base; index.css holds its -bg, -text and
- *  -border. The status pill and the progress tracker both colour from this. */
-export const STATUS_TOKEN: Record<Ticket['status'], string> = {
-  open:        '--status-open',
-  assigned:    '--status-assigned',
-  in_progress: '--status-progress',
-  pending:     '--status-pending',
-  resolved:    '--status-resolved',
-  closed:      '--status-closed',
+/** Every pill's colours and shape: the six statuses, Overdue, and the four
+ *  priorities. `Pill` is the only reader. */
+export type PillTone = Ticket['status'] | 'overdue' | 'low' | 'medium' | 'high' | 'critical';
+
+/** A status is a round pill; a priority, a squarer tag. */
+export const PILL_SHAPE = {
+  status: 'h-6 rounded-full px-2.5 font-semibold',
+  priority: 'h-5.5 rounded-sm px-2 font-medium',
+} as const;
+
+/** `colours` are the background and text classes; `colour` is the text colour
+ *  as a CSS value, for what is drawn rather than written: the progress dots. */
+export const PILL: Record<PillTone, { label: string; shape: keyof typeof PILL_SHAPE; colours: string; colour: string }> = {
+  open:        { label: STATUS_LABELS.open,        shape: 'status', colours: 'bg-pill-open-bg text-pill-open',         colour: 'var(--pill-open)' },
+  assigned:    { label: STATUS_LABELS.assigned,    shape: 'status', colours: 'bg-pill-assigned-bg text-pill-assigned', colour: 'var(--pill-assigned)' },
+  in_progress: { label: STATUS_LABELS.in_progress, shape: 'status', colours: 'bg-pill-progress-bg text-pill-progress', colour: 'var(--pill-progress)' },
+  pending:     { label: STATUS_LABELS.pending,     shape: 'status', colours: 'bg-pill-hold-bg text-pill-hold',         colour: 'var(--pill-hold)' },
+  resolved:    { label: STATUS_LABELS.resolved,    shape: 'status', colours: 'bg-pill-resolved-bg text-pill-resolved', colour: 'var(--pill-resolved)' },
+  closed:      { label: STATUS_LABELS.closed,      shape: 'status', colours: 'bg-pill-closed-bg text-pill-closed',     colour: 'var(--pill-closed)' },
+  overdue:     { label: 'Overdue',  shape: 'status', colours: 'bg-pill-overdue-bg text-pill-overdue',   colour: 'var(--pill-overdue)' },
+  low:         { label: 'Low',      shape: 'priority', colours: 'bg-pill-low-bg text-pill-low',           colour: 'var(--pill-low)' },
+  medium:      { label: 'Medium',   shape: 'priority', colours: 'bg-pill-medium-bg text-pill-medium',     colour: 'var(--pill-medium)' },
+  high:        { label: 'High',     shape: 'priority', colours: 'bg-pill-high-bg text-pill-high',         colour: 'var(--pill-high)' },
+  critical:    { label: 'Critical', shape: 'priority', colours: 'bg-pill-critical-bg text-pill-critical', colour: 'var(--pill-critical)' },
 };
+
+/** A priority's pill, by its server name; a name the map lacks wears Low's colours. */
+export function priorityTone(name: string): PillTone {
+  const key = name.toLowerCase();
+  return key === 'medium' || key === 'high' || key === 'critical' ? key : 'low';
+}
 
 // All statuses in order
 export const ALL_TICKET_STATUSES: Ticket['status'][] = [

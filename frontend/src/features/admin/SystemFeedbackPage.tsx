@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Check, MessagesSquare, RotateCcw } from 'lucide-react';
+import { EmptyState } from '@/components/shared/feedback/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -51,13 +52,12 @@ export default function SystemFeedbackPage() {
               {[1, 2, 3].map((i) => <Skeleton key={i} className="h-24 rounded-lg" />)}
             </div>
           ) : entries.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 py-16 text-center">
-              <MessagesSquare className="h-8 w-8 text-gray-300" aria-hidden />
-              <p className="text-sm font-medium text-gray-600">
-                {status === 'new' ? 'Nothing new to review' : 'No feedback here yet'}
-              </p>
-              <p className="text-xs text-gray-400">Anything people send from the sidebar lands here.</p>
-            </div>
+            <EmptyState
+              kind={status === 'new' ? 'done' : 'empty'}
+              icon={status === 'new' ? undefined : MessagesSquare}
+              title={status === 'new' ? 'Nothing new to review' : 'No feedback here yet'}
+              body="Anything people send from the sidebar lands here."
+            />
           ) : (
             <ul className="divide-y divide-gray-100">
               {entries.map((entry) => (

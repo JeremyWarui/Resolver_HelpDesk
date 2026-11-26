@@ -183,7 +183,7 @@ export const RegisterForm: React.FC = () => {
 
             <Button
               type="submit"
-              className="w-full h-11 bg-ksg-brown hover:bg-ksg-brown-deep text-white shadow-lg"
+              className="w-full h-11 bg-sidebar-to hover:bg-sidebar-from text-white shadow-lg"
               disabled={isLoading}
             >
               {isLoading ? 'Creating Account...' : 'Create Account'}
@@ -237,7 +237,7 @@ export const RegisterForm: React.FC = () => {
         </div>
         <DialogFooter>
           <Button
-            className="w-full bg-ksg-brown hover:bg-ksg-brown-deep text-white"
+            className="w-full bg-sidebar-to hover:bg-sidebar-from text-white"
             onClick={() => {
               setRegisteredEmail(null);
               navigate('/login');

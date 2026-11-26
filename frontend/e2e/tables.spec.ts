@@ -52,7 +52,7 @@ test('searching a service name shown in the table finds its row', async ({ page 
 
   // Same selector as assignment.spec.ts and claim.spec.ts: the box's own
   // placeholder ends in an ellipsis, not three dots.
-  await page.getByPlaceholder(/Search/i).first().fill(serviceName);
+  await page.locator('main').getByPlaceholder(/Search/i).first().fill(serviceName);
 
   const matches = page.locator('tbody tr');
   await expect(matches.first()).toBeVisible();
@@ -104,14 +104,41 @@ test('search and sort on the tickets table reach past the first page', async ({ 
   await page.getByRole('button', { name: 'Next' }).click();
   await expect(page.getByText(/^Page 2 of/)).toBeVisible();
 
-  await page.getByPlaceholder(/Search/i).first().fill(oldest);
+  await page.locator('main').getByPlaceholder(/Search/i).first().fill(oldest);
   await expect(rows).toHaveCount(1, { timeout: 20_000 });
   await expect(rows.first().locator('td').first()).toHaveText(oldest);
   await expect(page.getByText('Page 1 of 1')).toBeVisible();
 
-  await page.getByPlaceholder(/Search/i).first().fill('');
+  await page.locator('main').getByPlaceholder(/Search/i).first().fill('');
   await expect(async () => expect(await rows.count()).toBeGreaterThan(1)).toPass({ timeout: 20_000 });
 
   await page.locator('th').filter({ hasText: 'ID' }).getByRole('button').click();
   await expect(rows.first().locator('td').first()).toHaveText(lowest, { timeout: 20_000 });
+});
+
+// The top bar's box searches the role's ticket table on the server: Ctrl K
+// reaches it from any page, and Enter opens the table with the search applied.
+test('the top bar search opens the ticket table already searched, from any page', async ({ page }) => {
+  await loginAsAdmin(page);
+  await page.goto('/dashboard/facilities');
+  const ticketNo = (await apiGet(page, '/tickets/?ordering=created_at&page_size=1')).results[0].ticket_no;
+
+  const box = page.getByRole('search').getByRole('searchbox', { name: 'Search' });
+  await expect(box).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await expect(box).toBeFocused();
+  await box.fill(ticketNo);
+  await box.press('Enter');
+
+  await expect(page).toHaveURL((url) => url.pathname === '/dashboard/tickets' && url.searchParams.get('search') === ticketNo);
+  await expect(page.locator('header h1')).toHaveText('Tickets');
+  const rows = page.locator('tbody tr');
+  await expect(rows).toHaveCount(1, { timeout: 20_000 });
+  await expect(rows.first().locator('td').first()).toHaveText(ticketNo);
+  await expect(page.locator('main').getByPlaceholder(/Search/i).first()).toHaveValue(ticketNo);
+
+  // A search for nothing that exists finds nothing, rather than everything.
+  await box.fill('NO-SUCH-TICKET-000');
+  await box.press('Enter');
+  await expect(page.locator('main').getByRole('cell').getByText('No tickets found')).toBeVisible({ timeout: 20_000 });
 });

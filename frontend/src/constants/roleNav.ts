@@ -2,7 +2,9 @@
 // draws, what URL each sits at, and what the header calls it.
 
 import type { UserRole } from '@/types';
+import { ROLE_BASE } from '@/constants/roles';
 import {
+  Inbox,
   LayoutDashboard,
   ClipboardList,
   PlusCircle,
@@ -45,12 +47,19 @@ interface NavItem {
   /** Left out of the phone menu. Someone out on a job reaches what they act
    *  on there; the full registers stay on a computer. The URL still opens. */
   desktopOnly?: true;
+  /** Drawn in the sidebar's lower group, with the profile and logout. */
+  account?: true;
 }
 
 interface RoleNav {
   items: NavItem[];
   subtitle?: string;
+  /** The section the top bar's search opens, filtered by what was typed. */
+  search: string;
 }
+
+/** The account's own raised tickets, which every staff role has beside its workspace. */
+const MY_REQUESTS: NavItem = { id: 'myRequests', path: 'my-requests', label: 'My Requests', icon: Inbox, account: true };
 
 /** The HOS and the HOD read the same sections; scope is what differs, and the server decides it. */
 const SUPERVISOR_ITEMS: NavItem[] = [
@@ -63,6 +72,7 @@ const SUPERVISOR_ITEMS: NavItem[] = [
   { id: 'reports',     path: 'reports',     label: 'Reports',      icon: FileText },
   { id: 'feedback',    path: 'feedback',    label: 'Feedback',     icon: MessageSquare },
   { id: 'notifications', path: 'notifications', label: 'Notifications', icon: Bell, count: 'notifications' },
+  MY_REQUESTS,
 ];
 
 export const ROLE_NAV: Record<UserRole, RoleNav> = {
@@ -73,6 +83,7 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
       { id: 'submitTicket', path: 'new',     label: 'New Ticket', icon: PlusCircle, opensWizard: true },
       { id: 'notifications', path: 'notifications', label: 'Notifications', icon: Bell, count: 'notifications' },
     ],
+    search: 'userTickets',
   },
   technician: {
     items: [
@@ -85,15 +96,21 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
       { id: 'reports',         path: 'reports',   label: 'My Reports',       icon: FileText },
       { id: 'feedback',        path: 'feedback',  label: 'My Feedback',      icon: MessageSquare },
       { id: 'notifications', path: 'notifications', label: 'Notifications', icon: Bell, count: 'notifications' },
+      MY_REQUESTS,
+      // The empty, loading and error states side by side, for the R7 visual spec. Never built.
+      ...(import.meta.env.DEV ? [{ id: 'states', path: 'states', label: 'My Jobs', icon: Wrench, parent: 'dashboard' }] : []),
     ],
+    search: 'section',
   },
   hos: {
     items: SUPERVISOR_ITEMS,
     subtitle: 'Section Head Portal',
+    search: 'tickets',
   },
   hod: {
     items: SUPERVISOR_ITEMS,
     subtitle: 'Head of Department Portal',
+    search: 'tickets',
   },
   // The admin's view of the organisation, read-only, without the configuration
   // screens. The ticket table lists every campus; no ticket opens.
@@ -107,8 +124,10 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
       { id: 'campuses',    path: 'campuses',    label: 'Campuses',    icon: MapPin },
       { id: 'feedback',    path: 'feedback',    label: 'Feedback',    icon: MessageSquare },
       { id: 'notifications', path: 'notifications', label: 'Notifications', icon: Bell, count: 'notifications' },
+      MY_REQUESTS,
     ],
     subtitle: 'Manager Portal',
+    search: 'tickets',
   },
   admin: {
     items: [
@@ -123,9 +142,17 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
       { id: 'sla-rules',   path: 'sla-rules',   label: 'SLA Rules',         icon: Clock },
       { id: 'system-feedback', path: 'system-feedback', label: 'System Feedback', icon: MessagesSquare, count: 'systemFeedback' },
       { id: 'notifications', path: 'notifications', label: 'Notifications', icon: Bell, count: 'notifications' },
+      MY_REQUESTS,
     ],
+    search: 'tickets',
   },
 };
+
+/** A section's address under the role's base path. */
+export function sectionHref(role: UserRole, id: string): string {
+  const path = ROLE_NAV[role].items.find((item) => item.id === id)?.path;
+  return ROLE_BASE[role] + (path ? `/${path}` : '');
+}
 
 /** The section a URL is showing. An unknown sub-segment lands on the role's
  *  first item, so a stale bookmark opens the dashboard rather than nothing. */

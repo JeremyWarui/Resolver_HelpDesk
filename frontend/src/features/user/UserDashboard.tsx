@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { ArrowRight, CheckCircle2, MapPin, PauseCircle, Plus, Star, UserRound } from 'lucide-react';
+import { ArrowRight, MapPin, PauseCircle, Plus, Star, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { StatusBadge } from '@/components/shared/ticket/StatusBadge';
+import { Pill } from '@/components/shared/ticket/Pill';
+import { EmptyState } from '@/components/shared/feedback/EmptyState';
 import type { TicketQuickStart } from '@/components/shared/ticket/TicketCreationWizard';
 import QuickActions from './QuickActions';
 import { RatingModal } from './RatingModal';
@@ -62,7 +63,7 @@ const UserDashboard = ({ onNavigate, onTicketSelect }: UserDashboardProps) => {
           <h2 className="text-lg font-semibold text-gray-900">Hello, {firstName}</h2>
           <p className="text-sm text-gray-500">What needs fixing today?</p>
         </div>
-        <Button variant="brand" className="gap-1.5" onClick={() => onNavigate?.('submitTicket')}>
+        <Button className="gap-1.5" onClick={() => onNavigate?.('submitTicket')}>
           <Plus className="h-4 w-4" />
           New Ticket
         </Button>
@@ -96,11 +97,7 @@ const UserDashboard = ({ onNavigate, onTicketSelect }: UserDashboardProps) => {
                 {[1, 2].map((i) => <Skeleton key={i} className="h-14 rounded-lg" />)}
               </div>
             ) : awaiting.length === 0 ? (
-              <div className="flex flex-col items-center gap-1.5 px-4 py-8 text-center">
-                <CheckCircle2 className="h-7 w-7 text-green-500" aria-hidden />
-                <p className="text-sm font-medium text-gray-700">Nothing to rate</p>
-                <p className="text-xs text-gray-400">When a fix is done, it waits here for your rating.</p>
-              </div>
+              <EmptyState kind="empty" icon={Star} title="Nothing to rate" body="Resolved jobs wait here for your stars." />
             ) : (
               <>
                 <ul className="divide-y divide-gray-100 max-h-[34rem] overflow-y-auto">
@@ -239,7 +236,7 @@ function ActiveRequestCard({ ticket, onOpen }: { ticket: Ticket; onOpen: () => v
     >
       <div className="flex items-center justify-between gap-2">
         <span className="font-mono text-[11px] text-gray-400">{ticket.ticket_no}</span>
-        <StatusBadge status={ticket.status} />
+        <Pill tone={ticket.status} />
       </div>
       <p className="mt-2 text-sm font-semibold text-gray-900 truncate">{titleOf(ticket)}</p>
       {ticket.facility && (

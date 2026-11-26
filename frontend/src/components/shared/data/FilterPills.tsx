@@ -4,7 +4,7 @@
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import { STATUS_TOKEN } from '@/constants/tickets';
+import { PILL, type PillTone } from '@/constants/tickets';
 import type { FilterPill } from '@/types';
 
 interface FilterPillsProps {
@@ -15,10 +15,10 @@ interface FilterPillsProps {
   className?: string;
 }
 
-/** The CSS token base (without -bg/-text) a pill is tinted with; none for a plain pill. */
-function tokenFor(variant: FilterPill['variant']): string | null {
+/** The pill colours a filter wears; none for a plain pill. */
+function toneFor(variant: FilterPill['variant']): PillTone | null {
   if (!variant) return null;
-  return variant === 'danger' ? '--status-escalated' : STATUS_TOKEN[variant];
+  return variant === 'danger' ? 'overdue' : variant;
 }
 
 export function FilterPills({ pills, active, onChange, loading = false, className }: FilterPillsProps) {
@@ -36,34 +36,23 @@ export function FilterPills({ pills, active, onChange, loading = false, classNam
     <div className={cn('flex items-center gap-2 flex-wrap', className)}>
       {pills.map((pill) => {
         const isActive = active === pill.key;
-        const cssBase = tokenFor(pill.variant);
-
-        // A status pill is always tinted, so the row reads as a legend even
-        // before anything is picked; being active only adds the border.
-        // The plain 'All' pill has no status colour, so it is a neutral ghost
-        // until picked and takes a primary tint when it is.
-        const pillStyle: React.CSSProperties | undefined = cssBase ? {
-          backgroundColor: `var(${cssBase}-bg)`,
-          color:           `var(${cssBase}-text)`,
-          borderColor:     isActive ? `var(${cssBase}-text)` : 'transparent',
-        } : isActive ? {
-          backgroundColor: `color-mix(in oklch, var(--primary) 14%, white)`,
-          color:           `color-mix(in oklch, var(--primary) 60%, oklch(0.15 0 0))`,
-          borderColor:     `color-mix(in oklch, var(--primary) 60%, oklch(0.15 0 0))`,
-        } : undefined;
+        const tone = toneFor(pill.variant);
 
         return (
           <Button
             key={pill.key}
-            variant={cssBase ? 'outline' : isActive ? 'outline' : 'ghost'}
+            variant={tone || isActive ? 'outline' : 'ghost'}
             size="sm"
             onClick={() => onChange(pill.key)}
+            // A status pill is always tinted, so the row reads as a legend
+            // before anything is picked; picking it adds a border in its colour.
             className={cn(
-              'rounded-full gap-1.5 transition-all h-8 px-3 text-sm font-medium',
-              !cssBase && !isActive && 'text-muted-foreground hover:text-foreground',
-              isActive && 'font-semibold border-2',
+              'rounded-full gap-1.5 h-8 px-3 text-sm font-medium',
+              tone && cn(PILL[tone].colours, 'border-transparent hover:opacity-90'),
+              !tone && !isActive && 'text-muted-foreground hover:text-foreground',
+              !tone && isActive && 'bg-pill-open-bg text-pill-open',
+              isActive && 'font-semibold border-2 border-current',
             )}
-            style={pillStyle}
           >
             {pill.label}
           </Button>

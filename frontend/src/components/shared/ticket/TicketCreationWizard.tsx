@@ -35,7 +35,7 @@ import { createJobCard, uploadAttachments } from '@/lib/api/tickets';
 import { useCatalog, useCampusFacilities } from '@/hooks/useCatalogue';
 import type { CatalogItem, CatalogTrade } from '@/lib/api/catalogue';
 import type { CreatedJobCard } from '@/types';
-import { TradeIcon } from '@/components/shared/ticket/TradeIcon';
+import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import {
   FACILITY_TILES,
   FACILITY_TYPE_CODES,
@@ -469,7 +469,7 @@ export function TicketCreationWizard({ isOpen, onOpenChange, onSuccess, quickSta
                 {/* The chosen trade, with the way back to the others */}
                 {subStep === 'item' && trade && (
                   <div className="flex items-center gap-3 rounded-lg border bg-muted/30 px-3 py-2.5">
-                    <TradeIcon code={trade.code} />
+                    <TradeBadge code={trade.code} />
                     <div className="min-w-0 flex-1">
                       <p className="text-xs text-muted-foreground">Kind of work</p>
                       <p className="text-sm font-semibold truncate">{trade.name}</p>
@@ -505,7 +505,7 @@ export function TicketCreationWizard({ isOpen, onOpenChange, onSuccess, quickSta
                             }}
                             className="flex items-center gap-3 rounded-lg border bg-background p-3 text-left transition-colors hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
-                            <TradeIcon code={t.code} />
+                            <TradeBadge code={t.code} />
                             <span className="min-w-0 flex-1">
                               <span className="block text-sm font-semibold">{t.name}</span>
                               <span id={`tcw-trade-${t.code}`} className="block text-xs text-muted-foreground line-clamp-2">

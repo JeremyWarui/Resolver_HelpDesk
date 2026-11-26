@@ -129,7 +129,7 @@ export function LoginForm() {
 
           <Button
             type="submit"
-            className="w-full h-11 bg-ksg-brown hover:bg-ksg-brown-deep text-white shadow-lg"
+            className="w-full h-11 bg-sidebar-to hover:bg-sidebar-from text-white shadow-lg"
             disabled={isLoading}
           >
             {isLoading ? 'Signing in...' : 'Sign In'}

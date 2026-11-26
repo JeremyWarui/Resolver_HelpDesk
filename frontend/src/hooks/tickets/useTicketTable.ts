@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useTickets } from './useTickets';
 import { useTicketFilterOptions } from '@/hooks/tickets/useTickets';
 import type { Ticket, TicketsParams } from '@/types';
@@ -80,9 +81,18 @@ export const useTicketTable = (config: UseTicketTableConfig): UseTicketTableResu
   const [overdueFilter, setOverdueFilterRaw] = useState<boolean>(false);
 
   // Search and sort run on the server too, so they cover every page.
-  // The box's text is sent once typing pauses, not on every key.
-  const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch] = useState('');
+  // The box's text is sent once typing pauses, not on every key. A `?search=`
+  // in the address, which the top bar's search sets, fills the box and applies at once.
+  const urlSearch = useSearchParams()[0].get('search') ?? '';
+  const [searchInput, setSearchInput] = useState(urlSearch);
+  const [search, setSearch] = useState(urlSearch);
+  const [prevUrlSearch, setPrevUrlSearch] = useState(urlSearch);
+  if (prevUrlSearch !== urlSearch) {
+    setPrevUrlSearch(urlSearch);
+    setSearchInput(urlSearch);
+    setSearch(urlSearch);
+    setPageIndexRaw(0);
+  }
   const [ordering, setOrderingRaw] = useState<string | undefined>(undefined);
 
   // Any server-side filter change must restart pagination at page 1.
@@ -203,6 +213,7 @@ export const useTicketTable = (config: UseTicketTableConfig): UseTicketTableResu
       pageSize,
       onPageChange: setPageIndex,
       onPageSizeChange: setPageSize,
+      search: searchInput,
       onSearchChange: setSearchInput,
       onOrderingChange: setOrdering,
     },

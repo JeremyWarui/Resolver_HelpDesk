@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ConfirmDialog } from '@/components/shared/feedback/ConfirmDialog';
-import { RailEmptyState, RailLayout, type RailGroup } from '@/components/shared/data/RailLayout';
+import { RailLayout, type RailGroup } from '@/components/shared/data/RailLayout';
+import { EmptyState } from '@/components/shared/feedback/EmptyState';
 import { deactivateUser, getUsers, reactivateUser } from '@/lib/api/users';
 import { useCampuses } from '@/hooks/useOrganizations';
 import { handleDRFError } from '@/utils/handleDRFError';
@@ -171,7 +172,7 @@ const UsersPage = () => {
               ))}
             </SelectContent>
           </Select>
-          <Button size="sm" variant="brand" className="gap-1.5" onClick={() => setFormState({ editing: null })}>
+          <Button size="sm" className="gap-1.5" onClick={() => setFormState({ editing: null })}>
             <Plus className="h-4 w-4" />
             Add User
           </Button>
@@ -184,13 +185,14 @@ const UsersPage = () => {
             {[1, 2, 3].map(i => <Skeleton key={i} className="h-14 rounded-lg" />)}
           </div>
         ) : visibleCount === 0 ? (
-          <RailEmptyState
-            icon={<Users className="h-10 w-10" />}
+          <EmptyState
+            kind={search ? 'no-match' : selected === FIX ? 'done' : 'empty'}
+            icon={search || selected === FIX ? undefined : Users}
             title={search ? 'No users match your search'
               : selected === FIX ? 'Every account works'
                 : selected === INACTIVE ? 'Nobody is deactivated'
                   : `No users in ${heading}`}
-            hint={search ? 'Try a name, email or username.'
+            body={search ? 'Try a name, email or username.'
               : selected === FIX ? 'Nobody is missing a home campus, and every technician holds a trade.'
                 : selected === INACTIVE ? 'Deactivating someone lists them here, with their history kept.'
                   : 'Add one, or pick another role or campus.'}

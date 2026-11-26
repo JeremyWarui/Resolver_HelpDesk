@@ -131,7 +131,8 @@ test('the note stays dismissed for that account only', async ({ page }) => {
 
 test('the note leaves My Requests alone, and a technician or requester never sees it', async ({ page }) => {
   await signIn(page, 'hos');
-  await (await openMenu(page)).getByRole('button', { name: 'My Requests' }).click();
+  await (await openMenu(page)).getByRole('link', { name: 'My Requests' }).click();
+  await expect(page.locator('header h1')).toHaveText('My Requests');
   await expect(page.getByText(NOTICE)).toHaveCount(0);
 
   for (const who of ['technician', 'requester'] as const) {

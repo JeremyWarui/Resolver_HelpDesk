@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { handleDRFError } from '@/utils/handleDRFError';
-import { Plus } from 'lucide-react';
+import { Plus, Wrench } from 'lucide-react';
+import { EmptyState } from '@/components/shared/feedback/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -73,7 +74,7 @@ export default function CataloguePage() {
               item a requester picks is what routes their ticket.
             </p>
           </div>
-          <Button size="sm" variant="brand" onClick={() => setTradeForm({ editing: null })} className="gap-1.5">
+          <Button size="sm" onClick={() => setTradeForm({ editing: null })} className="gap-1.5">
             <Plus className="h-3.5 w-3.5" />
             New Trade
           </Button>
@@ -81,15 +82,7 @@ export default function CataloguePage() {
 
         <div className="px-6 pb-6">
           {trades.length === 0 ? (
-            <div className="text-center py-16">
-              <div className="inline-flex items-center justify-center h-12 w-12 rounded-lg bg-gray-100 mb-3">
-                <Plus className="h-6 w-6 text-gray-300" />
-              </div>
-              <p className="text-sm text-gray-500 font-medium">No trades yet</p>
-              <p className="text-xs text-gray-400 mt-1">
-                Add the first trade — Carpentry, Plumbing, Electrical.
-              </p>
-            </div>
+            <EmptyState kind="empty" icon={Wrench} title="No trades yet" body="Add the first trade: Carpentry, Plumbing, Electrical." />
           ) : (
             <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3 items-start">
               {trades.map(trade => {

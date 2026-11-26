@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { MapPin, Plus, UserRound, Wrench } from 'lucide-react';
+import { EmptyState } from '@/components/shared/feedback/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -90,7 +91,7 @@ const CampusesPage = ({ manage = true }: { manage?: boolean }) => {
           {manage && (
             <Button
               size="sm"
-              variant="brand"
+             
               className="gap-1.5 shrink-0"
               onClick={() => { setEditing(null); setIsFormOpen(true); }}
             >
@@ -106,10 +107,7 @@ const CampusesPage = ({ manage = true }: { manage?: boolean }) => {
               {[0, 1, 2].map(i => <Skeleton key={i} className="h-36 rounded-xl" />)}
             </div>
           ) : campuses.length === 0 ? (
-            <div className="text-center py-16">
-              <p className="text-sm text-gray-500 font-medium">No campuses yet</p>
-              <p className="text-xs text-gray-400 mt-1">Add one so tickets can be routed to it.</p>
-            </div>
+            <EmptyState kind="empty" icon={MapPin} title="No campuses yet" body="Add one so tickets can be routed to it." />
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {campuses.map(campus => (

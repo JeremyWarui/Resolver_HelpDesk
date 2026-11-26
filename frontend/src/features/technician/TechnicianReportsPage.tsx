@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CheckCircle2, ClipboardList, Hourglass, ShieldCheck, Star, Wrench } from 'lucide-react';
-import { MetricCardRow, type StatConfig } from '@/components/shared/data/MetricCard';
+import { StatCardRow, type StatCardProps } from '@/components/shared/data/StatCard';
 import { TicketVolumeChart } from '@/components/shared/data/TicketVolumeChart';
 import BreakdownChart from '@/components/shared/data/BreakdownChart';
 import HoldsPanel from '@/components/shared/data/HoldsPanel';
@@ -31,55 +31,55 @@ export default function TechnicianReportsPage() {
   const chartsReady = !byTrade.loading;
   const t = data?.totals;
 
-  const stats: StatConfig[] = [
+  const stats: (StatCardProps & { id: string })[] = [
     {
       id: 'assigned',
-      title: 'Jobs assigned',
+      label: 'Jobs assigned',
       value: t?.total ?? 0,
-      description: 'Raised this period, and yours',
-      icon: <ClipboardList className="h-5 w-5 text-blue-600" />,
-      iconBgColor: 'bg-blue-100',
+      detail: 'Raised this period, and yours',
+      icon: ClipboardList,
+      tone: 'blue',
     },
     {
       id: 'active',
-      title: 'Active now',
+      label: 'Active now',
       value: t?.open_backlog ?? 0,
-      description: 'Live jobs on your bench',
-      icon: <Wrench className="h-5 w-5 text-amber-700" />,
-      iconBgColor: 'bg-amber-100',
-      ...(t?.overdue ? { badge: { value: `${t.overdue} late`, alert: true } } : {}),
+      detail: t?.overdue ? `Live jobs on your bench · ${t.overdue} late` : 'Live jobs on your bench',
+      alert: Boolean(t?.overdue),
+      icon: Wrench,
+      tone: 'amber',
     },
     {
       id: 'finished',
-      title: 'Jobs finished',
+      label: 'Jobs finished',
       value: t?.settled ?? 0,
-      description: 'Resolved or closed',
-      icon: <CheckCircle2 className="h-5 w-5 text-status-resolved" />,
-      iconBgColor: 'bg-status-resolved/10',
+      detail: 'Resolved or closed',
+      icon: CheckCircle2,
+      tone: 'green',
     },
     {
       id: 'time',
-      title: 'Time to resolve',
+      label: 'Time to resolve',
       value: formatSeconds(t?.resolution_seconds_avg ?? null),
-      description: 'Holds left out',
-      icon: <Hourglass className="h-5 w-5 text-violet-600" />,
-      iconBgColor: 'bg-violet-100',
+      detail: 'Holds left out',
+      icon: Hourglass,
+      tone: 'violet',
     },
     {
       id: 'on-time',
-      title: 'Resolved on time',
+      label: 'Resolved on time',
       value: t?.resolution_sla_pct == null ? '—' : `${t.resolution_sla_pct}%`,
-      description: t ? `${t.missed} missed a deadline` : 'Finished by the deadline',
-      icon: <ShieldCheck className="h-5 w-5 text-emerald-700" />,
-      iconBgColor: 'bg-emerald-100',
+      detail: t ? `${t.missed} missed a deadline` : 'Finished by the deadline',
+      icon: ShieldCheck,
+      tone: 'green',
     },
     {
       id: 'rating',
-      title: 'My rating',
+      label: 'My rating',
       value: t?.rating_avg == null ? '—' : `${t.rating_avg} / 5`,
-      description: `${t?.rating_count ?? 0} rating${t?.rating_count === 1 ? '' : 's'}`,
-      icon: <Star className="h-5 w-5 text-amber-500" />,
-      iconBgColor: 'bg-amber-50',
+      detail: `${t?.rating_count ?? 0} rating${t?.rating_count === 1 ? '' : 's'}`,
+      icon: Star,
+      tone: 'gold',
     },
   ];
 
@@ -93,7 +93,7 @@ export default function TechnicianReportsPage() {
         </div>
       </div>
 
-      <MetricCardRow stats={stats} loading={loading} />
+      <StatCardRow cards={stats} loading={loading} />
 
       {/* The trend and its pies share a row on a wide screen. With two pies, a
           mid-width screen gives the trend its own row and the pies the next. */}

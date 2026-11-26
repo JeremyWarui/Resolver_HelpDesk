@@ -1,9 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loginAsAdmin } from './helpers';
 
-// Every admin sidebar item must change both the URL and the rendered page, and
-// the "My Requests" context switch must swap the content in and be escaped by
-// any sidebar navigation.
+// Every admin sidebar item must change both the URL and the rendered page,
+// My Requests included: it is a section with its own address, in the rail's
+// lower group.
 
 const SIDEBAR_ITEMS: Array<{ label: string; path: string; title: string }> = [
   { label: 'Tickets', path: '/dashboard/tickets', title: 'Tickets' },
@@ -30,22 +30,22 @@ test('admin sidebar navigates to every section', async ({ page }) => {
   }
 });
 
-test('My Requests toggle swaps admin content and sidebar navigation escapes it', async ({ page }) => {
+test('My Requests is a section of its own, lit while open, and any sidebar item leaves it', async ({ page }) => {
   await loginAsAdmin(page);
   await expect(headerTitle(page)).toHaveText('Dashboard');
 
-  // Toggle into the requester context — content and title must change.
-  await page.getByRole('button', { name: 'My Requests' }).click();
+  const myRequests = page.getByRole('link', { name: 'My Requests' });
+  await myRequests.click();
+  await expect(page).toHaveURL(/\/dashboard\/my-requests$/);
   await expect(headerTitle(page)).toHaveText('My Requests');
+  await expect(myRequests).toHaveAttribute('aria-current', 'page');
 
-  // Clicking any sidebar item must exit My Requests and render that section.
   await page.getByRole('link', { name: 'Tickets', exact: true }).click();
-  await expect(headerTitle(page)).toHaveText('Tickets');
   await expect(page).toHaveURL(/\/dashboard\/tickets$/);
-
-  // The explicit "Staff workspace" toggle still works both ways.
-  await page.getByRole('button', { name: 'My Requests' }).click();
-  await expect(headerTitle(page)).toHaveText('My Requests');
-  await page.getByRole('button', { name: 'Staff workspace' }).click();
   await expect(headerTitle(page)).toHaveText('Tickets');
+  await expect(myRequests).not.toHaveAttribute('aria-current', 'page');
+
+  // The address opens it directly, as a bookmark would.
+  await page.goto('/dashboard/my-requests');
+  await expect(headerTitle(page)).toHaveText('My Requests');
 });

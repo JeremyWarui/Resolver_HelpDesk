@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCheck, CheckCircle2, FileText, Hourglass, Star } fr
 import { Card } from '@/components/ui/card';
 import CampusTable from '@/components/shared/data/CampusTable';
 import FacilityHealthSummary from '@/components/shared/data/FacilityHealthSummary';
-import { MetricCardRow, type StatConfig } from '@/components/shared/data/MetricCard';
+import { StatCardRow, type StatCardProps } from '@/components/shared/data/StatCard';
 import OpenWorkBars from '@/components/shared/data/OpenWorkBars';
 import PeriodPicker from '@/components/shared/data/PeriodPicker';
 import TechnicianTable from '@/components/shared/data/TechnicianTable';
@@ -50,7 +50,7 @@ export default function OverviewDashboard({ role, onNavigate, onTicketSelect }: 
         <Card className="p-6 text-center text-sm text-destructive">The dashboard could not be loaded.</Card>
       ) : (
         <>
-          <MetricCardRow stats={cards(data)} loading={loading} wrapDescriptions />
+          <StatCardRow cards={cards(data)} loading={loading} />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <TicketVolumeChart
               title={trend?.bucket === 'week' ? 'Raised and resolved, week by week' : 'Raised and resolved, day by day'}
@@ -108,40 +108,40 @@ export default function OverviewDashboard({ role, onNavigate, onTicketSelect }: 
   );
 }
 
-function cards(data: DashboardEnvelope | null): StatConfig[] {
+function cards(data: DashboardEnvelope | null): (StatCardProps & { id: string })[] {
   const live = data?.live;
   const now = data?.this_week;
   const before = data?.last_week;
   return [
     {
-      id: 'raised', title: 'Raised this week', value: now?.total ?? 0,
-      description: `${before?.total ?? 0} last week`,
-      icon: <FileText className="h-5 w-5 text-blue-600" />, iconBgColor: 'bg-blue-100',
+      id: 'raised', label: 'Raised this week', value: now?.total ?? 0,
+      detail: `${before?.total ?? 0} last week`,
+      icon: FileText, tone: 'blue',
     },
     {
-      id: 'resolved', title: 'Resolved this week', value: now?.settled ?? 0,
-      description: `${before?.settled ?? 0} last week`,
-      icon: <CheckCheck className="h-5 w-5 text-emerald-700" />, iconBgColor: 'bg-emerald-100',
+      id: 'resolved', label: 'Resolved this week', value: now?.settled ?? 0,
+      detail: `${before?.settled ?? 0} last week`,
+      icon: CheckCheck, tone: 'green',
     },
     {
-      id: 'overdue', title: 'Overdue now', value: live?.overdue ?? 0,
-      description: `${live?.at_hod ?? 0} with the HOD`,
-      icon: <AlertTriangle className="h-5 w-5 text-red-700" />, iconBgColor: 'bg-red-100',
+      id: 'overdue', label: 'Overdue now', value: live?.overdue ?? 0,
+      detail: `${live?.at_hod ?? 0} with the HOD`,
+      icon: AlertTriangle, tone: 'red',
     },
     {
-      id: 'on-time', title: 'Resolved on time', value: pct(now?.resolution_sla_pct),
-      description: `${pct(before?.resolution_sla_pct)} last week`,
-      icon: <CheckCircle2 className="h-5 w-5 text-emerald-700" />, iconBgColor: 'bg-emerald-100',
+      id: 'on-time', label: 'Resolved on time', value: pct(now?.resolution_sla_pct),
+      detail: `${pct(before?.resolution_sla_pct)} last week`,
+      icon: CheckCircle2, tone: 'green',
     },
     {
-      id: 'fix', title: 'Time to resolve', value: formatSeconds(now?.resolution_seconds_avg ?? null),
-      description: `${formatSeconds(before?.resolution_seconds_avg ?? null)} last week`,
-      icon: <Hourglass className="h-5 w-5 text-violet-600" />, iconBgColor: 'bg-violet-100',
+      id: 'fix', label: 'Time to resolve', value: formatSeconds(now?.resolution_seconds_avg ?? null),
+      detail: `${formatSeconds(before?.resolution_seconds_avg ?? null)} last week`,
+      icon: Hourglass, tone: 'violet',
     },
     {
-      id: 'rating', title: 'Rating', value: now?.rating_avg == null ? '—' : `${now.rating_avg} / 5`,
-      description: `${now?.rating_count ?? 0} ratings this week`,
-      icon: <Star className="h-5 w-5 text-amber-500" />, iconBgColor: 'bg-amber-50',
+      id: 'rating', label: 'Rating', value: now?.rating_avg == null ? '—' : `${now.rating_avg} / 5`,
+      detail: `${now?.rating_count ?? 0} ratings this week`,
+      icon: Star, tone: 'gold',
     },
   ];
 }

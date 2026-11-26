@@ -24,7 +24,7 @@ test('the HOS assigns it to a technician and sets the priority', async ({ page }
   await login(page, USERS.hos);
   await page.goto('/hos/tickets');
 
-  await page.getByPlaceholder(/Search/i).first().fill(ticketNo);
+  await page.locator('main').getByPlaceholder(/Search/i).first().fill(ticketNo);
   await expect(page.getByText(ticketNo, { exact: false }).first()).toBeVisible({ timeout: 20_000 });
   await page.getByText(ticketNo, { exact: false }).first().click();
 
@@ -65,7 +65,7 @@ test('the technician receives it, at the priority the HOS set', async ({ page })
 test('the trail records who assigned it, to whom', async ({ page }) => {
   await login(page, USERS.hos);
   await page.goto('/hos/tickets');
-  await page.getByPlaceholder(/Search/i).first().fill(ticketNo);
+  await page.locator('main').getByPlaceholder(/Search/i).first().fill(ticketNo);
   await page.getByText(ticketNo, { exact: false }).first().click();
 
   const sheet = page.getByRole('dialog').first();
@@ -78,7 +78,7 @@ test('the assignee starts the work the HOS handed them', async ({ page }) => {
   // from a list.
   await login(page, USERS.technician);
   await page.goto('/tech/assigned');
-  await page.getByPlaceholder(/Search/i).first().fill(ticketNo);
+  await page.locator('main').getByPlaceholder(/Search/i).first().fill(ticketNo);
   await page.getByText(ticketNo, { exact: false }).first().click();
 
   const sheet = page.getByRole('dialog').first();
@@ -98,7 +98,7 @@ test('the assignee resolves it, and the requester closes it', async ({ page }) =
   // assigned path, where the status modal offers in_progress -> resolved.
   await login(page, USERS.technician);
   await page.goto('/tech/assigned');
-  await page.getByPlaceholder(/Search/i).first().fill(ticketNo);
+  await page.locator('main').getByPlaceholder(/Search/i).first().fill(ticketNo);
   await page.getByText(ticketNo, { exact: false }).first().click();
 
   await resolveFromSheet(page, 'Replaced the cistern inlet valve and tested the flush.');
@@ -107,7 +107,7 @@ test('the assignee resolves it, and the requester closes it', async ({ page }) =
   // opening the ticket: a resolved job raises the rating prompt over the list.
   await login(page, USERS.requester);
   await page.getByRole('link', { name: 'My Tickets', exact: true }).click();
-  await page.getByPlaceholder(/Search/i).first().fill(ticketNo);
+  await page.locator('main').getByPlaceholder(/Search/i).first().fill(ticketNo);
   const row = page.getByRole('row').filter({ hasText: ticketNo });
   await expect(row).toBeVisible({ timeout: 20_000 });
   await expect(row.getByText('Resolved')).toBeVisible();

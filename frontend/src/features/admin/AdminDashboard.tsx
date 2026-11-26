@@ -1,8 +1,7 @@
-import type { ReactNode } from 'react';
 import { Clock, Hourglass, Mail, MessageSquare, UserCog, Users, Wrench } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import MetricCard from '@/components/shared/data/MetricCard';
+import { StatCard, type StatCardProps } from '@/components/shared/data/StatCard';
 import { useDesk } from '@/hooks/useAnalytics';
 import type { DeskEnvelope } from '@/types';
 import { timeAgo } from '@/utils/date';
@@ -33,11 +32,11 @@ export default function AdminDashboard({ onNavigate }: { onNavigate: (section: s
         <>
           <h2 className="text-sm font-semibold text-gray-700">Is it set up?</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {setupCards(desk).map((c) => <LinkCard key={c.title} {...c} loading={loading} onNavigate={onNavigate} />)}
+            {setupCards(desk).map((c) => <LinkCard key={c.label} {...c} loading={loading} onNavigate={onNavigate} />)}
           </div>
           <h2 className="text-sm font-semibold text-gray-700">Is the work moving?</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {movingCards(desk).map((c) => <LinkCard key={c.title} {...c} loading={loading} onNavigate={onNavigate} />)}
+            {movingCards(desk).map((c) => <LinkCard key={c.label} {...c} loading={loading} onNavigate={onNavigate} />)}
           </div>
           <CoverByCampus desk={desk} onNavigate={onNavigate} />
           <UnreadFeedback desk={desk} onNavigate={onNavigate} />
@@ -47,16 +46,10 @@ export default function AdminDashboard({ onNavigate }: { onNavigate: (section: s
   );
 }
 
-interface CardSpec {
-  title: string;
-  value: ReactNode;
-  description: string;
-  icon: ReactNode;
-  iconBgColor: string;
-  alert: boolean;
+type CardSpec = Omit<StatCardProps, 'loading' | 'className'> & {
   /** The nav section that fixes it; none for a card with nowhere to go yet. */
   section?: string;
-}
+};
 
 function setupCards(desk: DeskEnvelope | null): CardSpec[] {
   const e = desk?.escalation;
@@ -65,40 +58,38 @@ function setupCards(desk: DeskEnvelope | null): CardSpec[] {
   const fix = desk?.accounts_to_fix;
   return [
     {
-      title: 'Escalation check',
+      label: 'Escalation check',
       value: look.label,
-      description: e?.last_finished_at ? `Last run ${timeAgo(e.last_finished_at)} · ${due}` : `Never run · ${due}`,
-      icon: <Clock className={look.alert ? 'h-5 w-5 text-red-700' : 'h-5 w-5 text-emerald-700'} />,
-      iconBgColor: look.alert ? 'bg-red-100' : 'bg-emerald-100',
+      detail: e?.last_finished_at ? `Last run ${timeAgo(e.last_finished_at)} · ${due}` : `Never run · ${due}`,
+      icon: Clock, tone: look.alert ? 'red' : 'green',
       alert: look.alert, section: 'sla-rules',
     },
     {
-      title: 'Trades with nobody to send',
+      label: 'Trades with nobody to send',
       value: desk?.cover.gaps ?? 0,
-      description: desk?.cover.gaps
+      detail: desk?.cover.gaps
         ? `Across ${plural(desk.cover.gap_campuses, 'campus', 'campuses')} · ${plural(desk.cover.stuck, 'open job')} waiting`
         : 'Every trade covered at every campus',
-      icon: <Wrench className={desk?.cover.gaps ? 'h-5 w-5 text-red-700' : 'h-5 w-5 text-emerald-700'} />,
-      iconBgColor: desk?.cover.gaps ? 'bg-red-100' : 'bg-emerald-100',
+      icon: Wrench, tone: desk?.cover.gaps ? 'red' : 'green',
       alert: Boolean(desk?.cover.gaps), section: 'technicians',
     },
     {
-      title: 'Accounts to fix',
+      label: 'Accounts to fix',
       value: fix?.count ?? 0,
-      description: fix?.count
+      detail: fix?.count
         ? [
             fix.by_problem.no_home_campus && `${fix.by_problem.no_home_campus} with no home campus`,
             fix.by_problem.technician_without_trade && `${plural(fix.by_problem.technician_without_trade, 'technician')} with no trade`,
           ].filter(Boolean).join(' · ')
         : 'Every account can work',
-      icon: <UserCog className="h-5 w-5 text-amber-700" />, iconBgColor: fix?.count ? 'bg-amber-100' : 'bg-emerald-100',
+      icon: UserCog, tone: fix?.count ? 'amber' : 'green',
       alert: Boolean(fix?.count), section: 'users',
     },
     {
-      title: 'Email',
+      label: 'Email',
       value: desk?.email_configured ? 'Set up' : 'Not set up',
-      description: 'For password resets and resolved-ticket emails',
-      icon: <Mail className="h-5 w-5 text-gray-600" />, iconBgColor: 'bg-gray-100',
+      detail: 'For password resets and resolved-ticket emails',
+      icon: Mail, tone: 'grey',
       alert: false,
     },
   ];
@@ -110,43 +101,43 @@ function movingCards(desk: DeskEnvelope | null): CardSpec[] {
   const quiet = t?.quiet ?? [];
   return [
     {
-      title: 'Waiting over 24 hours',
+      label: 'Waiting over 24 hours',
       value: desk?.waiting_too_long ?? 0,
-      description: 'Open with nobody sent since yesterday or before',
-      icon: <Hourglass className="h-5 w-5 text-amber-700" />, iconBgColor: 'bg-amber-100',
+      detail: 'Open with nobody sent since yesterday or before',
+      icon: Hourglass, tone: 'amber',
       alert: Boolean(desk?.waiting_too_long), section: 'tickets',
     },
     {
-      title: 'Technicians active this week',
+      label: 'Technicians active this week',
       value: t ? `${t.active} / ${t.total}` : '—',
-      description: quiet.length === 0 ? 'Every technician touched a ticket this week'
+      detail: quiet.length === 0 ? 'Every technician touched a ticket this week'
         : quiet.length === 1 ? `${quiet[0].name} (${quiet[0].where}) has not touched a ticket in 7 days`
           : `${quiet.length} have not touched a ticket in 7 days`,
-      icon: <Users className="h-5 w-5 text-blue-600" />, iconBgColor: 'bg-blue-100',
+      icon: Users, tone: 'blue',
       alert: false, section: 'technicians',
     },
     {
-      title: 'Unread system feedback',
+      label: 'Unread system feedback',
       value: f?.unread ?? 0,
-      description: f ? FEEDBACK_CATEGORIES.map((c) => c.key)
+      detail: f ? FEEDBACK_CATEGORIES.map((c) => c.key)
         .filter((k) => f.by_category[k])
         .map((k) => plural(f.by_category[k], CATEGORY[k].label.toLowerCase()))
         .join(' · ') || 'Nothing new' : '',
-      icon: <MessageSquare className="h-5 w-5 text-blue-600" />, iconBgColor: 'bg-blue-100',
+      icon: MessageSquare, tone: 'blue',
       alert: false, section: 'system-feedback',
     },
   ];
 }
 
-function LinkCard({ section, onNavigate, loading, alert, ...card }: CardSpec & {
+function LinkCard({ section, onNavigate, loading, ...card }: CardSpec & {
   loading: boolean;
   onNavigate: (section: string) => void;
 }) {
-  const body = <MetricCard {...card} isLoading={loading} tone={alert ? 'alert' : 'default'} className="h-full" wrapDescription />;
+  const body = <StatCard {...card} loading={loading} className="h-full" />;
   if (!section) return body;
   return (
-    <button type="button" className="h-full rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      aria-label={`${card.title}: open the page that fixes it`} onClick={() => onNavigate(section)}>
+    <button type="button" className="h-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      aria-label={`${card.label}: open the page that fixes it`} onClick={() => onNavigate(section)}>
       {body}
     </button>
   );

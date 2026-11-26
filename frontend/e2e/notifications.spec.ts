@@ -56,22 +56,22 @@ test('an assignment reaches the requester, unread, and opens its ticket', async 
   await expect(row).toHaveCount(unreadBefore - 1);
 });
 
-test('the header names who is signed in, and the sidebar is the way to notifications', async ({ page }) => {
+test('the top bar names who is signed in, and its bell opens notifications and says what is unread', async ({ page }) => {
   await login(page, USERS.technician);
   const me = await apiGet(page, `/auth/me/`);
   await expect(page.getByTestId('signed-in-as')).toHaveText(`${me.first_name} ${me.last_name}`.trim());
-  await expect(page.locator('header').getByRole('button', { name: 'Notifications' })).toHaveCount(0);
 
-  await page.getByRole('link', { name: /Notifications/ }).click();
+  const unread = await (await apiGet(page, `/notifications/?limit=1`)).unread_count;
+  const bell = page.locator('header').getByRole('link', { name: /^Notifications/ });
+  await expect(bell).toHaveAccessibleName(unread > 0 ? `Notifications, ${unread} unread` : 'Notifications');
+  await bell.click();
   await expect(page).toHaveURL(/\/tech\/notifications$/);
   await expect(page.locator('header h1')).toHaveText('Notifications');
 
-  // On a phone the drawer hides the badge, so the menu button says what is unread.
-  const unread = await (await apiGet(page, `/notifications/?limit=1`)).unread_count;
+  // On a phone the drawer is closed, and the bell still carries the count.
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('header').getByRole('button', { name: /^Open menu/ })).toHaveAccessibleName(
-    unread > 0 ? `Open menu, ${unread} unread` : 'Open menu',
-  );
+  await expect(bell).toBeVisible();
+  await expect(page.locator('header').getByRole('button', { name: 'Open menu' })).toBeVisible();
 });
 
 test('the Comments tab holds comments and nothing else', async ({ page, request }) => {
@@ -90,7 +90,7 @@ test('the Comments tab holds comments and nothing else', async ({ page, request 
   expect(posted.ok(), 'the HOS comments').toBeTruthy();
 
   await login(page, USERS.technician);
-  await page.getByRole('link', { name: /Notifications/ }).click();
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /Notifications/ }).click();
   await page.getByRole('tab', { name: 'Comments' }).click();
   await expect(page.getByRole('tab', { name: 'Comments' })).toHaveAttribute('aria-selected', 'true');
 
@@ -114,7 +114,7 @@ test('the page shows about a screenful, and Load more adds the next one', async 
   test.skip(feed.results.length <= pageSize, 'the requester has one page of notifications or fewer');
 
   await login(page, USERS.requester);
-  await page.getByRole('link', { name: /Notifications/ }).click();
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /Notifications/ }).click();
   const rows = page.locator('main [role="tabpanel"] section > div > *');
   await expect(rows).toHaveCount(pageSize);
 
@@ -133,7 +133,7 @@ test('the HOS handover note reaches the technician as a message', async ({ page,
   expect(assigned.ok(), 'the HOS assigns with a handover note').toBeTruthy();
 
   await login(page, USERS.technician);
-  await page.getByRole('link', { name: /Notifications/ }).click();
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /Notifications/ }).click();
   const message = page.locator('main [role="tabpanel"]').getByText(handover);
   await expect(message).toBeVisible();
   // It sits on the row that says who assigned it.

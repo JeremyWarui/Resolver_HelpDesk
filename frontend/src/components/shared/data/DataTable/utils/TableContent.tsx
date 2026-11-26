@@ -15,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 interface TableContentProps<TData> {
@@ -59,7 +60,7 @@ export function RenderTableContent<TData>({
     return null;
   };
   if (loading) {
-    return <div className="py-8 text-center">Loading...</div>;
+    return <SkeletonRows label="Loading…" />;
   }
 
   return (
@@ -110,16 +111,9 @@ export function RenderTableContent<TData>({
               <TableRow>
                 <TableCell
                   colSpan={columns.length}
-                  className="h-24 text-center"
+                  className="whitespace-normal"
                 >
-                  <div className="flex flex-col items-center justify-center py-8">
-                    <p className="text-lg font-medium text-muted-foreground">
-                      {emptyStateMessage}
-                    </p>
-                    <p className="text-sm text-muted-foreground mt-1">
-                      {emptyStateDescription}
-                    </p>
-                  </div>
+                  <EmptyState kind="empty" title={emptyStateMessage} body={emptyStateDescription} />
                 </TableCell>
               </TableRow>
             )}

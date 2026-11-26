@@ -27,11 +27,11 @@ test('My Reports covers the technician’s own jobs', async ({ page }) => {
   await expect(page.getByText('Where my jobs stand')).toBeVisible();
 
   // Each card shows the figure it names, not a neighbour's.
-  const value = (title: string) =>
-    page.locator('p', { hasText: new RegExp(`^${title}$`) }).locator('xpath=following-sibling::div[1]/h3');
-  await expect(value('Jobs assigned')).toHaveText(String(totals.total));
-  await expect(value('Active now')).toHaveText(String(totals.open_backlog));
-  await expect(value('Jobs finished')).toHaveText(String(totals.settled));
+  // A card reads its label, its figure, then its detail; the figure is the digits right after the label.
+  const card = (title: string) => page.getByRole('group', { name: title, exact: true });
+  await expect(card('Jobs assigned')).toHaveText(new RegExp(`^Jobs assigned${totals.total}\\D`));
+  await expect(card('Active now')).toHaveText(new RegExp(`^Active now${totals.open_backlog}\\D`));
+  await expect(card('Jobs finished')).toHaveText(new RegExp(`^Jobs finished${totals.settled}\\D`));
 
   // On a wide screen the trend and the status pie share a row.
   const charts = page.getByTestId('report-charts').locator(':scope > *');

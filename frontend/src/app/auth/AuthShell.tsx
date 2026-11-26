@@ -69,18 +69,18 @@ export function AuthShell({
   return (
     <div className="min-h-screen flex">
       {/* What this is — hidden on narrow screens, where the form is the page. */}
-      <div className="hidden lg:flex lg:flex-1 bg-gradient-to-b from-ksg-brown-deep to-ksg-brown-night relative overflow-hidden">
+      <div className="hidden lg:flex lg:flex-1 bg-gradient-to-b from-sidebar-to to-sidebar-from relative overflow-hidden">
         <div className="relative z-10 flex flex-col justify-center px-12 py-12">
           <div className="max-w-md">
             <h2 className="text-3xl font-bold text-white">{heading}</h2>
-            <div className="w-10 h-[3px] rounded-full bg-ksg-green mt-3 mb-6" />
+            <div className="w-10 h-[3px] rounded-full bg-lime mt-3 mb-6" />
             <p className="text-white/80 text-lg leading-relaxed mb-8">{blurb}</p>
 
             <div className="space-y-5">
               {FEATURES.map(({ icon: Icon, title, desc }) => (
                 <div key={title} className="flex items-center gap-4">
                   <div className="flex-shrink-0 w-9 h-9 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center">
-                    <Icon className="w-4 h-4 text-ksg-green" />
+                    <Icon className="w-4 h-4 text-lime" />
                   </div>
                   <div>
                     <h3 className="text-white font-semibold text-sm leading-snug">{title}</h3>
@@ -98,7 +98,7 @@ export function AuthShell({
           viewBox="0 0 800 200"
           preserveAspectRatio="none"
         >
-          <path d="M0 135 C 240 60, 500 205, 800 105 L800 200 L0 200 Z" fill="var(--ksg-green)" />
+          <path d="M0 135 C 240 60, 500 205, 800 105 L800 200 L0 200 Z" fill="var(--lime)" />
           <path d="M0 165 C 270 110, 530 215, 800 150 L800 200 L0 200 Z" fill="#FFFFFF" />
         </svg>
       </div>
@@ -107,7 +107,7 @@ export function AuthShell({
         <Card className="w-full max-w-lg shadow-xl border-0">
           <CardHeader className="space-y-4 pb-6">
             <div className="flex justify-center">
-              <div className="w-14 h-14 bg-ksg-brown rounded-xl flex items-center justify-center shadow-lg">
+              <div className="w-14 h-14 bg-sidebar-to rounded-xl flex items-center justify-center shadow-lg">
                 <Icon className="w-7 h-7 text-white" />
               </div>
             </div>

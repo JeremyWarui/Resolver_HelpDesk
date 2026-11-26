@@ -3,7 +3,7 @@
 
 import { Check, Pause } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { STATUS_LABELS, STATUS_TOKEN } from '@/constants/tickets';
+import { PILL, STATUS_LABELS } from '@/constants/tickets';
 import type { Ticket } from '@/types';
 
 const STEPS: Ticket['status'][] = ['open', 'assigned', 'in_progress', 'resolved', 'closed'];
@@ -23,7 +23,7 @@ export function TicketProgress({ status, className }: { status: Ticket['status']
   const current = STEP_OF[status];
   const onHold = status === 'pending';
   const finished = status === 'closed';
-  const colour = `var(${STATUS_TOKEN[status]}-text)`;
+  const colour = PILL[status].colour;
 
   return (
     <ol aria-label="Progress" className={cn('flex items-start', className)}>
