@@ -1,12 +1,10 @@
 import { useState } from 'react';
-import { useQueries } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useTechnicians } from '@/hooks/useTechnicians';
+import { useFitTechnicians } from '@/hooks/useTechnicians';
 import { usePriorities } from '@/hooks/usePriorities';
 import { useBulkAssign } from '@/hooks/tickets/useBulkAssign';
-import { getTickets } from '@/lib/api/tickets';
 import { useUIStore } from '@/stores/uiStore';
 import { floatingBarClass } from '@/components/shared/data/floatingBar';
 import { cn } from '@/lib/utils';
@@ -26,16 +24,7 @@ export function BulkBar({ jobs, onClear, onResult }: {
   onResult: (result: BulkResult) => void;
 }) {
   const sidebarOpen = useUIStore((s) => s.sidebarOpen);
-  const campuses = [...new Set(jobs.map((t) => t.requester_campus?.id).filter((id): id is number => id != null))];
-  const trades = [...new Set(jobs.map((t) => t.trade?.id).filter((id): id is number => id != null))];
-  const { technicians } = useTechnicians({ campus: campuses.length === 1 ? campuses[0] : null, trade: trades.length === 1 ? trades[0] : null });
-  const fit = technicians.filter((t) => trades.every((id) => t.trade_ids.includes(id)) && campuses.every((id) => t.campus_ids.includes(id)));
-  const loads = useQueries({
-    queries: fit.map((t) => ({
-      queryKey: ['tickets', 'count', { assigned_to: t.id, status: 'active' }],
-      queryFn: () => getTickets({ assigned_to: t.id, status: 'active', page_size: 1 }).then((r) => r.count),
-    })),
-  });
+  const fit = useFitTechnicians(jobs);
   const { priorities } = usePriorities();
   const { assign, busy } = useBulkAssign();
 
@@ -67,9 +56,9 @@ export function BulkBar({ jobs, onClear, onResult }: {
           <SelectValue placeholder={fit.length ? 'Pick a technician' : 'Nobody covers every job picked'} />
         </SelectTrigger>
         <SelectContent>
-          {fit.map((t, i) => (
+          {fit.map((t) => (
             <SelectItem key={t.id} value={String(t.id)}>
-              {t.full_name}{loads[i]?.data != null ? ` · ${loads[i].data} active` : ''}
+              {t.full_name}{t.active != null ? ` · ${t.active} active` : ''}
             </SelectItem>
           ))}
         </SelectContent>

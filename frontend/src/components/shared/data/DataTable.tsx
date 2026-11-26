@@ -57,6 +57,8 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
 
   const [urlParams, setUrlParams] = useSearchParams();
   const search = urlParams.get('search') ?? '';
+  // The job open in the side panel, marked in the list.
+  const current = Number(urlParams.get('job')) || null;
   const firstChip = config.chips[0]?.key ?? 'all';
   const [chip, setChip] = useState(firstChip);
   const [trade, setTrade] = useState<number | null>(null);
@@ -160,6 +162,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
         role="row"
         data-job
         aria-selected={selects ? ticked : undefined}
+        aria-current={ticket.id === current || undefined}
         tabIndex={onOpen ? 0 : undefined}
         onClick={onOpen ? () => onOpen(ticket) : undefined}
         onKeyDown={onOpen ? (e) => { if (e.key === 'Enter') onOpen(ticket); } : undefined}
@@ -172,6 +175,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
           flashed === true && 'bg-row-done',
           flashed === false && 'bg-row-failed',
           !ticked && flashed == null && config.tint?.(ticket),
+          ticket.id === current && 'bg-row-selected shadow-current hover:bg-row-selected',
         )}
       >
         {selects && (

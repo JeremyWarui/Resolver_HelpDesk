@@ -25,7 +25,7 @@ export default defineConfig({
       name: 'visual',
       testMatch: 'visual/*.spec.ts',
       snapshotPathTemplate: '../docs/design/baselines/{arg}{ext}',
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, timezoneId: 'Africa/Nairobi' },
     },
   ],
   webServer: [

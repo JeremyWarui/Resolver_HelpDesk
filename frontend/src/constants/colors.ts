@@ -18,3 +18,13 @@ export type Tone = keyof typeof TONE;
 
 /** The chart palette, cycled with `CHART_COLORS[i % CHART_COLORS.length]`. */
 export const CHART_COLORS = (['blue', 'green', 'amber', 'red', 'violet', 'pink'] as const).map((t) => TONE[t].colour);
+
+/** Who someone is to the job, for the colour of their initials: the reader, its technician, its requester, or other staff. */
+export type Relation = 'you' | 'technician' | 'requester' | 'staff';
+
+export const AVATAR: Record<Relation, string> = {
+  you: 'bg-sidebar-ink text-lime',
+  technician: 'bg-tone-teal text-white',
+  requester: 'bg-tone-violet text-white',
+  staff: 'bg-subtle text-text-label',
+};

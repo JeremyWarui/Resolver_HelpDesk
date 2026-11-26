@@ -97,39 +97,35 @@ test('the carpenter starts work and puts it on hold with a reason from the list'
 
   const sheet = page.getByRole('dialog').first();
   await sheet.getByRole('button', { name: 'Start work' }).click();
-  await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toHaveText(/In Progress$/, {
+  await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Started', {
     timeout: 20_000,
   });
 
-  await sheet.getByRole('button', { name: 'Update Status' }).click();
-  const modal = page.getByRole('dialog').filter({ hasText: 'Update ticket status' });
-
-  // `pending` reads "On Hold" on every surface — the badge in this radio card
-  // included. STATUS_LABELS is the one map, and the modal renders through it.
-  await modal.getByRole('button', { name: 'On Hold', exact: true }).click();
-  await modal
-    .getByPlaceholder('Describe what was done or what changed…')
-    .fill('Stripped the frame; cannot refit without new hinges.');
+  // Holding is one of the Update tab's moves.
+  await sheet.getByRole('radio', { name: 'Hold' }).click();
+  await sheet.getByLabel('Details').fill('Stripped the frame; cannot refit without new hinges.');
 
   // The reason is a code from PENDING_REASONS, served by /tickets/filter-options/.
   // Free text here would make the hold uncountable, which is why the select is
   // the only way to set one and the button stays disabled without it.
-  await expect(modal.getByRole('button', { name: 'Save update' })).toBeDisabled();
-  await modal.getByRole('combobox').click();
+  await expect(sheet.getByRole('button', { name: 'Put on hold' })).toBeDisabled();
+  await sheet.getByRole('combobox', { name: 'Waiting for' }).click();
   await page.getByRole('option', { name: HOLD_REASON }).click();
 
   const held = page.waitForResponse(
     (r) => r.url().includes(`/tickets/${ticketId}/status/`) && r.request().method() === 'POST',
   );
-  await modal.getByRole('button', { name: 'Save update' }).click();
+  await sheet.getByRole('button', { name: 'Put on hold' }).click();
   expect((await held).status(), 'the hold must be accepted').toBe(200);
-  await expect(modal).toBeHidden();
+  await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('On Hold');
 });
 
 test('while it is held, the requester reads why and the technician’s note', async ({ page }) => {
   await login(page, USERS.technicianOtherTrade);
   await openTicket(page, '/tech/assigned');
   const sheet = page.getByRole('dialog').first();
+  // The box to write in sits under every tab but Update.
+  await sheet.getByRole('tab', { name: /^Comments/ }).click();
   await sheet.getByPlaceholder('Add a comment…').fill(HOLD_NOTE);
   await sheet.getByRole('button', { name: 'Send' }).click();
   await expect(sheet.getByText(HOLD_NOTE)).toBeVisible();
@@ -137,8 +133,9 @@ test('while it is held, the requester reads why and the technician’s note', as
   await login(page, USERS.requester);
   await openTicket(page, '/user/tickets');
   const detail = page.getByRole('dialog').first();
-  await expect(detail.getByText(HOLD_REASON).first()).toBeVisible();
-  await expect(detail.getByText('Notes from the maintenance team')).toBeVisible();
+  await expect(detail.getByText(`Clock paused · ${HOLD_REASON}`).first()).toBeVisible();
+  await expect(detail.getByText(/stripped the frame/i).first()).toBeVisible();
+  await detail.getByRole('tab', { name: /^Comments/ }).click();
   await expect(detail.getByText(HOLD_NOTE)).toBeVisible();
   await expect(detail.getByPlaceholder('Add a comment…')).toHaveCount(0);
 });
@@ -172,12 +169,10 @@ test('resuming it and resolving it settles the ticket', async ({ page }) => {
   await expect(row).toBeVisible({ timeout: 20_000 });
   await row.getByRole('button', { name: 'Resume' }).click();
 
-  const resume = page.getByRole('dialog').filter({ hasText: 'Resume work' });
-  await expect(resume.getByText(HOLD_REASON)).toBeVisible();
-  await resume
-    .getByRole('textbox')
-    .last()
-    .fill('Hinges collected from stores; refitting now.');
+  // Resume opens the job's panel with Resume chosen on its Update tab.
+  const resume = page.getByRole('dialog').first();
+  await expect(resume.getByRole('radio', { name: 'Resume' })).toHaveAttribute('aria-checked', 'true');
+  await resume.getByLabel('What changed').fill('Hinges collected from stores; refitting now.');
   const resumed = page.waitForResponse(
     (r) => r.url().includes(`/tickets/${ticketId}/status/`) && r.request().method() === 'POST',
   );

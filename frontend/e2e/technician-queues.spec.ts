@@ -74,7 +74,7 @@ test('the Escalated tab lists only the technician\'s own late jobs', async ({ pa
 
   // Every row is theirs, so the Technician column is left out altogether.
   await expect(page.getByRole('columnheader', { name: 'Technician' })).toHaveCount(0);
-  await expect(page.getByRole('tab', { name: /^Escalated/ })).toHaveText(`Escalated${await rows.count()}`);
+  await expect(page.getByRole('tab', { name: /^Escalated/ })).toHaveText(`Escalated ${await rows.count()}`);
 });
 
 test('My Jobs is the landing page, and Active holds only the technician\'s live work', async ({ page }) => {

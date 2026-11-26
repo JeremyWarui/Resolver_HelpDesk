@@ -7,6 +7,9 @@
  * after the account exists. Change one, change the other.
  */
 
+import type { Relation } from '@/constants/colors';
+import type { Ticket } from '@/types';
+
 interface DerivedIdentity {
   /** The email's local part — what the account's username will be. */
   username: string;
@@ -29,4 +32,12 @@ export function deriveIdentity(email: string): DerivedIdentity | null {
 export function initials(name: string | null | undefined): string {
   const letters = (name ?? '').split(' ').map((part) => part[0]).filter(Boolean).slice(0, 2).join('');
   return letters.toUpperCase() || '?';
+}
+
+/** Who someone is to a job, for the colour of their initials. */
+export function relation(person: { id: number } | null | undefined, ticket: Pick<Ticket, 'assigned_to' | 'raised_by'>, me: number | undefined): Relation {
+  if (person?.id === me) return 'you';
+  if (person?.id === ticket.assigned_to?.id) return 'technician';
+  if (person?.id === ticket.raised_by?.id) return 'requester';
+  return 'staff';
 }

@@ -1,21 +1,32 @@
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { getTickets } from '@/lib/api/tickets';
-import type { CardTotals } from '@/types';
+import type { CardTotals, Ticket } from '@/types';
+
+/** A card's jobs share its number as their prefix, so `?search=` finds them. */
+const cardQuery = (cardNo: string) => ({
+  queryKey: ['tickets', 'card', cardNo],
+  queryFn: () => getTickets({ search: cardNo, page_size: 100 }),
+  staleTime: 30_000,
+});
+
+/** The number after a card's slash, so /10 sorts after /9. */
+const jobIndex = (t: Ticket) => Number(t.ticket_no.slice(t.ticket_no.lastIndexOf('/') + 1));
+
+/** Every job on one card the caller can see, in the card's own order; none for a ticket raised alone. */
+export function useCardJobs(cardNo: string | null | undefined): Ticket[] {
+  const { data } = useQuery({ ...cardQuery(cardNo ?? ''), enabled: !!cardNo });
+  return (data?.results ?? []).filter((t) => t.job_card_no === cardNo).sort((a, b) => jobIndex(a) - jobIndex(b));
+}
 
 /**
  * Each job card's totals across every trade on it, for the table's group headers.
  *
- * One request per card on screen: a card's jobs share its number as their
- * prefix, so `?search=` finds them. The bulk endpoint of phase 6 is to carry
+ * One request per card on screen. The bulk endpoint of phase 6 is to carry
  * these on the list row instead.
  */
 export function useCardTotals(cardNos: string[]): Map<string, CardTotals> {
   const results = useQueries({
-    queries: cardNos.map((cardNo) => ({
-      queryKey: ['tickets', 'card', cardNo],
-      queryFn: () => getTickets({ search: cardNo, page_size: 100 }),
-      staleTime: 30_000,
-    })),
+    queries: cardNos.map(cardQuery),
   });
   const totals = new Map<string, CardTotals>();
   cardNos.forEach((cardNo, i) => {

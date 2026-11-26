@@ -1,4 +1,4 @@
-import type { NotificationEventType, UserRole } from '@/types';
+import type { NotificationEventType } from '@/types';
 
 /**
  * What each notification is called, and how its chip is tinted.
@@ -17,12 +17,3 @@ export const NOTIFICATION_EVENTS: Record<NotificationEventType, { label: string;
 
 /** The fallback for an event type this build does not know about. */
 export const UNKNOWN_NOTIFICATION_TINT = 'bg-muted text-muted-foreground';
-
-/** Who a status note reaches, said under the note field. Mirrors
- *  `emit_ticket_status_changed` and `emit_ticket_resolved`: the HOS hears of
- *  holds, resumes and resolutions, unless the HOS is the one writing. */
-export function noteAudience(alsoHos: boolean, writerRole: UserRole | null): string {
-  return alsoHos && writerRole !== 'hos'
-    ? 'Sent as a message to the requester and the head of section.'
-    : 'Sent as a message to the requester.';
-}

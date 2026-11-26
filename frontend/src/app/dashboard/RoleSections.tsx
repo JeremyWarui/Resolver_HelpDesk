@@ -1,13 +1,14 @@
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { SkeletonRows } from '@/components/shared/feedback/EmptyState';
-import { TicketDetailPage } from '@/app/dashboard/TicketDetailPage';
+import { JobPanel } from '@/components/shared/ticket/JobPanel';
+import type { UpdateAction } from '@/components/shared/ticket/UpdateTab';
 import { TicketCreationWizard, type TicketQuickStart } from '@/components/shared/ticket/TicketCreationWizard';
 import { useAuthStore } from '@/stores/authStore';
 import { DataTable } from '@/components/shared/data/DataTable';
 import { ROLE_NAV, sectionFromPath, sectionHref } from '@/constants/roleNav';
-import { EVERY_CAMPUS_ROLES } from '@/constants/roles';
+import { EVERY_CAMPUS_ROLES, ROLE_BASE } from '@/constants/roles';
 import AdminDashboard from '@/features/admin/AdminDashboard';
 import OverviewDashboard from '@/features/shared/OverviewDashboard';
 import MyJobs from '@/features/technician/MyJobs';
@@ -34,7 +35,8 @@ const StatesPage = import.meta.env.DEV ? lazy(() => import('@/app/dev/StatesPage
 const BulkResultPage = import.meta.env.DEV ? lazy(() => import('@/app/dev/BulkResultPage')) : () => null;
 
 interface SectionCtx {
-  onTicketSelect: (id: number | null) => void;
+  /** Opens a job in the side panel; `action` opens its Update tab with that chosen. */
+  onTicketSelect: (id: number | null, action?: UpdateAction) => void;
   /** What the role's ticket figures and rows cover, for the Tickets page's header. */
   scope: string;
   /** Move to another of this role's sections, by nav id. A section that opens
@@ -142,7 +144,10 @@ function supervisor(role: SupervisorRole, { onTicketSelect, onNavigate, scope }:
 
 /**
  * A role's workspace: the section its URL names, in the shell, with the two
- * things reachable from anywhere — a ticket's detail and the creation wizard.
+ * things reachable from anywhere: a job's panel and the creation wizard.
+ *
+ * The open job is `?job=<id>`, so Back closes it. `/<base>/jobs/<id>` is the
+ * link to one job, and opens it over the role's first section.
  */
 export function RoleSections({ role }: { role: UserRole }) {
   const nav = ROLE_NAV[role];
@@ -152,7 +157,20 @@ export function RoleSections({ role }: { role: UserRole }) {
   const userId = user?.id;
   // "Nairobi campus · every trade" for a campus role, "Every campus · every trade" above it.
   const scope = `${EVERY_CAMPUS_ROLES.includes(role) || !user?.home_campus_name ? 'Every campus' : `${user.home_campus_name} campus`} · every trade`;
-  const [selectedTicketId, setSelectedTicketId] = useState<number | null>(null);
+  const [params, setParams] = useSearchParams();
+  const openJob = Number(params.get('job')) || null;
+  const [initialAction, setInitialAction] = useState<UpdateAction | undefined>(undefined);
+  const selectJob = (id: number | null, action?: UpdateAction) => {
+    setInitialAction(action);
+    setParams((p) => {
+      if (id == null) p.delete('job');
+      else p.set('job', String(id));
+      return p;
+    });
+  };
+  const linked = location.pathname.startsWith(`${ROLE_BASE[role]}/jobs/`)
+    ? location.pathname.split('/')[3]?.match(/^\d+$/)?.[0]
+    : undefined;
 
   const active = sectionFromPath(nav, location.pathname);
   // A section that opens the wizard is an address, not a page: /user/new is the wizard.
@@ -161,12 +179,14 @@ export function RoleSections({ role }: { role: UserRole }) {
   const [quickStart, setQuickStart] = useState<TicketQuickStart | undefined>(undefined);
   const [prevPathname, setPrevPathname] = useState(location.pathname);
 
-  // A ticket's detail must not stay open over a different page.
   if (prevPathname !== location.pathname) {
     setPrevPathname(location.pathname);
-    setSelectedTicketId(null);
     if (opensWizard) setWizardOpen(true);
   }
+
+  useEffect(() => {
+    if (linked) navigate(`${sectionHref(role, nav.items[0].id)}?job=${linked}`, { replace: true });
+  }, [linked, role, nav, navigate]);
 
   // The wizard is a dialog, so its address is rewritten away once it has opened.
   useEffect(() => {
@@ -182,7 +202,7 @@ export function RoleSections({ role }: { role: UserRole }) {
     navigate(sectionHref(role, sectionId));
   };
 
-  const sections = SECTIONS[role]({ onTicketSelect: setSelectedTicketId, onNavigate: handleNavigate, userId, scope });
+  const sections = SECTIONS[role]({ onTicketSelect: selectJob, onNavigate: handleNavigate, userId, scope });
   const section = sections[active] ?? sections[nav.items[0].id];
   const own = hasOwnHeader(section) ? section : null;
 
@@ -190,7 +210,9 @@ export function RoleSections({ role }: { role: UserRole }) {
     <AppShell title={own?.title} subtitle={own?.subtitle}>
       <Suspense fallback={<SkeletonRows label="Loading…" />}>{own ? own.page : (section as ReactNode)}</Suspense>
 
-      <TicketDetailPage open={selectedTicketId !== null} ticketId={selectedTicketId} onClose={() => setSelectedTicketId(null)} />
+      {openJob != null && (
+        <JobPanel ticketId={openJob} initial={initialAction} onOpen={(id) => selectJob(id)} onClose={() => selectJob(null)} />
+      )}
 
       <TicketCreationWizard
         isOpen={wizardOpen}

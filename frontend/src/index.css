@@ -25,6 +25,14 @@
   --action: #2b7fff;
   --link: #1d5fd6;
 
+  /* The job panel: a step not reached, the target line's words, a resolution note, a photo's tag */
+  --text-quiet: #a1a1aa;
+  --green-ink: #15803d;
+  --amber-ink: #b45309;
+  --note-done-bg: #f0fdf4;
+  --note-done-border: #dcfce7;
+  --photo-tag: rgb(0 0 0 / 0.45);
+
   /* Table rows: a group's header, a ticked row, and a row just after a bulk action */
   --row-group: #fafafa;
   --row-selected: #f3f8ff;
@@ -75,6 +83,7 @@
   --tone-slate: #64748b;
   --tone-pink: #db2777;
   --tone-grey: #71717b;
+  --tone-teal: #0e7490;
 
   --radius: 10px;
 
@@ -115,6 +124,8 @@
   --text-stat: 26px;
   --text-stat--line-height: 1.15;
   --text-stat--letter-spacing: -0.02em;
+  --text-tag: 10.5px;
+  --text-tag--line-height: normal;
   /* The browser's own line height, which the kit's text keeps */
   --leading-natural: normal;
 
@@ -133,6 +144,12 @@
   --color-text-faint: var(--text-faint);
   --color-action: var(--action);
   --color-link: var(--link);
+  --color-text-quiet: var(--text-quiet);
+  --color-green-ink: var(--green-ink);
+  --color-amber-ink: var(--amber-ink);
+  --color-note-done-bg: var(--note-done-bg);
+  --color-note-done-border: var(--note-done-border);
+  --color-photo-tag: var(--photo-tag);
   --color-row-group: var(--row-group);
   --color-row-selected: var(--row-selected);
   --color-row-done: var(--row-done);
@@ -175,17 +192,22 @@
   --color-tone-slate: var(--tone-slate);
   --color-tone-pink: var(--tone-pink);
   --color-tone-grey: var(--tone-grey);
+  --color-tone-teal: var(--tone-teal);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
   --radius-sidebar: 18px;
+  --radius-panel: 16px;
 
   --shadow-card: 0 1px 2px rgb(24 24 27 / 0.04);
   --shadow-sidebar: 0 12px 32px rgb(58 42 18 / 0.22), inset 0 0 0 1px rgb(255 255 255 / 0.06);
   --shadow-lime: 0 0 10px var(--lime);
   --shadow-float: 0 16px 40px rgb(0 0 0 / 0.25);
+  --shadow-panel: 0 24px 64px rgb(0 0 0 / 0.16), 0 0 0 1px rgb(0 0 0 / 0.04);
+  --shadow-segment: 0 1px 2px rgb(0 0 0 / 0.08);
+  --shadow-current: inset 3px 0 0 var(--action);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);

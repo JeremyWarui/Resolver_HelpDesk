@@ -3,6 +3,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, Monitor, Search, X } from 'lucide-react';
 import { AppSidebar, MobileNav } from './AppSidebar';
 import { PageHeader } from './PageHeader';
+import { cn } from '@/lib/utils';
+import { AVATAR } from '@/constants/colors';
 import { Initials } from '@/components/shared/data/Initials';
 import { useAuthStore } from '@/stores/authStore';
 import { useUIStore } from '@/stores/uiStore';
@@ -62,7 +64,7 @@ function TopBar({ crumb, name }: { crumb: string; name: string }) {
       </Link>
       {name && (
         <span className="inline-flex shrink-0 items-center gap-2.5 rounded-full bg-subtle py-1 pl-1 pr-1 sm:pr-3.5">
-          <Initials name={name} className="bg-sidebar-ink font-extrabold text-lime" />
+          <Initials name={name} className={cn(AVATAR.you, 'font-extrabold')} />
           <span data-testid="signed-in-as" className="hidden max-w-48 truncate text-ui font-bold sm:inline">{name}</span>
         </span>
       )}

@@ -1,11 +1,10 @@
-import { Suspense, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, useMemo, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Hand } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { Card } from '@/components/ui/card';
 import { TabBar } from '@/components/shared/data/TabBar';
-import { StatusUpdateModal } from './StatusUpdateModal';
 import { JobCard, type JobAction } from './JobCard';
 import { useTickets } from '@/hooks/tickets/useTickets';
 import { useAuthStore } from '@/stores/authStore';
@@ -76,11 +75,10 @@ export default function MyJobs({ tab, onTicketSelect, panel }: MyJobsProps) {
   ).length;
   const overdue = active.filter((t) => t.is_breaching).length;
 
-  const [updating, setUpdating] = useState<Ticket | null>(null);
-
   async function act(ticket: Ticket, action: JobAction) {
+    // An update is made in the job's panel, on its Update tab.
     if (action === 'update') {
-      setUpdating(ticket);
+      onTicketSelect?.(ticket.id);
       return;
     }
     const moved = await jobs.run(ticket, action);
@@ -89,10 +87,10 @@ export default function MyJobs({ tab, onTicketSelect, panel }: MyJobsProps) {
   }
 
   const tabs = [
-    { key: 'active' as const, label: 'Active', count: active.length, urgent: overdue > 0 },
+    { key: 'active' as const, label: 'Active', count: active.length },
     { key: 'available' as const, label: 'Available', count: available.totalTickets },
     { key: 'pending' as const, label: 'On Hold', count: onHold },
-    { key: 'escalated' as const, label: 'Escalated', count: escalated, urgent: true },
+    { key: 'escalated' as const, label: 'Escalated', count: escalated },
     { key: 'assigned' as const, label: 'All My Jobs' },
   ];
 
@@ -176,15 +174,6 @@ export default function MyJobs({ tab, onTicketSelect, panel }: MyJobsProps) {
           )}
         </div>
       </Card>
-
-      {updating && (
-        <StatusUpdateModal
-          ticket={updating}
-          open
-          onClose={() => setUpdating(null)}
-          onSuccess={() => setUpdating(null)}
-        />
-      )}
     </div>
   );
 }

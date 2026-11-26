@@ -92,7 +92,7 @@ test('a technician opens a ticket on a phone and its actions fit the screen', as
   await row.click();
 
   const detail = page.getByRole('dialog').first();
-  await expect(detail.getByText('Activity')).toBeVisible();
+  await expect(detail.getByRole('tab', { name: 'Activity' })).toBeVisible();
   const box = await detail.boundingBox();
   expect(box!.x).toBeGreaterThanOrEqual(0);
   expect(box!.x + box!.width).toBeLessThanOrEqual(390);

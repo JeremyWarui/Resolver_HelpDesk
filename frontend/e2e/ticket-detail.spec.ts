@@ -1,18 +1,22 @@
 import { test, expect } from '@playwright/test';
 import { apiGet, login, USERS, jobCell, jobRows } from './helpers';
 
-// The ticket detail leads with what the ticket is and where it stands: a title,
-// the status, and a five-step tracker whose current step and colour match it.
+// The job panel leads with what the job is and where it stands: a title, the
+// status, five steps whose current one matches it, and one line on its target.
 
-/** Every status the tracker shows, by its API code; its current step reads as the status badge does. */
-const STATUS_LABEL: Record<string, string> = {
-  open: 'Open', assigned: 'Assigned', in_progress: 'In Progress', pending: 'On Hold', resolved: 'Resolved', closed: 'Closed',
+/** Every status by its API code: the pill's word, and the step it stands at. */
+const STATUS: Record<string, { pill: string; step: string }> = {
+  open: { pill: 'Open', step: 'Raised' },
+  assigned: { pill: 'Assigned', step: 'Assigned' },
+  in_progress: { pill: 'In Progress', step: 'Started' },
+  pending: { pill: 'On Hold', step: 'On Hold' },
+  resolved: { pill: 'Resolved', step: 'Resolved' },
+  closed: { pill: 'Closed', step: 'Closed' },
 };
-const SETTLED = ['Resolved', 'Closed'];
-/** Who an escalated ticket has reached, as the detail says it. */
+/** Who an escalated ticket has reached, as its pill's title says it. */
 const LEVEL_NAME: Record<string, string> = { hos: 'the head of section', hod: 'the head of department' };
 
-test('the detail matches the ticket at every status it is found in', async ({ page }) => {
+test('the panel matches the job at every status it is found in', async ({ page }) => {
   await login(page, USERS.requester);
   await page.getByRole('link', { name: 'My Tickets' }).click();
 
@@ -30,62 +34,59 @@ test('the detail matches the ticket at every status it is found in', async ({ pa
     const ticketNo = (await jobCell(row).innerText()).trim();
     const ticket = truth.get(ticketNo);
     if (!ticket) continue;
-    const status = STATUS_LABEL[ticket.status];
+    const { pill, step } = STATUS[ticket.status];
     const level = LEVEL_NAME[ticket.current_level] ?? null;
-    const wanted = !seen.has(status) || (level && !escalatedChecked);
+    const wanted = !seen.has(ticket.status) || (level && !escalatedChecked);
     if (!wanted) continue;
-    seen.add(status);
+    seen.add(ticket.status);
 
     await row.click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.getByText(ticketNo).first()).toBeVisible();
+    const panel = page.getByRole('dialog');
+    await expect(panel.getByText(ticketNo, { exact: true })).toBeVisible();
 
-    // The tracker: five steps, the current one reading as the status does.
-    const progress = dialog.getByRole('list', { name: 'Progress' });
+    // Five steps, the current one named for where the job stands, and the pill beside the title saying the same.
+    const progress = panel.getByRole('list', { name: 'Progress' });
     await expect(progress.getByRole('listitem')).toHaveCount(5);
-    const step = progress.locator('[aria-current="step"]');
-    await expect(step).toHaveText(new RegExp(`${status}$`));
-
-    // ...and wearing the colour of the status badge beside it.
-    const badgeColour = await dialog.getByText(status, { exact: true }).first()
-      .evaluate((el) => getComputedStyle(el).color);
-    const dotColour = await step.locator('span').first().evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(dotColour).toBe(badgeColour);
+    await expect(progress.locator('[aria-current="step"]')).toContainText(step);
+    await expect(panel.locator('header').getByText(pill, { exact: true })).toBeVisible();
 
     // The title is the service, not the number.
-    await expect(dialog.getByRole('heading', { level: 2 })).not.toHaveText(ticketNo);
+    await expect(panel.getByRole('heading', { level: 2 })).not.toHaveText(ticketNo);
 
-    // A live ticket counts down; a settled one keeps its target and a verdict.
-    const details = dialog.getByRole('heading', { name: 'Ticket Information' }).locator('..');
-    await expect(details.getByText('Fix by')).toBeVisible();
-    if (SETTLED.includes(status)) {
-      await expect(dialog.getByRole('heading', { name: 'Time to resolve' })).toHaveCount(0);
-      await expect(details.getByText(/^(Met|Missed)$/)).toBeVisible();
-    } else {
-      await expect(dialog.getByRole('heading', { name: 'Time to resolve' })).toBeVisible();
-    }
+    // One line on the target: settled work says how long it took, held work that the clock is paused, live work when it is due.
+    const target = ticket.status === 'resolved' || ticket.status === 'closed' ? /^Done in /
+      : ticket.status === 'pending' ? /^Clock paused/ : /^(Due|Overdue by) /;
+    await expect(panel.getByText(target).first()).toBeVisible();
 
-    // The trail is one line per event: typed notes go out as messages instead.
-    // On a resolved ticket the resolution note shows in its callout, not the trail.
-    // Older seed data resolved without a note, so this checks the ones that have one.
-    const resolutionBox = dialog.getByRole('region', { name: 'Resolution' });
-    if (status === 'Resolved' && await resolutionBox.count()) {
-      const resolution = (await resolutionBox.locator('div').last().innerText()).trim();
-      // The trail alone: the comment thread below it may say the same words, and is meant to.
-      const activity = dialog.getByRole('heading', { name: 'Activity' }).locator('xpath=following-sibling::*[1]');
-      await expect(activity).not.toContainText(resolution);
-    }
+    // A settled job's trail says who resolved it.
+    const trail = panel.getByRole('list', { name: 'Activity' });
+    await expect(trail).toBeVisible();
+    if (ticket.status === 'resolved' || ticket.status === 'closed') await expect(trail.getByText(/resolved the job/).first()).toBeVisible();
 
     // The escalation pill follows the level, and is absent below it.
     if (level) {
-      await expect(dialog.getByText(`Escalated to ${level}`)).toBeVisible();
+      await expect(panel.getByTitle(`Escalated to ${level}`)).toBeVisible();
       escalatedChecked = true;
     } else {
-      await expect(dialog.getByText(/^Escalated to /)).toHaveCount(0);
+      await expect(panel.locator('[title^="Escalated to"]')).toHaveCount(0);
     }
 
     await page.keyboard.press('Escape');
-    await expect(dialog).toBeHidden();
+    await expect(panel).toBeHidden();
   }
   expect(seen.size, 'more than one status was checked').toBeGreaterThan(1);
+});
+
+test('a job has its own address, which opens its panel', async ({ page }) => {
+  await login(page, USERS.requester);
+  const mine = await apiGet<{ results: { id: number; ticket_no: string }[] }>(page, '/tickets/?mine=1&page_size=1');
+  const [job] = mine.results;
+  await page.goto(`/user/jobs/${job.id}`);
+  await expect(page).toHaveURL((url) => url.searchParams.get('job') === String(job.id));
+  await expect(page.getByRole('dialog').getByText(job.ticket_no, { exact: true })).toBeVisible();
+
+  // Closing it takes it off the address.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page).not.toHaveURL(/job=/);
 });

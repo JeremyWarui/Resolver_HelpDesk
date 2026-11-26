@@ -3,22 +3,23 @@
  * resumed or re-coded from here. Rows come from `/tickets/?status=pending`,
  * scoped by the server; how long a job has been held is worked out from `paused_at`.
  */
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { AlertCircle, Clock, PauseCircle } from 'lucide-react';
 import { useTickets } from '@/hooks/tickets/useTickets';
 import { CHART_COLORS } from '@/constants/colors';
 import { DataTable } from '@/components/shared/data/DataTable';
 import ChartCard from '@/components/shared/data/ChartCard';
 import { StatCard } from '@/components/shared/data/StatCard';
-import { ResumeWorkModal } from '@/components/shared/ticket/ResumeWorkModal';
 import { useAuthStore } from '@/stores/authStore';
+import type { UpdateAction } from '@/components/shared/ticket/UpdateTab';
 import type { Ticket } from '@/types';
 
 type PendingWorkRole = 'hod' | 'hos' | 'technician';
 
 interface Props {
   role: PendingWorkRole;
-  onTicketSelect?: (id: number) => void;
+  /** Opens a job in the side panel, on its Update tab with `action` chosen when given. */
+  onTicketSelect?: (id: number, action?: UpdateAction) => void;
   /** Inside another page's tab: no page title or background of its own. */
   embedded?: boolean;
 }
@@ -47,7 +48,6 @@ export default function PendingWorkView({ role, onTicketSelect, embedded = false
 
   // Every held job, for the figures and the chart; the table pages its own rows.
   const { tickets } = useTickets({ status: 'pending', page_size: 100, ...mine }, waiting);
-  const [acting, setActing] = useState<{ ticket: Ticket; mode: 'resume' | 'change' } | null>(null);
 
   const byReason = useMemo(() => {
     const counts = new Map<string, number>();
@@ -94,8 +94,8 @@ export default function PendingWorkView({ role, onTicketSelect, embedded = false
         skip={waiting}
         onOpen={(t) => onTicketSelect?.(t.id)}
         actions={{
-          onResume: (t) => setActing({ ticket: t, mode: 'resume' }),
-          onChangeReason: (t) => setActing({ ticket: t, mode: 'change' }),
+          onResume: (t) => onTicketSelect?.(t.id, 'resume'),
+          onChangeReason: (t) => onTicketSelect?.(t.id, 'reason'),
         }}
         empty={{
           title: 'Nothing is on hold',
@@ -114,10 +114,6 @@ export default function PendingWorkView({ role, onTicketSelect, embedded = false
             starts being a backlog.
           </span>
         </p>
-      )}
-
-      {acting && (
-        <ResumeWorkModal ticket={acting.ticket} mode={acting.mode} open onClose={() => setActing(null)} onDone={() => setActing(null)} />
       )}
     </div>
   );

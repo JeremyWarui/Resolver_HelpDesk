@@ -3,7 +3,7 @@ import { extendTailwindMerge } from "tailwind-merge";
 
 /** The type sizes `index.css` adds, so `text-ui` and a text colour are not taken for each other. */
 const twMerge = extendTailwindMerge({
-  extend: { theme: { text: ["micro", "ui", "detail", "title", "stat"] } },
+  extend: { theme: { text: ["micro", "ui", "detail", "title", "stat", "tag"] } },
 });
 
 /** Merge Tailwind class names, last conflicting utility winning.

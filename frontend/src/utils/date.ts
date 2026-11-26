@@ -69,3 +69,33 @@ export function bucketLabel(iso: string, bucket: Bucket): string {
     ? date.toLocaleDateString(undefined, { month: 'short', year: '2-digit' })
     : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
+
+/** A length of time as the job panel says it: "40m", "2h 40m", "24h", then "3d 4h" from two days. */
+export function span(ms: number): string {
+  const mins = Math.max(0, Math.round(ms / 60_000));
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h === 0) return `${m}m`;
+  if (h < 48) return m ? `${h}h ${m}m` : `${h}h`;
+  const d = Math.floor(h / 24);
+  return h % 24 ? `${d}d ${h % 24}h` : `${d}d`;
+}
+
+const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+const hhmm = (d: Date) => d.toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', hour12: false });
+const dayMonth = (d: Date) => d.toLocaleDateString('en-KE', { day: 'numeric', month: 'short' });
+
+/** When something happened: "11:25" today, "24 Nov" before, or "24 Nov, 11:25" with `withTime`. */
+export function clockTime(iso: string, withTime = false, now: number = Date.now()): string {
+  const d = new Date(iso);
+  if (sameDay(d, new Date(now))) return hhmm(d);
+  return withTime ? `${dayMonth(d)}, ${hhmm(d)}` : dayMonth(d);
+}
+
+/** A deadline: "today, 17:00", "tomorrow, 09:00" or "28 Nov, 17:00". */
+export function dueWhen(iso: string, now: number = Date.now()): string {
+  const d = new Date(iso);
+  const tomorrow = new Date(now + 86_400_000);
+  const day = sameDay(d, new Date(now)) ? 'today' : sameDay(d, tomorrow) ? 'tomorrow' : dayMonth(d);
+  return `${day}, ${hhmm(d)}`;
+}

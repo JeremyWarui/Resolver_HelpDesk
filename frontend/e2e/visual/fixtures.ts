@@ -10,6 +10,8 @@ import type { Ticket } from '../../src/types/ticket.types';
 const API = 'http://localhost:8001/api/v1';
 export const NOW = new Date('2026-11-25T09:00:00+03:00').getTime();
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+/** A time on the day the panels are drawn, Nairobi time. */
+const at = (hhmm: string) => new Date(`2026-11-25T${hhmm}:00+03:00`).toISOString();
 
 const person = (id: number, first: string, last: string, role: User['role']): User => ({
   id, username: `${first}.${last}`.toLowerCase(), first_name: first, last_name: last, full_name: `${first} ${last}`,
@@ -132,10 +134,70 @@ export const S1: Handler[] = [shell(PETER, 3), hosTickets, (path, q) => (path ==
 export const R6: Handler[] = [shell(PETER, 3), hosTickets, (path) => (path === '/tickets/' ? paged(R6_ROWS) : undefined)];
 export const R7: Handler[] = [shell(ESTHER, 2)];
 
+/** A flat colour photo, drawn the way the kit draws one. */
+const photo = (from: string, to: string) => 'data:image/svg+xml,' + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="84" height="60"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect width="84" height="60" fill="url(#g)"/></svg>`);
+
+/** S2: JC-NRB-00042 under way, its /1 resolved this morning and open in the panel. */
+const S2_JOB = 4201;
+const ROWS_42 = [
+  job('JC-NRB-00042/4', 'Burst pipe', 'Main Kitchen', 'Under the sink', { id: 4204, pri: 'High', status: 'closed', assigned_to: ESTHER, minutes: 1440 }),
+  job('JC-NRB-00042/1', 'Leaking tap or pipe', 'Mekatilili', 'Room 12', { id: S2_JOB, status: 'resolved', assigned_to: ESTHER, minutes: 1440 }),
+  job('JC-NRB-00042/2', 'Leaking tap or pipe', 'Mekatilili', 'Room 14', { id: 4202, status: 'pending', assigned_to: ESTHER, minutes: 1440 }),
+  job('JC-NRB-00042/5', 'Lighting fault', 'Mekatilili', 'Room 14', { id: 4205, trade: TRADES[1], status: 'resolved', assigned_to: KEVIN, minutes: 1440 }),
+  job('JC-NRB-00042/10', 'Plaster repair', 'Main Kitchen', 'Store', { id: 4210, trade: TRADES[3], pri: 'Low', minutes: 1440 }),
+];
+const ROWS_51 = [TRADES[0], TRADES[1], TRADES[2]].map((trade, i) =>
+  job(`JC-NRB-00051/${i + 1}`, 'Fault', 'Wamalwa', `Room ${i + 3}`, { by: BRIAN, trade, minutes: 1500 }));
+/** The whole card: the five above and seven more, over four facilities. */
+const CARD_42_S2 = [
+  ...ROWS_42,
+  ...[3, 6, 7, 8, 9, 11, 12].map((n, i) => job(`JC-NRB-00042/${n}`, 'Broken door handle', i < 3 ? 'Administration Block' : 'Wamalwa', 'Room 4', { trade: TRADES[2], minutes: 1440 })),
+];
+
+const S2_DETAIL = {
+  ...(ROWS_42[1] as object),
+  description: 'Drips all night.',
+  priority: { ...priority('Medium'), resolution_minutes: 1440 },
+  service_item: { id: 1, name: 'Leaking tap or pipe', trade: PLUMBING },
+  created_at: at('08:45'), clock_started_at: at('08:45'), resolved_at: at('11:25'), updated_at: at('11:25'),
+  resolution_due_at: at('20:45'), sla_outcome: 'met', viewer_is_requester: false, feedback: null,
+  location: { facility_type: { id: 1, name: 'Hostel' }, facility: { id: 1, name: 'Mekatilili' }, detail: 'Room 12' },
+};
+
+const log = (id: number, event_type: string, time: string, actor: User, extra: Record<string, unknown> = {}) => ({
+  id, event_type, actor, created_at: at(time), from_value: '', to_value: '', reason: '', level_user: null, ...extra,
+});
+const S2_LOGS = [
+  log(4, 'resolved', '11:25', ESTHER, { from_value: 'in_progress', to_value: 'resolved', reason: 'Replaced the washer and tested. No more dripping.' }),
+  log(3, 'status_changed', '10:40', ESTHER, { from_value: 'assigned', to_value: 'in_progress', reason: 'Started work' }),
+  log(2, 'assigned', '09:05', PETER, { to_value: 'Esther Wairimu', reason: 'Start with the kitchen, it is flooding' }),
+  log(1, 'created', '08:45', CAROLINE),
+];
+const S2_PHOTOS = [
+  { id: 1, original_name: 'before.jpg', mime_type: 'image/jpeg', stored_size: 1, url: photo('#78716c', '#a8a29e'), uploaded_by: CAROLINE, created_at: at('08:45'), stage: 'before' },
+  { id: 2, original_name: 'after.jpg', mime_type: 'image/jpeg', stored_size: 1, url: photo('#0e7490', '#67e8f9'), uploaded_by: ESTHER, created_at: at('11:25'), stage: 'after' },
+];
+
+export const S2: Handler[] = [shell(PETER, 3), (path, q) => {
+  if (path === `/tickets/${S2_JOB}/`) return S2_DETAIL;
+  if (path === `/tickets/${S2_JOB}/logs/`) return paged(S2_LOGS as unknown as Ticket[]);
+  if (path === `/tickets/${S2_JOB}/attachments/`) return S2_PHOTOS;
+  if (path === `/tickets/${S2_JOB}/comments/`) return paged([{ id: 1, author: ESTHER, body: 'Washer was worn through.', created_at: at('11:00') }] as unknown as Ticket[]);
+  if (path !== '/tickets/') return undefined;
+  if (q.get('search') === 'JC-NRB-00042') return paged(CARD_42_S2);
+  if (q.get('search') === 'JC-NRB-00051') return paged(ROWS_51);
+  // Counts and the figures' queues are S1's.
+  if (q.get('page_size') === '1' || q.get('page_size') === '100') return undefined;
+  return paged([...ROWS_42, ...ROWS_51]);
+}, hosTickets];
+/** The moment the panels are drawn: after the morning's work on JC-NRB-00042. */
+export const PANEL_NOW = new Date('2026-11-25T12:50:00+03:00').getTime();
+
 /** Signs `user` in from storage, freezes the clock, and answers every API call from `handlers`, in order. */
-export async function serve(page: Page, handlers: Handler[]) {
+export async function serve(page: Page, handlers: Handler[], now = NOW) {
   const user = handlers[0]('/auth/me/', new URLSearchParams()) as User;
-  await page.clock.install({ time: NOW });
+  await page.clock.install({ time: now });
   await page.addInitScript((u) => {
     localStorage.setItem('authToken', 'visual-fixture');
     localStorage.setItem('currentUser', JSON.stringify(u));

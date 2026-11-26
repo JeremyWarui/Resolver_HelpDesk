@@ -45,7 +45,7 @@ test('the trail records who assigned it, to whom', async ({ page }) => {
   await jobRows(page).filter({ hasText: ticketNo }).first().click();
 
   const sheet = page.getByRole('dialog').first();
-  await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toHaveText(/Assigned$/, { timeout: 20_000 });
+  await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Assigned', { timeout: 20_000 });
   await expect(sheet.getByText('Esther', { exact: false }).first()).toBeVisible();
 });
 
@@ -62,7 +62,7 @@ test('the assignee starts the work the HOS handed them', async ({ page }) => {
   );
   await sheet.getByRole('button', { name: 'Start work' }).click();
   expect((await started).status(), 'assigned must move to in progress').toBe(200);
-  await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toHaveText(/In Progress$/, {
+  await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Started', {
     timeout: 20_000,
   });
 });

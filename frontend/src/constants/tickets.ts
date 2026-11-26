@@ -71,6 +71,22 @@ export const VALID_NEXT_STATUS: Partial<Record<Ticket['status'], Ticket['status'
   pending: ['in_progress', 'resolved'],
 };
 
+/** Who is reading a job in the side panel: staff above the technician, the technician, or whoever raised it. */
+export type PanelViewer = 'supervisor' | 'technician' | 'requester';
+
+export type PanelTab = 'update' | 'activity' | 'comments' | 'photos';
+
+/**
+ * What the job panel shows each viewer: its tabs, in order, and who the second
+ * fact beside Where names. Update shows only while the viewer may move the job;
+ * a requester's Comments only at `REQUESTER_COMMENT_STATUSES`.
+ */
+export const PANEL: Record<PanelViewer, { tabs: PanelTab[]; fact: 'technician' | 'requester' }> = {
+  supervisor: { tabs: ['update', 'activity', 'comments', 'photos'], fact: 'technician' },
+  technician: { tabs: ['update', 'activity', 'comments', 'photos'], fact: 'requester' },
+  requester: { tabs: ['activity', 'comments', 'photos'], fact: 'technician' },
+};
+
 /** When the requester may read their ticket's comments. Mirrors
  *  `REQUESTER_COMMENT_STATUSES` in `apps/tickets/constants.py`. */
 export const REQUESTER_COMMENT_STATUSES: Ticket['status'][] = ['pending', 'resolved'];

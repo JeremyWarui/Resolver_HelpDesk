@@ -93,8 +93,9 @@ test('the technician claims it from its card, and one action carries it to in pr
   await mine.getByRole('button').first().click();
   const sheet = page.getByRole('dialog').first();
   await expect(sheet.getByRole('button', { name: 'Claim' })).toHaveCount(0);
-  await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toHaveText(/In Progress$/);
-  await expect(sheet.getByText('Esther', { exact: false }).first()).toBeVisible();
+  await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Started');
+  // Theirs now, so the panel offers them its Update tab.
+  await expect(sheet.getByRole('tab', { name: 'Update' })).toBeVisible();
 });
 
 test('the trail records both hops, not just the one the technician pressed', async ({ page }) => {
@@ -103,11 +104,13 @@ test('the trail records both hops, not just the one the technician pressed', asy
   await page.getByText(ticketNo, { exact: false }).first().click();
 
   const sheet = page.getByRole('dialog').first();
-  await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toHaveText(/In Progress$/, { timeout: 20_000 });
+  await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Started', { timeout: 20_000 });
   // open → assigned → in_progress, both logged, so the trail reads the same as
   // two moves made by hand.
-  await expect(sheet.getByText(/^· to Esther/).first()).toBeVisible();
-  await expect(sheet.getByText('Assigned → In Progress').first()).toBeVisible();
+  await sheet.getByRole('tab', { name: 'Activity' }).click();
+  const trail = sheet.getByRole('list', { name: 'Activity' });
+  await expect(trail.getByText(/assigned it to Esther/)).toBeVisible();
+  await expect(trail.getByText(/started work/)).toBeVisible();
 });
 
 test('a second claim on the same ticket loses, with a 409', async ({ page }) => {

@@ -141,14 +141,15 @@ export async function raiseTicket(
   return body.jobs[0];
 }
 
-/** As the technician, with the ticket's sheet open: resolve it with `note`. */
+/** As the technician, with the job's panel open on a job under way: resolve it with `note`. */
 export async function resolveFromSheet(page: Page, note: string): Promise<void> {
-  await page.getByRole('dialog').first().getByRole('button', { name: 'Update Status' }).click();
-  const modal = page.getByRole('dialog').filter({ hasText: 'Update ticket status' });
-  await modal.getByRole('button', { name: 'Resolved', exact: true }).click();
-  await modal.getByPlaceholder('Describe what was done or what changed…').fill(note);
-  await modal.getByRole('button', { name: 'Save update' }).click();
-  await expect(modal).toBeHidden();
+  const panel = page.getByRole('dialog').first();
+  await panel.getByRole('radio', { name: 'Resolve' }).click();
+  await panel.getByLabel('What was done').fill(note);
+  const saved = page.waitForResponse((r) => r.url().includes('/status/') && r.request().method() === 'POST');
+  await panel.getByRole('button', { name: /^Resolve( only)?$/ }).click();
+  expect((await saved).status(), 'in progress must move to resolved').toBe(200);
+  await expect(panel.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Resolved');
 }
 
 /** Where e2e/backend.mjs has Django write each email, one file per send. */

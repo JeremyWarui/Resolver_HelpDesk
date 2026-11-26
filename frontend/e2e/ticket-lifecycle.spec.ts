@@ -8,8 +8,8 @@ import { login, uniqueSuffix, USERS, PLUMBING, NRB_OFFICE_BLOCK, API, authHeader
 // Worth driving in a browser rather than trusting types, because every step
 // here is a place where the frontend and backend agree only by convention:
 // the wizard posts a `location` shape the create serializer validates,
-// claim depends on `open` implying unassigned, and the status modal's
-// `VALID_NEXT_STATUS` is a hand-maintained mirror of `ALLOWED` in lifecycle.py.
+// claim depends on `open` implying unassigned, and the Update tab's moves come
+// from `VALID_NEXT_STATUS`, a hand-maintained mirror of `ALLOWED` in lifecycle.py.
 //
 // Serial: each step needs the ticket the previous one left behind. Tickets are
 // append-only (TicketLog is immutable), so this leaves its ticket in place —
@@ -122,7 +122,8 @@ test('the ticket reaches the plumbing technician at that campus', async ({ page 
   await expect(sheet.getByText(DESCRIPTION)).toBeVisible();
   await expect(sheet.getByRole('button', { name: 'Claim' })).toBeVisible();
   // The photo the requester attached reaches the person doing the work.
-  await expect(sheet.getByText(EVIDENCE_NAME)).toBeVisible();
+  await sheet.getByRole('tab', { name: /^Photos/ }).click();
+  await expect(sheet.getByRole('img', { name: EVIDENCE_NAME })).toBeVisible();
 });
 
 test('claiming drives it from open straight to in progress', async ({ page }) => {
@@ -136,9 +137,10 @@ test('claiming drives it from open straight to in progress', async ({ page }) =>
   await sheet.getByRole('button', { name: 'Claim' }).click();
 
   await expect(sheet.getByRole('button', { name: 'Claim' })).toBeHidden();
-  await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toHaveText(/In Progress$/);
+  await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Started');
 
-  // The assignee logs what they found.
+  // The assignee logs what they found, from the box under the Comments tab.
+  await sheet.getByRole('tab', { name: /^Comments/ }).click();
   await sheet.getByPlaceholder('Add a comment…').fill(COMMENT);
   await sheet.getByRole('button', { name: 'Send' }).click();
   await expect(sheet.getByText(COMMENT)).toBeVisible();
@@ -149,9 +151,9 @@ test('while it is in progress the requester sees the trail but not the comments'
   await openTicket(page);
 
   const sheet = page.getByRole('dialog');
-  await expect(sheet.getByText('Activity')).toBeVisible();
+  await expect(sheet.getByRole('list', { name: 'Activity' })).toBeVisible();
   await expect(sheet.getByText(COMMENT)).toHaveCount(0);
-  await expect(sheet.getByText('Notes from the maintenance team')).toHaveCount(0);
+  await expect(sheet.getByRole('tab', { name: /^Comments/ })).toHaveCount(0);
 });
 
 test('the assignee resolves it, and the requester sees it resolved', async ({ page }) => {
@@ -159,17 +161,14 @@ test('the assignee resolves it, and the requester sees it resolved', async ({ pa
   await openJob(page, 'Active');
 
   const sheet = page.getByRole('dialog');
-  await sheet.getByRole('button', { name: 'Update Status' }).click();
-
-  const modal = page.getByRole('dialog').filter({ hasText: 'Update ticket status' });
-  // The next statuses are radio cards, not a select. Only the transitions
-  // `VALID_NEXT_STATUS` allows are rendered, so this also asserts that in_progress →
+  // The moves are the Update tab's choices. Only the transitions
+  // `VALID_NEXT_STATUS` allows are offered, so this also asserts that in_progress →
   // resolved is offered at all.
-  await modal.getByRole('button', { name: 'Resolved', exact: true }).click();
-  await modal.getByPlaceholder('Describe what was done or what changed…')
-    .fill('Replaced the washer and tested the tap.');
-  await modal.getByRole('button', { name: 'Save update' }).click();
-  await expect(modal).toBeHidden();
+  await expect(sheet.getByRole('radio')).toHaveText(['Hold', 'Resolve', 'Escalate']);
+  await sheet.getByRole('radio', { name: 'Resolve' }).click();
+  await sheet.getByLabel('What was done').fill('Replaced the washer and tested the tap.');
+  await sheet.getByRole('button', { name: /^Resolve( only)?$/ }).click();
+  await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Resolved');
 
   // And the requester sees the result — the half that matters to them. Read it
   // off the list row rather than opening the ticket: resolved work waiting on
@@ -182,7 +181,7 @@ test('the assignee resolves it, and the requester sees it resolved', async ({ pa
   // Resolved, the requester can read what the technician wrote, but not reply.
   await row.getByText(ticketNo).click();
   const detail = page.getByRole('dialog');
-  await expect(detail.getByText('Notes from the maintenance team')).toBeVisible();
+  await detail.getByRole('tab', { name: /^Comments/ }).click();
   await expect(detail.getByText(COMMENT)).toBeVisible();
   await expect(detail.getByPlaceholder('Add a comment…')).toHaveCount(0);
   await page.keyboard.press('Escape');
