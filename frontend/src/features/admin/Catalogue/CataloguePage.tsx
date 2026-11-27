@@ -1,195 +1,165 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { handleDRFError } from '@/utils/handleDRFError';
-import { Plus, Wrench } from 'lucide-react';
-import { EmptyState } from '@/components/shared/feedback/EmptyState';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Card } from '@/components/ui/card';
-import * as catalogueService from '@/lib/api/catalogue';
-import type { ServiceItem, Trade } from '@/types';
-import { useTrades } from '@/hooks/useCatalogue';
-import { TradeForm } from './TradeForm';
-import { ItemForm } from './ItemForm';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SetupPage, type SetupChip } from '@/components/shared/data/SetupPage';
+import type { FigureColumn } from '@/components/shared/data/FigureTable';
+import { SideField, SideForm } from '@/components/shared/forms/SideForm';
+import { ActiveSwitch } from '@/components/shared/forms/ActiveSwitch';
 import { ConfirmDialog } from '@/components/shared/feedback/ConfirmDialog';
-import { RowActions } from '@/components/shared/data/RowActions';
+import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
+import { createServiceItem, createTrade, deleteServiceItem, deleteTrade, updateServiceItem, updateTrade } from '@/lib/api/catalogue';
+import { useTrades } from '@/hooks/useCatalogue';
+import { useSetupEdit } from '@/hooks/useSetupEdit';
+import { handleDRFError } from '@/utils/handleDRFError';
+import type { ServiceItem, Trade } from '@/types';
 
-type DeleteTarget = { type: 'trade' | 'item'; id: number; name: string };
+/** A fault reportable under a trade, or a trade itself, which the Trades chip lists. */
+type Row = { kind: 'item'; id: number; item: ServiceItem; trade: Trade } | { kind: 'trade'; id: number; trade: Trade };
+
+const status = (active: boolean) => (active ? <span className="font-semibold text-tone-green">Active</span> : <span className="text-text-muted">Retired</span>);
+
+const COLUMNS: FigureColumn<Row>[] = [
+  { header: 'Name', track: 'minmax(0,1.6fr)', cell: (r) => <span className="block truncate font-semibold">{r.kind === 'item' ? r.item.name : r.trade.name}</span> },
+  {
+    header: 'Trade', track: 'minmax(0,1fr)', cell: (r) => (r.kind === 'item'
+      ? <TradeBadge code={r.trade.code} name={r.trade.name} />
+      : <span className="text-text-muted">{r.trade.items?.length ?? 0} items · code {r.trade.code}</span>),
+  },
+  { header: 'Status', track: '100px', cell: (r) => status(r.kind === 'item' ? r.item.is_active : r.trade.is_active) },
+];
 
 /**
- * The service catalogue: trades, and the faults reportable under each.
- *
- * Two levels, because that is what routing needs — the service item decides
- * the trade and the requester decides the campus.
+ * The service catalogue (A3's pattern): the faults a requester can report,
+ * each under the trade it routes to, and the trades under their own chip.
+ * Retiring takes one out of the catalogue; deleting works only for one never
+ * raised against, since a ticket keeps its service item.
  */
 export default function CataloguePage() {
-  // null = closed. The forms mount only while open, so their state resets
-  // naturally between opens.
-  const [tradeForm, setTradeForm] = useState<{ editing: Trade | null } | null>(null);
-  const [itemForm, setItemForm] = useState<{ editing: ServiceItem | null; tradeId?: number } | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
-  const [deleting, setDeleting] = useState(false);
-
   const { trades, loading, invalidate } = useTrades();
+  const { kind } = useSetupEdit();
+  const rows: Row[] | null = loading ? null : [
+    ...trades.flatMap((trade) => (trade.items ?? []).map((item) => ({ kind: 'item' as const, id: item.id, item, trade }))),
+    // A trade's id is below zero, so it never meets an item's in the address.
+    ...trades.map((trade) => ({ kind: 'trade' as const, id: -trade.id, trade })),
+  ];
+  const chips: SetupChip<Row>[] = [
+    { key: 'all', label: 'All items', match: (r) => r.kind === 'item' },
+    ...trades.map((t) => ({ key: `trade:${t.id}`, label: t.name, match: (r: Row) => r.kind === 'item' && r.trade.id === t.id })),
+    { key: 'trades', label: 'Trades', match: (r) => r.kind === 'trade' },
+    { key: 'retired', label: 'Retired', match: (r) => !(r.kind === 'item' ? r.item.is_active : r.trade.is_active) },
+  ];
+  return (
+    <SetupPage
+      label="Service catalogue"
+      rows={rows}
+      rowKey={(r) => r.id}
+      chips={chips}
+      search={{ label: 'Search the catalogue', placeholder: 'Search items or trades', text: (r) => (r.kind === 'item' ? `${r.item.name} ${r.trade.name}` : r.trade.name) }}
+      columns={COLUMNS}
+      empty={{ title: 'Nothing in the catalogue', body: 'Trades and the faults under them show here.' }}
+      form={(row, close) => (row?.kind === 'trade' || (!row && kind === 'trade')
+        ? <TradeForm trade={row?.kind === 'trade' ? row.trade : null} onSaved={invalidate} onClose={close} />
+        : <ItemForm item={row?.kind === 'item' ? row.item : null} trades={trades} onSaved={invalidate} onClose={close} />)}
+    />
+  );
+}
 
-  const handleDelete = async () => {
-    if (!deleteTarget || deleting) return;
-    setDeleting(true);
+/** Delete, behind its confirm; refused for one ever raised against. */
+function useDelete(name: string, run: () => Promise<unknown>, after: () => void) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const button = <Button type="button" variant="ghost" className="text-tone-red" onClick={() => setConfirming(true)}>Delete</Button>;
+  const dialog = (
+    <ConfirmDialog open={confirming} onOpenChange={setConfirming} title={`Delete ${name}?`}
+      description="Only something never raised against can be deleted; retire it otherwise." confirmLabel="Delete" variant="destructive" loading={busy}
+      onConfirm={async () => {
+        setBusy(true);
+        try {
+          await run();
+          toast.success(`${name} deleted`);
+          after();
+        } catch (error) {
+          handleDRFError(error, { fallbackMessage: 'It could not be deleted. Retire it instead.' });
+        } finally {
+          setBusy(false);
+          setConfirming(false);
+        }
+      }} />
+  );
+  return { button, dialog };
+}
+
+function ItemForm({ item, trades, onSaved, onClose }: { item: ServiceItem | null; trades: Trade[]; onSaved: () => void; onClose: () => void }) {
+  const [name, setName] = useState(item?.name ?? '');
+  const [trade, setTrade] = useState(item ? String(item.trade) : '');
+  const [active, setActive] = useState(item?.is_active ?? true);
+  const [saving, setSaving] = useState(false);
+  const done = () => { onSaved(); onClose(); };
+  const del = useDelete(item?.name ?? '', () => deleteServiceItem(item!.id), done);
+
+  async function save() {
+    if (!name.trim() || !trade) return toast.error('An item needs a name and a trade');
+    setSaving(true);
     try {
-      if (deleteTarget.type === 'trade') {
-        await catalogueService.deleteTrade(deleteTarget.id);
-        toast.success('Trade deleted');
-      } else {
-        await catalogueService.deleteServiceItem(deleteTarget.id);
-        toast.success('Service item deleted');
-      }
-      setDeleteTarget(null);
-      invalidate();
+      const payload = { name: name.trim(), trade: Number(trade), is_active: active };
+      if (item) await updateServiceItem(item.id, payload);
+      else await createServiceItem(payload);
+      toast.success(item ? 'Saved' : `${name.trim()} added`);
+      done();
     } catch (error) {
-      // 409: Ticket.service_item is PROTECT, so anything ever raised against stays.
-      handleDRFError(error, { fallbackMessage: 'Could not delete it. Please try again.' });
+      handleDRFError(error, { fallbackMessage: 'The item could not be saved' });
     } finally {
-      setDeleting(false);
+      setSaving(false);
     }
-  };
-
-  if (loading) {
-    return (
-      <div className="p-6 space-y-4">
-        <Skeleton className="h-8 w-64" />
-        <Skeleton className="h-96 w-full" />
-      </div>
-    );
   }
 
   return (
-    <div className="p-6 space-y-4">
-      <Card className="overflow-hidden">
-        <div className="flex items-center justify-between px-6 pt-5 pb-3">
-          <div>
-            <p className="text-sm font-semibold text-gray-700">Trades</p>
-            <p className="text-xs text-gray-400 mt-0.5">
-              A trade groups the services one set of technicians handles. The service
-              item a requester picks is what routes their ticket.
-            </p>
-          </div>
-          <Button size="sm" onClick={() => setTradeForm({ editing: null })} className="gap-1.5">
-            <Plus className="h-3.5 w-3.5" />
-            New Trade
-          </Button>
-        </div>
+    <SideForm title={item?.name ?? 'New item'} saving={saving} submitLabel={item ? 'Save changes' : 'Add item'} aside={item && del.button} onSubmit={save} onClose={onClose}>
+      <SideField label="Trade" htmlFor="item-trade">
+        <Select value={trade} onValueChange={setTrade}>
+          <SelectTrigger id="item-trade" className="h-9 w-full"><SelectValue placeholder="Pick a trade" /></SelectTrigger>
+          <SelectContent>{trades.map((t) => <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>)}</SelectContent>
+        </Select>
+      </SideField>
+      <SideField label="Name" htmlFor="item-name"><Input id="item-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Leaking tap or pipe" className="h-9" /></SideField>
+      <ActiveSwitch value={active} onChange={setActive} help="Turn off to retire it: requesters stop seeing it, and jobs raised against it keep it." />
+      {item && del.dialog}
+    </SideForm>
+  );
+}
 
-        <div className="px-6 pb-6">
-          {trades.length === 0 ? (
-            <EmptyState kind="empty" icon={Wrench} title="No trades yet" body="Add the first trade: Carpentry, Plumbing, Electrical." />
-          ) : (
-            <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3 items-start">
-              {trades.map(trade => {
-                const items: ServiceItem[] = trade.items ?? [];
-                return (
-                  <section
-                    key={trade.id}
-                    aria-label={trade.name}
-                    className="rounded-xl border border-gray-200 bg-white overflow-hidden hover:border-gray-300 transition-colors"
-                  >
-                    <div className="flex items-center justify-between gap-3 px-4 py-3 bg-gray-50/70 border-b border-gray-100">
-                      <div className="flex items-center gap-2 flex-wrap min-w-0">
-                        <h3 className="font-semibold text-sm text-gray-900">{trade.name}</h3>
-                        <span className="text-[11px] font-mono text-gray-500 bg-white border border-gray-200 rounded px-1.5 py-0.5">
-                          {trade.code}
-                        </span>
-                        {!trade.is_active && (
-                          <Badge variant="secondary" className="text-xs text-orange-600 bg-orange-50 border-orange-200">
-                            Retired
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1 flex-shrink-0">
-                        <span className="text-xs text-gray-500 tabular-nums mr-1">
-                          {items.length} {items.length === 1 ? 'item' : 'items'}
-                        </span>
-                        <RowActions name={trade.name} onEdit={() => setTradeForm({ editing: trade })} onDelete={() => setDeleteTarget({ type: 'trade', id: trade.id, name: trade.name })} />
-                      </div>
-                    </div>
+function TradeForm({ trade, onSaved, onClose }: { trade: Trade | null; onSaved: () => void; onClose: () => void }) {
+  const [name, setName] = useState(trade?.name ?? '');
+  const [code, setCode] = useState(trade?.code ?? '');
+  const [active, setActive] = useState(trade?.is_active ?? true);
+  const [saving, setSaving] = useState(false);
+  const done = () => { onSaved(); onClose(); };
+  const del = useDelete(trade?.name ?? '', () => deleteTrade(trade!.id), done);
 
-                    {items.length > 0 ? (
-                      <ul className="divide-y divide-gray-100">
-                        {items.map(item => (
-                          <li key={item.id} className="flex items-center justify-between gap-3 px-4 py-2 hover:bg-gray-50 transition-colors">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="text-sm text-gray-800 truncate">{item.name}</span>
-                              {!item.is_active && (
-                                <Badge variant="secondary" className="text-[10px] text-orange-600 bg-orange-50 border-orange-200">
-                                  Retired
-                                </Badge>
-                              )}
-                            </div>
-                            <div className="flex gap-0.5 flex-shrink-0">
-                              <RowActions name={item.name} onEdit={() => setItemForm({ editing: item, tradeId: trade.id })} onDelete={() => setDeleteTarget({ type: 'item', id: item.id, name: item.name })} />
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-xs text-gray-400 italic px-4 py-3">
-                        No service items yet. Add the faults a requester can report under this trade.
-                      </p>
-                    )}
+  async function save() {
+    if (!name.trim() || !code.trim()) return toast.error('A trade needs a name and a code');
+    setSaving(true);
+    try {
+      const payload = { name: name.trim(), code: code.trim().toUpperCase(), is_active: active };
+      if (trade) await updateTrade(trade.id, payload);
+      else await createTrade(payload);
+      toast.success(trade ? 'Saved' : `${name.trim()} added`);
+      done();
+    } catch (error) {
+      handleDRFError(error, { fallbackMessage: 'The trade could not be saved' });
+    } finally {
+      setSaving(false);
+    }
+  }
 
-                    <div className="px-3 py-2 border-t border-gray-100">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`Add Service Item to ${trade.name}`}
-                        onClick={() => setItemForm({ editing: null, tradeId: trade.id })}
-                        className="w-full justify-start text-xs gap-1.5 text-gray-600 hover:text-gray-900"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        Add service item
-                      </Button>
-                    </div>
-                  </section>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </Card>
-
-      {tradeForm && (
-        <TradeForm
-          editing={tradeForm.editing}
-          onSaved={() => { setTradeForm(null); invalidate(); }}
-          onClose={() => setTradeForm(null)}
-        />
-      )}
-
-      {itemForm && (
-        <ItemForm
-          tradeId={itemForm.tradeId}
-          trades={trades}
-          editing={itemForm.editing}
-          onSaved={() => { setItemForm(null); invalidate(); }}
-          onClose={() => setItemForm(null)}
-        />
-      )}
-
-      <ConfirmDialog
-        open={!!deleteTarget}
-        title={`Delete ${deleteTarget?.type === 'trade' ? 'trade' : 'service item'}?`}
-        description={
-          <>
-            Delete <span className="font-medium text-gray-900">{deleteTarget?.name}</span>?
-            Anything tickets have been raised against cannot be deleted — retire it instead.
-          </>
-        }
-        onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}
-        onConfirm={handleDelete}
-        loading={deleting}
-        confirmLabel="Delete"
-        variant="destructive"
-      />
-    </div>
+  return (
+    <SideForm title={trade?.name ?? 'New trade'} saving={saving} submitLabel={trade ? 'Save changes' : 'Add trade'} aside={trade && del.button} onSubmit={save} onClose={onClose}>
+      <SideField label="Name" htmlFor="trade-name"><Input id="trade-name" value={name} onChange={(e) => setName(e.target.value)} className="h-9" /></SideField>
+      <SideField label="Code" htmlFor="trade-code"><Input id="trade-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. PLUMB" className="h-9" /></SideField>
+      <ActiveSwitch value={active} onChange={setActive} help="Turn off to retire it and every item under it from the catalogue." />
+      {trade && del.dialog}
+    </SideForm>
   );
 }

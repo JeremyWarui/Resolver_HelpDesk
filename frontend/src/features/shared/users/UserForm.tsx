@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SideField, SideForm } from '@/components/shared/forms/SideForm';
+import { ActiveSwitch } from '@/components/shared/forms/ActiveSwitch';
 import { Initials } from '@/components/shared/data/Initials';
 import { CampusSelect } from '@/components/shared/forms/CampusSelect';
 import { createRoleAssignment, createUser, deactivateUser, getRoleAssignments, reactivateUser, updateUser } from '@/lib/api/users';
@@ -141,18 +142,7 @@ export function UserForm({ user, lockRole, preset, colour, onClose }: {
             </div>
           )}
 
-          {user && (
-            <div className="flex items-center gap-3 rounded-[10px] bg-row-group px-3.5 py-3">
-              <span className="flex flex-1 flex-col">
-                <span className="text-ui font-semibold">Active</span>
-                <span className="text-xs text-text-muted">Turn off to stop sign-in. Their open jobs stay assigned.</span>
-              </span>
-              <button type="button" role="switch" aria-checked={active} aria-label="Active" onClick={() => setActive(!active)}
-                className={cn('relative h-5 w-9 shrink-0 rounded-full transition-colors', active ? 'bg-tone-green' : 'bg-chip-border')}>
-                <span className={cn('absolute top-0.5 size-4 rounded-full bg-white transition-all', active ? 'right-0.5' : 'left-0.5')} />
-              </button>
-            </div>
-          )}
+          {user && <ActiveSwitch value={active} onChange={setActive} help="Turn off to stop sign-in. Their open jobs stay assigned." />}
     </SideForm>
   );
 }

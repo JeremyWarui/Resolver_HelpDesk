@@ -13,9 +13,9 @@ export interface SetupChip<T> {
 }
 
 /** A setup page's Add button, for the page header. */
-export function SetupAdd({ label }: { label: string }) {
+export function SetupAdd({ label, kind, quiet = false }: { label: string; kind?: string; quiet?: boolean }) {
   const { open } = useSetupEdit();
-  return <Button className="h-9 gap-1.5" onClick={() => open('new')}><Plus className="size-3.75" />{label}</Button>;
+  return <Button variant={quiet ? 'outline' : 'default'} className="h-9 gap-1.5" onClick={() => open('new', kind)}><Plus className="size-3.75" />{label}</Button>;
 }
 
 /**

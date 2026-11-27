@@ -89,7 +89,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     technicians: { page: <TechniciansPage />, actions: <SetupAdd label="Add technician" /> },
     facilities: { page: <FacilitiesPage />, actions: <SetupAdd label="Add facility" /> },
     campuses: { page: <CampusesPage />, actions: <SetupAdd label="Add campus" /> },
-    inventory: <CataloguePage />,
+    inventory: { page: <CataloguePage />, actions: <span className="flex gap-2"><SetupAdd label="Add trade" kind="trade" quiet /><SetupAdd label="Add item" /></span> },
     users: { page: <UsersPage />, subtitle: <UsersLine />, actions: <SetupAdd label="Add user" /> },
     'sla-rules': <SLARulesPage />,
     'system-feedback': <SystemFeedbackPage />,
