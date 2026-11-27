@@ -8,9 +8,11 @@ import { NewRequestSheet, type RequestStart } from '@/components/shared/request/
 import { useAuthStore } from '@/stores/authStore';
 import { DataTable } from '@/components/shared/data/DataTable';
 import { ROLE_NAV, sectionFromPath, sectionHref } from '@/constants/roleNav';
-import { EVERY_CAMPUS_ROLES, ROLE_BASE } from '@/constants/roles';
+import { EVERY_CAMPUS_ROLES, ROLE_BASE, SCOPE_SUBTITLE } from '@/constants/roles';
 import AdminDashboard from '@/features/admin/AdminDashboard';
 import Dashboard from '@/features/shared/Dashboard';
+import ReportsPage, { ReportsActions, ReportsLine } from '@/features/shared/ReportsPage';
+import TechnicianReportsPage, { TechnicianReportsActions } from '@/features/technician/TechnicianReportsPage';
 import { MyJobsLine } from '@/features/technician/MyJobsLine';
 import UserDashboard from '@/features/user/UserDashboard';
 import MyTicketsPage from '@/features/user/MyTicketsPage';
@@ -19,7 +21,6 @@ import JobCardView from '@/features/shared/JobCardView';
 import type { UserRole } from '@/types';
 
 const RoleTicketsPage = lazy(() => import('@/features/shared/RoleTicketsPage'));
-const OverviewReportsPage = lazy(() => import('@/features/shared/OverviewReportsPage'));
 const TechniciansPage = lazy(() => import('@/features/shared/Technicians/TechniciansPage'));
 const FacilitiesPage = lazy(() => import('@/features/shared/Facilities/FacilitiesPage'));
 const CampusesPage = lazy(() => import('@/features/admin/CampusesPage'));
@@ -30,7 +31,6 @@ const SystemFeedbackPage = lazy(() => import('@/features/admin/SystemFeedbackPag
 const PendingWorkView = lazy(() => import('@/features/shared/PendingWorkView'));
 const EscalatedWorkView = lazy(() => import('@/features/shared/EscalatedWorkView'));
 const RatingsPage = lazy(() => import('@/features/shared/RatingsPage'));
-const TechnicianReportsPage = lazy(() => import('@/features/technician/TechnicianReportsPage'));
 // Development only, so the production build never contains it.
 const StatesPage = import.meta.env.DEV ? lazy(() => import('@/app/dev/StatesPage')) : () => null;
 const BulkResultPage = import.meta.env.DEV ? lazy(() => import('@/app/dev/BulkResultPage')) : () => null;
@@ -51,7 +51,7 @@ interface SectionCtx {
 }
 
 /** A page with a header of its own: a line under the title, or a title other than its section's name. */
-interface OwnHeader { page: ReactNode; title?: string; subtitle?: ReactNode }
+interface OwnHeader { page: ReactNode; title?: string; subtitle?: ReactNode; actions?: ReactNode }
 
 type Section = ReactNode | OwnHeader;
 
@@ -61,6 +61,9 @@ type SupervisorRole = 'hos' | 'hod';
 
 /** The dashboard of the manager, the HOD and the HOS, saying what it covers. */
 const dashboardPage = (covers: string): OwnHeader => ({ page: <Dashboard />, subtitle: `${covers} · last seven days against the seven before` });
+
+/** The Reports page of the admin, manager, HOD and HOS, its period and downloads in the header. */
+const reportsPage = (covers: string): OwnHeader => ({ page: <ReportsPage />, subtitle: <ReportsLine where={covers} />, actions: <ReportsActions /> });
 
 /** The Ratings page under a role's Feedback item, saying what it covers. */
 const ratings = (covers: string): OwnHeader => ({ page: <RatingsPage />, title: 'Ratings', subtitle: `${covers} · last 90 days` });
@@ -81,7 +84,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     return {
     dashboard: <AdminDashboard onNavigate={onNavigate} />,
     tickets: { page: <RoleTicketsPage onTicketSelect={onTicketSelect} />, subtitle: scope },
-    reports: <OverviewReportsPage role="admin" />,
+    reports: reportsPage(ctx.where),
     technicians: <TechniciansPage />,
     facilities: <FacilitiesPage />,
     campuses: <CampusesPage />,
@@ -101,7 +104,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     return {
     dashboard: dashboardPage(ctx.where),
     tickets: { page: <RoleTicketsPage view="campusTickets" />, subtitle: scope },
-    reports: <OverviewReportsPage role="manager" />,
+    reports: reportsPage(ctx.where),
     technicians: <TechniciansPage manage={false} />,
     facilities: <FacilitiesPage manage={false} />,
     campuses: <CampusesPage manage={false} />,
@@ -135,7 +138,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
       ),
       subtitle: 'Everything in your trades at your campus, whoever has it',
     },
-    reports: <TechnicianReportsPage />,
+    reports: { page: <TechnicianReportsPage />, subtitle: SCOPE_SUBTITLE.technician, actions: <TechnicianReportsActions /> },
     feedback: ratings('Your jobs'),
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
     myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
@@ -166,7 +169,7 @@ function supervisor(role: SupervisorRole, ctx: SectionCtx): Record<string, Secti
     escalated: <EscalatedWorkView role={role} onTicketSelect={onTicketSelect} />,
     technicians: <TechniciansPage manage={false} />,
     facilities: <FacilitiesPage manage={false} />,
-    reports: <OverviewReportsPage role={role} />,
+    reports: reportsPage(ctx.where),
     feedback: ratings(ctx.where),
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
     myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
@@ -245,7 +248,7 @@ export function RoleSections({ role }: { role: UserRole }) {
   const own = hasOwnHeader(section) ? section : null;
 
   return (
-    <AppShell title={own?.title} subtitle={own?.subtitle}>
+    <AppShell title={own?.title} subtitle={own?.subtitle} actions={own?.actions}>
       <Suspense fallback={<SkeletonRows label="Loading…" />}>{own ? own.page : (section as ReactNode)}</Suspense>
 
       {openJob != null && (

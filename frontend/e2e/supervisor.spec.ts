@@ -11,7 +11,6 @@ interface Dashboard {
   open_work: (Row & { waiting: number; with_technician: number; on_hold: number })[];
 }
 interface Overview {
-  technicians: (Row & { total: number; open_now: number })[];
   trades: (Row & { total: number })[];
 }
 
@@ -42,35 +41,18 @@ for (const role of ['hos', 'hod'] as const) {
 }
 
 for (const role of ['hos', 'hod'] as const) {
-  test(`${role}: Reports follows the manager's layout, with technicians and trades side by side`, async ({ page }) => {
+  test(`${role}: Reports reads their campus by section, with no campus picker`, async ({ page }) => {
     await login(page, USERS[role]);
     await page.getByRole('link', { name: 'Reports', exact: true }).click();
     await expect(page.locator('header h1')).toHaveText('Reports');
-    const data = await get<Overview>(page, 'overview/?days=30&bucket=day');
+    const data = await get<Overview>(page, 'overview/?days=30&bucket=week');
 
-    const sections = await page.locator('[aria-label]').evaluateAll((els) =>
-      els.map((e) => e.getAttribute('aria-label')).filter((l) =>
-        ['Needs your attention', 'Facility Health', 'Technicians', 'Trades'].includes(l!)));
-    expect(sections).toEqual(['Needs your attention', 'Facility Health', 'Technicians', 'Trades']);
-
-    const people = page.getByLabel('Technicians', { exact: true });
-    const trades = page.getByLabel('Trades', { exact: true });
-    await expect(people.getByRole('row')).toHaveCount(data.technicians.length + 1);
-    for (const t of data.technicians) {
-      await expect(people.getByRole('row', { name: new RegExp(`^${t.label}`) }))
-        .toHaveText(new RegExp(`^${t.label}\\s*${t.total}\\s*${t.open_now}`));
-    }
+    const sections = page.getByRole('table', { name: 'By section' });
+    await expect(sections.getByRole('row')).toHaveCount(data.trades.length + 1);
     for (const t of data.trades) {
-      await expect(trades.getByRole('row', { name: new RegExp(`^${t.label}`) })).toContainText(String(t.total));
+      await expect(sections.getByRole('row', { name: new RegExp(`^${t.label}`) })).toContainText(String(t.total));
     }
-    // One row on a computer screen.
-    const [a, b] = [await people.boundingBox(), await trades.boundingBox()];
-    expect(Math.abs(a!.y - b!.y)).toBeLessThan(2);
-
-    // No campus picker and no campus sections: their scope is one campus.
+    // Their scope is one campus: nothing to pick between.
     await expect(page.getByRole('combobox', { name: 'Campus' })).toHaveCount(0);
-    for (const gone of ['Campuses', 'Trades by campus', 'Service Health', 'Technician Performance']) {
-      await expect(page.getByText(gone, { exact: true })).toHaveCount(0);
-    }
   });
 }

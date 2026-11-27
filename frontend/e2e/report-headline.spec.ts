@@ -13,19 +13,18 @@ async function figures(page: Page, path: string): Promise<{ now: Figures; before
   return { now: body.current, before: body.previous, held };
 }
 
-function card(page: Page, title: string) {
-  return page.getByText(title, { exact: true }).first().locator('xpath=ancestor::div[contains(@class,"rounded")][1]');
-}
+const card = (page: Page, title: string) => page.getByRole('group', { name: title, exact: true });
 
 async function expectHeadline(page: Page, path: string) {
   await page.getByRole('link', { name: 'Reports', exact: true }).click();
   await expect(page.locator('header h1')).toHaveText('Reports');
   const { now, before, held } = await figures(page, path);
 
-  await expect(card(page, 'Raised')).toContainText(`${now.total}${before.total} the period before`);
-  await expect(card(page, 'Resolved')).toContainText(`${now.settled}${before.settled} the period before`);
-  await expect(card(page, 'On hold now')).toContainText(`${held}Paused right now`);
-  await expect(card(page, 'Resolved on time')).toContainText(now.resolution_sla_pct == null ? '—' : `${now.resolution_sla_pct}%`);
+  // The default period is this month, so each figure is set against the month before.
+  await expect(card(page, 'Raised')).toContainText(`${now.total}${before.total} the month before`);
+  await expect(card(page, 'Resolved')).toContainText(`${now.settled}${before.settled} the month before`);
+  await expect(card(page, 'On hold now')).toContainText(`${held}paused right now`);
+  await expect(card(page, 'On time')).toContainText(now.resolution_sla_pct == null ? '—' : `${now.resolution_sla_pct}%`);
   await expect(card(page, 'Time to resolve')).toBeVisible();
   await expect(card(page, 'Rating')).toContainText(`${now.rating_count} ratings`);
   for (const gone of ['Open right now', 'Total Tickets', 'Avg Resolution', 'Resolution SLA', 'Response SLA']) {
@@ -33,7 +32,7 @@ async function expectHeadline(page: Page, path: string) {
   }
 }
 
-test('the manager reads Raised, Resolved, On hold now, Resolved on time, Time to resolve and Rating', async ({ page }) => {
+test('the manager reads Raised, Resolved, On hold now, On time, Time to resolve and Rating', async ({ page }) => {
   await login(page, USERS.manager);
   await expectHeadline(page, '/analytics/overview/');
 });

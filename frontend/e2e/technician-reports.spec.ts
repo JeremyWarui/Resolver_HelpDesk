@@ -33,7 +33,7 @@ test('My Reports covers the technician’s own jobs', async ({ page }) => {
   await expect(card('Active now')).toHaveText(new RegExp(`^Active now${totals.open_backlog}\\D`));
   await expect(card('Jobs finished')).toHaveText(new RegExp(`^Jobs finished${totals.settled}\\D`));
 
-  // On a wide screen the trend and the status pie share a row.
+  // On a wide screen the trend and the jobs by status share a row.
   const charts = page.getByTestId('report-charts').locator(':scope > *');
   const [trend, pie] = [await charts.nth(0).boundingBox(), await charts.nth(1).boundingBox()];
   expect(trend!.y).toBe(pie!.y);

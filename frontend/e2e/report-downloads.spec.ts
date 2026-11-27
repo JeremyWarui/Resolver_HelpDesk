@@ -54,7 +54,7 @@ test('a financial year or quarter names the report and its files', async ({ page
   await login(page, USERS.hos);
   await openReports(page);
 
-  await page.getByRole('button', { name: 'This Month' }).click();
+  await page.getByRole('button', { name: 'This month' }).click();
   await page.getByRole('menuitem', { name: 'Whole year' }).first().click();
   await expect(page.getByRole('button', { name: /^FY \d{4}\/\d{2}$/ })).toBeVisible();
   expect((await download(page, 'Excel')).name).toMatch(/^helpdesk-report-nairobi-campus-fy\d{4}-\d{2}\.xlsx$/);
@@ -71,7 +71,7 @@ test('a technician reads their own work over a financial quarter', async ({ page
   await login(page, USERS.technicianOtherTrade);
   await openReports(page, 'My Reports');
 
-  await page.getByRole('button', { name: 'This Month' }).click();
+  await page.getByRole('button', { name: 'This month' }).click();
   await page.getByRole('menuitem', { name: /^Quarter \d$/ }).first().click();
   expect((await download(page, 'PDF')).name).toMatch(/-fy\d{4}-\d{2}-q\d\.pdf$/);
 });

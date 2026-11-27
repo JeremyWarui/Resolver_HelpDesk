@@ -22,8 +22,8 @@ export default function RangeSelector({ value, onChange, fiscal = false }: Props
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm">
-          {periodLabel(value)} <ChevronDown className="ml-1 h-3 w-3" />
+        <Button variant="outline" className="h-8 gap-1.5 px-3 text-ui font-semibold">
+          {periodLabel(value)} <ChevronDown className="size-3.5" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-[70vh] overflow-y-auto">

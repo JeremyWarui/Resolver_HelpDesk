@@ -8,10 +8,10 @@ export type RangeKey = 'day' | 'week' | 'month' | 'quarter' | 'year';
 /** The windows a report may be read over, and how finely each one is cut. */
 export const RANGES: Record<RangeKey, { label: string; days: number; bucket: Bucket }> = {
   day: { label: 'Today', days: 1, bucket: 'day' },
-  week: { label: 'This Week', days: 7, bucket: 'day' },
-  month: { label: 'This Month', days: 30, bucket: 'day' },
-  quarter: { label: 'This Quarter', days: 90, bucket: 'week' },
-  year: { label: 'This Year', days: 365, bucket: 'month' },
+  week: { label: 'This week', days: 7, bucket: 'day' },
+  month: { label: 'This month', days: 30, bucket: 'week' },
+  quarter: { label: 'This quarter', days: 90, bucket: 'week' },
+  year: { label: 'This year', days: 365, bucket: 'month' },
 };
 
 export const RANGE_KEYS = Object.keys(RANGES) as RangeKey[];
@@ -83,6 +83,24 @@ export function periodParams(period: ReportPeriod): { days?: number; fy?: number
     ...(period.quarter ? { quarter: period.quarter } : {}),
     bucket: period.quarter ? 'week' : 'month',
   };
+}
+
+/** What a figure is set against: "the month before", "the quarter before". */
+export function periodBefore(period: ReportPeriod): string {
+  if (period.kind === 'fiscal') return period.quarter ? 'the quarter before' : 'the year before';
+  return `the ${period.key === 'day' ? 'day' : period.key} before`;
+}
+
+/** A period as the address holds it: "month", "fy2026", "fy2026q1". */
+export function periodKey(period: ReportPeriod): string {
+  return period.kind === 'range' ? period.key : `fy${period.fy}${period.quarter ? `q${period.quarter}` : ''}`;
+}
+
+/** The period an address names, or the default when it names none it knows. */
+export function periodFromKey(key: string | null): ReportPeriod {
+  if (key && key in RANGES) return { kind: 'range', key: key as RangeKey };
+  const fiscal = key?.match(/^fy(\d{4})(?:q([1-4]))?$/);
+  return fiscal ? { kind: 'fiscal', fy: Number(fiscal[1]), quarter: fiscal[2] ? Number(fiscal[2]) : null } : DEFAULT_PERIOD;
 }
 
 export function samePeriod(a: ReportPeriod, b: ReportPeriod): boolean {

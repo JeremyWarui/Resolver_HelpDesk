@@ -483,3 +483,27 @@ export const A4: Handler[] = [shell(WANJIKU, 3), (path, q) => {
   return paged(A4_ROWS);
 }];
 
+// ── Wanjiku's Reports for this month (A2) ──
+
+const A2_OVERVIEW = {
+  range: { from: ago(60 * 24 * 30), to: ago(0) }, campus: null, target_pct: 60,
+  current: { total: 333, settled: 279, resolution_sla_pct: 72.4, resolution_seconds_avg: hm(32, 28), rating_avg: 4.1, rating_count: 177 },
+  previous: { total: 78, settled: 78, resolution_sla_pct: 61.5, resolution_seconds_avg: hm(36, 29) },
+  insights: [
+    { kind: 'campus', text: 'Embu resolved 52.9% on time, the lowest of 5 campuses, down from 73.3%.' },
+    { kind: 'staffing', text: 'Baringo has no masonry technician and 3 open masonry jobs.' },
+    { kind: 'facility', text: 'Staff Quarters, Matuga: ceiling board repair 3 times this month.' },
+    { kind: 'escalated', text: 'Baringo has 6 jobs with the HOD, the most of any campus.' },
+  ],
+  facilities: [],
+  trades: ([['Plumbing', 96, 88, 78.1, 4.4], ['Electrical', 81, 70, 74, 4.3], ['Carpentry', 62, 49, 69.4, 4.1], ['Masonry', 48, 34, 54.2, 3.9], ['Painting', 46, 38, 73.9, 4.2]] as const)
+    .map(([label, total, settled, sla, rating], key) => ({ key, label, total, settled, resolution_sla_pct: sla, rating_avg: rating })),
+  trend: ([[71, 60], [84, 70], [92, 77], [86, 72]] as const).map(([total, settled], i) => ({ bucket: `2026-11-0${1 + i}T00:00:00+03:00`, total, settled })),
+  bottlenecks: [{ key: 'parts', label: 'Parts', total: 6, since: null, trades: [] }, { key: 'access', label: 'Access', total: 4, since: null, trades: [] }],
+};
+export const A2: Handler[] = [shell(WANJIKU, 3), (path) => {
+  if (path === '/analytics/overview/') return A2_OVERVIEW;
+  if (path === '/catalog/') return TRADES.map((t) => ({ ...t, is_active: true, items: [] }));
+  return undefined;
+}];
+

@@ -8,17 +8,18 @@ export interface DayBar {
   resolved: number;
 }
 
-/** The chart's height, without its labels. */
-const HEIGHT = 'h-50';
+/** The chart's height without its labels, and the labels' size: the dashboard's tall, a report beside other panels short. */
+const SIZE = { tall: { height: 'h-50', label: 'text-ui' }, short: { height: 'h-26', label: 'text-micro' } } as const;
 
 /** Raised beside resolved, a pair of bars per day or week, over five grid lines. */
-export function DayBars({ bars, loading }: { bars: DayBar[] | null; loading?: boolean }) {
-  if (loading || !bars) return <Skeleton className={cn('mx-4 mb-4', HEIGHT)} />;
+export function DayBars({ bars, loading, size = 'tall' }: { bars: DayBar[] | null; loading?: boolean; size?: keyof typeof SIZE }) {
+  const { height, label } = SIZE[size];
+  if (loading || !bars) return <Skeleton className={cn('mx-4 mb-4', height)} />;
   const most = Math.max(1, ...bars.flatMap((b) => [b.raised, b.resolved]));
   return (
     <div className="flex flex-col gap-2.5 px-4 pb-3.5">
       <div role="img" aria-label={bars.map((b) => `${b.label}: ${b.raised} raised, ${b.resolved} resolved`).join('; ')}>
-        <div className={cn('relative', HEIGHT)}>
+        <div className={cn('relative', height)}>
           <div className="absolute inset-0 flex flex-col justify-between" aria-hidden>
             {[0, 1, 2, 3, 4].map((i) => <span key={i} className="h-px bg-divider" />)}
           </div>
@@ -32,7 +33,7 @@ export function DayBars({ bars, loading }: { bars: DayBar[] | null; loading?: bo
           </div>
         </div>
         <div className="mt-2 flex" aria-hidden>
-          {bars.map((b) => <span key={b.label} className="flex-1 text-center text-ui text-text-muted">{b.label}</span>)}
+          {bars.map((b) => <span key={b.label} className={cn('flex-1 text-center text-text-muted', label)}>{b.label}</span>)}
         </div>
       </div>
       <div className="flex gap-3.5 text-xs text-text-muted">

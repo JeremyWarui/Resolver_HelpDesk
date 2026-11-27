@@ -6,9 +6,8 @@
 import { useMemo } from 'react';
 import { AlertCircle, Clock, PauseCircle } from 'lucide-react';
 import { useTickets } from '@/hooks/tickets/useTickets';
-import { CHART_COLORS } from '@/constants/colors';
 import { DataTable } from '@/components/shared/data/DataTable';
-import ChartCard from '@/components/shared/data/ChartCard';
+import { Panel } from '@/components/shared/data/Panel';
 import { StatCard } from '@/components/shared/data/StatCard';
 import type { UpdateAction } from '@/constants/tickets';
 import type { Ticket } from '@/types';
@@ -59,13 +58,13 @@ export default function PendingWorkView({ role, onTicketSelect }: Props) {
       </div>
 
       {total > 0 && (
-        <ChartCard title="Why work is pending" description="What your held jobs are waiting for.">
-          <div className="space-y-2.5">
+        <Panel title="Why work is pending">
+          <div className="space-y-2.5 px-4 pb-4">
             {byReason.map((r) => (
               <div key={r.label} className="flex items-center gap-3">
                 <span className="w-56 shrink-0 truncate text-sm" title={r.label}>{r.label}</span>
                 <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-muted">
-                  <div className="h-full rounded-full" style={{ width: `${(r.count / total) * 100}%`, backgroundColor: CHART_COLORS[0] }} />
+                  <div className="h-full rounded-full bg-tone-blue" style={{ width: `${(r.count / total) * 100}%` }} />
                 </div>
                 <span className="w-20 shrink-0 text-right text-sm tabular-nums text-muted-foreground">
                   {r.count} ({Math.round((r.count / total) * 100)}%)
@@ -73,7 +72,7 @@ export default function PendingWorkView({ role, onTicketSelect }: Props) {
               </div>
             ))}
           </div>
-        </ChartCard>
+        </Panel>
       )}
 
       <DataTable

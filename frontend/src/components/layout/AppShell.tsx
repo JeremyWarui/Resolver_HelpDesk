@@ -20,7 +20,7 @@ import type { UserRole } from '@/types';
  *
  * The crumb is the sidebar section on screen; the title defaults to it.
  */
-export function AppShell({ title, subtitle, children }: { title?: string; subtitle?: ReactNode; children: ReactNode }) {
+export function AppShell({ title, subtitle, actions, children }: { title?: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   const role = useRole() ?? 'user';
   const user = useAuthStore((s) => s.user);
   const { pathname } = useLocation();
@@ -35,7 +35,7 @@ export function AppShell({ title, subtitle, children }: { title?: string; subtit
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopBar crumb={crumb} title={title ?? crumb} name={user?.full_name ?? ''} />
         {DESK_ROLES.includes(role) && section !== 'myRequests' && user && <DeskNotice userId={user.id} />}
-        <PageHeader title={title ?? crumb} subtitle={subtitle} />
+        <PageHeader title={title ?? crumb} subtitle={subtitle} actions={actions} />
         <main className="min-w-0 flex-1 overflow-y-auto">{children}</main>
       </div>
     </div>
