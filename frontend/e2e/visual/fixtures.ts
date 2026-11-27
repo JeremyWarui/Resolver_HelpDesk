@@ -88,7 +88,7 @@ const QUEUES: Record<string, Ticket[]> = {
 };
 
 /** A chip's count, by the one param that sets it. */
-const COUNTS: Record<string, number> = { all: 112, open: 9, in_progress: 13, pending: 7, overdue: 4, escalated: 6 };
+const COUNTS: Record<string, number> = { all: 112, open: 9, in_progress: 13, pending: 7, overdue: 4, escalated: 6, resolved: 14 };
 
 /** R6: the four jobs just assigned, one of them taken by Kevin first. */
 const R6_ROWS = [
@@ -370,4 +370,37 @@ const S7_FEED = [
   note(1, 60 * 24, 'ticket_resolved', 'TKT-NRB-00611 is resolved', 'Water heater fault · Wamalwa, Room 9.', { ticket_id: 611, to_rate: 1 }),
 ];
 export const S7: Handler[] = [shell(CAROLINE, 4, S7_FEED)];
+
+// ── Peter's Ratings page (R1): the last 90 days on his campus ──
+
+const stars = (counts: number[]) => counts.map((count, i) => ({ stars: 5 - i, count }));
+const rated = (id: number, name: [string, string], rating: number, comment: string, ticket_no: string, minutes: number) => ({
+  id, ticket_no, service_item: 'Fault', campus: 'Nairobi', trade: 'Plumbing', assigned_to: person(40 + id, name[0], name[1], 'technician'),
+  resolved_at: ago(minutes + 60), rating, comment, created_at: ago(minutes),
+});
+const R1_TECHNICIANS = ([
+  [7, 'Esther Wairimu', 'Plumbing', 64, 4.7, [0, 1, 2, 9, 52], 0],
+  [9, 'Kevin Barasa', 'Electrical', 58, 4.5, [1, 1, 3, 14, 39], 1],
+  [11, 'James Mutua', 'Carpentry', 31, 4.2, [0, 2, 3, 9, 17], 1],
+  [12, 'Ann Otieno', 'Masonry', 27, 3.9, [1, 2, 4, 8, 12], 1],
+  [13, 'David Kiprop', 'Painting', 32, 4.1, [0, 1, 5, 12, 14], 0],
+] as const).map(([id, full_name, trade, count, average, dist, low]) => ({ id, full_name, trade, count, average, stars: dist, low }));
+
+export const R1: Handler[] = [shell(PETER, 3), (path, q) => {
+  // The page asks for two windows: 90 days for its figures, 30 for the low ratings.
+  const days = Math.round((Date.parse(q.get('date_to') ?? '') - Date.parse(q.get('date_from') ?? '')) / 86_400_000);
+  if (path === '/tickets/feedback/summary/') {
+    return days > 30
+      ? { count: 212, average: 4.4, commented: 61, stars: stars([150, 40, 12, 6, 4]), rated_pct: 86, waiting: { count: 14, oldest_days: 9 }, technicians: R1_TECHNICIANS }
+      : { count: 70, average: 4.5, commented: 20, stars: stars([50, 12, 5, 2, 1]) };
+  }
+  if (path === '/tickets/feedback/') {
+    return paged([
+      rated(1, ['Esther', 'Wairimu'], 5, 'Came within the hour and cleaned up after.', 'JC-NRB-00042/4', 120),
+      rated(2, ['Ann', 'Otieno'], 2, 'The crack is back after two days.', 'TKT-NRB-00598', 60 * 20),
+      rated(3, ['Kevin', 'Barasa'], 5, 'Quick and polite.', 'JC-NRB-00042/5', 60 * 22),
+    ] as unknown as Ticket[]);
+  }
+  return undefined;
+}];
 

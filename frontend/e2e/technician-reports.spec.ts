@@ -52,15 +52,10 @@ test('My Feedback lists only ratings on jobs assigned to the technician', async 
   expect(rows.length, 'the seed rated some of this technician’s jobs').toBeGreaterThan(0);
   expect(rows.every((r) => r.assigned_to?.id === me.id)).toBe(true);
 
-  await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('link', { name: 'My Feedback' }).click();
-  await expect(page.getByText('What requesters said about the jobs assigned to you')).toBeVisible();
-
-  // The score on the left, what requesters wrote on the right.
-  const ratings = page.getByLabel('Ratings', { exact: true });
-  const comments = page.getByLabel('Comments', { exact: true });
-  await expect(comments.getByRole('listitem')).toHaveCount(rows.length);
-  const [left, right] = [await ratings.boundingBox(), await comments.boundingBox()];
-  expect(left!.y).toBe(right!.y);
-  expect(right!.x).toBeGreaterThan(left!.x + left!.width);
+  await expect(page.locator('header h1')).toHaveText('Ratings');
+  await expect(page.getByText('Your jobs · last 90 days')).toBeVisible();
+  // The figures are theirs, so there is no row per technician.
+  await expect(page.getByRole('region', { name: 'Latest comments' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Technician ratings' })).toHaveCount(0);
 });

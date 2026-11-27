@@ -2,7 +2,7 @@
 // lists its filters are built from. All three come off `lib/api/tickets`, and
 // every ticket table uses at least two of them.
 
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   getTickets,
   getFeedback,
@@ -44,26 +44,14 @@ export const useTickets = (params?: TicketsParams, skip = false): UseTicketsResu
   };
 };
 
-/** The window's ratings, a page at a time. Scope comes from the server: a
- *  technician gets their own jobs, everyone above their whole scope. */
-export const useFeedback = (window: FeedbackWindow, rating: number | null) => {
-  const result = useInfiniteQuery({
-    queryKey: ['tickets', 'feedback', window.date_from, window.date_to, rating],
-    queryFn: ({ pageParam }) => getFeedback(window, rating, pageParam),
-    initialPageParam: 1,
-    getNextPageParam: (last, pages) => (last.next ? pages.length + 1 : undefined),
+/** The window's newest ratings, one page of them; `stars` narrows to those stars. Scope comes from the server. */
+export const useLatestRatings = (window: FeedbackWindow, stars: number[] | null) => {
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['tickets', 'feedback', window.date_from, window.date_to, stars?.join(',') ?? ''],
+    queryFn: () => getFeedback(window, stars),
     staleTime: 60 * 1000,
   });
-
-  return {
-    feedback: (result.data?.pages.flatMap((p) => p.results) ?? []) as TicketFeedbackRow[],
-    total: result.data?.pages[0]?.count ?? 0,
-    loading: result.isLoading,
-    error: result.error as Error | null,
-    hasMore: result.hasNextPage,
-    loadingMore: result.isFetchingNextPage,
-    loadMore: () => result.fetchNextPage(),
-  };
+  return { ratings: (data?.results ?? []) as TicketFeedbackRow[], loading: isLoading, error: error as Error | null };
 };
 
 /** The window's figures, over every rating in it. */

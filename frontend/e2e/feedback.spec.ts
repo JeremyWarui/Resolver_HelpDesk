@@ -1,10 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
-import { apiGet, login, USERS } from './helpers';
+import { apiGet, jobRows, login, USERS } from './helpers';
 
-// The Feedback page reads a period: its figures cover every rating in it, the
-// comments load a page at a time, and a star narrows them. Read-only; the
-// seeded demo data rates fixes every day.
-
+// The Ratings page reads the last 90 days: its figures cover every rating in
+// them, the low ratings the last 30, and the side card the latest comments.
+// Read-only; the seeded demo data rates fixes every day.
 
 interface Summary {
   count: number;
@@ -19,80 +18,34 @@ async function summaryOver(page: Page, days: number): Promise<Summary> {
   return apiGet<Summary>(page, `/tickets/feedback/summary/${query}`);
 }
 
-async function openFeedback(page: Page, who: string) {
-  await login(page, who);
+const card = (page: Page, label: string) => page.getByRole('group', { name: label, exact: true });
+
+test('the figures cover the last 90 days, and low ratings the last 30', async ({ page }) => {
+  await login(page, USERS.hos);
   await page.getByRole('link', { name: 'Feedback', exact: true }).click();
-  await expect(page.getByLabel('Ratings', { exact: true }).getByText(/ratings?, \d+ with a comment$/)).toBeVisible();
-}
+  await expect(page.locator('header h1')).toHaveText('Ratings');
+  await expect(page.getByText(/campus · last 90 days$/)).toBeVisible();
 
-test('the figures cover the whole period, and Load more pages through it', async ({ page }) => {
-  await openFeedback(page, USERS.manager);
-  const summary = await summaryOver(page, 30);
-  expect(summary.count, 'the seed rates fixes every day').toBeGreaterThan(20);
-
-  const ratings = page.getByLabel('Ratings', { exact: true });
-  await expect(ratings.getByText('Rated in the last 30 days', { exact: true })).toBeVisible();
-  await expect(ratings.getByText(new RegExp(`^${summary.count} ratings, `))).toBeVisible();
-  await expect(ratings.getByText(summary.average!.toFixed(1), { exact: true })).toBeVisible();
-
-  const comments = page.getByLabel('Comments', { exact: true });
-  const rows = comments.getByRole('listitem');
-  await expect(rows).toHaveCount(20);
-  await expect(comments.getByText(`Showing 20 of ${summary.count}`, { exact: true })).toBeVisible();
-
-  // The page fits the window: the comments scroll inside their card, and the
-  // count and Load more stay in view below them.
-  expect(await page.locator('main').evaluate((m) => m.scrollHeight - m.clientHeight)).toBeLessThanOrEqual(1);
-  const list = comments.getByRole('list', { name: 'Ratings in the period' });
-  expect(await list.evaluate((l) => l.scrollHeight > l.clientHeight)).toBe(true);
-  await expect(comments.getByRole('button', { name: 'Load more' })).toBeInViewport();
-
-  await comments.getByRole('button', { name: 'Load more' }).click();
-  const shown = Math.min(summary.count, 40);
-  await expect(rows).toHaveCount(shown);
-  await expect(comments.getByText(`Showing ${shown} of ${summary.count}`, { exact: true })).toBeVisible();
-});
-
-test('a star shows only its ratings, and the figures stay whole', async ({ page }) => {
-  await openFeedback(page, USERS.manager);
-  const summary = await summaryOver(page, 30);
-  const pick = summary.stars.find((s) => s.stars === 2)!;
-  expect(pick.count, 'the seed gives some fixes two stars').toBeGreaterThan(0);
-
-  const ratings = page.getByLabel('Ratings', { exact: true });
-  const bar = ratings.getByRole('button', { name: `2 stars: ${pick.count}`, exact: true });
-  await bar.click();
-  await expect(bar).toHaveAttribute('aria-pressed', 'true');
-
-  const comments = page.getByLabel('Comments', { exact: true });
-  await expect(comments.getByText('2-star ratings, newest first', { exact: true })).toBeVisible();
-  const shown = Math.min(pick.count, 20);
-  await expect(comments.getByText(`Showing ${shown} of ${pick.count}`, { exact: true })).toBeVisible();
-  const rows = comments.getByRole('listitem');
-  await expect(rows).toHaveCount(shown);
-  // Every row is a two-star rating.
-  await expect(rows.filter({ has: page.getByRole('img', { name: '2 of 5 stars' }) })).toHaveCount(shown);
-  // The figures still cover every star.
-  await expect(ratings.getByText(new RegExp(`^${summary.count} ratings, `))).toBeVisible();
-
-  await comments.getByRole('button', { name: 'Show every star' }).click();
-  await expect(bar).toHaveAttribute('aria-pressed', 'false');
-  await expect(comments.getByText(`Showing 20 of ${summary.count}`, { exact: true })).toBeVisible();
-});
-
-test('a longer period reads further back, and Today says the last 24 hours', async ({ page }) => {
-  await openFeedback(page, USERS.hos);
   const quarter = await summaryOver(page, 90);
   const month = await summaryOver(page, 30);
-  expect(quarter.count, 'the quarter holds older ratings than the month').toBeGreaterThan(month.count);
+  expect(quarter.count, 'the seed rates fixes on every campus').toBeGreaterThan(0);
+  const low = month.stars.filter((s) => s.stars <= 2).reduce((sum, s) => sum + s.count, 0);
 
-  const ratings = page.getByLabel('Ratings', { exact: true });
-  await page.getByRole('button', { name: 'This Month' }).click();
-  await page.getByRole('menuitem', { name: 'This Quarter' }).click();
-  await expect(ratings.getByText('Rated in the last 90 days', { exact: true })).toBeVisible();
-  await expect(ratings.getByText(new RegExp(`^${quarter.count} ratings, `))).toBeVisible();
+  await expect(card(page, 'Average rating')).toContainText(`${quarter.average!.toFixed(1)} ★`);
+  await expect(card(page, 'Average rating')).toContainText(`last 90 days · ${quarter.count} rated jobs`);
+  await expect(card(page, 'Low ratings')).toContainText(String(low));
 
-  await page.getByRole('button', { name: 'This Quarter' }).click();
-  await page.getByRole('menuitem', { name: 'Today' }).click();
-  await expect(ratings.getByText('Rated in the last 24 hours', { exact: true })).toBeVisible();
+  // The latest comments say what was written, newest first, a few of them.
+  const comments = page.getByRole('region', { name: 'Latest comments' }).getByRole('listitem');
+  await expect(comments.first()).toBeVisible();
+  expect(await comments.count()).toBeLessThanOrEqual(5);
+});
+
+test('a link to the resolved jobs opens the Tickets page on its Resolved chip', async ({ page }) => {
+  await login(page, USERS.hos);
+  const list = page.waitForRequest((r) => r.url().includes('/tickets/') && r.url().includes('status=resolved') && r.url().includes('page_size=20'));
+  await page.goto('/hos/tickets?show=resolved');
+  await list;
+  await expect(page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Resolved/ })).toHaveAttribute('aria-pressed', 'true');
+  for (const row of await jobRows(page).all()) await expect(row).toContainText('Resolved');
 });

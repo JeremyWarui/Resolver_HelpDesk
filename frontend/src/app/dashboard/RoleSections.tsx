@@ -29,7 +29,7 @@ const SLARulesPage = lazy(() => import('@/features/admin/SLARulesPage'));
 const SystemFeedbackPage = lazy(() => import('@/features/admin/SystemFeedbackPage'));
 const PendingWorkView = lazy(() => import('@/features/shared/PendingWorkView'));
 const EscalatedWorkView = lazy(() => import('@/features/shared/EscalatedWorkView'));
-const FeedbackTab = lazy(() => import('@/features/shared/FeedbackTab'));
+const RatingsPage = lazy(() => import('@/features/shared/RatingsPage'));
 const TechnicianReportsPage = lazy(() => import('@/features/technician/TechnicianReportsPage'));
 // Development only, so the production build never contains it.
 const StatesPage = import.meta.env.DEV ? lazy(() => import('@/app/dev/StatesPage')) : () => null;
@@ -40,6 +40,8 @@ interface SectionCtx {
   onTicketSelect: (id: number | null, action?: UpdateAction) => void;
   /** What the role's ticket figures and rows cover, for the Tickets page's header. */
   scope: string;
+  /** "Nairobi campus", or "Every campus" above one. */
+  where: string;
   /** Move to another of this role's sections, by nav id. A section that opens
    *  the request sheet takes where to start it; the shell owns the only sheet. */
   onNavigate: (sectionId: string, start?: RequestStart) => void;
@@ -56,6 +58,9 @@ type Section = ReactNode | OwnHeader;
 const hasOwnHeader = (s: Section): s is OwnHeader => typeof s === 'object' && s !== null && 'page' in s;
 
 type SupervisorRole = 'hos' | 'hod';
+
+/** The Ratings page under a role's Feedback item, saying what it covers. */
+const ratings = (covers: string): OwnHeader => ({ page: <RatingsPage />, title: 'Ratings', subtitle: `${covers} · last 90 days` });
 
 /** One job card the account sent, under the list it was reached from. */
 function cardPage({ cardNo, onTicketSelect, onNavigate }: SectionCtx, under: string): OwnHeader {
@@ -97,7 +102,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     technicians: <TechniciansPage manage={false} />,
     facilities: <FacilitiesPage manage={false} />,
     campuses: <CampusesPage manage={false} />,
-    feedback: <FeedbackTab role="manager" />,
+    feedback: ratings(ctx.where),
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
     myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
     card: cardPage(ctx, 'My Requests'),
@@ -128,7 +133,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
       subtitle: 'Everything in your trades at your campus, whoever has it',
     },
     reports: <TechnicianReportsPage />,
-    feedback: <FeedbackTab role="technician" />,
+    feedback: ratings('Your jobs'),
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
     myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
     card: cardPage(ctx, 'My Requests'),
@@ -159,7 +164,7 @@ function supervisor(role: SupervisorRole, ctx: SectionCtx): Record<string, Secti
     technicians: <TechniciansPage manage={false} />,
     facilities: <FacilitiesPage manage={false} />,
     reports: <OverviewReportsPage role={role} />,
-    feedback: <FeedbackTab role={role} />,
+    feedback: ratings(ctx.where),
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
     myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
     card: cardPage(ctx, 'My Requests'),
@@ -183,7 +188,8 @@ export function RoleSections({ role }: { role: UserRole }) {
   const user = useAuthStore((s) => s.user);
   const userId = user?.id;
   // "Nairobi campus · every trade" for a campus role, "Every campus · every trade" above it.
-  const scope = `${EVERY_CAMPUS_ROLES.includes(role) || !user?.home_campus_name ? 'Every campus' : `${user.home_campus_name} campus`} · every trade`;
+  const where = EVERY_CAMPUS_ROLES.includes(role) || !user?.home_campus_name ? 'Every campus' : `${user.home_campus_name} campus`;
+  const scope = `${where} · every trade`;
   const [params, setParams] = useSearchParams();
   const openJob = Number(params.get('job')) || null;
   const [initialAction, setInitialAction] = useState<UpdateAction | undefined>(undefined);
@@ -231,7 +237,7 @@ export function RoleSections({ role }: { role: UserRole }) {
     navigate(sectionHref(role, sectionId));
   };
 
-  const sections = SECTIONS[role]({ onTicketSelect: selectJob, onNavigate: handleNavigate, userId, scope, cardNo });
+  const sections = SECTIONS[role]({ onTicketSelect: selectJob, onNavigate: handleNavigate, userId, scope, where, cardNo });
   const section = sections[active] ?? sections[nav.items[0].id];
   const own = hasOwnHeader(section) ? section : null;
 

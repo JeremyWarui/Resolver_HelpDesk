@@ -201,7 +201,8 @@ export const VIEWS: Record<TicketView, ViewConfig> = {
   tickets: {
     columns: ['job', 'issue', 'trade', 'where', 'priority', 'status', 'technician', 'age'],
     hidden: ['raisedBy'],
-    chips: [ALL, UNASSIGNED, IN_PROGRESS, ON_HOLD, OVERDUE],
+    // Resolved is what waits for the requester's rating; the Ratings page links to it.
+    chips: [ALL, UNASSIGNED, IN_PROGRESS, ON_HOLD, OVERDUE, RESOLVED],
     groups: 'counts', bulk: 'assign', tradeFilter: true,
   },
   // A technician's trades at their campus, whoever has the job; live work first.

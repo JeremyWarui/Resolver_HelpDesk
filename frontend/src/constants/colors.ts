@@ -23,6 +23,9 @@ export const CHART_COLORS = (['blue', 'green', 'amber', 'red', 'violet', 'pink']
 /** Who someone is to the job, for the colour of their initials: the reader, its technician, its requester, or other staff. */
 export type Relation = 'you' | 'technician' | 'requester' | 'staff';
 
+/** A person's initials in a list of people, a colour each by their place in it. */
+export const PERSON = ['bg-tone-teal', 'bg-amber-ink', 'bg-tone-violet', 'bg-tone-slate', 'bg-tone-pink'] as const;
+
 export const AVATAR: Record<Relation, string> = {
   you: 'bg-sidebar-ink text-lime',
   technician: 'bg-tone-teal text-white',

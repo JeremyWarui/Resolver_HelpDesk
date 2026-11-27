@@ -10,12 +10,14 @@ export interface StatCardProps {
   detail?: string;
   /** Paints the value red: a count that is bad news when it is not zero. */
   alert?: boolean;
+  /** Paints the value amber: a count that wants attention, short of bad news. */
+  warn?: boolean;
   loading?: boolean;
   className?: string;
 }
 
 /** One figure: an icon on its tint, a label, the value and a line of detail. */
-export function StatCard({ icon: Icon, tone, label, value, detail, alert = false, loading = false, className }: StatCardProps) {
+export function StatCard({ icon: Icon, tone, label, value, detail, alert = false, warn = false, loading = false, className }: StatCardProps) {
   return (
     <div role="group" aria-label={label} className={cn('flex min-w-0 flex-col gap-2.5 rounded-lg border border-card-border bg-card px-4.5 py-4 shadow-card', className)}>
       <div className="flex items-center gap-2.5">
@@ -31,7 +33,7 @@ export function StatCard({ icon: Icon, tone, label, value, detail, alert = false
         </div>
       ) : (
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className={cn('truncate text-stat font-extrabold tabular-nums', alert ? 'text-tone-red' : 'text-text')}>{value}</span>
+          <span className={cn('truncate text-stat font-extrabold tabular-nums', alert ? 'text-tone-red' : warn ? 'text-amber-ink' : 'text-text')}>{value}</span>
           {detail && <span className="text-detail text-text-muted">{detail}</span>}
         </div>
       )}

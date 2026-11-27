@@ -316,25 +316,44 @@ export interface FeedbackWindow {
   date_to: string;
 }
 
-/** One page of the window's ratings, newest first; `rating` narrows to one star. */
+/** One page of the window's ratings, newest first; `stars` narrows to those stars ("1,2" is the backend's brief). */
 export async function getFeedback(
   window: FeedbackWindow,
-  rating: number | null,
+  stars: number[] | null,
   page = 1,
 ): Promise<Page<TicketFeedbackRow>> {
   const { data } = await apiClient.get<Page<TicketFeedbackRow>>('/tickets/feedback/', {
-    params: { ...window, page, ...(rating ? { rating } : {}) },
+    params: { ...window, page, ...(stars?.length ? { rating: stars.join(',') } : {}) },
   });
   return data;
 }
 
+/** One technician's ratings in the period: the backend's brief. */
+export interface TechnicianRating {
+  id: number;
+  full_name: string;
+  trade: string;
+  count: number;
+  average: number;
+  /** How many ratings gave one star, two, and so on up to five. */
+  stars: [number, number, number, number, number];
+  /** One or two stars. */
+  low: number;
+}
+
 /** The period's figures, over every rating in it. */
-interface FeedbackSummary {
+export interface FeedbackSummary {
   count: number;
   average: number | null;
   commented: number;
   /** Five stars down to one, always all five. */
   stars: { stars: number; count: number }[];
+  /** Rated jobs over resolved ones in the period, as a percentage: the backend's brief. */
+  rated_pct?: number | null;
+  /** Resolved jobs not yet rated, now, and how long the oldest has waited: the backend's brief. */
+  waiting?: { count: number; oldest_days: number | null };
+  /** A row per technician in scope, for a role that reads others' ratings: the backend's brief. */
+  technicians?: TechnicianRating[];
 }
 
 export async function getFeedbackSummary(window: FeedbackWindow): Promise<FeedbackSummary> {
