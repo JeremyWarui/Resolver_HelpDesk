@@ -1,31 +1,15 @@
 import { useState, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FilterPills } from '@/components/shared/data/FilterPills';
 import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
+import { useSetupEdit } from '@/hooks/useSetupEdit';
 
 export interface SetupChip<T> {
   key: string;
   label: string;
   /** Which rows the chip keeps; the first chip, keeping all, has none. */
   match?: (row: T) => boolean;
-}
-
-/** The row open in the side form, held in the address: `?edit=<id>`, or `?edit=new` for a new one. */
-export function useSetupEdit() {
-  const [params, setParams] = useSearchParams();
-  const edit = params.get('edit');
-  const set = (value: string | null) => setParams((p) => {
-    if (value == null) p.delete('edit');
-    else p.set('edit', value);
-    return p;
-  });
-  return {
-    editing: edit === 'new' ? 'new' as const : Number(edit) || null,
-    open: (id: number | 'new') => set(String(id)),
-    close: () => set(null),
-  };
 }
 
 /** A setup page's Add button, for the page header. */
