@@ -1,12 +1,9 @@
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { SidePanel } from '@/components/layout/SidePanel';
+import { SideField, SideForm } from '@/components/shared/forms/SideForm';
 import { Initials } from '@/components/shared/data/Initials';
 import { CampusSelect } from '@/components/shared/forms/CampusSelect';
 import { createRoleAssignment, createUser, deactivateUser, getRoleAssignments, reactivateUser, updateUser } from '@/lib/api/users';
@@ -39,7 +36,6 @@ export function UserForm({ user, lockRole, preset, colour, onClose }: {
   colour?: string;
   onClose: () => void;
 }) {
-  const titleId = useId();
   const { trades } = useTrades();
   const { campuses } = useCampuses();
   const refresh = useRefreshPeople();
@@ -66,8 +62,7 @@ export function UserForm({ user, lockRole, preset, colour, onClose }: {
   const campusName = campuses.find((c) => String(c.id) === campus)?.name;
   const tradeNames = trades.filter((t) => tradeIds.includes(t.id)).map((t) => t.name);
 
-  async function save(e: FormEvent) {
-    e.preventDefault();
+  async function save() {
     if (!email.trim()) return toast.error('An email address is required');
     if (!user && !password.trim()) return toast.error('A password is required for a new account');
     if (!campus) return toast.error("Pick the person's campus");
@@ -101,34 +96,29 @@ export function UserForm({ user, lockRole, preset, colour, onClose }: {
   }
 
   return (
-    <SidePanel labelledBy={titleId} width="form" onClose={onClose}>
-      <form onSubmit={save} className="flex min-h-0 flex-1 flex-col">
-        <div className="flex items-center gap-3 border-b border-divider px-4.5 py-4">
-          {name && <Initials name={name} className={cn('size-10 text-sm font-bold text-white', colour ?? 'bg-tone-teal')} />}
-          <div className="flex min-w-0 flex-1 flex-col">
-            <h2 id={titleId} className="truncate text-lg leading-natural font-extrabold tracking-[-0.02em]">{user ? user.full_name : 'New user'}</h2>
-            <span className="text-detail text-text-muted">
-              {user ? (user.last_login ? `Last signed in ${shortDateTime(user.last_login)}` : 'Not signed in yet') : 'Their name comes from the email'}
-            </span>
-          </div>
-          <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={onClose}><X /></Button>
-        </div>
-
-        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-4.5">
+    <SideForm
+      title={user ? user.full_name : 'New user'}
+      subtitle={user ? (user.last_login ? `Last signed in ${shortDateTime(user.last_login)}` : 'Not signed in yet') : 'Their name comes from the email'}
+      lead={name ? <Initials name={name} className={cn('size-10 text-sm font-bold text-white', colour ?? 'bg-tone-teal')} /> : undefined}
+      saving={saving}
+      submitLabel={user ? 'Save changes' : 'Create'}
+      onSubmit={save}
+      onClose={onClose}
+    >
           {user?.problems?.map((p) => (
             <p key={p.code} role="note" className="rounded-[10px] bg-pill-progress-bg px-3.5 py-2.5 text-detail text-pill-progress"><b className="font-semibold">{p.label}.</b> {p.effect}</p>
           ))}
-          <Field label="Full name" htmlFor="user-name"><Input id="user-name" value={name} readOnly className="h-9" /></Field>
-          <Field label="Email" htmlFor="user-email"><Input id="user-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="first.last@ksg.ac.ke" className="h-9" /></Field>
-          {!user && <Field label="Password" htmlFor="user-password"><PasswordInput id="user-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" /></Field>}
+          <SideField label="Full name" htmlFor="user-name"><Input id="user-name" value={name} readOnly className="h-9" /></SideField>
+          <SideField label="Email" htmlFor="user-email"><Input id="user-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="first.last@ksg.ac.ke" className="h-9" /></SideField>
+          {!user && <SideField label="Password" htmlFor="user-password"><PasswordInput id="user-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" /></SideField>}
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Role" htmlFor="user-role">
+            <SideField label="Role" htmlFor="user-role">
               <Select value={role} onValueChange={(v) => { setRole(v as UserRole); setTradeIds([]); }} disabled={!!lockRole}>
                 <SelectTrigger id="user-role" className="h-9 w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>{ROLE_ORDER.map((r) => <SelectItem key={r} value={r}>{ROLE_SHORT[r]}</SelectItem>)}</SelectContent>
               </Select>
-            </Field>
-            <Field label="Campus" htmlFor="user-campus"><CampusSelect id="user-campus" value={campus} onValueChange={setCampus} /></Field>
+            </SideField>
+            <SideField label="Campus" htmlFor="user-campus"><CampusSelect id="user-campus" value={campus} onValueChange={setCampus} /></SideField>
           </div>
 
           {role === 'technician' && (
@@ -163,22 +153,6 @@ export function UserForm({ user, lockRole, preset, colour, onClose }: {
               </button>
             </div>
           )}
-        </div>
-
-        <div className="flex justify-end gap-2 border-t border-divider px-4.5 py-3">
-          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={saving}>{saving ? 'Saving…' : user ? 'Save changes' : 'Create'}</Button>
-        </div>
-      </form>
-    </SidePanel>
-  );
-}
-
-function Field({ label, htmlFor, children }: { label: string; htmlFor: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={htmlFor} className="text-detail font-semibold">{label}</Label>
-      {children}
-    </div>
+    </SideForm>
   );
 }

@@ -88,7 +88,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     reports: reportsPage(ctx.where),
     technicians: { page: <TechniciansPage />, actions: <SetupAdd label="Add technician" /> },
     facilities: { page: <FacilitiesPage />, actions: <SetupAdd label="Add facility" /> },
-    campuses: <CampusesPage />,
+    campuses: { page: <CampusesPage />, actions: <SetupAdd label="Add campus" /> },
     inventory: <CataloguePage />,
     users: { page: <UsersPage />, subtitle: <UsersLine />, actions: <SetupAdd label="Add user" /> },
     'sla-rules': <SLARulesPage />,
