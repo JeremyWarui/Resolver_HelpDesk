@@ -437,3 +437,49 @@ const A1_DASHBOARD = {
 };
 export const A1: Handler[] = [shell(WANJIKU, 3), (path) => (path === '/analytics/dashboard/' ? A1_DASHBOARD : undefined)];
 
+// ── Wanjiku's Tickets, every campus, read only (A4) ──
+
+const CAMPUS: Record<string, { id: number; name: string; code: string }> = {
+  NRB: NAIROBI, EMB: { id: 2, name: 'Embu', code: 'EMB' }, BAR: { id: 5, name: 'Baringo', code: 'BAR' }, MSA: { id: 3, name: 'Mombasa', code: 'MSA' },
+};
+const at4 = (no: string, issue: string, trade: typeof PLUMBING, code: string, facility: string, detail: string, status: Ticket['status'], who: User | null, minutes: number, extra: Partial<Ticket> = {}) =>
+  job(no, issue, facility, detail, { trade, status, assigned_to: who, minutes, requester_campus: CAMPUS[code], ...extra } as Partial<Ticket>);
+const JOSEPH = person(23, 'Joseph', 'Mwangi', 'user');
+const A4_ROWS = [
+  at4('JC-NRB-00042/1', 'Leaking tap or pipe', PLUMBING, 'NRB', 'Mekatilili', 'Room 12', 'in_progress', ESTHER, 1440),
+  at4('JC-NRB-00042/5', 'Lighting fault', TRADES[1], 'NRB', 'Mekatilili', 'Room 14', 'in_progress', KEVIN, 1440),
+  at4('JC-NRB-00042/10', 'Plaster repair', TRADES[3], 'NRB', 'Main Kitchen', 'Store', 'open', null, 1440),
+  at4('JC-EMB-00017/1', 'Broken door handle', TRADES[2], 'EMB', 'Hostel A', 'Room 7', 'assigned', person(31, 'John', 'Mutiso', 'technician'), 180, { raised_by: JOSEPH } as Partial<Ticket>),
+  at4('JC-EMB-00017/2', 'No water supply', PLUMBING, 'EMB', 'Hostel A', 'Block B', 'open', null, 180, { raised_by: JOSEPH, is_breaching: true } as Partial<Ticket>),
+  at4('TKT-BAR-00211', 'Ceiling board repair', TRADES[3], 'BAR', 'Staff Quarters', 'Unit 4', 'open', null, 60 * 24 * 4, { is_breaching: true }),
+  at4('TKT-MSA-00098', 'Socket sparks', TRADES[1], 'MSA', 'Library', 'Ground floor', 'in_progress', person(32, 'Samuel', 'Njoroge', 'technician'), 360),
+];
+/** The whole of each card, for its done count: twelve on Caroline's with five done, three on Joseph's. */
+const A4_CARDS: Record<string, Ticket[]> = {
+  'JC-NRB-00042': Array.from({ length: 12 }, (_, i) => job(`JC-NRB-00042/${i + 1}`, 'Fault', 'Mekatilili', 'Room', { status: i < 5 ? 'closed' : 'in_progress' })),
+  'JC-EMB-00017': Array.from({ length: 3 }, (_, i) => job(`JC-EMB-00017/${i + 1}`, 'Fault', 'Hostel A', 'Room', { raised_by: JOSEPH, requester_campus: CAMPUS.EMB } as Partial<Ticket>)),
+};
+/** The figures' queues: 31 waiting on 12 cards, 96 with 38 technicians, 22 held (5 over a week), 18 late (17 with the HOD). */
+const A4_QUEUES: Record<string, Ticket[]> = {
+  open: Array.from({ length: 31 }, (_, i) => job(`JC-NRB-${String(100 + (i % 12)).padStart(5, '0')}/${i}`, 'Fault', 'Wamalwa', 'Room 1', { minutes: i === 0 ? 60 * 24 * 2 : 30 })),
+  in_progress: Array.from({ length: 96 }, (_, i) => job(`TKT-NRB-0${1000 + i}`, 'Fault', 'Wamalwa', 'Room 1', {
+    status: 'in_progress', assigned_to: person(100 + (i % 38), 'Tech', `Number${i % 38}`, 'technician'),
+  })),
+  pending: Array.from({ length: 22 }, (_, i) => job(`TKT-NRB-0${2000 + i}`, 'Fault', 'Wamalwa', 'Room 1', { status: 'pending', paused_at: ago(i < 5 ? 60 * 24 * 9 : 60 * 24 * 2) } as Partial<Ticket>)),
+  overdue: Array.from({ length: 18 }, (_, i) => job(`TKT-NRB-0${3000 + i}`, 'Fault', 'Wamalwa', 'Room 1', { is_breaching: true, current_level: i < 17 ? 'hod' : 'hos' })),
+};
+const A4_COUNTS: Record<string, number> = { active: 214, open: 31, pending: 22, overdue: 18 };
+
+export const A4: Handler[] = [shell(WANJIKU, 3), (path, q) => {
+  if (path === '/tickets/filter-options/') return { trades: TRADES.map(({ id, name }) => ({ id, name })), technicians: [], requesters: [], pending_reasons: [] };
+  if (path === '/catalog/') return TRADES.map((t) => ({ ...t, is_active: true, items: [] }));
+  if (path === '/analytics/') return { totals: { resolution_sla_pct: 70.6 }, breakdown: [], window: {} };
+  if (path !== '/tickets/') return undefined;
+  const search = q.get('search');
+  if (search) return paged(A4_CARDS[search] ?? []);
+  const key = q.get('overdue') ? 'overdue' : q.get('status') ?? 'all';
+  if (q.get('page_size') === '1') return paged([], A4_COUNTS[key] ?? 0);
+  if (q.get('page_size') === '100') return paged(A4_QUEUES[key] ?? [], A4_QUEUES[key]?.length);
+  return paged(A4_ROWS);
+}];
+

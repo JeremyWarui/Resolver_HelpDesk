@@ -100,7 +100,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     const { onTicketSelect, onNavigate, scope } = ctx;
     return {
     dashboard: dashboardPage(ctx.where),
-    tickets: { page: <RoleTicketsPage />, subtitle: scope },
+    tickets: { page: <RoleTicketsPage view="campusTickets" />, subtitle: scope },
     reports: <OverviewReportsPage role="manager" />,
     technicians: <TechniciansPage manage={false} />,
     facilities: <FacilitiesPage manage={false} />,

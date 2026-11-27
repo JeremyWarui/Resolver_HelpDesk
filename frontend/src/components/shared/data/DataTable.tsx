@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueries } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable } from '@tanstack/react-table';
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Filter, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Filter, Info, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -20,10 +20,11 @@ import { useIsPhone } from '@/hooks/useIsPhone';
 import { JobList } from '@/components/shared/data/JobList';
 import { cardNote, groupByCard, type Group } from '@/components/shared/data/groups';
 import { useCatalog } from '@/hooks/useCatalogue';
+import { useCampuses } from '@/hooks/useOrganizations';
 import { usePermissions, useRole } from '@/lib/auth/permissions';
 import { getTickets } from '@/lib/api/tickets';
 import { cn } from '@/lib/utils';
-import { COLUMNS, VIEWS, seesPriority, type ColumnId, type TicketActions, type TicketView } from '@/constants/ticketColumns';
+import { COLUMNS, VIEWS, seesPriority, type ColumnId, type TicketActions, type TicketView, type ViewConfig } from '@/constants/ticketColumns';
 import type { BulkResult, CardTotals, Ticket, TicketsParams } from '@/types';
 
 const PAGE_SIZE = 20;
@@ -67,6 +68,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
   // `?show=<chip>` opens the table on that chip, as a link from another page does.
   const [chip, setChip] = useState(() => config.chips.find((c) => c.key === urlParams.get('show'))?.key ?? firstChip);
   const [trade, setTrade] = useState<number | null>(null);
+  const [campus, setCampus] = useState<number | null>(null);
   const [page, setPage] = useState(0);
   const [ordering, setOrdering] = useState<string | undefined>(undefined);
   const [grouped, setGrouped] = useState(!!config.groups);
@@ -93,6 +95,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
   const base: Partial<TicketsParams> = {
     ...config.params, ...params,
     ...(trade ? { trade } : {}),
+    ...(campus ? { campus } : {}),
     ...(search ? { search } : {}),
   };
   const chipParams = config.chips.find((c) => c.key === chip)?.params ?? {};
@@ -130,10 +133,11 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
   const groups = useMemo(() => groupByCard(tickets, grouped), [tickets, grouped]);
   const totals = useCardTotals(groups.filter((g) => g.card).map((g) => g.card!));
 
-  const filtered = chip !== firstChip || trade != null || !!search;
+  const filtered = chip !== firstChip || trade != null || campus != null || !!search;
   const clearFilters = () => {
     relist(setChip)(firstChip);
     setTrade(null);
+    setCampus(null);
     if (search) setUrlParams((p) => { p.delete('search'); return p; });
   };
 
@@ -222,6 +226,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
         )}
         <span className="flex-1" />
         {!phoneList && <>
+        {config.campusFilter && <CampusFilter value={campus} onChange={relist(setCampus)} />}
         {config.tradeFilter && <TradeFilter value={trade} onChange={relist(setTrade)} />}
         {config.groups && (
           <DropdownMenu>
@@ -297,7 +302,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
               {g.header && (
                 <GroupHeader
                   group={g}
-                  note={config.groups === 'handover'}
+                  mode={config.groups ?? 'counts'}
                   totals={g.card ? totals.get(g.card) : undefined}
                   tradeName={trade != null ? g.jobs[0]?.trade?.name : undefined}
                   open={!collapsed.has(g.key)}
@@ -316,6 +321,10 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
           ))}
         </div>
       </div>
+      )}
+
+      {config.note && (
+        <p className="flex items-center gap-2 text-detail text-text-muted"><Info className="size-3.5" aria-hidden />{config.note}</p>
       )}
 
       {pages > 1 && (
@@ -337,10 +346,10 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
   );
 }
 
-function GroupHeader({ group, note, totals, tradeName, open, onToggle, ticked, onTick }: {
+function GroupHeader({ group, mode, totals, tradeName, open, onToggle, ticked, onTick }: {
   group: Group;
-  /** Says the requester and the HOS's handover note in place of the card's size. */
-  note: boolean;
+  /** What the line says: the card's size, the requester and the HOS's handover note, or the requester and the campus. */
+  mode: NonNullable<ViewConfig['groups']>;
   totals?: CardTotals;
   /** The trade the table is narrowed to, which the header says it is showing. */
   tradeName?: string;
@@ -351,8 +360,18 @@ function GroupHeader({ group, note, totals, tradeName, open, onToggle, ticked, o
 }) {
   const name = group.card ?? 'Single tickets';
   const n = group.jobs.length;
-  const meta = group.card && note
+  const jobs = (count: number) => `${count} job${count === 1 ? '' : 's'}`;
+  const campuses = new Set(group.jobs.map((t) => t.requester_campus?.name)).size;
+  // Across every campus the tickets raised alone are counted where they stand, on this page.
+  const progress = totals ?? (mode === 'campus' && !group.card
+    ? { done: group.jobs.filter((t) => t.status === 'resolved' || t.status === 'closed').length, jobs: n }
+    : undefined);
+  const meta = group.card && mode === 'handover'
     ? cardNote(group, totals)
+    : mode === 'campus'
+    ? (group.card
+      ? [totals?.requester, group.jobs[0]?.requester_campus?.name, jobs(totals?.jobs ?? n)]
+      : [`${campuses} campus${campuses === 1 ? '' : 'es'}`, jobs(n)]).filter(Boolean).join(' · ')
     : group.card
     ? [
         totals?.requester,
@@ -378,11 +397,11 @@ function GroupHeader({ group, note, totals, tradeName, open, onToggle, ticked, o
         </button>
         <span className="font-semibold">{name}</span>
         <span className="truncate text-text-muted">{meta}</span>
-        {totals && (
+        {progress && (
           <span className="ml-auto flex shrink-0 items-center gap-2">
-            <span className="text-xs tabular-nums text-text-muted">{totals.done}/{totals.jobs} done</span>
+            <span className="text-xs tabular-nums text-text-muted">{progress.done}/{progress.jobs} done</span>
             <span className="h-1 w-22.5 overflow-hidden rounded-full bg-chip-border" aria-hidden>
-              <span className="block h-full bg-tone-green" style={{ width: `${(totals.done / totals.jobs) * 100}%` }} />
+              <span className="block h-full bg-tone-green" style={{ width: `${(progress.done / progress.jobs) * 100}%` }} />
             </span>
           </span>
         )}
@@ -422,14 +441,14 @@ function TradeFilter({ value, onChange }: { value: number | null; onChange: (id:
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" aria-label={`Trade: ${current?.name ?? 'every trade'}`}>
-          {current ? <TradeBadge code={codeOf(current.name)} name={current.name} /> : 'Every trade'}
+        <Button variant="outline" aria-label={`Trade: ${current?.name ?? 'all trades'}`}>
+          {current ? <TradeBadge code={codeOf(current.name)} name={current.name} /> : 'All trades'}
           <ChevronDown />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuRadioGroup value={String(value ?? 'all')} onValueChange={(v) => onChange(v === 'all' ? null : Number(v))}>
-          <DropdownMenuRadioItem value="all">Every trade</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="all">All trades</DropdownMenuRadioItem>
           {trades.map((t) => (
             <DropdownMenuRadioItem key={t.id} value={String(t.id)}>
               <TradeBadge code={codeOf(t.name)} name={t.name} />
@@ -440,3 +459,26 @@ function TradeFilter({ value, onChange }: { value: number | null; onChange: (id:
     </DropdownMenu>
   );
 }
+
+/** The campus dropdown, for a role that reads every campus. */
+function CampusFilter({ value, onChange }: { value: number | null; onChange: (id: number | null) => void }) {
+  const { campuses } = useCampuses();
+  const current = campuses.find((c) => c.id === value);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" aria-label={`Campus: ${current?.name ?? 'all campuses'}`}>
+          {current?.name ?? 'All campuses'}
+          <ChevronDown />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuRadioGroup value={String(value ?? 'all')} onValueChange={(v) => onChange(v === 'all' ? null : Number(v))}>
+          <DropdownMenuRadioItem value="all">All campuses</DropdownMenuRadioItem>
+          {campuses.map((c) => <DropdownMenuRadioItem key={c.id} value={String(c.id)}>{c.name}</DropdownMenuRadioItem>)}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+

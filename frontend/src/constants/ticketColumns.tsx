@@ -33,7 +33,7 @@ declare module '@tanstack/react-table' {
 
 export type ColumnId =
   | 'job' | 'issue' | 'trade' | 'where' | 'priority' | 'status' | 'technician' | 'age'
-  | 'raisedBy' | 'reason' | 'heldFor' | 'resume' | 'rate' | 'due' | 'menu';
+  | 'raisedBy' | 'reason' | 'heldFor' | 'resume' | 'rate' | 'due' | 'menu' | 'campus';
 
 /** Live work past its target reads Overdue in place of its status. */
 const isOverdue = (t: Ticket) => !!t.is_breaching && t.status !== 'pending' && t.status !== 'resolved' && t.status !== 'closed';
@@ -56,6 +56,10 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
   trade: {
     id: 'trade', header: 'Trade', sortField: 'trade__name', track: '120px',
     cell: ({ row }) => <TradeBadge code={row.original.trade?.code} name={row.original.trade?.name} />,
+  },
+  campus: {
+    id: 'campus', header: 'Campus', track: '110px',
+    cell: ({ row }) => <span className="block truncate">{row.original.requester_campus?.name}</span>,
   },
   where: {
     id: 'where', header: 'Where', track: 'minmax(0,1.2fr)',
@@ -172,7 +176,7 @@ const ON_HOLD: Chip = { key: 'pending', label: 'On hold', params: { status: 'pen
 const OVERDUE: Chip = { key: 'overdue', label: 'Overdue', params: { overdue: '1' } };
 const RESOLVED: Chip = { key: 'resolved', label: 'Resolved', params: { status: 'resolved' } };
 
-export type TicketView = 'tickets' | 'section' | 'myJobs' | 'myTickets' | 'pending' | 'escalated' | 'bulkResult';
+export type TicketView = 'tickets' | 'campusTickets' | 'section' | 'myJobs' | 'myTickets' | 'pending' | 'escalated' | 'bulkResult';
 
 export interface ViewConfig {
   columns: ColumnId[];
@@ -182,12 +186,16 @@ export interface ViewConfig {
   chips: Chip[];
   /** Pinned to the view's purpose and never cleared from the toolbar. */
   params?: Partial<TicketsParams>;
-  /** Rows group under their job card; the header says the card's size, or the requester's and the HOS's words. */
-  groups?: 'counts' | 'handover';
+  /** Rows group under their job card; the header says the card's size, the requester and the HOS's words, or the requester and the campus. */
+  groups?: 'counts' | 'handover' | 'campus';
   /** Rows tick for a bulk action: assigning, for a role that can assign, or working them, for the technician. */
   bulk?: 'assign' | 'work';
   /** The trade dropdown: off where every row is already one person's. */
   tradeFilter?: true;
+  /** The campus dropdown, for a role that reads every campus. */
+  campusFilter?: true;
+  /** A line under the table. */
+  note?: string;
   /** A row needing attention, tinted. */
   tint?: (ticket: Ticket) => string | undefined;
   /** No toolbar: the rows alone. */
@@ -204,6 +212,13 @@ export const VIEWS: Record<TicketView, ViewConfig> = {
     // Resolved is what waits for the requester's rating; the Ratings page links to it.
     chips: [ALL, UNASSIGNED, IN_PROGRESS, ON_HOLD, OVERDUE, RESOLVED],
     groups: 'counts', bulk: 'assign', tradeFilter: true,
+  },
+  // Every campus, read only: the manager's A4. Nothing ticks and nothing opens.
+  campusTickets: {
+    columns: ['job', 'issue', 'trade', 'campus', 'where', 'status', 'technician', 'age'],
+    chips: [{ key: 'active', label: 'All live', params: { status: 'active' } }, UNASSIGNED, ON_HOLD, OVERDUE],
+    groups: 'campus', tradeFilter: true, campusFilter: true,
+    note: 'Read only. You see every campus; the section heads assign and act.',
   },
   // A technician's trades at their campus, whoever has the job; live work first.
   section: {

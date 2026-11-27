@@ -6,7 +6,7 @@ test('S1: the HOS ticks a job card and picks who to assign it to', async ({ page
   await open(page, '/hos/tickets');
 
   await page.getByRole('button', { name: /^Unassigned/ }).click();
-  await page.getByRole('button', { name: 'Trade: every trade' }).click();
+  await page.getByRole('button', { name: 'Trade: all trades' }).click();
   await page.getByRole('menuitemradio', { name: 'Plumbing' }).click();
   await page.getByRole('checkbox', { name: 'Select all on JC-NRB-00042' }).click();
 

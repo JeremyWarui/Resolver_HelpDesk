@@ -163,6 +163,8 @@ export interface TicketsParams {
   ordering?: string;
   // Server-side filters (narrow the role-scoped queryset; never widen scope)
   trade?: number;   // trade — Plumbing, Electrical, …
+  /** The requester's campus, for a role that reads every campus. */
+  campus?: number;
   /** '1' returns everything above the technician, in one request. */
   escalated?: '1';
   /** '1' returns live work past its resolution target — the same predicate as
