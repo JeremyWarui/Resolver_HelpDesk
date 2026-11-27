@@ -1,9 +1,13 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { apiGet, jobCell, jobRows, login, loginAsAdmin, myJobs, USERS } from './helpers';
 
 // Two things `tsc` and `npm run build` are both happy with, because neither is
 // a type error: a list that silently stops short, and a string built from the
 // wrong fields.
+
+/** A setup register's records, without its header row. */
+const registerRows = (page: Page, table: string) =>
+  page.getByRole('table', { name: table }).locator('[role="row"]').filter({ has: page.getByRole('cell') });
 
 // The register must hold every facility, not the server's first page of 20.
 // A register that quietly stops short is worse than no register: the buildings
@@ -11,29 +15,20 @@ import { apiGet, jobCell, jobRows, login, loginAsAdmin, myJobs, USERS } from './
 test('the register holds every facility, not just the first server page', async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto('/dashboard/facilities');
+  const facilities = (await apiGet(page, '/facilities/?page_size=1')).count as number;
+  expect(facilities, 'the seed registers more than one page').toBeGreaterThan(20);
 
-  const all = page.getByRole('button', { name: /All facilities/ });
-  await expect(all).toBeVisible({ timeout: 20_000 });
+  // The chip states the count it believes it has; the rows are what it drew.
+  const all = page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^All/ });
+  await expect(all).toHaveText(`All${facilities}`, { timeout: 20_000 });
+  await expect(registerRows(page, 'Facilities')).toHaveCount(facilities);
 
-  // The rail states the count it believes it has; the rows are what it drew.
-  // Asserting both catches a count that outruns the list.
-  const railText = await all.innerText();
-  const claimed = Number(railText.match(/(\d+) facilit/)?.[1]);
-  expect(claimed, 'the rail must state a count').toBeGreaterThan(20);
-
-  const rows = page.getByRole('listitem');
-  await expect(async () => {
-    expect(await rows.count()).toBe(claimed);
-  }).toPass({ timeout: 20_000 });
-
-  // Picking a campus narrows to that campus and nothing else.
-  const campus = page.getByRole('button', { name: /Nairobi/ }).first();
-  const campusCount = Number((await campus.innerText()).match(/(\d+) facilit/)?.[1]);
-  await campus.click();
-  await expect(async () => {
-    expect(await rows.count()).toBe(campusCount);
-  }).toPass({ timeout: 20_000 });
-  expect(campusCount).toBeLessThan(claimed);
+  // A campus chip narrows to that campus and nothing else.
+  const nairobi = page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Nairobi/ });
+  const count = Number((await nairobi.innerText()).match(/\d+$/)![0]);
+  await nairobi.click();
+  await expect(registerRows(page, 'Facilities')).toHaveCount(count);
+  expect(count).toBeLessThan(facilities);
 });
 
 // The search must match what the Title column renders (`service_item.name`),
@@ -55,33 +50,25 @@ test('searching a service name shown in the table finds its row', async ({ page 
   await expect(matches.first().getByRole('cell').nth(1)).toHaveText(serviceName);
 });
 
-// A rail that re-cuts the rows instead of filtering them is invisible to `tsc`
-// and to any test that only counts rows: both views render, both look plausible,
-// and the reader has to relearn the card on every tab. Comparing one row's text
-// across the two views is what catches it.
-test('the rail filters the list, it never restructures the card', async ({ page }) => {
+// A chip filters the register; it never redraws the row. A row read under
+// All reads the same under its campus, on Facilities and on Technicians.
+test('a chip filters the register, it never restructures the row', async ({ page }) => {
   await loginAsAdmin(page);
+  const row = (table: string, name: string) => registerRows(page, table).filter({ hasText: name }).first();
 
   await page.goto('/dashboard/facilities');
-  await expect(page.getByRole('listitem').first()).toBeVisible({ timeout: 20_000 });
-  const row = (name: string) =>
-    page.getByRole('listitem').filter({ hasText: name }).first().innerText();
+  // Several campuses have a Standby Generator: Baringo's is the one read under both.
+  const generator = () => registerRows(page, 'Facilities').filter({ hasText: 'Standby Generator' }).filter({ hasText: 'Baringo' });
+  const facilityAtAll = (await generator().innerText()).trim();
+  await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Baringo/ }).click();
+  expect((await generator().innerText()).trim()).toBe(facilityAtAll);
 
-  const facilityAtAll = (await row('Standby Generator')).trim();
-  await page.getByRole('button', { name: /Baringo/ }).first().click();
-  await expect(page.getByRole('listitem').first()).toBeVisible();
-  expect((await row('Standby Generator')).trim()).toBe(facilityAtAll);
-
-  // The same rule on the Technicians page. Daniel works three
-  // trades at Embu; filtered to Embu, his row still reads as it does under All.
+  // Daniel works three trades at Embu; under Embu his row reads as under All.
   await page.goto('/dashboard/technicians');
-  // The open-jobs badge arrives with its own request; read the row once it has.
-  const daniel = page.getByRole('listitem').filter({ hasText: 'Daniel Kiptoo' }).first();
-  await expect(daniel).toContainText(/\d+ open/, { timeout: 20_000 });
-  const techAtAll = (await row('Daniel Kiptoo')).trim();
-  await page.getByRole('button', { name: /^Embu/ }).first().click();
-  await expect(page.getByRole('listitem').first()).toBeVisible();
-  expect((await row('Daniel Kiptoo')).trim()).toBe(techAtAll);
+  await expect(row('Technicians', 'Daniel Kiptoo')).toContainText(/\d/, { timeout: 20_000 });
+  const techAtAll = (await row('Technicians', 'Daniel Kiptoo').innerText()).trim();
+  await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Embu/ }).click();
+  expect((await row('Technicians', 'Daniel Kiptoo').innerText()).trim()).toBe(techAtAll);
 });
 
 // The tickets table is paged by the server. Sorting or searching only the rows

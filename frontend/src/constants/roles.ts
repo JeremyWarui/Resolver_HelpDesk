@@ -91,12 +91,3 @@ export const EVERY_CAMPUS_ROLES: UserRole[] = ['admin', 'manager'];
  *  laid out for a computer; requesters and technicians are the ones out and about. */
 export const DESK_ROLES: UserRole[] = ['admin', 'manager', 'hod', 'hos'];
 
-/** What the role-and-scope control edits: the role, the campus it covers, and
- *  (technicians only) the trades. The shape `accounts.posts.assign_role` takes. */
-export interface RoleScopeValue {
-  role: UserRole;
-  campus_id: string;
-  /** Technician only, and at least one — a technician with no trade sees no
-   *  tickets, which the server refuses rather than creating silently. */
-  trade_ids: number[];
-}

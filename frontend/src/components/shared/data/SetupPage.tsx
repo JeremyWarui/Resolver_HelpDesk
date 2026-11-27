@@ -33,8 +33,8 @@ export function SetupPage<T>({ label, rows, rowKey, chips, search, columns, empt
   search: { label: string; placeholder: string; text: (row: T) => string };
   columns: FigureColumn<T>[];
   empty: { title: string; body: string };
-  /** The side form for a record, or for a new one when `row` is null. */
-  form: (row: T | null, close: () => void) => ReactNode;
+  /** The side form for a record, or for a new one when `row` is null; none for a role that only reads. */
+  form?: (row: T | null, close: () => void) => ReactNode;
 }) {
   const [chip, setChip] = useState(chips[0]?.key ?? 'all');
   const [q, setQ] = useState('');
@@ -62,9 +62,9 @@ export function SetupPage<T>({ label, rows, rowKey, chips, search, columns, empt
       </div>
       <div className="overflow-hidden rounded-lg border border-card-border bg-card shadow-card">
         <FigureTable label={label} columns={columns} rows={shown} rowKey={rowKey} empty={empty}
-          onOpen={(r) => open(rowKey(r))} current={typeof editing === 'number' ? editing : null} />
+          onOpen={form ? (r: T) => open(rowKey(r)) : undefined} current={typeof editing === 'number' ? editing : null} />
       </div>
-      {(editing === 'new' || row) && form(row, close)}
+      {form && (editing === 'new' || row) && form(row, close)}
     </div>
   );
 }
