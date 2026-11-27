@@ -101,9 +101,9 @@ const R6_ROWS = [
 type Query = URLSearchParams;
 type Handler = (path: string, q: Query) => unknown;
 
-const shell = (user: User, unread: number): Handler => (path) => {
+const shell = (user: User, unread: number, feed: unknown[] = []): Handler => (path) => {
   if (path === '/auth/me/') return user;
-  if (path === '/notifications/') return { results: [], unread_count: unread, has_more: false };
+  if (path === '/notifications/') return { results: feed, unread_count: unread, has_more: false };
   return undefined;
 };
 
@@ -350,3 +350,24 @@ export async function rest(page: Page) {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.mouse.move(0, 0);
 }
+
+// ── Caroline's notifications (S7): one message per card per update ──
+
+const note = (id: number, minutes: number, event_type: string, title: string, body: string, extra: Record<string, unknown> = {}) => ({
+  id, event_type, title, body, ticket_id: 4201, actor_name: null, note: '', read: true, created_at: ago(minutes), ...extra,
+});
+const S7_FEED = [
+  note(5, 5, 'ticket_resolved', '3 jobs on JC-NRB-00042 are resolved', 'Ready for you to rate. Rating a job closes it.', {
+    read: false, card_no: 'JC-NRB-00042', to_rate: 3, jobs: [
+      { no: '/1', item: 'Leaking tap', where: 'Room 12', note: 'Replaced the washer and tested.' },
+      { no: '/5', item: 'Lighting fault', where: 'Room 14', note: 'Replaced the bulb holder.' },
+      { no: '/6', item: 'Power outage', where: 'Office 3', note: 'Socket rewired.' },
+    ],
+  }),
+  note(4, 40, 'ticket_status_changed', '1 job on hold', 'JC-NRB-00042/2 · Leaking tap, Room 14 · Waiting for parts, expected Friday.', { read: false, to_status: 'pending', card_no: 'JC-NRB-00042' }),
+  note(3, 60, 'ticket_status_changed', 'Work started on 7 jobs', 'Esther Wairimu on your 4 plumbing jobs; Kevin Barasa on 3 electrical.', { to_status: 'in_progress', card_no: 'JC-NRB-00042' }),
+  note(2, 120, 'ticket_assigned', 'All 12 jobs have a technician', 'Assigned across 5 sections by Peter Kimani.', { card_no: 'JC-NRB-00042' }),
+  note(1, 60 * 24, 'ticket_resolved', 'TKT-NRB-00611 is resolved', 'Water heater fault · Wamalwa, Room 9.', { ticket_id: 611, to_rate: 1 }),
+];
+export const S7: Handler[] = [shell(CAROLINE, 4, S7_FEED)];
+

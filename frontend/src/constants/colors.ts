@@ -12,6 +12,7 @@ export const TONE = {
   slate:  { tile: 'bg-tone-slate/8 text-tone-slate',   colour: 'var(--tone-slate)' },
   pink:   { tile: 'bg-tone-pink/8 text-tone-pink',     colour: 'var(--tone-pink)' },
   grey:   { tile: 'bg-tone-grey/8 text-tone-grey',     colour: 'var(--tone-grey)' },
+  teal:   { tile: 'bg-tone-teal/8 text-tone-teal',     colour: 'var(--tone-teal)' },
 } as const;
 
 export type Tone = keyof typeof TONE;

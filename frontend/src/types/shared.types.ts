@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { Ticket } from './ticket.types';
 
 // Types shared by the component layer: permissions, filter pills and the
 // notification feed.
@@ -62,5 +63,22 @@ export interface AppNotification {
   note: string;
   read: boolean;
   created_at: string;
+  /** Where a status change moved the job, which picks the card's icon: the backend's brief, absent until it serves it. */
+  to_status?: Ticket['status'] | null;
+  /** The job card one message covers, with a line per job on it: the backend's brief, one message per card per update. */
+  card_no?: string | null;
+  jobs?: NotificationJob[];
+  /** How many of its jobs still wait for the reader's rating; none when nothing does. The backend's brief. */
+  to_rate?: number;
+}
+
+/** One job a card's message is about: "/1 Leaking tap, Room 12 · “Replaced the washer.”" */
+export interface NotificationJob {
+  /** The number after the card's slash, "/1". */
+  no: string;
+  item: string;
+  where: string;
+  /** What was written with the update, if anything. */
+  note: string;
 }
 

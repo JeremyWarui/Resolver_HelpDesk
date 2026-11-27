@@ -1,144 +1,146 @@
 import { useMemo, useState } from 'react';
-import { Bell, CheckCheck } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Bell } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
-import { NotificationItem } from '@/components/shared/feedback/NotificationItem';
+import { FilterPills } from '@/components/shared/data/FilterPills';
+import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { useNotificationHistory, useNotifications } from '@/hooks/useNotifications';
-import { TabBar } from '@/components/shared/data/TabBar';
+import { useRole } from '@/lib/auth/permissions';
+import { cn } from '@/lib/utils';
+import { TONE } from '@/constants/colors';
+import { ROLE_BASE } from '@/constants/roles';
+import { NOTIFICATION_FILTERS, notificationLook } from '@/constants/notifications';
+import { dayHeading, said } from '@/utils/date';
 import type { AppNotification } from '@/types';
 
-/** The filters, each a server-side query. Keys are `Notification.EVENT_TYPES`. */
-const FILTERS: Record<string, { unread?: boolean; eventTypes?: readonly string[] }> = {
-  all: {},
-  unread: { unread: true },
-  comments: { eventTypes: ['comment_added'] },
-  status: { eventTypes: ['ticket_status_changed', 'ticket_resolved'] },
-  assigned: { eventTypes: ['ticket_created', 'ticket_assigned', 'ticket_escalated'] },
-};
-
-/** About one screenful of rows per page, so "Load more" sits near the fold.
- *  Measured once when the page opens: a row is roughly 80px under a 240px header. */
+/** About one screenful of cards per page, so Load more sits near the fold:
+ *  a card is roughly 80px under a 240px header. Measured once when the page opens. */
 function screenfulPageSize(): number {
   return Math.min(20, Math.max(6, Math.floor((window.innerHeight - 240) / 80)));
 }
 
-const TABS: { key: string; label: string }[] = [
-  { key: 'all', label: 'All' },
-  { key: 'unread', label: 'Unread' },
-  { key: 'comments', label: 'Comments' },
-  { key: 'status', label: 'Status updates' },
-  { key: 'assigned', label: 'New & assigned' },
-];
-
-/** "Today", "Yesterday", or the date, for a day heading. */
-function dayLabel(iso: string): string {
-  const day = new Date(iso);
-  const today = new Date();
-  const yesterday = new Date();
-  yesterday.setDate(today.getDate() - 1);
-  if (day.toDateString() === today.toDateString()) return 'Today';
-  if (day.toDateString() === yesterday.toDateString()) return 'Yesterday';
-  return day.toLocaleDateString('en-KE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-interface NotificationsPageProps {
-  /** Opens a ticket's detail. A role that opens no ticket leaves it out. */
+/**
+ * Every message the account has had, newest first and grouped by day, one card
+ * each (S7). A message about several jobs on one card lists them, and one
+ * waiting for a rating offers it. The chips filter on the server.
+ */
+export default function NotificationsPage({ onTicketSelect }: {
+  /** Opens a job in the side panel. A role that opens no ticket leaves it out. */
   onTicketSelect?: (id: number) => void;
-}
-
-/** Every notification the account has had, by day, filtered server-side. */
-export default function NotificationsPage({ onTicketSelect }: NotificationsPageProps) {
+}) {
   const [filter, setFilter] = useState('all');
   const [pageSize] = useState(screenfulPageSize);
   const { unreadCount, markRead, markAllRead, markingAll } = useNotifications();
-  const { notifications, loading, hasMore, loadingMore, loadMore } = useNotificationHistory({ ...FILTERS[filter], limit: pageSize });
+  const chosen = NOTIFICATION_FILTERS.find((f) => f.key === filter)!;
+  const { notifications, loading, hasMore, loadingMore, loadMore } = useNotificationHistory({ unread: chosen.unread, eventTypes: chosen.eventTypes, limit: pageSize });
 
   const byDay = useMemo(() => {
-    const groups: { day: string; items: AppNotification[] }[] = [];
+    const days: { day: string; items: AppNotification[] }[] = [];
     for (const n of notifications) {
-      const day = dayLabel(n.created_at);
-      if (groups[groups.length - 1]?.day !== day) groups.push({ day, items: [] });
-      groups[groups.length - 1].items.push(n);
+      const day = dayHeading(n.created_at);
+      if (days[days.length - 1]?.day !== day) days.push({ day, items: [] });
+      days[days.length - 1].items.push(n);
     }
-    return groups;
+    return days;
   }, [notifications]);
 
   return (
-    <div className="p-4 sm:p-6">
-      <Card className="overflow-hidden max-w-4xl">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 sm:px-6 pt-5 pb-3">
-          <div>
-            <p className="text-sm font-semibold text-gray-700">Notifications</p>
-            <p className="text-xs text-gray-400 mt-0.5">
-              {unreadCount === 0 ? 'All caught up' : `${unreadCount} unread`}
-            </p>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            disabled={unreadCount === 0 || markingAll}
-            onClick={markAllRead}
-          >
-            <CheckCheck className="h-4 w-4" />
-            Mark all read
-          </Button>
-        </div>
-
-        <TabBar
-          tabs={TABS.map((t) => ({ ...t, count: t.key === 'unread' ? unreadCount : undefined }))}
+    <div className="flex max-w-205 flex-col gap-2.5 px-5 py-4">
+      <div className="flex items-center gap-2">
+        <FilterPills
+          pills={NOTIFICATION_FILTERS.map((f) => ({ key: f.key, label: f.label, count: f.unread && unreadCount ? unreadCount : undefined }))}
           active={filter}
-          onSelect={setFilter}
-          panelId="notifications-panel"
-          label="Show"
+          onChange={setFilter}
         />
+        <span className="flex-1" />
+        <Button variant="ghost" className="text-link" disabled={unreadCount === 0 || markingAll} onClick={markAllRead}>Mark all read</Button>
+      </div>
 
-        <div role="tabpanel" id="notifications-panel" aria-labelledby={`notifications-panel-tab-${filter}`}>
-          {loading ? (
-            <div className="p-5 space-y-3">
-              {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-14 rounded-lg" />)}
-            </div>
-          ) : notifications.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
-              <Bell className="h-8 w-8 text-gray-300" aria-hidden />
-              <p className="text-sm font-medium text-gray-600">
-                {filter === 'unread' ? 'Nothing unread' : 'No notifications here'}
-              </p>
-              <p className="text-xs text-gray-400">
-                {filter === 'all' ? 'Updates on your tickets will appear here.' : 'Try another filter.'}
-              </p>
-            </div>
-          ) : (
-            byDay.map(({ day, items }) => (
-              <section key={day} aria-label={day}>
-                <h3 className="px-5 sm:px-6 py-2 text-[11px] font-medium uppercase tracking-wide text-gray-400 bg-gray-50/70 border-b border-gray-100">
-                  {day}
-                </h3>
-                <div className="divide-y divide-gray-100">
-                  {items.map((n) => (
-                    <NotificationItem
-                      key={n.id}
-                      notification={n}
-                      onMarkRead={markRead}
-                      onOpen={onTicketSelect ? (item) => onTicketSelect(item.ticket_id!) : undefined}
-                      className="px-5 sm:px-6"
-                    />
-                  ))}
-                </div>
-              </section>
-            ))
-          )}
+      {loading ? (
+        <SkeletonRows label="Loading notifications…" />
+      ) : notifications.length === 0 ? (
+        <EmptyState
+          kind="empty"
+          icon={Bell}
+          title={filter === 'unread' ? 'Nothing unread' : 'No notifications here'}
+          body={filter === 'all' ? 'Updates on your jobs show up here.' : 'Try another filter.'}
+        />
+      ) : (
+        byDay.map(({ day, items }) => (
+          <section key={day} aria-label={day} className="flex flex-col gap-2.5 pt-1">
+            <h2 className="text-xs font-bold uppercase tracking-[0.06em] text-text-quiet">{day}</h2>
+            <ul className="flex flex-col gap-2.5">
+              {items.map((n) => <Message key={n.id} n={n} onRead={markRead} onTicketSelect={onTicketSelect} />)}
+            </ul>
+          </section>
+        ))
+      )}
 
-          {hasMore && (
-            <div className="p-4 border-t border-gray-100 text-center">
-              <Button variant="ghost" size="sm" onClick={loadMore} disabled={loadingMore}>
-                {loadingMore ? 'Loading…' : 'Load more'}
-              </Button>
-            </div>
-          )}
-        </div>
-      </Card>
+      {hasMore && (
+        <Button variant="ghost" className="self-center" onClick={loadMore} disabled={loadingMore}>
+          {loadingMore ? 'Loading…' : 'Load more'}
+        </Button>
+      )}
     </div>
+  );
+}
+
+/** One message: what happened, the jobs it covers, what the sender wrote, and the rating it waits for. Opening it reads it. */
+function Message({ n, onRead, onTicketSelect }: {
+  n: AppNotification;
+  onRead: (id: number) => void;
+  onTicketSelect?: (id: number) => void;
+}) {
+  const role = useRole() ?? 'user';
+  const navigate = useNavigate();
+  const { icon: Icon, tone } = notificationLook(n);
+  const unread = !n.read;
+  const opens = !!onTicketSelect && n.ticket_id != null;
+  const read = () => { if (unread) onRead(n.id); };
+  const openJob = () => { read(); if (opens) onTicketSelect!(n.ticket_id!); };
+  const openCard = () => { read(); navigate(`${ROLE_BASE[role]}/cards/${n.card_no}`); };
+
+  return (
+    <li
+      onClick={openJob}
+      className={cn('flex gap-4 rounded-lg border border-card-border bg-card px-5 py-4.5', (opens || unread) && 'cursor-pointer hover:bg-row-group')}
+    >
+      <span className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-xl', TONE[tone].tile)} aria-hidden>
+        <Icon className="size-4" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div className="flex items-baseline gap-2.5">
+          <button type="button" onClick={(e) => { e.stopPropagation(); openJob(); }}
+            className={cn('flex-1 text-left text-sm leading-natural', unread ? 'font-semibold' : 'font-medium')}>
+            {n.title}
+          </button>
+          <span className="text-xs text-text-muted">{said(n.created_at)}</span>
+          {unread && <span className="size-2 rounded-full bg-tone-blue" role="img" aria-label="Unread" />}
+        </div>
+        <p className="text-ui leading-normal text-text-label">{n.body}</p>
+        {n.note && <p className="text-ui leading-normal whitespace-pre-wrap text-text-body line-clamp-4">“{n.note}”</p>}
+        {!!n.jobs?.length && (
+          <ul className="mt-2 flex flex-col gap-2 rounded-[10px] bg-row-group px-3.5 py-2.5 text-xs text-text-body" aria-label="Jobs">
+            {n.jobs.map((j) => (
+              <li key={j.no}>
+                <span className="font-mono">{j.no}</span> {j.item}, {j.where}{j.note && ` · “${j.note}”`}
+              </li>
+            ))}
+          </ul>
+        )}
+        {!!n.to_rate && (
+          <div className="mt-2 flex gap-2" onClick={(e) => e.stopPropagation()}>
+            {n.card_no ? (
+              <>
+                <Button size="sm" className="h-7.5" onClick={openCard}>Rate {n.to_rate} job{n.to_rate === 1 ? '' : 's'}</Button>
+                <Button size="sm" variant="outline" className="h-7.5" onClick={openCard}>Open job card</Button>
+              </>
+            ) : opens && (
+              <Button size="sm" variant="outline" className="h-7.5" onClick={openJob}>Rate</Button>
+            )}
+          </div>
+        )}
+      </div>
+    </li>
   );
 }

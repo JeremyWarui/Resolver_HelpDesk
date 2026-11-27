@@ -123,6 +123,22 @@ export function dueLabel(t: Pick<Ticket, 'status' | 'resolved_at' | 'paused_at' 
   return { text: when.startsWith('today') ? `Today ${hhmm(due)}` : when.startsWith('tomorrow') ? `Tomorrow ${hhmm(due)}` : dayMonth(due), late: false };
 }
 
+/** When something was said, as a message lists it: "5 min", "2 h", "Yesterday", then "25 Nov". */
+export function said(iso: string, now: number = Date.now()): string {
+  const d = new Date(iso);
+  const mins = Math.max(0, Math.floor((now - d.getTime()) / 60_000));
+  if (sameDay(d, new Date(now))) return mins < 1 ? 'Now' : mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h`;
+  return sameDay(d, new Date(now - 86_400_000)) ? 'Yesterday' : dayMonth(d);
+}
+
+/** A day's heading in a list by day: "Today", "Yesterday", or "Mon 24 Nov". */
+export function dayHeading(iso: string, now: number = Date.now()): string {
+  const d = new Date(iso);
+  if (sameDay(d, new Date(now))) return 'Today';
+  if (sameDay(d, new Date(now - 86_400_000))) return 'Yesterday';
+  return d.toLocaleDateString('en-KE', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
 /** "25 Nov, 21:40": a moment with its day, however long ago. */
 export function shortDateTime(iso: string): string {
   const d = new Date(iso);

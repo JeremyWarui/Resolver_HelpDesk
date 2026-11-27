@@ -1,6 +1,6 @@
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import {
-  API, CARPENTRY, NRB_OFFICE_BLOCK, PLUMBING, USERS, assignTicked, authHeaders, jobRows, login, openSearched, uniqueSuffix,
+  API, CARPENTRY, PLUMBING, USERS, assignTicked, authHeaders, jobRows, login, openSearched, raiseCard, uniqueSuffix,
 } from './helpers';
 
 // The bulk bar is the one place to act on many jobs: tick a job card's header
@@ -8,22 +8,6 @@ import {
 // ticket, so one that someone else took first is left alone and said so.
 
 test.describe.configure({ mode: 'serial' });
-
-/** Raises a job card as the requester, one job per room, and returns its number and its jobs. */
-async function raiseCard(request: APIRequestContext, trade: { trade: string; item: string }, rooms: string[]) {
-  const headers = await authHeaders(request, USERS.requester);
-  const catalog = await (await request.get(`${API}/catalog/`, { headers })).json();
-  const item = catalog.results.find((t: { name: string }) => t.name === trade.trade)
-    .items.find((i: { name: string }) => i.name === trade.item);
-  const places = await (await request.get(`${API}/facilities/`, { headers })).json();
-  const facility = places.results.find((f: { name: string }) => f.name === NRB_OFFICE_BLOCK).id;
-  const res = await request.post(`${API}/job-cards/`, {
-    headers,
-    data: { jobs: rooms.map((detail) => ({ service_item: item.id, description: `E2E bulk ${detail}`, location: { facility, detail } })) },
-  });
-  expect(res.status(), 'the card must be raised').toBe(201);
-  return (await res.json()) as { card_no: string; jobs: { id: number; ticket_no: string }[] };
-}
 
 test('ticking a job card’s header assigns every job on it to one technician', async ({ page, request }) => {
   const suffix = uniqueSuffix();

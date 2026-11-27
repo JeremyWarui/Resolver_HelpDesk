@@ -307,3 +307,19 @@ export async function assignTicked(page: Page, technician: RegExp, priority?: st
 
 /** A row's job number cell, wherever the row's tick box puts it. */
 export const jobCell = (row: Locator) => row.getByRole('cell').filter({ hasText: /^(TKT|JC)-/ }).first();
+
+/** Raises a job card as the requester, one job per room, and returns its number and its jobs. */
+export async function raiseCard(request: APIRequestContext, trade: { trade: string; item: string }, rooms: string[]) {
+  const headers = await authHeaders(request, USERS.requester);
+  const catalog = await (await request.get(`${API}/catalog/`, { headers })).json();
+  const item = catalog.results.find((t: { name: string }) => t.name === trade.trade)
+    .items.find((i: { name: string }) => i.name === trade.item);
+  const places = await (await request.get(`${API}/facilities/`, { headers })).json();
+  const facility = places.results.find((f: { name: string }) => f.name === NRB_OFFICE_BLOCK).id;
+  const res = await request.post(`${API}/job-cards/`, {
+    headers,
+    data: { jobs: rooms.map((detail) => ({ service_item: item.id, description: `E2E ${detail}`, location: { facility, detail } })) },
+  });
+  expect(res.status(), 'the card must be raised').toBe(201);
+  return (await res.json()) as { card_no: string; jobs: { id: number; ticket_no: string }[] };
+}

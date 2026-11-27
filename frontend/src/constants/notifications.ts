@@ -1,19 +1,37 @@
-import type { NotificationEventType } from '@/types';
+import { ArrowUpCircle, Check, MessageSquare, Pause, RefreshCw, Ticket, Users, Wrench, type LucideIcon } from 'lucide-react';
+import type { Tone } from '@/constants/colors';
+import type { AppNotification, NotificationEventType } from '@/types';
 
 /**
- * What each notification is called, and how its chip is tinted.
+ * How each notification is drawn: its icon and the tone of the tile behind it.
  *
- * Keys are exactly `Notification.EVENT_TYPES` in
- * `apps/notifications/models.py`.
+ * Keys are exactly `Notification.EVENT_TYPES` in `apps/notifications/models.py`.
  */
-export const NOTIFICATION_EVENTS: Record<NotificationEventType, { label: string; tint: string }> = {
-  ticket_created:        { label: 'New Ticket', tint: 'bg-blue-50 text-blue-600' },
-  ticket_assigned:       { label: 'Assigned',   tint: 'bg-purple-50 text-purple-600' },
-  ticket_status_changed: { label: 'Status',     tint: 'bg-gray-100 text-gray-600' },
-  comment_added:         { label: 'Comment',    tint: 'bg-sky-50 text-sky-600' },
-  ticket_resolved:       { label: 'Resolved',   tint: 'bg-green-50 text-green-600' },
-  ticket_escalated:      { label: 'Escalated',  tint: 'bg-red-50 text-red-600' },
+const BY_EVENT: Record<NotificationEventType, { icon: LucideIcon; tone: Tone }> = {
+  ticket_created:        { icon: Ticket,        tone: 'blue' },
+  ticket_assigned:       { icon: Users,         tone: 'teal' },
+  ticket_status_changed: { icon: RefreshCw,     tone: 'grey' },
+  comment_added:         { icon: MessageSquare, tone: 'slate' },
+  ticket_resolved:       { icon: Check,         tone: 'green' },
+  ticket_escalated:      { icon: ArrowUpCircle, tone: 'red' },
 };
 
-/** The fallback for an event type this build does not know about. */
-export const UNKNOWN_NOTIFICATION_TINT = 'bg-muted text-muted-foreground';
+/** A status change says where the job went: on hold, or work started. */
+const BY_STATUS: Partial<Record<NonNullable<AppNotification['to_status']>, { icon: LucideIcon; tone: Tone }>> = {
+  pending:     { icon: Pause,  tone: 'violet' },
+  in_progress: { icon: Wrench, tone: 'amber' },
+};
+
+/** The icon and tone for one notification; an event this build does not know is a plain grey update. */
+export function notificationLook(n: AppNotification): { icon: LucideIcon; tone: Tone } {
+  return (n.event_type === 'ticket_status_changed' && n.to_status ? BY_STATUS[n.to_status] : undefined)
+    ?? BY_EVENT[n.event_type] ?? BY_EVENT.ticket_status_changed;
+}
+
+/** The Notifications page's chips, each a server-side query. */
+export const NOTIFICATION_FILTERS: { key: string; label: string; unread?: boolean; eventTypes?: readonly NotificationEventType[] }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'unread', label: 'Unread', unread: true },
+  { key: 'rate', label: 'To rate', eventTypes: ['ticket_resolved'] },
+  { key: 'updates', label: 'Updates', eventTypes: ['ticket_created', 'ticket_assigned', 'ticket_status_changed', 'comment_added', 'ticket_escalated'] },
+];
