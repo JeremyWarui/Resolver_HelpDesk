@@ -1,130 +1,76 @@
-import { useState } from 'react';
-import { Check, MessagesSquare, RotateCcw } from 'lucide-react';
-import { EmptyState } from '@/components/shared/feedback/EmptyState';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
-import { FilterPills } from '@/components/shared/data/FilterPills';
-import { FEEDBACK_CATEGORIES } from '@/constants/systemFeedback';
-import {
-  useMarkSystemFeedbackReviewed,
-  useNewSystemFeedbackCount,
-  useSystemFeedbackList,
-} from '@/hooks/useSystemFeedback';
-import { ROLE_LABELS } from '@/constants/roles';
-import { timeAgo } from '@/utils/date';
+import { MessagesSquare } from 'lucide-react';
+import { SetupPage, type SetupChip } from '@/components/shared/data/SetupPage';
+import type { FigureColumn } from '@/components/shared/data/FigureTable';
+import { SideForm } from '@/components/shared/forms/SideForm';
+import { useMarkSystemFeedbackReviewed, useSystemFeedbackList } from '@/hooks/useSystemFeedback';
 import { cn } from '@/lib/utils';
-import type { FilterPill, SystemFeedbackEntry, UserRole } from '@/types';
+import { FEEDBACK_CATEGORIES } from '@/constants/systemFeedback';
+import { ROLE_SHORT } from '@/constants/roles';
+import { timeAgo } from '@/utils/date';
+import type { SystemFeedbackEntry, UserRole } from '@/types';
 
-type Status = 'new' | 'reviewed' | 'all';
+const CHIPS: SetupChip<SystemFeedbackEntry>[] = [
+  { key: 'new', label: 'New', match: (e) => !e.reviewed },
+  { key: 'reviewed', label: 'Reviewed', match: (e) => e.reviewed },
+  { key: 'all', label: 'All' },
+];
 
-/** What people have said about the system, newest first. The admin reads it here
- *  and marks each one reviewed once it has been acted on or answered. */
-export default function SystemFeedbackPage() {
-  const [status, setStatus] = useState<Status>('new');
-  const newCount = useNewSystemFeedbackCount(true);
-  const { entries, total, loading } = useSystemFeedbackList(status === 'all' ? undefined : status);
-  const mark = useMarkSystemFeedbackReviewed();
+const who = (e: SystemFeedbackEntry) => [e.author_name, ROLE_SHORT[e.author_role as UserRole] ?? e.author_role, e.author_campus].filter(Boolean).join(' · ');
 
-  const pills: FilterPill[] = [
-    { key: 'new', label: newCount ? `New (${newCount})` : 'New' },
-    { key: 'reviewed', label: 'Reviewed' },
-    { key: 'all', label: 'All' },
-  ];
-
+function Category({ entry }: { entry: SystemFeedbackEntry }) {
+  const category = FEEDBACK_CATEGORIES.find((c) => c.key === entry.category);
+  const Icon = category?.icon ?? MessagesSquare;
   return (
-    <div className="p-4 sm:p-6">
-      <Card className="overflow-hidden max-w-4xl">
-        <div className="px-5 sm:px-6 pt-5 pb-3">
-          <p className="text-sm font-semibold text-gray-700">System feedback</p>
-          <p className="text-xs text-gray-400 mt-0.5">
-            What people have said about Resolver itself, sent from the sidebar. Ratings of a fix
-            are on each ticket instead.
-          </p>
-        </div>
-        <div className="px-5 sm:px-6 pb-3">
-          <FilterPills pills={pills} active={status} onChange={(k) => setStatus(k as Status)} />
-        </div>
-
-        <div className="border-t border-gray-100">
-          {loading ? (
-            <div className="p-5 space-y-3">
-              {[1, 2, 3].map((i) => <Skeleton key={i} className="h-24 rounded-lg" />)}
-            </div>
-          ) : entries.length === 0 ? (
-            <EmptyState
-              kind={status === 'new' ? 'done' : 'empty'}
-              icon={status === 'new' ? undefined : MessagesSquare}
-              title={status === 'new' ? 'Nothing new to review' : 'No feedback here yet'}
-              body="Anything people send from the sidebar lands here."
-            />
-          ) : (
-            <ul className="divide-y divide-gray-100">
-              {entries.map((entry) => (
-                <FeedbackEntry
-                  key={entry.id}
-                  entry={entry}
-                  busy={mark.isPending && mark.variables?.id === entry.id}
-                  onToggle={() => mark.mutate({ id: entry.id, reviewed: !entry.reviewed })}
-                />
-              ))}
-            </ul>
-          )}
-          {total > entries.length && (
-            <p className="px-6 py-3 text-center text-xs text-gray-400 border-t border-gray-100">
-              Showing the newest {entries.length} of {total}
-            </p>
-          )}
-        </div>
-      </Card>
-    </div>
+    <span className={cn('inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs font-medium', category?.tint)}>
+      <Icon className="size-3" aria-hidden />{category?.label ?? entry.category}
+    </span>
   );
 }
 
-function FeedbackEntry({ entry, busy, onToggle }: {
-  entry: SystemFeedbackEntry;
-  busy: boolean;
-  onToggle: () => void;
-}) {
-  const category = FEEDBACK_CATEGORIES.find((c) => c.key === entry.category);
-  const Icon = category?.icon ?? MessagesSquare;
-  const role = ROLE_LABELS[entry.author_role as UserRole] ?? entry.author_role;
+const COLUMNS: FigureColumn<SystemFeedbackEntry>[] = [
+  { header: 'About', track: '140px', cell: (e) => <Category entry={e} /> },
+  { header: 'Message', track: 'minmax(0,2fr)', cell: (e) => <span className={cn('block truncate', e.reviewed && 'text-text-muted')}>{e.message}</span> },
+  { header: 'From', track: 'minmax(0,1.2fr)', cell: (e) => <span className="block truncate text-text-body">{who(e)}</span> },
+  { header: 'When', track: '90px', cell: (e) => <span className="text-text-muted">{timeAgo(e.created_at)}</span> },
+  { header: 'Status', track: '90px', cell: (e) => (e.reviewed ? <span className="text-text-muted">Reviewed</span> : <span className="font-semibold text-action">New</span>) },
+];
 
+/**
+ * What people say about Resolver itself, sent from the sidebar (A3's
+ * pattern): new first, each read whole in the side panel and marked reviewed
+ * there. A rating of a fix is on its ticket instead.
+ */
+export default function SystemFeedbackPage() {
+  const { entries, loading } = useSystemFeedbackList(undefined);
   return (
-    <li aria-label={`${category?.label ?? entry.category} from ${entry.author_name}`} className="px-5 sm:px-6 py-4">
-      <div className="flex flex-col items-start gap-3 sm:flex-row">
-        <span
-          className={cn(
-            'inline-flex items-center gap-1 shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium',
-            category?.tint ?? 'bg-gray-50 text-gray-700 border-gray-200',
-          )}
-        >
-          <Icon className="h-3 w-3" aria-hidden />
-          {category?.label ?? entry.category}
-        </span>
-        <div className="min-w-0 flex-1 w-full">
-          <p className={cn('text-sm whitespace-pre-wrap break-words', entry.reviewed ? 'text-gray-500' : 'text-gray-900')}>
-            {entry.message}
-          </p>
-          <p className="mt-2 text-xs text-gray-500">
-            <span className="font-medium text-gray-700">{entry.author_name}</span>
-            {' · '}{role}
-            {entry.author_campus && <>{' · '}{entry.author_campus}</>}
-            {entry.page && <>{' · from '}<span className="font-mono break-all">{entry.page}</span></>}
-            {' · '}{timeAgo(entry.created_at)}
-          </p>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          className="shrink-0 gap-1.5"
-          disabled={busy}
-          onClick={onToggle}
-        >
-          {entry.reviewed ? <RotateCcw className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
-          {entry.reviewed ? 'Mark as new' : 'Mark reviewed'}
-        </Button>
-      </div>
-    </li>
+    <SetupPage
+      label="System feedback"
+      rows={loading ? null : entries}
+      rowKey={(e) => e.id}
+      chips={CHIPS}
+      search={{ label: 'Search feedback', placeholder: 'Search what was said, or who', text: (e) => `${e.message} ${who(e)}` }}
+      columns={COLUMNS}
+      empty={{ title: 'Nothing here', body: 'Anything people send from the sidebar lands here.' }}
+      form={(entry, close) => entry && <FeedbackRead entry={entry} onClose={close} />}
+    />
+  );
+}
+
+/** One message, whole: who sent it, from which page, and the switch between new and reviewed. */
+function FeedbackRead({ entry, onClose }: { entry: SystemFeedbackEntry; onClose: () => void }) {
+  const mark = useMarkSystemFeedbackReviewed();
+  return (
+    <SideForm
+      title={entry.author_name}
+      subtitle={`${who(entry)} · ${timeAgo(entry.created_at)}`}
+      saving={mark.isPending}
+      submitLabel={entry.reviewed ? 'Mark as new' : 'Mark reviewed'}
+      onSubmit={() => mark.mutate({ id: entry.id, reviewed: !entry.reviewed }, { onSuccess: onClose })}
+      onClose={onClose}
+    >
+      <Category entry={entry} />
+      <p className="text-ui leading-normal whitespace-pre-wrap break-words">{entry.message}</p>
+      {entry.page && <p className="text-xs text-text-muted">Sent from <span className="font-mono break-all">{entry.page}</span></p>}
+    </SideForm>
   );
 }

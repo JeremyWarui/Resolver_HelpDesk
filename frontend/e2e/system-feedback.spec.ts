@@ -40,17 +40,21 @@ test('the admin reads it under New, marks it reviewed, and finds it under Review
   await page.getByRole('link', { name: /System Feedback/ }).click();
   await expect(page.locator('header h1')).toHaveText('System Feedback');
 
-  const entry = page.getByRole('listitem').filter({ hasText: message });
+  const rows = page.getByRole('table', { name: 'System feedback' }).locator('[role="row"]');
+  const entry = rows.filter({ hasText: message });
   await expect(entry).toBeVisible();
   await expect(entry).toContainText('Caroline Wafula');
-  await expect(entry).toContainText('/user/tickets');
   await expect(entry).toContainText('Idea');
 
-  await entry.getByRole('button', { name: 'Mark reviewed' }).click();
+  // Read whole in the side panel, which says the page it was sent from.
+  await entry.click();
+  const read = page.getByRole('dialog', { name: 'Caroline Wafula' });
+  await expect(read).toContainText('/user/tickets');
+  await read.getByRole('button', { name: 'Mark reviewed' }).click();
   await expect(entry).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Reviewed', exact: true }).click();
-  await expect(page.getByRole('listitem').filter({ hasText: message })).toBeVisible();
+  await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Reviewed/ }).click();
+  await expect(rows.filter({ hasText: message })).toBeVisible();
 });
 
 test('nobody but the admin has the System Feedback page', async ({ page }) => {

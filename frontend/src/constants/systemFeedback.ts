@@ -12,10 +12,10 @@ export const FEEDBACK_CATEGORIES: {
   /** The admin page's chip. */
   tint: string;
 }[] = [
-  { key: 'problem', label: 'Problem', icon: Bug, tint: 'bg-red-50 text-red-700 border-red-200' },
-  { key: 'idea', label: 'Idea', icon: Lightbulb, tint: 'bg-amber-50 text-amber-800 border-amber-200' },
-  { key: 'praise', label: 'Praise', icon: Heart, tint: 'bg-green-50 text-green-700 border-green-200' },
-  { key: 'other', label: 'Other', icon: MessageCircle, tint: 'bg-gray-50 text-gray-700 border-gray-200' },
+  { key: 'problem', label: 'Problem', icon: Bug, tint: 'border-transparent bg-pill-overdue-bg text-pill-overdue' },
+  { key: 'idea', label: 'Idea', icon: Lightbulb, tint: 'border-transparent bg-pill-progress-bg text-pill-progress' },
+  { key: 'praise', label: 'Praise', icon: Heart, tint: 'border-transparent bg-pill-resolved-bg text-pill-resolved' },
+  { key: 'other', label: 'Other', icon: MessageCircle, tint: 'border-transparent bg-pill-closed-bg text-pill-closed' },
 ];
 
 /** Mirrors `SystemFeedback.MESSAGE_MAX` and the serializer's `MESSAGE_MIN`. */
