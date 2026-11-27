@@ -67,27 +67,21 @@ test('the assignee starts the work the HOS handed them', async ({ page }) => {
   });
 });
 
-test('the assignee resolves it, and the requester closes it', async ({ page }) => {
+test('the assignee resolves it, and the requester sees it resolved', async ({ page }) => {
   // A handed-over ticket gets finished by the person it was handed to. Claiming
-  // reaches resolved in ticket-lifecycle.spec.ts; this reaches it down the
-  // assigned path, where the status modal offers in_progress -> resolved.
+  // reaches resolved in ticket-lifecycle.spec.ts, which also rates it closed;
+  // this reaches it down the assigned path.
   await login(page, USERS.technician);
   await openSearched(page, '/tech/assigned', ticketNo);
   await jobRows(page).filter({ hasText: ticketNo }).first().click();
 
   await resolveFromSheet(page, 'Replaced the cistern inlet valve and tested the flush.');
 
-  // Closing is the requester's, not the technician's: rating it closes it.
   await login(page, USERS.requester);
   await openSearched(page, '/user/tickets', ticketNo);
   const row = jobRows(page).filter({ hasText: ticketNo });
   await expect(row).toBeVisible({ timeout: 20_000 });
   await expect(row.getByText('Resolved')).toBeVisible();
-
-  await row.getByRole('radiogroup', { name: `Rate ${ticketNo}` }).getByRole('radio', { name: '5 stars' }).click();
-
-  const closedRow = page.getByRole('row').filter({ hasText: ticketNo });
-  await expect(closedRow.getByText('Closed')).toBeVisible({ timeout: 20_000 });
 });
 
 test('the role routes resolve, and / lands a signed-in user on their own dashboard', async ({ page }) => {

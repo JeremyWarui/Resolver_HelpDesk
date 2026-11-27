@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { login, loginAsAdmin, USERS } from './helpers';
+import { login, settled, USERS } from './helpers';
 
 // Every page, visited, watching the network. `tsc` is green for a request to a
 // route that does not exist, an empty chart and a column of em dashes; a 4xx or
@@ -47,14 +47,12 @@ const PAGES: Record<string, string[]> = {
 for (const [role, paths] of Object.entries(PAGES)) {
   test(`${role}: every page loads with no failed request`, async ({ page }) => {
     const failures = watch(page);
-    if (role === 'admin') await loginAsAdmin(page);
-    else await login(page, USERS[role as keyof typeof USERS]);
+    await login(page, USERS[role as keyof typeof USERS]);
 
     for (const path of paths) {
       await page.goto(path);
-      await expect(page.locator('body')).toBeVisible();
-      // Long enough for the page's own fetches to land.
-      await page.waitForTimeout(1500);
+      // Every request the page makes has answered before the next page.
+      await settled(page);
     }
 
     expect(failures, `${role} hit failing requests`).toEqual([]);

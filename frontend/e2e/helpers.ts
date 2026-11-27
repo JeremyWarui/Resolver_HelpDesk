@@ -56,19 +56,72 @@ export function seedPassword(): string {
   return password;
 }
 
+/** A signed-in session as `/auth/login/` answers it, and when it was made. */
+interface Session { user: unknown; accessToken: string; at: number }
+
+/** One session per account, shared by every test in this worker. */
+const sessions = new Map<string, Session>();
+
 /**
- * Sign in and wait for the role's landing page.
- *
- * Roles land on different paths — admin on /dashboard, everyone else on their
- * own prefix — so this waits for "not /login" rather than a fixed URL.
+ * Within the access token's fifteen minutes, with room for a test to run, so
+ * no page ever refreshes a shared session: a refresh rotates its cookie.
  */
-export async function login(page: Page, email: string): Promise<void> {
-  await page.goto('/login');
-  await page.getByLabel('Email Address').fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(seedPassword());
-  await page.getByRole('button', { name: 'Sign In' }).click();
-  // Login navigates via window.location.assign, i.e. a full page load.
-  await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 45_000 });
+const SESSION_MS = 10 * 60_000;
+
+async function sessionFor(request: APIRequestContext, email: string, fresh: boolean): Promise<Session> {
+  const kept = sessions.get(email);
+  if (kept && !fresh && Date.now() - kept.at < SESSION_MS) return kept;
+  const res = await request.post(`${API}/auth/login/`, { data: { email, password: seedPassword() } });
+  expect(res.ok(), `login as ${email}`).toBeTruthy();
+  const { user, accessToken } = await res.json();
+  const session = { user, accessToken, at: Date.now() };
+  sessions.set(email, session);
+  return session;
+}
+
+/** API calls each page has in flight, and when that last changed, for `settled`. */
+const traffic = new WeakMap<Page, { inFlight: number; changed: number }>();
+
+function track(page: Page) {
+  if (traffic.has(page)) return;
+  const state = { inFlight: 0, changed: Date.now() };
+  traffic.set(page, state);
+  const api = (r: { url(): string }) => r.url().includes('/api/v1/');
+  page.on('request', (r) => { if (api(r)) { state.inFlight += 1; state.changed = Date.now(); } });
+  const done = (r: { url(): string }) => { if (api(r)) { state.inFlight = Math.max(0, state.inFlight - 1); state.changed = Date.now(); } };
+  page.on('requestfinished', done);
+  page.on('requestfailed', done);
+}
+
+/** Resolves once a signed-in page has had no API call in flight for 300ms: what it fetched has landed. */
+export async function settled(page: Page): Promise<void> {
+  const state = traffic.get(page);
+  expect(state, 'settled() reads a page signed in with login()').toBeTruthy();
+  await expect.poll(() => state!.inFlight === 0 && Date.now() - state!.changed >= 300, { intervals: [100], timeout: 20_000 }).toBe(true);
+}
+
+/**
+ * Signs `email` in and lands on their home page. The session is made over the
+ * API once per account and handed to the page before it loads, so no test
+ * types a password; the sign-in form itself is password-reset.spec's.
+ *
+ * `fresh` makes a session of its own, with its refresh cookie in the page's
+ * context, for a test that refreshes it.
+ */
+export async function login(page: Page, email: string, { fresh = false } = {}): Promise<void> {
+  const { user, accessToken } = await sessionFor(page.request, email, fresh);
+  // Once per sign-in: a later page load, or a sign-out, is left alone.
+  const once = `${email} ${Date.now()}`;
+  await page.addInitScript(({ user, accessToken, once }) => {
+    if (sessionStorage.getItem('e2e-signed-in') === once) return;
+    sessionStorage.setItem('e2e-signed-in', once);
+    localStorage.setItem('authToken', accessToken);
+    localStorage.setItem('currentUser', JSON.stringify(user));
+  }, { user, accessToken, once });
+  track(page);
+  await page.goto('/');
+  // Roles land on different paths: admin on /dashboard, everyone else on their own prefix.
+  await page.waitForURL((url) => url.pathname !== '/' && !url.pathname.startsWith('/login'));
 }
 
 export async function loginAsAdmin(page: Page): Promise<void> {
@@ -99,11 +152,9 @@ export async function bearer(page: Page): Promise<string> {
   return token as string;
 }
 
-/** Sign in over the API as `email` and return the headers that carry the session. */
+/** The headers that carry `email`'s session, for a request made outside any page. */
 export async function authHeaders(request: APIRequestContext, email: string): Promise<{ Authorization: string }> {
-  const res = await request.post(`${API}/auth/login/`, { data: { email, password: seedPassword() } });
-  expect(res.ok(), `login as ${email}`).toBeTruthy();
-  return { Authorization: `Bearer ${(await res.json()).accessToken}` };
+  return { Authorization: `Bearer ${(await sessionFor(request, email, false)).accessToken}` };
 }
 
 /** An issue as the request sheet takes it: its row number, the fault, the room or rooms, and a word on it. */

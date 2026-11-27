@@ -1,13 +1,14 @@
 import { test, expect, type Route } from '@playwright/test';
-import { loginAsAdmin } from './helpers';
+import { login, USERS } from './helpers';
 
 // Two tabs share one refresh cookie, and the server rotates it on every
 // refresh. When both refresh at once, the second is refused because the first
 // already used the cookie. The refused tab must pick up the token the other
 // tab stored, not sign both tabs out.
 test('two tabs refreshing at once both stay signed in', async ({ context }) => {
+  // A session of its own: the test spends its refresh cookie.
   const first = await context.newPage();
-  await loginAsAdmin(first);
+  await login(first, USERS.admin, { fresh: true });
   const second = await context.newPage();
   await second.goto('/dashboard');
   await expect(second).toHaveURL(/\/dashboard/);

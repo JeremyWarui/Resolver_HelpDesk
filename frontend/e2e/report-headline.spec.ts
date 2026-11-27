@@ -1,8 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
-import { apiGet, login, loginAsAdmin, USERS } from './helpers';
+import { apiGet, login, USERS } from './helpers';
 
 // Every Reports page (admin, manager, HOD and HOS) leads with the same six
-// cards from /analytics/overview/, each against the period before.
+// cards from /analytics/overview/, each against the period before. The admin
+// reads the manager's config, so the manager stands for both.
 
 interface Figures { total: number; settled: number; resolution_sla_pct: number | null; rating_avg: number | null; rating_count: number }
 
@@ -31,14 +32,6 @@ async function expectHeadline(page: Page, path: string) {
     await expect(page.getByText(gone, { exact: true })).toHaveCount(0);
   }
 }
-
-test('the admin reads the same six cards as the manager', async ({ page }) => {
-  await loginAsAdmin(page);
-  await expectHeadline(page, '/analytics/overview/');
-  for (const section of ['Needs your attention', 'Facility Health', 'Campuses', 'Trades by campus']) {
-    await expect(page.getByLabel(section, { exact: true })).toBeVisible();
-  }
-});
 
 test('the manager reads Raised, Resolved, On hold now, Resolved on time, Time to resolve and Rating', async ({ page }) => {
   await login(page, USERS.manager);

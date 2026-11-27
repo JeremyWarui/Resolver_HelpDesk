@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { login, loginAsAdmin, raiseTicket, USERS, PLUMBING, apiGet, jobRows } from './helpers';
+import { login, loginAsAdmin, raiseTicket, settled, USERS, PLUMBING, apiGet, jobRows } from './helpers';
 
 // On a phone the menu opens what each role acts on out and about, and no page
 // is wider than the screen. The registers a requester or technician reads at a
@@ -53,7 +53,7 @@ for (const [role, menu] of Object.entries(MENU)) {
       await drawer.getByRole('link', { name: new RegExp(`^${label}`) }).click();
       await expect(drawer).toBeHidden();
       await expect(page.locator('header h1')).toHaveText(label);
-      await page.waitForTimeout(800);
+      await settled(page);
       expect(await overflow(page), `${role} › ${label} is wider than the phone`).toBeLessThanOrEqual(0);
     }
   });
@@ -78,7 +78,7 @@ test('every My Jobs tab fits a phone screen', async ({ page }) => {
   for (const path of ['/tech', '/tech/available', '/tech/pending', '/tech/escalated', '/tech/assigned']) {
     await page.goto(path);
     await expect(page.getByRole('tabpanel')).toBeVisible();
-    await page.waitForTimeout(800);
+    await settled(page);
     expect(await overflow(page), `${path} is wider than the phone`).toBeLessThanOrEqual(0);
   }
 });
