@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { login, USERS, API, authHeaders, jobRows, settled } from './helpers';
+import { login, USERS, API, PLUMBING, authHeaders, jobRows, raiseCard, settled, uniqueSuffix } from './helpers';
 
 // My Jobs lists only what is assigned to the technician, which is narrower
 // than their server scope: a technician's `scoped_ticket_qs` returns their
@@ -61,14 +61,10 @@ test('Section Tickets asks for live work by default', async ({ page }) => {
 });
 
 test('ticking an assigned job and pressing Start in the bar moves it on', async ({ page, request }) => {
-  // Set up: the HOS assigns one open plumbing job to the technician.
+  // Set up: a requester raises a plumbing job, and the HOS assigns it to the technician.
   const techAuth = await authHeaders(request, USERS.technician);
   const hosAuth = await authHeaders(request, USERS.hos);
-  const open = await (await request.get(`${API}/tickets/`, {
-    headers: techAuth, params: { status: 'open', page_size: 50 },
-  })).json();
-  test.skip(!open.results.length, 'nothing open in the technician\'s trades to assign');
-  const job = open.results[0];
+  const [job] = (await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`])).jobs;
   const me = await (await request.get(`${API}/auth/me/`, { headers: techAuth })).json();
   const assigned = await request.post(`${API}/tickets/${job.id}/assign/`, {
     headers: hosAuth, data: { assigned_to: me.id },

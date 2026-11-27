@@ -33,6 +33,9 @@ async function openMenu(page: Page) {
   return page.getByRole('dialog', { name: 'Menu' });
 }
 
+/** A page titled other than its menu item. */
+const TITLE: Record<string, string> = { Feedback: 'Ratings', 'My Feedback': 'Ratings' };
+
 for (const [role, menu] of Object.entries(MENU)) {
   test(`${role}: every section is reachable from the phone menu and fits the screen`, async ({ page }) => {
     if (role === 'admin') await loginAsAdmin(page);
@@ -52,7 +55,7 @@ for (const [role, menu] of Object.entries(MENU)) {
       // A counted queue's name carries its badge after the label.
       await drawer.getByRole('link', { name: new RegExp(`^${label}`) }).click();
       await expect(drawer).toBeHidden();
-      await expect(page.locator('header h1')).toHaveText(label);
+      await expect(page.locator('header h1')).toHaveText(TITLE[label] ?? label);
       await settled(page);
       expect(await overflow(page), `${role} › ${label} is wider than the phone`).toBeLessThanOrEqual(0);
     }
