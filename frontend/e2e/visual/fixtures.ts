@@ -412,3 +412,28 @@ export const R1: Handler[] = [shell(PETER, 3), (path, q) => {
   return undefined;
 }];
 
+// ── Wanjiku, the manager: her dashboard (A1) ──
+
+const WANJIKU = person(5, 'Wanjiku', 'Kamau', 'manager');
+const hm = (h: number, m: number) => (h * 60 + m) * 60;
+const campusRow = (key: number, label: string, total: number, open_now: number, overdue: number, sla: number, secs: number, rating: number | null) =>
+  ({ key, label, total, open_now, overdue, at_hod: 0, resolution_sla_pct: sla, resolution_seconds_avg: secs, rating_avg: rating, technicians: 8, jobs_each: 1.5 });
+const A1_DASHBOARD = {
+  week: { from: ago(60 * 24 * 7), to: ago(0) },
+  live: { open_now: 54, waiting: 17, with_technician: 27, on_hold: 10, overdue: 18, at_hod: 17 },
+  this_week: { total: 128, settled: 85, resolution_sla_pct: 70.6, resolution_seconds_avg: hm(28, 4), rating_avg: 4.1, rating_count: 41 },
+  last_week: { total: 86, settled: 75, resolution_sla_pct: 70.7, resolution_seconds_avg: hm(32, 42), rating_avg: 4.0, rating_count: 37 },
+  trend: { bucket: 'day', rows: ([[14, 17], [17, 15], [24, 16], [18, 18], [24, 13], [11, 20], [20, 10]] as const).map(([raised, resolved], i) => ({ start: `2026-11-${19 + i}T00:00:00+03:00`, raised, resolved })) },
+  target_pct: 60,
+  open_by: 'campus',
+  open_work: ([['Baringo', 6, 4, 1], ['Embu', 2, 5, 1], ['Matuga', 5, 4, 1], ['Mombasa', 4, 1, 0], ['Nairobi', 0, 13, 7]] as const)
+    .map(([label, waiting, with_technician, on_hold], key) => ({ key, label, waiting, with_technician, on_hold, open_now: waiting + with_technician + on_hold })),
+  facilities: [],
+  campus_table: [
+    campusRow(1, 'Baringo', 14, 11, 6, 80, hm(17, 32), null), campusRow(2, 'Embu', 23, 8, 3, 52.9, hm(32, 30), 4.1),
+    campusRow(3, 'Matuga', 19, 10, 4, 71.4, hm(26, 10), 4.3), campusRow(4, 'Mombasa', 12, 5, 1, 75, hm(22, 5), 3.9),
+    campusRow(5, 'Nairobi', 60, 20, 4, 74.2, hm(28, 54), 4.4),
+  ],
+};
+export const A1: Handler[] = [shell(WANJIKU, 3), (path) => (path === '/analytics/dashboard/' ? A1_DASHBOARD : undefined)];
+

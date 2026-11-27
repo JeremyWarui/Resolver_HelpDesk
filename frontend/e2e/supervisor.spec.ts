@@ -2,14 +2,13 @@ import { test, expect, type Page } from '@playwright/test';
 import { login, USERS, apiGet } from './helpers';
 
 // The HOS and the HOD share one dashboard and one Reports page, built from the
-// manager's pieces. The server decides the scope: their campus, open work by
-// trade and their technicians.
+// manager's pieces. The server decides the scope: their campus, and open work
+// and figures by trade.
 
 interface Row { key: number; label: string }
 interface Dashboard {
   open_by: string;
   open_work: (Row & { waiting: number; with_technician: number; on_hold: number })[];
-  technicians: (Row & { open_now: number; overdue: number; total: number })[];
 }
 interface Overview {
   technicians: (Row & { total: number; open_now: number })[];
@@ -21,13 +20,13 @@ async function get<T>(page: Page, path: string): Promise<T> {
 }
 
 for (const role of ['hos', 'hod'] as const) {
-  test(`${role}: the dashboard shows open work by trade and the technicians`, async ({ page }) => {
+  test(`${role}: the dashboard cuts open work by trade, not by campus`, async ({ page }) => {
     await login(page, USERS[role]);
     await expect(page.locator('header h1')).toHaveText('Dashboard');
     const data = await get<Dashboard>(page, 'dashboard/');
     expect(data.open_by).toBe('trade');
 
-    const bars = page.getByLabel('Open work by trade', { exact: true });
+    const bars = page.getByRole('region', { name: 'Open work by trade' });
     for (const t of data.open_work) {
       // A trade with nothing open has a bar of no width: present, named, not drawn.
       await expect(bars.getByRole('img', {
@@ -35,25 +34,12 @@ for (const role of ['hos', 'hod'] as const) {
       })).toHaveCount(1);
     }
 
-    const people = page.getByLabel('Technicians', { exact: true });
-    await expect(people.getByRole('row')).toHaveCount(data.technicians.length + 1);
-    for (const t of data.technicians) {
-      await expect(people.getByRole('row', { name: new RegExp(`^${t.label}`) }))
-        .toHaveText(new RegExp(`^${t.label}\\s*${t.open_now}\\s*${t.overdue}\\s*${t.total}`));
-    }
-
-    await expect(page.getByLabel('Facility Health', { exact: true })).toBeVisible();
-    // The manager's campus sections are not theirs.
-    await expect(page.getByLabel('Open work by campus', { exact: true })).toHaveCount(0);
-    await expect(page.getByLabel('Campuses', { exact: true })).toHaveCount(0);
+    // A row per trade, not per campus.
+    await expect(page.getByRole('table', { name: 'Trades' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Open work by campus' })).toHaveCount(0);
+    await expect(page.getByRole('table', { name: 'Campuses' })).toHaveCount(0);
   });
 }
-
-test('the dashboard links through to Reports', async ({ page }) => {
-  await login(page, USERS.hos);
-  await page.getByRole('button', { name: 'See more in Reports' }).click();
-  await expect(page.locator('header h1')).toHaveText('Reports');
-});
 
 for (const role of ['hos', 'hod'] as const) {
   test(`${role}: Reports follows the manager's layout, with technicians and trades side by side`, async ({ page }) => {

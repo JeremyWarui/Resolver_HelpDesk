@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Check, Clock, Info, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatCard } from '@/components/shared/data/StatCard';
+import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
 import { FilterPills } from '@/components/shared/data/FilterPills';
 import { Initials } from '@/components/shared/data/Initials';
 import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
@@ -111,46 +112,48 @@ export default function RatingsPage() {
   );
 }
 
-const GRID = 'grid grid-cols-[minmax(0,1.6fr)_90px_minmax(0,1.2fr)_150px_80px] items-center gap-3 px-4';
-
 /** A row per technician: how many of their jobs were rated, the average, the spread of stars and the low ones. */
 function TechnicianTable({ rows, loading }: { rows?: TechnicianRating[]; loading: boolean }) {
-  return (
-    <div role="table" aria-label="Technician ratings" className="overflow-hidden rounded-lg border border-card-border bg-card">
-      <div role="row" className={cn(GRID, 'h-9.5 text-xs font-medium text-text-muted')}>
-        {['Technician', 'Rated jobs', 'Average', 'Stars, 1 to 5', 'Low'].map((h) => <span key={h} role="columnheader">{h}</span>)}
-      </div>
-      {loading ? (
-        <SkeletonRows label="Loading ratings…" className="border-t border-divider" />
-      ) : !rows?.length ? (
-        <div className="border-t border-divider">
-          <EmptyState kind="empty" title="No ratings by technician yet" body="Each technician's ratings show here once their jobs are rated." />
-        </div>
-      ) : rows.map((t, i) => {
+  const colour = new Map((rows ?? []).map((t, i) => [t.id, PERSON[i % PERSON.length]]));
+  const columns: FigureColumn<TechnicianRating>[] = [
+    {
+      header: 'Technician', track: 'minmax(0,1.6fr)', cell: (t) => (
+        <span className="flex min-w-0 items-center gap-2.5">
+          <Initials name={t.full_name} className={cn('size-7.5 text-xs font-bold text-white', colour.get(t.id))} />
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate font-semibold">{t.full_name}</span>
+            <span className="truncate text-xs text-text-muted">{t.trade}</span>
+          </span>
+        </span>
+      ),
+    },
+    { header: 'Rated jobs', track: '90px', cell: (t) => <span className="tabular-nums">{t.count}</span> },
+    {
+      header: 'Average', track: 'minmax(0,1.2fr)', cell: (t) => (
+        <span className="flex items-center gap-1.5">
+          <span className="text-sm font-bold tabular-nums">{t.average.toFixed(1)}</span>
+          <Stars value={Math.round(t.average)} size="sm" />
+        </span>
+      ),
+    },
+    {
+      header: 'Stars, 1 to 5', track: '150px', cell: (t) => {
         const most = Math.max(...t.stars, 1);
         return (
-          <div key={t.id} role="row" className={cn(GRID, 'min-h-13 border-t border-divider text-ui')}>
-            <span role="cell" className="flex min-w-0 items-center gap-2.5">
-              <Initials name={t.full_name} className={cn('size-7.5 text-xs font-bold text-white', PERSON[i % PERSON.length])} />
-              <span className="flex min-w-0 flex-col">
-                <span className="truncate font-semibold">{t.full_name}</span>
-                <span className="truncate text-xs text-text-muted">{t.trade}</span>
-              </span>
-            </span>
-            <span role="cell" className="tabular-nums">{t.count}</span>
-            <span role="cell" className="flex items-center gap-1.5">
-              <span className="text-sm font-bold tabular-nums">{t.average.toFixed(1)}</span>
-              <Stars value={Math.round(t.average)} size="sm" />
-            </span>
-            <span role="cell" className="flex h-5.5 items-end gap-0.75" aria-label={t.stars.map((n, s) => `${s + 1} stars: ${n}`).join(', ')}>
-              {t.stars.map((n, s) => (
-                <span key={s} className={cn('w-2.5 rounded-xs', s >= 3 ? 'bg-tone-gold' : 'bg-chip-border')} style={{ height: `${Math.max(2, Math.round((n / most) * 22))}px` }} />
-              ))}
-            </span>
-            <span role="cell" className={cn('font-semibold tabular-nums', t.low ? 'text-tone-red' : 'text-text-quiet')}>{t.low}</span>
-          </div>
+          <span className="flex h-5.5 items-end gap-0.75" aria-label={t.stars.map((n, s) => `${s + 1} stars: ${n}`).join(', ')}>
+            {t.stars.map((n, s) => (
+              <span key={s} className={cn('w-2.5 rounded-xs', s >= 3 ? 'bg-tone-gold' : 'bg-chip-border')} style={{ height: `${Math.max(2, Math.round((n / most) * 22))}px` }} />
+            ))}
+          </span>
         );
-      })}
+      },
+    },
+    { header: 'Low', track: '80px', cell: (t) => <span className={cn('font-semibold tabular-nums', t.low ? 'text-tone-red' : 'text-text-quiet')}>{t.low}</span> },
+  ];
+  return (
+    <div className="overflow-hidden rounded-lg border border-card-border bg-card">
+      <FigureTable label="Technician ratings" columns={columns} rows={loading ? null : rows ?? []} rowKey={(t) => t.id} tall
+        empty={{ title: 'No ratings by technician yet', body: "Each technician's ratings show here once their jobs are rated." }} />
     </div>
   );
 }

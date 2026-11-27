@@ -195,6 +195,8 @@ export interface DashboardEnvelope {
   campus_table?: OverviewCampus[];
   /** An HOS's or HOD's: their technicians over the week. */
   technicians?: TechnicianRow[];
+  /** An HOS's or HOD's: a row per trade over the week, in the campus table's shape. The backend's brief. */
+  trade_table?: OverviewCampus[];
   /** An HOS's or HOD's: the tickets waiting longest for a technician, in the
    *  list shape, each with when its clock last started. */
   waiting?: { count: number; rows: WaitingTicket[] };
@@ -203,12 +205,11 @@ export interface DashboardEnvelope {
 /** A ticket waiting for a technician, since its clock last started: a reopen restarts it. */
 export type WaitingTicket = Ticket & { waiting_since: string };
 
-/** The periods the dashboard's two charts offer, in days. */
+/** The periods the dashboard's chart offers, in days. */
 export type DashboardPeriod = 7 | 30 | 90;
 
 export interface DashboardParams {
   trend_days: DashboardPeriod;
-  open_days: DashboardPeriod | null;
 }
 
 // The shape of GET /api/v1/analytics/cover/ — technicians per (campus, trade).

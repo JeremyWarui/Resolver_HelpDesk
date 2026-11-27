@@ -5,87 +5,52 @@ import { login, USERS, apiGet } from './helpers';
 // every figure the server's, and no ticket list. Read-only.
 
 interface Dashboard {
-  live: {
-    open_now: number; waiting: number; with_technician: number; on_hold: number; overdue: number; at_hod: number;
-  };
+  live: { overdue: number; at_hod: number };
   this_week: { total: number; settled: number };
   last_week: { total: number; settled: number };
   open_work: { label: string; waiting: number; with_technician: number; on_hold: number }[];
-  campus_table: { label: string; total: number; open_now: number; overdue: number; at_hod: number }[];
-  facilities: { label: string; campus: string; total: number; trades: { label: string; total: number }[] }[];
+  campus_table: { label: string; total: number; open_now: number; overdue: number }[];
 }
 
-async function dashboard(page: Page, query = ''): Promise<Dashboard> {
-  return apiGet(page, `/analytics/dashboard/${query}`);
+async function dashboard(page: Page): Promise<Dashboard> {
+  return apiGet(page, '/analytics/dashboard/');
 }
 
 const bar = (c: Dashboard['open_work'][number]) =>
   `${c.label}: ${c.waiting} waiting, ${c.with_technician} with a technician, ${c.on_hold} on hold`;
 
-test('the manager dashboard shows the server’s figures and no ticket list', async ({ page }) => {
+test('the manager dashboard shows the server’s figures, by campus, and no ticket list', async ({ page }) => {
   await login(page, USERS.manager);
   await expect(page.locator('header h1')).toHaveText('Dashboard');
   const data = await dashboard(page);
 
   const card = (title: string) => page.getByRole('group', { name: title, exact: true });
-  await expect(card('Raised this week')).toContainText(`${data.this_week.total}${data.last_week.total} last week`);
-  await expect(card('Resolved this week')).toContainText(`${data.this_week.settled}${data.last_week.settled} last week`);
+  await expect(card('Raised')).toContainText(`${data.this_week.total}${data.last_week.total} last week`);
+  await expect(card('Resolved')).toContainText(`${data.this_week.settled}${data.last_week.settled} last week`);
   await expect(card('Overdue now')).toContainText(`${data.live.overdue}${data.live.at_hod} with the HOD`);
-  // No card by these names; "Open now" is still a column of the campus table.
-  for (const gone of ['Open now', 'Awaiting assignment']) {
-    await expect(card(gone)).toHaveCount(0);
-  }
 
-  const campuses = page.getByLabel('Open work by campus', { exact: true });
-  for (const c of data.open_work) {
-    await expect(campuses.getByRole('img', { name: bar(c) })).toBeVisible();
-  }
+  const open = page.getByRole('region', { name: 'Open work by campus' });
+  for (const c of data.open_work) await expect(open.getByRole('img', { name: bar(c) })).toBeVisible();
 
-  // The Reports page's Campuses table, over the week: a header and a row per campus.
-  const table = page.getByLabel('Campuses', { exact: true });
+  // A row per campus: raised over the week, open and overdue now.
+  const table = page.getByRole('table', { name: 'Campuses' });
   await expect(table.getByRole('row')).toHaveCount(data.campus_table.length + 1);
   for (const c of data.campus_table) {
     await expect(table.getByRole('row', { name: new RegExp(`^${c.label}\\b`) }))
-      .toHaveText(new RegExp(`^${c.label}\\s*${c.total}\\s*${c.open_now}\\s*${c.overdue}\\s*${c.at_hod}\\s*`));
+      .toHaveText(new RegExp(`^${c.label}\\s*${c.total}\\s*${c.open_now}\\s*${c.overdue}\\s*`));
   }
 
-  // Facility Health: building, faults reported, and the trades they fell in.
-  const facilities = page.getByLabel('Facility Health', { exact: true });
-  await expect(facilities.getByRole('row')).toHaveCount(data.facilities.length + 1);
-  for (const [i, f] of data.facilities.entries()) {
-    const row = facilities.getByRole('row').nth(i + 1);
-    await expect(row).toContainText(`${f.label}${f.campus}`);
-    await expect(row).toContainText(`${f.total}${f.trades.map((t) => `${t.label} ${t.total}`).join(' · ')}`);
-  }
-
-  await expect(page.getByText('Raised and resolved, day by day')).toBeVisible();
-  // An overview: no ticket table, no ticket filters.
-  await expect(page.getByText('Recent Tickets')).toHaveCount(0);
-  await expect(page.getByPlaceholder(/Search by ID/)).toHaveCount(0);
+  // An overview: no ticket table.
+  await expect(page.getByRole('table', { name: 'Tickets' })).toHaveCount(0);
 });
 
-test('each chart reads its own period, and the cards stay on the week', async ({ page }) => {
+test('the chart reads its own period, and the cards stay on the week', async ({ page }) => {
   await login(page, USERS.manager);
   const before = await dashboard(page);
-  const raised = page.getByRole('group', { name: 'Raised this week', exact: true });
+  await expect(page.getByText('Raised and resolved, day by day')).toBeVisible();
 
   await page.getByRole('combobox', { name: 'Raised and resolved period' }).click();
   await page.getByRole('option', { name: 'This quarter' }).click();
   await expect(page.getByText('Raised and resolved, week by week')).toBeVisible();
-
-  await page.getByRole('combobox', { name: 'Open work period' }).click();
-  await page.getByRole('option', { name: 'Raised this week' }).click();
-  const recent = await dashboard(page, '?open_days=7');
-  const campuses = page.getByLabel('Open work by campus', { exact: true });
-  for (const c of recent.open_work) {
-    await expect(campuses.getByRole('img', { name: bar(c) })).toBeVisible();
-  }
-  await expect(raised).toContainText(String(before.this_week.total));
-});
-
-test('Facility Health links through to Reports', async ({ page }) => {
-  await login(page, USERS.manager);
-  await page.getByRole('button', { name: 'See more in Reports' }).click();
-  await expect(page.locator('header h1')).toHaveText('Reports');
-  await expect(page.getByLabel('Facility Health', { exact: true })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Raised', exact: true })).toContainText(String(before.this_week.total));
 });

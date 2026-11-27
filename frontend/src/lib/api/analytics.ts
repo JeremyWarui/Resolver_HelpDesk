@@ -13,10 +13,10 @@ export async function getOverview(params: OverviewParams): Promise<OverviewEnvel
   return data;
 }
 
-/** The dashboard of the manager, HOD or HOS: right now and this week, each chart over its own period. */
+/** The dashboard of the manager, HOD or HOS: right now and this week, the chart over its own period. */
 export async function getDashboard(params: DashboardParams): Promise<DashboardEnvelope> {
   const { data } = await apiClient.get<DashboardEnvelope>('/analytics/dashboard/', {
-    params: { trend_days: params.trend_days, open_days: params.open_days ?? undefined },
+    params: { trend_days: params.trend_days },
   });
   return data;
 }

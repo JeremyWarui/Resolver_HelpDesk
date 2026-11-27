@@ -10,7 +10,7 @@ import { DataTable } from '@/components/shared/data/DataTable';
 import { ROLE_NAV, sectionFromPath, sectionHref } from '@/constants/roleNav';
 import { EVERY_CAMPUS_ROLES, ROLE_BASE } from '@/constants/roles';
 import AdminDashboard from '@/features/admin/AdminDashboard';
-import OverviewDashboard from '@/features/shared/OverviewDashboard';
+import Dashboard from '@/features/shared/Dashboard';
 import { MyJobsLine } from '@/features/technician/MyJobsLine';
 import UserDashboard from '@/features/user/UserDashboard';
 import MyTicketsPage from '@/features/user/MyTicketsPage';
@@ -59,6 +59,9 @@ const hasOwnHeader = (s: Section): s is OwnHeader => typeof s === 'object' && s 
 
 type SupervisorRole = 'hos' | 'hod';
 
+/** The dashboard of the manager, the HOD and the HOS, saying what it covers. */
+const dashboardPage = (covers: string): OwnHeader => ({ page: <Dashboard />, subtitle: `${covers} · last seven days against the seven before` });
+
 /** The Ratings page under a role's Feedback item, saying what it covers. */
 const ratings = (covers: string): OwnHeader => ({ page: <RatingsPage />, title: 'Ratings', subtitle: `${covers} · last 90 days` });
 
@@ -96,7 +99,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
   manager: (ctx) => {
     const { onTicketSelect, onNavigate, scope } = ctx;
     return {
-    dashboard: <OverviewDashboard role="manager" onNavigate={onNavigate} />,
+    dashboard: dashboardPage(ctx.where),
     tickets: { page: <RoleTicketsPage />, subtitle: scope },
     reports: <OverviewReportsPage role="manager" />,
     technicians: <TechniciansPage manage={false} />,
@@ -157,7 +160,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
 function supervisor(role: SupervisorRole, ctx: SectionCtx): Record<string, Section> {
   const { onTicketSelect, onNavigate, scope } = ctx;
   return {
-    dashboard: <OverviewDashboard role={role} onNavigate={onNavigate} />,
+    dashboard: dashboardPage(ctx.where),
     tickets: { page: <RoleTicketsPage onTicketSelect={onTicketSelect} />, subtitle: scope },
     pending: <PendingWorkView role={role} onTicketSelect={onTicketSelect} />,
     escalated: <EscalatedWorkView role={role} onTicketSelect={onTicketSelect} />,
