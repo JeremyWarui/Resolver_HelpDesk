@@ -380,3 +380,34 @@ export async function runEscalations(): Promise<EscalationRun> {
   const { data } = await apiClient.post<EscalationRun>('/escalations/run/');
   return data;
 }
+
+/** One technician among the lowest rated, for the ratings by section. */
+export interface LowTechnician { id: number; full_name: string; trade: string; campus: string; average: number; count: number; low: number }
+
+/**
+ * Average stars by section and campus over a period, for the administration
+ * (R2): the backend's brief, `GET /tickets/feedback/sections/`, taking the
+ * period as `/analytics/` does.
+ */
+export interface SectionRatings {
+  /** "July to September". */
+  period_label: string;
+  average: number | null;
+  count: number;
+  best: { trade: string; average: number } | null;
+  /** The lowest section at one campus. */
+  worst: { trade: string; campus: string; average: number; count: number } | null;
+  waiting: { count: number; campuses: number };
+  campuses: { id: number; name: string }[];
+  /** A row per trade: its average at each campus, in `campuses` order, null with no rated job there. */
+  rows: { trade: { id: number; name: string; code: string }; cells: (number | null)[]; average: number | null }[];
+  /** Technicians averaging under `below`, lowest first. */
+  below: number;
+  low_technicians: LowTechnician[];
+}
+
+export async function getSectionRatings(params: { days?: number; fy?: number; quarter?: number }): Promise<SectionRatings> {
+  const { data } = await apiClient.get<SectionRatings>('/tickets/feedback/sections/', { params });
+  return data;
+}
+

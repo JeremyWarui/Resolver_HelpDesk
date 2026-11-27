@@ -31,24 +31,26 @@ function declaration(src, name) {
   return start === -1 ? '' : src.slice(start, src.indexOf(';\n', start));
 }
 
-/** Nav item ids per role, following `items: SOME_LIST` and item constants such as `MY_REQUESTS`. */
+/** Nav item ids per role, following `items: SOME_LIST`, item constants such as `MY_REQUESTS` and helpers such as `card(…)`. */
 function navIds(role) {
   let chunk = roleChunk(nav, 'export const ROLE_NAV', role);
   if (chunk === null) return null;
   const list = chunk.match(/\bitems:\s*([A-Z_]+)\b/);
   if (list) chunk = declaration(nav, list[1]);
   for (const [, name] of chunk.matchAll(/^\s+([A-Z_]{3,}),$/gm)) chunk += declaration(nav, name);
+  // An item a helper builds, such as `card('myRequests')`: its id is in the helper's declaration.
+  for (const [, name] of chunk.matchAll(/^\s+([a-z]\w*)\(/gm)) chunk += declaration(nav, name);
   return [...chunk.matchAll(/\bid:\s*'([^']+)'/g)].map((m) => m[1]);
 }
 
-/** Section keys per role: a JSX value, bare or in parentheses, or a `{ page: … }` with its own header. */
+/** Section keys per role: a JSX value, bare or in parentheses, a `{ page: … }` with its own header, or a call that builds one, such as `ratings(…)`. */
 function sectionKeys(role) {
   let chunk = roleChunk(sections, 'const SECTIONS', role);
   if (chunk === null) return null;
   if (/=>\s*supervisor\(/.test(chunk)) chunk = sections.slice(sections.indexOf('function supervisor('));
   chunk = chunk.slice(0, chunk.indexOf('\n  };') === -1 ? undefined : chunk.indexOf('\n  };'));
   // A key at the literal's shallowest indent is a section; a deeper one belongs to a value.
-  const keys = [...chunk.matchAll(/^([ \t]+)'?([A-Za-z][\w-]*)'?:\s*(?:\(\s*$|\(?<|\{\s*page:)/gm)]
+  const keys = [...chunk.matchAll(/^([ \t]+)'?([A-Za-z][\w-]*)'?:\s*(?:\(\s*$|\(?<|\{\s*page:|[a-z]\w*\()/gm)]
     .map((m) => ({ indent: m[1].length, key: m[2] }));
   const top = Math.min(...keys.map((k) => k.indent));
   // A development-only section sits inside a spread, deeper, and is a section all the same.

@@ -533,3 +533,23 @@ export const A3: Handler[] = [shell(JEREMY, 3), (path) => {
   return undefined;
 }];
 
+// ── Jeremy reads the ratings by section and campus this quarter (R2) ──
+
+const R2_SECTIONS = {
+  period_label: 'July to September', average: 4.3, count: 1046,
+  best: { trade: 'Plumbing', average: 4.4 },
+  worst: { trade: 'Masonry', campus: 'Mombasa', average: 3.6, count: 18 },
+  waiting: { count: 61, campuses: 5 },
+  campuses: ['Nairobi', 'Embu', 'Mombasa', 'Matuga', 'Baringo'].map((name, i) => ({ id: i + 1, name })),
+  rows: ([
+    [PLUMBING, [4.7, 4.4, 4.1, 4.5, 4.3], 4.4], [TRADES[1], [4.5, 4.6, 3.8, 4.2, 4.4], 4.3], [TRADES[2], [4.2, 4.0, 4.3, 3.9, 4.1], 4.1],
+    [TRADES[3], [3.9, 4.2, 3.6, 4.0, null], 3.9], [TRADES[4], [4.1, 4.3, 4.0, 4.4, 4.2], 4.2],
+  ] as const).map(([trade, cells, average]) => ({ trade, cells, average })),
+  below: 3.8,
+  low_technicians: [
+    { id: 53, full_name: 'Peter Wekesa', trade: 'Masonry', campus: 'Mombasa', average: 3.4, count: 15, low: 4 },
+    { id: 50, full_name: 'Samuel Njoroge', trade: 'Electrical', campus: 'Mombasa', average: 3.7, count: 22, low: 3 },
+  ],
+};
+export const R2: Handler[] = [shell(JEREMY, 3), A3[1], (path) => (path === '/tickets/feedback/sections/' ? R2_SECTIONS : undefined)];
+

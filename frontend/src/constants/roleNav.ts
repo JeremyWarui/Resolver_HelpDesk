@@ -138,6 +138,7 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
       { id: 'dashboard',   path: '',            label: 'Dashboard',         icon: BarChart },
       { id: 'tickets',     path: 'tickets',     label: 'Tickets',           icon: ClipboardList },
       { id: 'reports',     path: 'reports',     label: 'Reports',           icon: FileText },
+      { id: 'sectionRatings', path: 'ratings',  label: 'Ratings by section', icon: FileText, parent: 'reports' },
       { id: 'technicians', path: 'technicians', label: 'Technicians',       icon: Users },
       { id: 'facilities',  path: 'facilities',  label: 'Facilities',        icon: Building },
       { id: 'campuses',    path: 'campuses',    label: 'Campuses',          icon: MapPin },

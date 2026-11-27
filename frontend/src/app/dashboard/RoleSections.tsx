@@ -14,6 +14,7 @@ import Dashboard from '@/features/shared/Dashboard';
 import UsersPage, { UsersLine } from '@/features/admin/UsersPage';
 import { SetupAdd } from '@/components/shared/data/SetupPage';
 import ReportsPage, { ReportsActions, ReportsLine } from '@/features/shared/ReportsPage';
+import SectionRatingsPage, { SectionRatingsLine } from '@/features/shared/SectionRatingsPage';
 import TechnicianReportsPage, { TechnicianReportsActions } from '@/features/technician/TechnicianReportsPage';
 import { MyJobsLine } from '@/features/technician/MyJobsLine';
 import UserDashboard from '@/features/user/UserDashboard';
@@ -66,6 +67,9 @@ const dashboardPage = (covers: string): OwnHeader => ({ page: <Dashboard />, sub
 /** The Reports page of the admin, manager, HOD and HOS, its period and downloads in the header. */
 const reportsPage = (covers: string): OwnHeader => ({ page: <ReportsPage />, subtitle: <ReportsLine where={covers} />, actions: <ReportsActions /> });
 
+/** Ratings by section and campus, the administration's, under the admin's Reports. */
+const sectionRatings = (): OwnHeader => ({ page: <SectionRatingsPage />, title: 'Ratings by section', subtitle: <SectionRatingsLine /> });
+
 /** The Ratings page under a role's Feedback item, saying what it covers. */
 const ratings = (covers: string): OwnHeader => ({ page: <RatingsPage />, title: 'Ratings', subtitle: `${covers} · last 90 days` });
 
@@ -86,6 +90,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     dashboard: <AdminDashboard onNavigate={onNavigate} />,
     tickets: { page: <RoleTicketsPage onTicketSelect={onTicketSelect} />, subtitle: scope },
     reports: reportsPage(ctx.where),
+    sectionRatings: sectionRatings(),
     technicians: { page: <TechniciansPage />, actions: <SetupAdd label="Add technician" /> },
     facilities: { page: <FacilitiesPage />, actions: <SetupAdd label="Add facility" /> },
     campuses: { page: <CampusesPage />, actions: <SetupAdd label="Add campus" /> },
