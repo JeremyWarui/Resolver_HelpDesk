@@ -20,7 +20,7 @@ import type { UserRole } from '@/types';
  *
  * The crumb is the sidebar section on screen; the title defaults to it.
  */
-export function AppShell({ title, subtitle, children }: { title?: string; subtitle?: string; children: ReactNode }) {
+export function AppShell({ title, subtitle, children }: { title?: string; subtitle?: ReactNode; children: ReactNode }) {
   const role = useRole() ?? 'user';
   const user = useAuthStore((s) => s.user);
   const { pathname } = useLocation();
@@ -33,7 +33,7 @@ export function AppShell({ title, subtitle, children }: { title?: string; subtit
     <div className="flex h-dvh bg-page">
       <AppSidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <TopBar crumb={crumb} name={user?.full_name ?? ''} />
+        <TopBar crumb={crumb} title={title ?? crumb} name={user?.full_name ?? ''} />
         {DESK_ROLES.includes(role) && section !== 'myRequests' && user && <DeskNotice userId={user.id} />}
         <PageHeader title={title ?? crumb} subtitle={subtitle} />
         <main className="min-w-0 flex-1 overflow-y-auto">{children}</main>
@@ -42,18 +42,20 @@ export function AppShell({ title, subtitle, children }: { title?: string; subtit
   );
 }
 
-function TopBar({ crumb, name }: { crumb: string; name: string }) {
+/** The crumb on a computer; on a phone, where the page header is hidden, the page's title. */
+function TopBar({ crumb, title, name }: { crumb: string; title: string; name: string }) {
   const role = useRole() ?? 'user';
   const { unreadCount } = useNotifications();
   return (
-    <header className="flex h-15 shrink-0 items-center gap-4 border-b border-divider px-3 sm:px-5">
+    <header className="flex h-13 shrink-0 items-center gap-3 border-b border-divider px-4 sm:h-15 sm:gap-4 sm:px-5">
       <MobileNav />
-      <span className="truncate text-sm font-semibold text-text-muted">
-        <span className="hidden sm:inline">Resolver<span className="mx-1.5 text-text-faint">/</span></span>
+      <span className="truncate text-sm font-semibold text-text-muted max-sm:hidden">
+        Resolver<span className="mx-1.5 text-text-faint">/</span>
         <span className="text-text">{crumb}</span>
       </span>
+      <span className="flex-1 truncate text-phone-title font-extrabold text-text sm:hidden">{title}</span>
       <TicketSearch />
-      <span className="flex-1" />
+      <span className="flex-1 max-sm:hidden" />
       <Link
         to={sectionHref(role, 'notifications')}
         className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-full text-text-body hover:bg-subtle"
@@ -63,7 +65,7 @@ function TopBar({ crumb, name }: { crumb: string; name: string }) {
         {unreadCount > 0 && <span aria-hidden className="absolute right-2.25 top-2 size-2 rounded-full border-2 border-page bg-tone-red" />}
       </Link>
       {name && (
-        <span className="inline-flex shrink-0 items-center gap-2.5 rounded-full bg-subtle py-1 pl-1 pr-1 sm:pr-3.5">
+        <span className="inline-flex shrink-0 items-center gap-2.5 rounded-full bg-subtle py-1 pl-1 pr-3.5 max-sm:hidden">
           <Initials name={name} className={cn(AVATAR.you, 'font-extrabold')} />
           <span data-testid="signed-in-as" className="hidden max-w-48 truncate text-ui font-bold sm:inline">{name}</span>
         </span>

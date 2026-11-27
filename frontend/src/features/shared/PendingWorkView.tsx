@@ -10,27 +10,21 @@ import { CHART_COLORS } from '@/constants/colors';
 import { DataTable } from '@/components/shared/data/DataTable';
 import ChartCard from '@/components/shared/data/ChartCard';
 import { StatCard } from '@/components/shared/data/StatCard';
-import { useAuthStore } from '@/stores/authStore';
-import type { UpdateAction } from '@/components/shared/ticket/UpdateTab';
+import type { UpdateAction } from '@/constants/tickets';
 import type { Ticket } from '@/types';
 
-type PendingWorkRole = 'hod' | 'hos' | 'technician';
+type PendingWorkRole = 'hod' | 'hos';
 
 interface Props {
   role: PendingWorkRole;
   /** Opens a job in the side panel, on its Update tab with `action` chosen when given. */
   onTicketSelect?: (id: number, action?: UpdateAction) => void;
-  /** Inside another page's tab: no page title or background of its own. */
-  embedded?: boolean;
 }
 
 /** The page is called the same thing for everyone; only what it covers differs. */
 const SUBTITLE: Record<PendingWorkRole, string> = {
   hod: 'Jobs on hold across your campus — why, and for how long.',
   hos: 'Jobs your section has stopped, and what each one is waiting for.',
-  // Only the technician's own jobs: they may change status on nothing else.
-  technician:
-    'Your jobs that are stopped, why, and for how long. Resume one when the thing it was waiting for arrives.',
 };
 
 /** Days a ticket has been on hold. Null when it somehow has no pause stamp. */
@@ -39,15 +33,9 @@ function pendingDays(ticket: Ticket): number | null {
   return Math.floor((Date.now() - new Date(ticket.paused_at).getTime()) / 86_400_000);
 }
 
-export default function PendingWorkView({ role, onTicketSelect, embedded = false }: Props) {
-  const userId = useAuthStore((st) => st.user?.id);
-  const isTechnician = role === 'technician';
-  // A technician's list waits for their id, so an unnarrowed request never fires.
-  const mine = isTechnician && userId ? { assigned_to: userId } : {};
-  const waiting = isTechnician && !userId;
-
+export default function PendingWorkView({ role, onTicketSelect }: Props) {
   // Every held job, for the figures and the chart; the table pages its own rows.
-  const { tickets } = useTickets({ status: 'pending', page_size: 100, ...mine }, waiting);
+  const { tickets } = useTickets({ status: 'pending', page_size: 100 });
 
   const byReason = useMemo(() => {
     const counts = new Map<string, number>();
@@ -63,7 +51,7 @@ export default function PendingWorkView({ role, onTicketSelect, embedded = false
   const stalled = tickets.filter((t) => (pendingDays(t) ?? 0) >= 7).length;
 
   return (
-    <div className={embedded ? 'flex flex-col gap-3.5 p-4 sm:p-5' : 'flex flex-col gap-3.5 px-5 py-4'}>
+    <div className="flex flex-col gap-3.5 px-5 py-4">
       <p className="text-ui text-text-label">{SUBTITLE[role]}</p>
       <div className="grid gap-3.5 sm:grid-cols-2">
         <StatCard icon={PauseCircle} tone="violet" label="Jobs on hold" value={total} />
@@ -90,8 +78,6 @@ export default function PendingWorkView({ role, onTicketSelect, embedded = false
 
       <DataTable
         view="pending"
-        params={mine}
-        skip={waiting}
         onOpen={(t) => onTicketSelect?.(t.id)}
         actions={{
           onResume: (t) => onTicketSelect?.(t.id, 'resume'),
@@ -99,9 +85,7 @@ export default function PendingWorkView({ role, onTicketSelect, embedded = false
         }}
         empty={{
           title: 'Nothing is on hold',
-          body: isTechnician
-            ? 'Every job you hold is either being worked on or finished.'
-            : 'Every job in your scope is either being worked on or finished.',
+          body: 'Every job in your scope is either being worked on or finished.',
         }}
       />
 

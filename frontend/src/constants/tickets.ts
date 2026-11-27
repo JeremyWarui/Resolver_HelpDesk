@@ -91,14 +91,26 @@ export const PANEL: Record<PanelViewer, { tabs: PanelTab[]; fact: 'technician' |
  *  `REQUESTER_COMMENT_STATUSES` in `apps/tickets/constants.py`. */
 export const REQUESTER_COMMENT_STATUSES: Ticket['status'][] = ['pending', 'resolved'];
 
-/** A job a technician holds and is working: what a card offers a next step on. */
-export const WORKING_STATUSES: Ticket['status'][] = ['assigned', 'in_progress'];
-
 /** Held by a technician and not yet settled. Mirrors the server's
  *  ACTIVE_STATUSES less `open`, which is by definition held by nobody. */
 export const HELD_STATUSES: Ticket['status'][] = ['assigned', 'in_progress', 'pending'];
 
-/** Levels a ticket has escalated to. Mirrors ESCALATED_LEVELS in
- *  `apps/tickets/constants.py`. */
-export const ESCALATED_LEVELS: NonNullable<Ticket['current_level']>[] = ['hos', 'hod'];
+/** A move on the job panel's Update tab. */
+export type UpdateAction = 'start' | 'hold' | 'resume' | 'reason' | 'resolve' | 'escalate';
 
+/** What each move on the Update tab is called. */
+export const UPDATE_LABEL: Record<UpdateAction, string> = {
+  start: 'Start', hold: 'Hold', resume: 'Resume', reason: 'Change reason', resolve: 'Resolve', escalate: 'Escalate',
+};
+
+/** Where a held job escalates to next; the HOD is the last level. */
+export const NEXT_LEVEL: Partial<Record<NonNullable<Ticket['current_level']>, 'hos' | 'hod'>> = { technician: 'hos', hos: 'hod' };
+
+/** What can be done to the job from where it stands: its next statuses, a new reason while held, and escalating while held. */
+export function updateActions(ticket: Ticket): UpdateAction[] {
+  const actions = (VALID_NEXT_STATUS[ticket.status] ?? []).map((to): UpdateAction =>
+    to === 'pending' ? 'hold' : to === 'resolved' ? 'resolve' : ticket.status === 'pending' ? 'resume' : 'start');
+  if (ticket.status === 'pending') actions.splice(1, 0, 'reason');
+  if (ticket.status !== 'assigned' && NEXT_LEVEL[ticket.current_level ?? 'technician']) actions.push('escalate');
+  return actions;
+}

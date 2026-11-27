@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/button';
 import { Pill } from '@/components/shared/ticket/Pill';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import { Stars } from '@/components/shared/ticket/Stars';
-import { age } from '@/utils/date';
+import { JobMenu } from '@/components/shared/ticket/JobMenu';
+import type { UpdateAction } from '@/constants/tickets';
+import { age, dueLabel } from '@/utils/date';
 import type { Ticket, TicketsParams, UserRole } from '@/types';
 
 /** What a row's buttons do, handed to the table by the page that owns them. */
@@ -16,6 +18,8 @@ export interface TicketActions {
   onRate?: (ticket: Ticket, stars: number) => void;
   onResume?: (ticket: Ticket) => void;
   onChangeReason?: (ticket: Ticket) => void;
+  /** Opens the job's panel with an update chosen, from the row's menu. */
+  onUpdate?: (ticket: Ticket, action: UpdateAction) => void;
 }
 
 declare module '@tanstack/react-table' {
@@ -29,7 +33,7 @@ declare module '@tanstack/react-table' {
 
 export type ColumnId =
   | 'job' | 'issue' | 'trade' | 'where' | 'priority' | 'status' | 'technician' | 'age'
-  | 'raisedBy' | 'reason' | 'heldFor' | 'resume' | 'rate';
+  | 'raisedBy' | 'reason' | 'heldFor' | 'resume' | 'rate' | 'due' | 'menu';
 
 /** Live work past its target reads Overdue in place of its status. */
 const isOverdue = (t: Ticket) => !!t.is_breaching && t.status !== 'pending' && t.status !== 'resolved' && t.status !== 'closed';
@@ -81,6 +85,17 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
   age: {
     id: 'age', header: 'Age', sortField: '-created_at', track: '70px',
     cell: ({ row }) => <span className="tabular-nums text-text-muted" title={new Date(row.original.created_at).toLocaleString()}>{age(row.original.created_at)}</span>,
+  },
+  due: {
+    id: 'due', header: 'Due', sortField: 'resolution_due_at', track: '120px',
+    cell: ({ row }) => {
+      const due = dueLabel(row.original);
+      return due.late ? <span className="font-semibold tabular-nums text-pill-critical">{due.text}</span> : <span className="tabular-nums text-text-body">{due.text}</span>;
+    },
+  },
+  menu: {
+    id: 'menu', header: () => <span className="sr-only">Actions</span>, track: '32px',
+    cell: ({ row, table }) => <JobMenu ticket={row.original} onUpdate={table.options.meta?.actions.onUpdate} />,
   },
   raisedBy: {
     id: 'raisedBy', header: 'Raised by', track: '150px',
@@ -167,16 +182,18 @@ export interface ViewConfig {
   chips: Chip[];
   /** Pinned to the view's purpose and never cleared from the toolbar. */
   params?: Partial<TicketsParams>;
-  /** Rows group under their job card. */
-  groups?: true;
-  /** Rows tick for a bulk action, for a role that can assign. */
-  selects?: true;
+  /** Rows group under their job card; the header says the card's size, or the requester's and the HOS's words. */
+  groups?: 'counts' | 'handover';
+  /** Rows tick for a bulk action: assigning, for a role that can assign, or working them, for the technician. */
+  bulk?: 'assign' | 'work';
   /** The trade dropdown: off where every row is already one person's. */
   tradeFilter?: true;
   /** A row needing attention, tinted. */
   tint?: (ticket: Ticket) => string | undefined;
   /** No toolbar: the rows alone. */
   bare?: true;
+  /** On a phone, the chips alone above a list of cards in place of the table. */
+  phoneList?: true;
 }
 
 export const VIEWS: Record<TicketView, ViewConfig> = {
@@ -185,7 +202,7 @@ export const VIEWS: Record<TicketView, ViewConfig> = {
     columns: ['job', 'issue', 'trade', 'where', 'priority', 'status', 'technician', 'age'],
     hidden: ['raisedBy'],
     chips: [ALL, UNASSIGNED, IN_PROGRESS, ON_HOLD, OVERDUE],
-    groups: true, selects: true, tradeFilter: true,
+    groups: 'counts', bulk: 'assign', tradeFilter: true,
   },
   // A technician's trades at their campus, whoever has the job; live work first.
   section: {
@@ -193,10 +210,18 @@ export const VIEWS: Record<TicketView, ViewConfig> = {
     chips: [{ key: 'active', label: 'Active', params: { status: 'active' } }, UNASSIGNED, IN_PROGRESS, ON_HOLD, OVERDUE, ALL],
     tradeFilter: true,
   },
-  // Every job assigned to the technician, finished ones included.
+  // The technician's own work, the page pinning it to them; Available alone
+  // lists jobs nobody holds, so it unpins the assignee: S3, S4.
   myJobs: {
-    columns: ['job', 'issue', 'trade', 'where', 'priority', 'status', 'age'],
-    chips: [ALL, { key: 'assigned', label: 'Assigned', params: { status: 'assigned' } }, IN_PROGRESS, ON_HOLD, RESOLVED],
+    columns: ['job', 'issue', 'where', 'priority', 'status', 'due', 'menu'],
+    chips: [
+      { key: 'active', label: 'Active', params: { status: 'active' } },
+      { key: 'available', label: 'Available', params: { status: 'open', assigned_to: undefined } },
+      ON_HOLD,
+      { key: 'escalated', label: 'Escalated', params: { escalated: '1' } },
+      { key: 'all', label: 'All my jobs', params: {} },
+    ],
+    groups: 'handover', bulk: 'work', phoneList: true,
   },
   // What the account raised itself: My Tickets, and every staff role's My Requests.
   myTickets: {

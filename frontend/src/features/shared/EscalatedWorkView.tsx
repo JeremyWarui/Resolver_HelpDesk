@@ -11,44 +11,26 @@ import { Clock, ShieldAlert, TrendingUp } from 'lucide-react';
 import { useTickets } from '@/hooks/tickets/useTickets';
 import { DataTable } from '@/components/shared/data/DataTable';
 import { StatCard } from '@/components/shared/data/StatCard';
-import { useAuthStore } from '@/stores/authStore';
 import type { Ticket } from '@/types';
 
-type EscalatedRole = 'technician' | 'hos' | 'hod';
+type EscalatedRole = 'hos' | 'hod';
 
 interface Props {
   role: EscalatedRole;
   onTicketSelect?: (id: number) => void;
-  /** Inside another page's tab: no page title or background of its own. */
-  embedded?: boolean;
 }
 
-/** A technician sees only the jobs they hold: escalating does not reassign them. */
 const SUBTITLE: Record<EscalatedRole, string> = {
-  technician:
-    'Jobs assigned to you that ran past their threshold and were raised to your section head. Escalating does not move the work — these are still yours to finish.',
   hos:
     'Jobs that passed their threshold and were raised to you. Each one is late enough that the system stopped waiting for the technician.',
   hod:
     'Jobs raised above the technician anywhere on your campus — including those still sitting with the section head.',
 };
 
-const SUPERVISOR_EMPTY = 'Every job in your scope is still with the technician it was assigned to.';
-const EMPTY_DESCRIPTION: Record<EscalatedRole, string> = {
-  technician: 'Nothing you hold has passed its threshold.',
-  hos: SUPERVISOR_EMPTY,
-  hod: SUPERVISOR_EMPTY,
-};
 
-export default function EscalatedWorkView({ role, onTicketSelect, embedded = false }: Props) {
-  const userId = useAuthStore((st) => st.user?.id);
-  const isTechnician = role === 'technician';
-  // A technician's list waits for their id, so an unnarrowed request never fires.
-  const mine = isTechnician && userId ? { assigned_to: userId } : {};
-  const waiting = isTechnician && !userId;
-
+export default function EscalatedWorkView({ role, onTicketSelect }: Props) {
   // Every escalated job, for the figures; the table pages its own rows.
-  const { tickets } = useTickets({ escalated: '1', page_size: 100, ...mine }, waiting);
+  const { tickets } = useTickets({ escalated: '1', page_size: 100 });
   const byLevel = useMemo(() => {
     const counts = new Map<string, number>();
     for (const t of tickets) counts.set(t.current_level ?? 'unknown', (counts.get(t.current_level ?? 'unknown') ?? 0) + 1);
@@ -58,7 +40,7 @@ export default function EscalatedWorkView({ role, onTicketSelect, embedded = fal
   const breaching = tickets.filter((t: Ticket) => t.is_breaching).length;
 
   return (
-    <div className={embedded ? 'flex flex-col gap-3.5 p-4 sm:p-5' : 'flex flex-col gap-3.5 px-5 py-4'}>
+    <div className="flex flex-col gap-3.5 px-5 py-4">
       <p className="text-ui text-text-label">{SUBTITLE[role]}</p>
       <div className="grid gap-3.5 sm:grid-cols-3">
         <StatCard icon={ShieldAlert} tone="red" label="Escalated" value={tickets.length} />
@@ -67,10 +49,8 @@ export default function EscalatedWorkView({ role, onTicketSelect, embedded = fal
       </div>
       <DataTable
         view="escalated"
-        params={mine}
-        skip={waiting}
         onOpen={(t) => onTicketSelect?.(t.id)}
-        empty={{ title: 'Nothing has escalated', body: EMPTY_DESCRIPTION[role] }}
+        empty={{ title: 'Nothing has escalated', body: 'Every job in your scope is still with the technician it was assigned to.' }}
       />
     </div>
   );

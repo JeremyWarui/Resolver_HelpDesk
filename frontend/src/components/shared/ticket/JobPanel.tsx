@@ -21,7 +21,7 @@ import { TargetLine } from '@/components/shared/ticket/TargetLine';
 import { ActivityList, Avatar } from '@/components/shared/ticket/ActivityList';
 import { CommentList } from '@/components/shared/ticket/CommentList';
 import { Photo } from '@/components/shared/ticket/Photo';
-import { UpdateTab, type UpdateAction } from '@/components/shared/ticket/UpdateTab';
+import { UpdateTab } from '@/components/shared/ticket/UpdateTab';
 import { Stars } from '@/components/shared/ticket/Stars';
 import { useRating } from '@/hooks/tickets/useRating';
 import {
@@ -35,7 +35,7 @@ import { usePermissions, useRole } from '@/lib/auth/permissions';
 import { addComment, isPhoto, reopenTicket, uploadAttachments, type TicketAttachmentRow } from '@/lib/api/tickets';
 import { useAuthStore } from '@/stores/authStore';
 import { ROLE_BASE } from '@/constants/roles';
-import { HELD_STATUSES, PANEL, REQUESTER_COMMENT_STATUSES, WORKING_STATUSES, type PanelTab, type PanelViewer } from '@/constants/tickets';
+import { HELD_STATUSES, PANEL, REQUESTER_COMMENT_STATUSES, type PanelTab, type PanelViewer, type UpdateAction } from '@/constants/tickets';
 import { formatPhoneLocal } from '@/utils/phone';
 import type { Ticket } from '@/types';
 
@@ -127,7 +127,7 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
   const prev = at > 0 ? siblings[at - 1] : undefined;
   const nextSibling = at >= 0 ? siblings[at + 1] : undefined;
   // Resolve & next goes on to the viewer's next job still to finish, after this one and then from the start.
-  const workable = (t: Ticket) => t.id !== ticket.id && (forYou ? WORKING_STATUSES.includes(t.status) || t.status === 'pending' : HELD_STATUSES.includes(t.status));
+  const workable = (t: Ticket) => t.id !== ticket.id && HELD_STATUSES.includes(t.status);
   const toFinish = at >= 0 ? [...siblings.slice(at + 1), ...siblings.slice(0, at)].find(workable) : undefined;
 
   const tabs = PANEL[viewer].tabs.filter((t) => (t === 'update' ? canMove : t === 'comments' ? readsComments : true));

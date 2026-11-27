@@ -129,6 +129,11 @@
   --text-stat--letter-spacing: -0.02em;
   --text-tag: 10.5px;
   --text-tag--line-height: normal;
+  --text-lead: 15px;
+  --text-lead--line-height: normal;
+  --text-phone-title: 19px;
+  --text-phone-title--line-height: normal;
+  --text-phone-title--letter-spacing: -0.02em;
   /* The browser's own line height, which the kit's text keeps */
   --leading-natural: normal;
 

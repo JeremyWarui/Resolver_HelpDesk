@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { login, uniqueSuffix, USERS, PLUMBING, NRB_OFFICE_BLOCK, API, authHeaders, jobRows, openSearched, startRequest, fillFacility, sendRequest } from './helpers';
+import { login, myJobs, uniqueSuffix, USERS, PLUMBING, NRB_OFFICE_BLOCK, API, authHeaders, jobRows, openSearched, startRequest, fillFacility, sendRequest } from './helpers';
 
 // The path the whole product exists to serve: a requester raises a ticket
 // through the wizard, the technician it routes to claims it and works it, and
@@ -37,12 +37,10 @@ async function openTicket(page: Page): Promise<void> {
   await expect(page.getByRole('dialog').getByText(ticketNo)).toBeVisible();
 }
 
-/** Open the ticket from the technician's My Jobs, on the tab it sits under. */
-async function openJob(page: Page, tab: 'Available' | 'Active'): Promise<void> {
-  await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).click();
-  // The card's title is the button that opens it; Claim is the other one.
-  const card = page.getByRole('article', { name: new RegExp(`${ticketNo}$`) });
-  await card.getByRole('button', { name: PLUMBING.item, exact: true }).click();
+/** Open the ticket from the technician's My Jobs, under the chip it sits under. */
+async function openJob(page: Page, chip: 'Available' | 'Active'): Promise<void> {
+  await myJobs(page, chip, ticketNo);
+  await jobRows(page).filter({ hasText: ticketNo }).first().click();
   await expect(page.getByRole('dialog').getByText(ticketNo)).toBeVisible();
 }
 

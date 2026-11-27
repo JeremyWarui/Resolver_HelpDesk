@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { assignTicked, jobRows, login, openSearched, PLUMBING, USERS, raiseTicket, resolveFromSheet, tickJob, uniqueSuffix } from './helpers';
+import { assignTicked, jobRows, login, myJobs, openSearched, PLUMBING, USERS, raiseTicket, resolveFromSheet, tickJob, uniqueSuffix } from './helpers';
 
 // Assignment is where routing stops being automatic: the HOS reads the ticket,
 // picks who does it, and grades its urgency in the same action — a requester
@@ -31,9 +31,7 @@ test('the HOS assigns it to a technician and sets the priority', async ({ page }
 
 test('the technician receives it, at the priority the HOS set', async ({ page }) => {
   await login(page, USERS.technician);
-  await page.goto('/tech/assigned');
-
-  await expect(page.getByText(ticketNo, { exact: false }).first()).toBeVisible({ timeout: 20_000 });
+  await myJobs(page, 'All my jobs', ticketNo);
   const row = jobRows(page).filter({ hasText: ticketNo }).first();
   await expect(row).toContainText('High');
   await expect(row).toContainText(/Assigned/i);
@@ -53,7 +51,7 @@ test('the assignee starts the work the HOS handed them', async ({ page }) => {
   // Assigned is not started. Start work moves it on, with no status to pick
   // from a list.
   await login(page, USERS.technician);
-  await openSearched(page, '/tech/assigned', ticketNo);
+  await myJobs(page, 'All my jobs', ticketNo);
   await jobRows(page).filter({ hasText: ticketNo }).first().click();
 
   const sheet = page.getByRole('dialog').first();
@@ -72,7 +70,7 @@ test('the assignee resolves it, and the requester sees it resolved', async ({ pa
   // reaches resolved in ticket-lifecycle.spec.ts, which also rates it closed;
   // this reaches it down the assigned path.
   await login(page, USERS.technician);
-  await openSearched(page, '/tech/assigned', ticketNo);
+  await myJobs(page, 'All my jobs', ticketNo);
   await jobRows(page).filter({ hasText: ticketNo }).first().click();
 
   await resolveFromSheet(page, 'Replaced the cistern inlet valve and tested the flush.');

@@ -1,4 +1,4 @@
-import type { Bucket } from '@/types';
+import type { Bucket, Ticket } from '@/types';
 
 /** "Jan 15, 2025". */
 export function formatDate(dateString: string): string {
@@ -98,6 +98,29 @@ export function dueWhen(iso: string, now: number = Date.now()): string {
   const tomorrow = new Date(now + 86_400_000);
   const day = sameDay(d, new Date(now)) ? 'today' : sameDay(d, tomorrow) ? 'tomorrow' : dayMonth(d);
   return `${day}, ${hhmm(d)}`;
+}
+
+/**
+ * A job's target as one table cell says it: "Done 10:20", "Today 17:00",
+ * "Tomorrow 09:00", "28 Nov", or "Overdue 10d", which is `late`.
+ */
+export function dueLabel(t: Pick<Ticket, 'status' | 'resolved_at' | 'paused_at' | 'resolution_due_at' | 'is_breaching'>, now: number = Date.now()): { text: string; late: boolean } {
+  const settled = t.status === 'resolved' || t.status === 'closed';
+  if (settled) {
+    if (!t.resolved_at) return { text: 'Done', late: false };
+    const d = new Date(t.resolved_at);
+    return { text: `Done ${sameDay(d, new Date(now)) ? hhmm(d) : dayMonth(d)}`, late: false };
+  }
+  if (t.paused_at) return { text: 'On hold', late: false };
+  if (!t.resolution_due_at) return { text: '—', late: false };
+  const due = new Date(t.resolution_due_at);
+  if (t.is_breaching) {
+    const mins = Math.max(1, Math.floor((now - due.getTime()) / 60_000));
+    const by = mins < 60 ? `${mins}m` : mins < 1440 ? `${Math.floor(mins / 60)}h` : `${Math.floor(mins / 1440)}d`;
+    return { text: `Overdue ${by}`, late: true };
+  }
+  const when = dueWhen(t.resolution_due_at, now);
+  return { text: when.startsWith('today') ? `Today ${hhmm(due)}` : when.startsWith('tomorrow') ? `Tomorrow ${hhmm(due)}` : dayMonth(due), late: false };
 }
 
 /** "25 Nov, 21:40": a moment with its day, however long ago. */

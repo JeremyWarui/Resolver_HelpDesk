@@ -16,6 +16,9 @@ import { BulkBar } from '@/components/shared/data/BulkBar';
 import { ResultToast } from '@/components/shared/data/ResultToast';
 import { useTickets, useTicketFilterOptions } from '@/hooks/tickets/useTickets';
 import { useCardTotals } from '@/hooks/tickets/useCardTotals';
+import { useIsPhone } from '@/hooks/useIsPhone';
+import { JobList } from '@/components/shared/data/JobList';
+import { cardNote, groupByCard, type Group } from '@/components/shared/data/groups';
 import { useCatalog } from '@/hooks/useCatalogue';
 import { usePermissions, useRole } from '@/lib/auth/permissions';
 import { getTickets } from '@/lib/api/tickets';
@@ -53,7 +56,8 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
   const config = VIEWS[view];
   const role = useRole();
   const { canAssignTicket } = usePermissions();
-  const selects = !!config.selects && canAssignTicket;
+  const phoneList = useIsPhone() && !!config.phoneList;
+  const selects = config.bulk === 'assign' ? canAssignTicket : config.bulk === 'work' && role === 'technician';
 
   const [urlParams, setUrlParams] = useSearchParams();
   const search = urlParams.get('search') ?? '';
@@ -115,7 +119,9 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
     columns: shown.map((id) => COLUMNS[id]),
     getCoreRowModel: getCoreRowModel(),
     getRowId: (t) => String(t.id),
+    // The server sorts and pages, so the table never resets a page index of its own.
     manualSorting: true,
+    manualPagination: true,
     meta: { actions, flash },
   });
   const rowsById = new Map(table.getRowModel().rows.map((r) => [r.original.id, r]));
@@ -194,12 +200,13 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
 
   return (
     <div className="flex flex-col gap-3.5">
-      {!config.bare && <div className="flex flex-wrap items-center gap-2">
+      {!config.bare && <div className={cn('flex items-center gap-2', phoneList ? 'flex-nowrap' : 'flex-wrap')}>
         {config.chips.length > 0 && (
           <FilterPills
             pills={config.chips.map((c, i) => ({ key: c.key, label: c.label, count: counts[i]?.data ?? undefined }))}
             active={chip}
             onChange={relist(setChip)}
+            className={cn(phoneList && '-mx-3 flex-nowrap overflow-x-auto px-3 [scrollbar-width:none]')}
           />
         )}
         {search && (
@@ -213,6 +220,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
           </button>
         )}
         <span className="flex-1" />
+        {!phoneList && <>
         {config.tradeFilter && <TradeFilter value={trade} onChange={relist(setTrade)} />}
         {config.groups && (
           <DropdownMenu>
@@ -248,8 +256,19 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
+        </>}
       </div>}
 
+      {phoneList && !loading && tickets.length > 0 ? (
+        <JobList
+          groups={groups}
+          totals={totals}
+          note={config.groups === 'handover'}
+          selected={selects ? selected : undefined}
+          onTick={tick}
+          onOpen={onOpen}
+        />
+      ) : (
       <div className="overflow-x-auto rounded-lg border border-card-border bg-card">
         <div role="table" aria-label="Tickets" aria-rowcount={totalTickets}>
           <div role="rowgroup">
@@ -277,6 +296,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
               {g.header && (
                 <GroupHeader
                   group={g}
+                  note={config.groups === 'handover'}
                   totals={g.card ? totals.get(g.card) : undefined}
                   tradeName={trade != null ? g.jobs[0]?.trade?.name : undefined}
                   open={!collapsed.has(g.key)}
@@ -295,6 +315,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
           ))}
         </div>
       </div>
+      )}
 
       {pages > 1 && (
         <div className="flex items-center justify-between gap-3 text-ui text-text-muted">
@@ -307,7 +328,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
         </div>
       )}
 
-      {selected.size > 0 && <BulkBar jobs={[...selected.values()]} onClear={() => setSelected(new Map())} onResult={onResult} />}
+      {selected.size > 0 && config.bulk && <BulkBar mode={config.bulk} jobs={[...selected.values()]} onClear={() => setSelected(new Map())} onResult={onResult} />}
       {result && selected.size === 0 && (
         <ResultToast result={result} onResult={onResult} onDone={clearResult} />
       )}
@@ -315,31 +336,10 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
   );
 }
 
-interface Group {
-  key: string;
-  /** The job card's number; none for the tickets raised alone. */
-  card: string | null;
-  /** Drawn only when grouping and some row is on a card. */
-  header: boolean;
-  jobs: Ticket[];
-}
-
-/** The page's rows under their job cards, in order of first appearance, the tickets raised alone last. */
-function groupByCard(tickets: Ticket[], grouped: boolean): Group[] {
-  if (!grouped || !tickets.some((t) => t.job_card_no)) return [{ key: 'all', card: null, header: false, jobs: tickets }];
-  const byCard = new Map<string, Ticket[]>();
-  const singles: Ticket[] = [];
-  for (const t of tickets) {
-    if (!t.job_card_no) singles.push(t);
-    else byCard.set(t.job_card_no, [...(byCard.get(t.job_card_no) ?? []), t]);
-  }
-  const groups: Group[] = [...byCard].map(([card, jobs]) => ({ key: card, card, header: true, jobs }));
-  if (singles.length) groups.push({ key: 'single', card: null, header: true, jobs: singles });
-  return groups;
-}
-
-function GroupHeader({ group, totals, tradeName, open, onToggle, ticked, onTick }: {
+function GroupHeader({ group, note, totals, tradeName, open, onToggle, ticked, onTick }: {
   group: Group;
+  /** Says the requester and the HOS's handover note in place of the card's size. */
+  note: boolean;
   totals?: CardTotals;
   /** The trade the table is narrowed to, which the header says it is showing. */
   tradeName?: string;
@@ -350,7 +350,9 @@ function GroupHeader({ group, totals, tradeName, open, onToggle, ticked, onTick 
 }) {
   const name = group.card ?? 'Single tickets';
   const n = group.jobs.length;
-  const meta = group.card
+  const meta = group.card && note
+    ? cardNote(group, totals)
+    : group.card
     ? [
         totals?.requester,
         [

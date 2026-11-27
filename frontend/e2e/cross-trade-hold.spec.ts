@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { assignTicked, jobRows, login, CARPENTRY, openSearched, USERS, raiseTicket, resolveFromSheet, tickJob, uniqueSuffix, API, bearer } from './helpers';
+import { assignTicked, jobRows, login, myJobs, CARPENTRY, openSearched, USERS, raiseTicket, resolveFromSheet, tickJob, uniqueSuffix, API, bearer } from './helpers';
 
 // A job in a trade the usual technician does not work, held part-way through.
 //
@@ -29,9 +29,10 @@ const HOLD_NOTE = 'Hinge set is out of stock; requisition raised with stores.';
 let ticketNo = '';
 let ticketId = 0;
 
-/** Open the ticket from the list at `path`, searched for it, and wait for the sheet. */
-async function openTicket(page: Page, path: string): Promise<void> {
-  await openSearched(page, path, ticketNo);
+/** Open the ticket from the list at `path`, or the carpenter's My Jobs, searched for it, and wait for the sheet. */
+async function openTicket(page: Page, path?: string): Promise<void> {
+  if (path) await openSearched(page, path, ticketNo);
+  else await myJobs(page, 'All my jobs', ticketNo);
   await jobRows(page).filter({ hasText: ticketNo }).first().click();
   await expect(page.getByRole('dialog').first().getByText(ticketNo)).toBeVisible();
 }
@@ -93,7 +94,7 @@ test('the plumber cannot see it, and is refused it by id', async ({ page }) => {
 
 test('the carpenter starts work and puts it on hold with a reason from the list', async ({ page }) => {
   await login(page, USERS.technicianOtherTrade);
-  await openTicket(page, '/tech/assigned');
+  await openTicket(page);
 
   const sheet = page.getByRole('dialog').first();
   await sheet.getByRole('button', { name: 'Start work' }).click();
@@ -122,7 +123,7 @@ test('the carpenter starts work and puts it on hold with a reason from the list'
 
 test('while it is held, the requester reads why and the technician’s note', async ({ page }) => {
   await login(page, USERS.technicianOtherTrade);
-  await openTicket(page, '/tech/assigned');
+  await openTicket(page);
   const sheet = page.getByRole('dialog').first();
   // The box to write in sits under every tab but Update.
   await sheet.getByRole('tab', { name: /^Comments/ }).click();
@@ -140,36 +141,21 @@ test('while it is held, the requester reads why and the technician’s note', as
   await expect(detail.getByPlaceholder('Add a comment…')).toHaveCount(0);
 });
 
-test('the hold shows why, and reaches the On Hold tab', async ({ page }) => {
-  // Nine columns overflow at the 1280 default, and the Resume button lives in
-  // the last one. technician-queues.spec.ts measures the same page at 1600.
-  await page.setViewportSize({ width: 1600, height: 1000 });
+test('the held job is under On hold in My Jobs, its clock stopped', async ({ page }) => {
   await login(page, USERS.technicianOtherTrade);
-
-  await page.getByRole('link', { name: 'My Jobs' }).click();
-  await page.getByRole('tab', { name: /^On Hold/ }).click();
-  await expect(page).toHaveURL(/\/tech\/pending$/);
-
-  const row = jobRows(page).filter({ hasText: ticketNo }).first();
-  await expect(row, 'a job this technician just held must be in their held queue').toBeVisible({
-    timeout: 20_000,
-  });
-  // The reason is the point of the page: "what is stopping this" is what the
-  // person chasing it needs, and the status word is the same on every row.
-  await expect(row).toContainText(HOLD_REASON);
-  await expect(row.getByRole('button', { name: 'Resume' })).toBeInViewport();
+  await myJobs(page, 'On hold', ticketNo);
+  await expect(jobRows(page).filter({ hasText: ticketNo }).first()).toContainText('On hold');
 });
 
 test('resuming it and resolving it settles the ticket', async ({ page }) => {
-  await page.setViewportSize({ width: 1600, height: 1000 });
   await login(page, USERS.technicianOtherTrade);
-  await page.goto('/tech/pending');
+  await myJobs(page, 'On hold', ticketNo);
 
   const row = jobRows(page).filter({ hasText: ticketNo }).first();
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  await row.getByRole('button', { name: 'Resume' }).click();
+  await row.getByRole('button', { name: `Actions for ${ticketNo}` }).click();
+  await page.getByRole('menuitem', { name: 'Resume…' }).click();
 
-  // Resume opens the job's panel with Resume chosen on its Update tab.
+  // The row's menu opens the job's panel with Resume chosen on its Update tab.
   const resume = page.getByRole('dialog').first();
   await expect(resume.getByRole('radio', { name: 'Resume' })).toHaveAttribute('aria-checked', 'true');
   await resume.getByLabel('What changed').fill('Hinges collected from stores; refitting now.');
@@ -184,7 +170,7 @@ test('resuming it and resolving it settles the ticket', async ({ page }) => {
     timeout: 20_000,
   });
 
-  await openTicket(page, '/tech/assigned');
+  await openTicket(page);
   await resolveFromSheet(page, 'New hinges fitted, frame packed out, door latches.');
 });
 

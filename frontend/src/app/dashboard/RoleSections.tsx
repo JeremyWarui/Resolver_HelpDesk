@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { JobPanel } from '@/components/shared/ticket/JobPanel';
-import type { UpdateAction } from '@/components/shared/ticket/UpdateTab';
+import type { UpdateAction } from '@/constants/tickets';
 import { NewRequestSheet, type RequestStart } from '@/components/shared/request/NewRequestSheet';
 import { useAuthStore } from '@/stores/authStore';
 import { DataTable } from '@/components/shared/data/DataTable';
@@ -11,7 +11,7 @@ import { ROLE_NAV, sectionFromPath, sectionHref } from '@/constants/roleNav';
 import { EVERY_CAMPUS_ROLES, ROLE_BASE } from '@/constants/roles';
 import AdminDashboard from '@/features/admin/AdminDashboard';
 import OverviewDashboard from '@/features/shared/OverviewDashboard';
-import MyJobs from '@/features/technician/MyJobs';
+import { MyJobsLine } from '@/features/technician/MyJobsLine';
 import UserDashboard from '@/features/user/UserDashboard';
 import MyTicketsPage from '@/features/user/MyTicketsPage';
 import NotificationsPage from '@/features/shared/NotificationsPage';
@@ -49,7 +49,7 @@ interface SectionCtx {
 }
 
 /** A page with a header of its own: a line under the title, or a title other than its section's name. */
-interface OwnHeader { page: ReactNode; title?: string; subtitle?: string }
+interface OwnHeader { page: ReactNode; title?: string; subtitle?: ReactNode }
 
 type Section = ReactNode | OwnHeader;
 
@@ -105,22 +105,19 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
   },
   hos: (ctx) => supervisor('hos', ctx),
   hod: (ctx) => supervisor('hod', ctx),
-  // My Jobs' tabs each have an address, and every one is the same MyJobs element, so moving between them keeps the page.
   technician: (ctx) => {
     const { onTicketSelect, onNavigate, userId } = ctx;
     return {
-    dashboard: <MyJobs tab="active" onTicketSelect={onTicketSelect} />,
-    available: <MyJobs tab="available" onTicketSelect={onTicketSelect} />,
-    pending: <MyJobs tab="pending" onTicketSelect={onTicketSelect} panel={<PendingWorkView role="technician" onTicketSelect={onTicketSelect} embedded />} />,
-    escalated: <MyJobs tab="escalated" onTicketSelect={onTicketSelect} panel={<EscalatedWorkView role="technician" onTicketSelect={onTicketSelect} embedded />} />,
-    assignedTickets: (
-      <MyJobs tab="assigned" onTicketSelect={onTicketSelect} panel={
-        <div className="p-4 sm:p-5">
-          <DataTable view="myJobs" params={{ assigned_to: userId }} skip={!userId} onOpen={(t) => onTicketSelect(t.id)}
-            empty={{ title: 'No jobs yet', body: 'Jobs assigned to you, finished ones included, show up here.' }} />
+    dashboard: {
+      page: (
+        <div className="px-3 py-2.5 sm:px-5 sm:py-4">
+          <DataTable view="myJobs" params={{ assigned_to: userId }} skip={!userId}
+            onOpen={(t) => onTicketSelect(t.id)} actions={{ onUpdate: (t, action) => onTicketSelect(t.id, action) }}
+            empty={{ title: 'No active jobs', body: 'Jobs assigned to you show up here. Available lists the ones free to claim.' }} />
         </div>
-      } />
-    ),
+      ),
+      subtitle: <MyJobsLine />,
+    },
     section: {
       page: (
         <div className="px-5 py-4">

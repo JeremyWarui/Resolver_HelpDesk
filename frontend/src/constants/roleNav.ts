@@ -22,7 +22,6 @@ import {
   Bell,
   MessagesSquare,
   Wrench,
-  Hand,
 } from 'lucide-react';
 
 /** Live count shown beside a nav label, e.g. "Escalated (8)". Only queues
@@ -95,10 +94,6 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
   technician: {
     items: [
       { id: 'dashboard',       path: '',          label: 'My Jobs',          icon: Wrench },
-      { id: 'available',       path: 'available', label: 'Available',        icon: Hand,          parent: 'dashboard' },
-      { id: 'pending',         path: 'pending',   label: 'On Hold',          icon: PauseCircle,   parent: 'dashboard' },
-      { id: 'escalated',       path: 'escalated', label: 'Escalated',        icon: ShieldAlert,   parent: 'dashboard' },
-      { id: 'assignedTickets', path: 'assigned',  label: 'All My Jobs',      icon: ClipboardList, parent: 'dashboard' },
       { id: 'section',         path: 'section',   label: 'Section Tickets',  icon: LayoutDashboard, desktopOnly: true },
       { id: 'reports',         path: 'reports',   label: 'My Reports',       icon: FileText },
       { id: 'feedback',        path: 'feedback',  label: 'My Feedback',      icon: MessageSquare },

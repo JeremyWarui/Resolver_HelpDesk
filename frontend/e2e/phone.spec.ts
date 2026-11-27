@@ -73,19 +73,20 @@ test('a requester raises a ticket on a phone, and the wizard fits the screen', a
   });
 });
 
-test('every My Jobs tab fits a phone screen', async ({ page }) => {
+test('My Jobs fits a phone screen on every chip', async ({ page }) => {
   await login(page, USERS.technician);
-  for (const path of ['/tech', '/tech/available', '/tech/pending', '/tech/escalated', '/tech/assigned']) {
-    await page.goto(path);
-    await expect(page.getByRole('tabpanel')).toBeVisible();
+  const chips = page.getByRole('group', { name: 'Show' }).getByRole('button');
+  await expect(chips).toHaveCount(5);
+  for (const chip of await chips.all()) {
+    await chip.click();
     await settled(page);
-    expect(await overflow(page), `${path} is wider than the phone`).toBeLessThanOrEqual(0);
+    expect(await overflow(page), `${await chip.innerText()} is wider than the phone`).toBeLessThanOrEqual(0);
   }
 });
 
 test('a technician opens a ticket on a phone and its actions fit the screen', async ({ page }) => {
   await login(page, USERS.technician);
-  // My Jobs is cards; Section Tickets always has rows to open.
+  // My Jobs is a list on a phone; Section Tickets keeps its rows, and always has some to open.
   await page.goto('/tech/section');
   const row = jobRows(page).first();
   await expect(row).toBeVisible({ timeout: 20_000 });

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { jobRows, login, openSearched, PLUMBING, USERS, raiseTicket, uniqueSuffix, API, bearer } from './helpers';
+import { jobRows, login, myJobs, openSearched, PLUMBING, USERS, raiseTicket, uniqueSuffix, API, bearer } from './helpers';
 
 // Claiming is the technician half of assignment: nobody hands the ticket over,
 // they take it. It is two hops in one action — open → assigned → in_progress —
@@ -27,17 +27,15 @@ test('a requester raises a plumbing ticket, which opens unassigned', async ({ pa
 test('it lands in the claimable pool of the matching trade, not the others', async ({ page }) => {
   // Esther is plumbing at Nairobi, so the ticket is hers to take.
   await login(page, USERS.technician);
-  await page.goto('/tech/available');
-  await expect(page.getByText(ticketNo, { exact: false }).first()).toBeVisible({ timeout: 20_000 });
+  await myJobs(page, 'Available', ticketNo);
 
   // Anthony is carpentry at the same campus. Scope is the (campus, trade) pair,
   // so a shared campus must not be enough to see it.
   await login(page, USERS.technicianOtherTrade);
-  await page.goto('/tech/available');
-  // The tab has loaded, either way, before its absence means anything.
-  const panel = page.getByRole('tabpanel');
-  await expect(panel.getByRole('article').first().or(panel.getByText('Nothing to claim'))).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText(ticketNo, { exact: false })).toHaveCount(0);
+  await myJobs(page, 'Available');
+  // The list has loaded, either way, before its absence means anything.
+  await expect(jobRows(page).first().or(page.getByText('No jobs match'))).toBeVisible({ timeout: 20_000 });
+  await expect(jobRows(page).filter({ hasText: ticketNo })).toHaveCount(0);
 });
 
 test('an out-of-trade technician is refused the claim outright', async ({ page }) => {
@@ -70,27 +68,26 @@ test('the HOS is not offered a claim — supervisors assign, they do not take', 
   await expect(sheet.getByRole('button', { name: 'Claim' })).toHaveCount(0);
 });
 
-test('the technician claims it from its card, and one action carries it to in progress', async ({ page }) => {
+test('the technician claims it from its row, and one action carries it to in progress', async ({ page }) => {
   await login(page, USERS.technician);
-  await page.goto('/tech/available');
-  const card = page.getByRole('article', { name: new RegExp(ticketNo) });
-  await expect(card).toBeVisible({ timeout: 20_000 });
+  await myJobs(page, 'Available', ticketNo);
+  const row = jobRows(page).filter({ hasText: ticketNo }).first();
 
   const claimed = page.waitForResponse(
     (r) => r.url().includes('/claim/') && r.request().method() === 'POST',
   );
-  await card.getByRole('button', { name: 'Claim' }).click();
+  await row.getByRole('button', { name: `Actions for ${ticketNo}` }).click();
+  await page.getByRole('menuitem', { name: 'Claim' }).click();
   expect((await claimed).status(), 'the claim must be accepted').toBe(200);
 
-  // Taken, it leaves Available for Active, offering the next step there.
-  await expect(card).toHaveCount(0);
-  await page.getByRole('tab', { name: /^Active/ }).click();
-  const mine = page.getByRole('article', { name: new RegExp(ticketNo) });
-  await expect(mine.getByRole('button', { name: 'Update status' })).toBeVisible();
+  // Taken, it leaves Available for Active, its menu offering the next step there.
+  await expect(jobRows(page).filter({ hasText: ticketNo })).toHaveCount(0);
+  await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Active/ }).click();
+  const mine = jobRows(page).filter({ hasText: ticketNo }).first();
+  await expect(mine).toContainText('In Progress');
 
   // One press, two hops: it is theirs and it is already started.
-  // The card's title is its link.
-  await mine.getByRole('button').first().click();
+  await mine.click();
   const sheet = page.getByRole('dialog').first();
   await expect(sheet.getByRole('button', { name: 'Claim' })).toHaveCount(0);
   await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Started');
@@ -100,8 +97,8 @@ test('the technician claims it from its card, and one action carries it to in pr
 
 test('the trail records both hops, not just the one the technician pressed', async ({ page }) => {
   await login(page, USERS.technician);
-  await page.goto('/tech/assigned');
-  await page.getByText(ticketNo, { exact: false }).first().click();
+  await myJobs(page, 'All my jobs', ticketNo);
+  await jobRows(page).filter({ hasText: ticketNo }).first().click();
 
   const sheet = page.getByRole('dialog').first();
   await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Started', { timeout: 20_000 });

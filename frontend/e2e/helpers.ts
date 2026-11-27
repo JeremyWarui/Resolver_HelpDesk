@@ -271,6 +271,13 @@ export async function openSearched(page: Page, path: string, q: string): Promise
   await expect(jobRows(page).filter({ hasText: q }).first()).toBeVisible({ timeout: 20_000 });
 }
 
+/** The technician's My Jobs on one of its chips, searched for `q` when given, with that job's row shown. */
+export async function myJobs(page: Page, chip: 'Active' | 'Available' | 'On hold' | 'Escalated' | 'All my jobs', q?: string): Promise<void> {
+  await page.goto(q ? `/tech?search=${encodeURIComponent(q)}` : '/tech');
+  await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: new RegExp(`^${chip}`) }).click();
+  if (q) await expect(jobRows(page).filter({ hasText: q }).first()).toBeVisible({ timeout: 20_000 });
+}
+
 /** Ticks a job in the table; the bulk bar appears with it. */
 export async function tickJob(page: Page, ticketNo: string): Promise<Locator> {
   await page.getByRole('checkbox', { name: `Select ${ticketNo}` }).click();

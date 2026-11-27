@@ -15,6 +15,9 @@ import {
 } from '@/lib/api/tickets';
 import type { Ticket, TicketsParams } from '@/types';
 
+/** One empty list for every load, so a table handed it does not see new rows on each render. */
+const NO_TICKETS: Ticket[] = [];
+
 interface UseTicketsResult {
   tickets: Ticket[];
   totalTickets: number;
@@ -34,7 +37,7 @@ export const useTickets = (params?: TicketsParams, skip = false): UseTicketsResu
   });
 
   return {
-    tickets: data?.results ?? [],
+    tickets: data?.results ?? NO_TICKETS,
     totalTickets: data?.count ?? 0,
     loading: isLoading,
     refetch,

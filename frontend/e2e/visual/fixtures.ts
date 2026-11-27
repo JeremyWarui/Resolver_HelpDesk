@@ -194,6 +194,55 @@ export const S2: Handler[] = [shell(PETER, 3), (path, q) => {
 /** The moment the panels are drawn: after the morning's work on JC-NRB-00042. */
 export const PANEL_NOW = new Date('2026-11-25T12:50:00+03:00').getTime();
 
+// ── The technician: Esther's My Jobs, on a computer (S3) and a phone (S4) ──
+
+const HANDOVER = 'Start with the kitchen, it is flooding';
+const mine = (n: number, issue: string, facility: string, detail: string, status: Ticket['status'], extra: Partial<Ticket> = {}) =>
+  job(`JC-NRB-00042/${n}`, issue, facility, detail, {
+    id: 4200 + n, status, assigned_to: ESTHER, minutes: 245, handover_note: HANDOVER, resolution_due_at: at('17:00'), ...extra,
+  } as Partial<Ticket>);
+/** Her four live jobs: three on Caroline's card, and one raised alone, ten days late. */
+const S3_ROWS = [
+  mine(1, 'Leaking tap or pipe', 'Mekatilili', 'Room 12', 'in_progress'),
+  mine(2, 'Leaking tap or pipe', 'Mekatilili', 'Room 14', 'in_progress'),
+  mine(3, 'Blocked toilet, sink or drain', 'Administration Block', 'GF washroom', 'assigned'),
+  job('TKT-NRB-00036', 'Faulty cistern', 'Conference Centre', '', {
+    id: 4036, status: 'in_progress', assigned_to: ESTHER, by: PETER, minutes: 60 * 24 * 12, is_breaching: true,
+    resolution_due_at: new Date(PANEL_NOW - 10 * 86_400_000).toISOString(),
+  } as Partial<Ticket>),
+];
+/** Her part of the card: the three above, and the burst pipe she finished this morning. */
+const S3_CARD = [...S3_ROWS.slice(0, 3), mine(4, 'Burst pipe', 'Main Kitchen', 'Under the sink', 'resolved', { pri: 'High', resolved_at: at('10:20') } as Partial<Ticket>)];
+/** A chip's count, by what it narrows to. */
+const S3_COUNTS: Record<string, number> = { active: 4, open: 3, pending: 1, escalated: 2, overdue: 1, all: 41 };
+
+const S3_DETAIL = {
+  ...(S3_ROWS[0] as object),
+  description: 'Drips all night.',
+  contact_phone: '+254712345678',
+  priority: { ...priority('Medium'), resolution_minutes: 495 },
+  service_item: { id: 1, name: 'Leaking tap or pipe', trade: PLUMBING },
+  created_at: at('08:45'), clock_started_at: at('08:45'), updated_at: at('10:40'),
+  sla_outcome: null, viewer_is_requester: false, feedback: null,
+  location: { facility_type: { id: 1, name: 'Hostel' }, facility: { id: 1, name: 'Mekatilili' }, detail: 'Room 12' },
+};
+
+export const S3: Handler[] = [shell(ESTHER, 2), (path, q) => {
+  if (path === '/tickets/filter-options/') return { trades: [{ id: PLUMBING.id, name: PLUMBING.name }], technicians: [], requesters: [], pending_reasons: [] };
+  if (path === '/tickets/4201/') return S3_DETAIL;
+  if (path === '/tickets/4201/logs/') return paged(S2_LOGS.slice(1) as unknown as Ticket[]);
+  if (path === '/tickets/4201/attachments/') return S2_PHOTOS.slice(0, 1);
+  if (path === '/tickets/4201/comments/') return paged([{ id: 1, author: PETER, body: 'Parts are in the store.', created_at: at('09:10') }] as unknown as Ticket[]);
+  if (path !== '/tickets/') return undefined;
+  if (q.get('search') === 'JC-NRB-00042') return paged(S3_CARD);
+  if (q.get('page_size') === '1') {
+    const key = q.get('overdue') ? 'overdue' : q.get('escalated') ? 'escalated' : q.get('status') ?? 'all';
+    return paged([], S3_COUNTS[key] ?? 0);
+  }
+  return q.get('status') === 'active' ? paged(S3_ROWS) : paged([]);
+}];
+
+
 /** Signs `user` in from storage, freezes the clock, and answers every API call from `handlers`, in order. */
 export async function serve(page: Page, handlers: Handler[], now = NOW) {
   const user = handlers[0]('/auth/me/', new URLSearchParams()) as User;

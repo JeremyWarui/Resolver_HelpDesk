@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { apiGet, jobCell, jobRows, login, loginAsAdmin, USERS } from './helpers';
+import { apiGet, jobCell, jobRows, login, loginAsAdmin, myJobs, USERS } from './helpers';
 
 // Two things `tsc` and `npm run build` are both happy with, because neither is
 // a type error: a list that silently stops short, and a string built from the
@@ -41,7 +41,7 @@ test('the register holds every facility, not just the first server page', async 
 // items the seed dealt out.
 test('searching a service name shown in the table finds its row', async ({ page }) => {
   await login(page, USERS.technician);
-  await page.goto('/tech/assigned');
+  await myJobs(page, 'All my jobs');
 
   const firstRow = jobRows(page).first();
   await expect(firstRow).toBeVisible({ timeout: 20_000 });
@@ -50,9 +50,8 @@ test('searching a service name shown in the table finds its row', async ({ page 
   const serviceName = (await firstRow.getByRole('cell').nth(1).innerText()).trim();
   expect(serviceName.length, 'need a service name to search for').toBeGreaterThan(0);
 
-  await page.goto(`/tech/assigned?search=${encodeURIComponent(serviceName)}`);
+  await myJobs(page, 'All my jobs', serviceName);
   const matches = jobRows(page);
-  await expect(matches.first()).toBeVisible({ timeout: 20_000 });
   await expect(matches.first().getByRole('cell').nth(1)).toHaveText(serviceName);
 });
 

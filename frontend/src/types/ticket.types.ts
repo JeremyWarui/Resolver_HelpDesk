@@ -78,6 +78,8 @@ export interface Ticket {
   location_detail?: string;
   /** The full location, on the detail shape. */
   location?: TicketLocation | null;
+  /** What the HOS wrote when assigning it, on a list row: the backend's brief, absent until it serves it. */
+  handover_note?: string;
 
   // Timestamps
   created_at: string;

@@ -16,25 +16,8 @@ import { escalateTicket, isPhoto, startWork, updateTicketStatus, uploadAttachmen
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
 import { useTicketFilterOptions } from '@/hooks/tickets/useTickets';
 import { ESCALATION_LEVEL } from '@/constants/roles';
-import { VALID_NEXT_STATUS } from '@/constants/tickets';
+import { NEXT_LEVEL, UPDATE_LABEL, updateActions, type UpdateAction } from '@/constants/tickets';
 import type { Ticket } from '@/types';
-
-export type UpdateAction = 'start' | 'hold' | 'resume' | 'reason' | 'resolve' | 'escalate';
-
-const LABEL: Record<UpdateAction, string> = {
-  start: 'Start', hold: 'Hold', resume: 'Resume', reason: 'Change reason', resolve: 'Resolve', escalate: 'Escalate',
-};
-
-const NEXT_LEVEL: Partial<Record<NonNullable<Ticket['current_level']>, 'hos' | 'hod'>> = { technician: 'hos', hos: 'hod' };
-
-/** What can be done to the job from where it stands: its next statuses, a new reason while held, and escalating while held. */
-function updateActions(ticket: Ticket): UpdateAction[] {
-  const actions = (VALID_NEXT_STATUS[ticket.status] ?? []).map((to): UpdateAction =>
-    to === 'pending' ? 'hold' : to === 'resolved' ? 'resolve' : ticket.status === 'pending' ? 'resume' : 'start');
-  if (ticket.status === 'pending') actions.splice(1, 0, 'reason');
-  if (ticket.status !== 'assigned' && NEXT_LEVEL[ticket.current_level ?? 'technician']) actions.push('escalate');
-  return actions;
-}
 
 /** The number after a card's slash and the room, as Resolve & next names the job it goes to. */
 const jobLabel = (t: Ticket) => [t.job_card_no ? t.ticket_no.slice(t.job_card_no.length) : t.ticket_no, t.location_detail].filter(Boolean).join(' · ');
@@ -85,7 +68,7 @@ export function UpdateTab({ ticket, me, photos, next, initial, onNext }: {
       setText(''); setReason(''); setAfter([]);
       if (goNext && next) onNext(next.id);
     } catch {
-      toast.error(`Could not ${LABEL[action].toLowerCase()} ${ticket.ticket_no}. Please try again.`);
+      toast.error(`Could not ${UPDATE_LABEL[action].toLowerCase()} ${ticket.ticket_no}. Please try again.`);
     } finally {
       invalidate(ticket.id);
       setBusy(false);
@@ -112,7 +95,7 @@ export function UpdateTab({ ticket, me, photos, next, initial, onNext }: {
               <button key={a} type="button" role="radio" aria-checked={a === action} onClick={() => pick(a)}
                 className={cn('flex-1 rounded-md py-1.5 text-ui font-semibold',
                   a === action ? 'bg-card text-text shadow-segment' : 'text-text-muted hover:text-text')}>
-                {LABEL[a]}
+                {UPDATE_LABEL[a]}
               </button>
             ))}
           </div>

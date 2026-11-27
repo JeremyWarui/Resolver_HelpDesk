@@ -40,7 +40,7 @@ const PAGES: Record<string, string[]> = {
   ],
   // Read-only across every campus: the ticket table lists, no ticket opens.
   manager: ['/director', '/director/tickets', '/director/reports', '/director/technicians', '/director/facilities', '/director/campuses', '/director/feedback'],
-  technician: ['/tech', '/tech/available', '/tech/pending', '/tech/escalated', '/tech/assigned', '/tech/section', '/tech/reports', '/tech/feedback'],
+  technician: ['/tech', '/tech/section', '/tech/reports', '/tech/feedback'],
   requester: ['/user', '/user/tickets'],
 };
 

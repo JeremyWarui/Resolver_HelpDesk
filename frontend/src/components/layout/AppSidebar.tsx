@@ -190,7 +190,7 @@ export function MobileNav() {
     <>
       <button
         type="button"
-        className="-ml-2 inline-flex size-9 shrink-0 items-center justify-center rounded-md text-text-body hover:bg-subtle sm:hidden"
+        className="-mx-2 inline-flex size-9 shrink-0 items-center justify-center rounded-md text-text-body hover:bg-subtle sm:hidden"
         onClick={() => setOpen(true)}
         aria-label="Open menu"
       >
