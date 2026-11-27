@@ -55,7 +55,7 @@ test('a requester raises a plumbing ticket with an office-block location', async
 
   // A kind of work, then a facility off the register and where in it, the fault and a photo.
   const plumbing = await startRequest(page, PLUMBING.trade);
-  await fillFacility(page, plumbing, 0, 'Office', NRB_OFFICE_BLOCK, [[1, PLUMBING.item, `Floor 2 Room ${suffix.slice(-3)}`, DESCRIPTION]]);
+  await fillFacility(page, plumbing, 0, NRB_OFFICE_BLOCK, [[1, PLUMBING.item, `Floor 2 Room ${suffix.slice(-3)}`, DESCRIPTION]]);
 
   // The photo is held on the sheet; the request goes out after the ticket exists.
   // The assertion that matters is the POST below, not the button.

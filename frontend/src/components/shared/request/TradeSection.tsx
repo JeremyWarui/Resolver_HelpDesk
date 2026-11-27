@@ -11,10 +11,12 @@ import { newFacility, tally, type TradeDraft } from '@/components/shared/request
 import type { CatalogTrade } from '@/lib/api/catalogue';
 import type { Facility } from '@/types';
 
-export function TradeSection({ draft, trade, facilities, shownOnPhone, onChange, onRemove }: {
+export function TradeSection({ draft, trade, facilities, tenant, shownOnPhone, onChange, onRemove }: {
   draft: TradeDraft;
   trade: CatalogTrade;
   facilities: Facility[];
+  /** The requester, the tenant a Staff Quarters job starts with. */
+  tenant: string;
   /** The kind of work a phone has picked; the others wait their turn. */
   shownOnPhone: boolean;
   onChange: (draft: TradeDraft) => void;
@@ -48,6 +50,7 @@ export function TradeSection({ draft, trade, facilities, shownOnPhone, onChange,
               key={block.key}
               block={block}
               facilities={facilities}
+              tenant={tenant}
               items={items}
               first={i === 0}
               start={starts[i]}

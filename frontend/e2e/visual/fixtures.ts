@@ -287,13 +287,21 @@ const CATALOG = ([
   id, name, code, is_active: true, items: items.map((item, i) => ({ id: id * 100 + i, name: item, is_active: true })),
 }));
 
-const FACILITY_TYPE: Record<string, [number, string]> = { hostel: [1, 'Hostel'], office_block: [2, 'Office Block'], building: [3, 'Building'] };
-const FACILITIES = ([
-  [11, 'Mekatilili', 'hostel'], [12, 'Wamalwa', 'hostel'], [13, 'Administration Block', 'office_block'],
-  [14, 'Main Kitchen', 'building'], [15, 'Conference Centre', 'building'],
-] as const).map(([id, name, code]) => ({
-  id, name, campus: 1, campus_name: 'Nairobi', facility_type: FACILITY_TYPE[code][0], facility_type_code: code, facility_type_name: FACILITY_TYPE[code][1],
-}));
+const FACILITY_TYPE: Record<string, [number, string]> = {
+  hostel: [1, 'Hostel'], office_block: [2, 'Office Block'], building: [3, 'Building'], residential: [4, 'Staff Quarters'], grounds: [6, 'Grounds / Field'],
+};
+const place = (id: number, name: string, code: string, extra: { detail?: string; last_used_at?: string } = {}) => ({
+  id, name, campus: 1, campus_name: 'Nairobi', facility_type: FACILITY_TYPE[code][0], facility_type_code: code, facility_type_name: FACILITY_TYPE[code][1], ...extra,
+});
+/** Nairobi's 46 facilities: the ones the screens name, and offices to make up the register. */
+const FACILITIES = [
+  place(11, 'Mekatilili', 'hostel', { detail: '96 rooms' }), place(12, 'Wamalwa', 'hostel', { detail: '80 rooms' }),
+  place(13, 'Administration Block', 'office_block'), place(14, 'Main Kitchen', 'building', { last_used_at: ago(60 * 24 * 2) }),
+  place(15, 'Conference Centre', 'building'), place(16, 'Lower Staff Estate', 'residential'),
+  place(17, 'Staff Canteen Kitchen', 'building', { detail: 'Block C' }), place(18, 'Kibaki Hostel', 'hostel', { detail: '120 rooms' }),
+  place(19, 'Kilimanjaro House', 'hostel', { detail: '64 rooms' }), place(20, 'Kitengela Gate', 'grounds', { detail: 'North entrance' }),
+  ...Array.from({ length: 36 }, (_, i) => place(30 + i, `Annex ${i + 1}`, 'office_block')),
+];
 
 const requesterShell: Handler = (path) => {
   if (path === '/catalog/') return CATALOG;

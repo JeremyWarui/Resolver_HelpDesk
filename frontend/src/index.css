@@ -87,6 +87,8 @@
   --tone-pink: #db2777;
   --tone-grey: #71717b;
   --tone-teal: #0e7490;
+  /* The part of a name that matches what was typed */
+  --highlight: #fef9c3;
 
   --radius: 10px;
 
@@ -202,6 +204,7 @@
   --color-tone-pink: var(--tone-pink);
   --color-tone-grey: var(--tone-grey);
   --color-tone-teal: var(--tone-teal);
+  --color-highlight: var(--highlight);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

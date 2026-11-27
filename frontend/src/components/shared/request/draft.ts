@@ -1,14 +1,14 @@
 // A request being written: kinds of work, each with its facilities, each with
-// its issues. One issue in several rooms is several jobs.
+// its issues. One issue in several hostel rooms is several jobs.
 
-import type { FacilityTypeValue } from '@/constants/catalogue';
+import { FACILITY_TILES, type FacilityTypeValue } from '@/constants/catalogue';
 import type { JobCardJobPayload } from '@/types';
 
 export interface IssueDraft {
   key: number;
   itemId: number | null;
-  /** Where in the facility; "Room 12, 14" is two rooms, so two jobs. */
-  rooms: string;
+  /** Where in the facility, as its type asks: a room, an office, a tenant. In a hostel "12, 14" is two rooms, so two jobs. */
+  where: string;
   description: string;
   files: File[];
 }
@@ -30,7 +30,7 @@ let seq = 0;
 const key = () => ++seq;
 
 export const newIssue = (from: Partial<IssueDraft> = {}): IssueDraft =>
-  ({ itemId: null, rooms: '', description: '', files: [], ...from, key: key() });
+  ({ itemId: null, where: '', description: '', files: [], ...from, key: key() });
 export const newFacility = (): FacilityDraft => ({ key: key(), typeCode: null, facilityId: null, issues: [newIssue()] });
 export const newTrade = (tradeId: number): TradeDraft => ({ tradeId, open: true, facilities: [newFacility()] });
 
@@ -44,14 +44,22 @@ export function splitRooms(text: string): string[] {
   return parts.map((p, i) => (i > 0 && prefix && /^\d[\w-]*$/.test(p) ? prefix + p : p));
 }
 
-/** How many jobs an issue makes: one per room, and one while no room is named. */
-export const jobsIn = (issue: IssueDraft) => Math.max(1, splitRooms(issue.rooms).length);
+/** The places an issue names: each room in a hostel, the one place anywhere else. */
+export function placesIn(issue: IssueDraft, type: FacilityTypeValue | null): string[] {
+  if (type && FACILITY_TILES[type].splits) return splitRooms(issue.where);
+  return issue.where.trim() ? [issue.where.trim()] : [];
+}
+
+/** How many jobs an issue makes: none until its issue is chosen, then one per place, and one while none is named. */
+export const jobsIn = (issue: IssueDraft, type: FacilityTypeValue | null) =>
+  (issue.itemId == null ? 0 : Math.max(1, placesIn(issue, type).length));
 
 export function tally(trades: TradeDraft[]) {
   const blocks = trades.flatMap((t) => t.facilities);
   return {
-    jobs: blocks.flatMap((f) => f.issues).reduce((n, i) => n + jobsIn(i), 0),
-    facilities: new Set(blocks.map((f) => f.facilityId ?? `block-${f.key}`)).size,
+    jobs: blocks.reduce((n, f) => n + f.issues.reduce((m, i) => m + jobsIn(i, f.typeCode), 0), 0),
+    // A facility counts once it is picked.
+    facilities: new Set(blocks.map((f) => f.facilityId).filter((id) => id != null)).size,
   };
 }
 
@@ -63,18 +71,20 @@ export function missing(trades: TradeDraft[]): string | null {
       if (block.facilityId == null) return 'Pick a facility for every block.';
       for (const issue of block.issues) {
         if (issue.itemId == null) return 'Pick an issue for every row.';
-        if (splitRooms(issue.rooms).length === 0) return 'Say where each issue is: a room or spot.';
+        if (placesIn(issue, block.typeCode).length === 0) {
+          return `Fill in the ${block.typeCode ? FACILITY_TILES[block.typeCode].where.toLowerCase() : 'place'} for every issue.`;
+        }
       }
     }
   }
   return null;
 }
 
-/** The card's jobs in order, each with the photos taken for its issue. */
+/** The card's jobs in order, each with the photos taken for its issue. At Staff Quarters the place is the tenant's name: the backend's brief is a tenant field of its own. */
 export function toJobs(trades: TradeDraft[]): { job: JobCardJobPayload; files: File[] }[] {
   return trades.flatMap((t) => t.facilities.flatMap((f) => f.issues.flatMap((i) =>
-    splitRooms(i.rooms).map((room) => ({
-      job: { service_item: i.itemId!, description: i.description.trim(), location: { facility: f.facilityId!, detail: room } },
+    placesIn(i, f.typeCode).map((place) => ({
+      job: { service_item: i.itemId!, description: i.description.trim(), location: { facility: f.facilityId!, detail: place } },
       files: i.files,
     })))));
 }

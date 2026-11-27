@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { login, USERS, PLUMBING, NRB_OFFICE_BLOCK, startRequest, fillFacility } from './helpers';
+import { apiGet, login, USERS, PLUMBING, NRB_HOSTEL, NRB_OFFICE_BLOCK, startRequest, fillFacility } from './helpers';
 
 // The request sheet on a short laptop screen: however much is written on it,
-// its body scrolls and its footer stays in reach.
+// its body scrolls and its footer stays in reach. And the location field,
+// which follows the facility's type.
 
 test.use({ viewport: { width: 1366, height: 650 } });
 
@@ -11,7 +12,7 @@ test('a long request scrolls, and the footer stays on a short screen', async ({ 
   const plumbing = await startRequest(page, PLUMBING.trade);
   for (let i = 0; i < 4; i += 1) {
     if (i > 0) await plumbing.getByRole('button', { name: 'Add facility' }).click();
-    await fillFacility(page, plumbing, i, 'Office', NRB_OFFICE_BLOCK, [[i + 1, PLUMBING.item, `Room ${i + 1}`]]);
+    await fillFacility(page, plumbing, i, NRB_OFFICE_BLOCK, [[i + 1, PLUMBING.item, `Room ${i + 1}`]]);
   }
 
   const sheet = page.getByRole('dialog', { name: 'New request' });
@@ -20,3 +21,25 @@ test('a long request scrolls, and the footer stays on a short screen', async ({ 
   const box = await sheet.boundingBox();
   expect(box!.y + box!.height, 'the sheet fits the screen').toBeLessThanOrEqual(650);
 });
+
+test('the location field follows the facility type: hostel rooms split, a tenant starts as the requester', async ({ page }) => {
+  await login(page, USERS.requester);
+  const me = await apiGet<{ full_name: string }>(page, '/auth/me/');
+  const plumbing = await startRequest(page, PLUMBING.trade);
+  const footer = page.getByRole('dialog', { name: 'New request' }).locator('footer');
+
+  await fillFacility(page, plumbing, 0, NRB_HOSTEL, [[1, PLUMBING.item, '12, 14']]);
+  await expect(footer).toContainText('2 jobs · 1 facility');
+
+  // An office's comma is part of the place, not a second job.
+  await plumbing.getByRole('button', { name: 'Add facility' }).click();
+  await fillFacility(page, plumbing, 1, NRB_OFFICE_BLOCK, [[2, PLUMBING.item, '2nd floor, Office 12']]);
+  await expect(footer).toContainText('3 jobs · 2 facilities');
+
+  await plumbing.getByRole('button', { name: 'Add facility' }).click();
+  await plumbing.getByRole('button', { name: 'Facility', exact: true }).nth(2).click();
+  await page.getByRole('combobox', { name: 'Facility' }).fill('Staff Quarters');
+  await page.getByRole('option').filter({ has: page.getByText('Staff Quarters B', { exact: true }) }).click();
+  await expect(plumbing.getByRole('textbox', { name: 'Tenant for row 3' })).toHaveValue(me.full_name);
+});
+

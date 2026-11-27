@@ -38,6 +38,10 @@ export interface Facility {
    *  enumerated once, in `constants/catalogue.ts`. */
   facility_type_code: FacilityTypeValue;
   facility_type_name: string;
+  /** A word on where or what it is, "Block C" or "120 rooms": the backend's brief. */
+  detail?: string;
+  /** When the requester last raised a job here, which lists it first: the backend's brief. */
+  last_used_at?: string | null;
 }
 
 /** A trade — Carpentry, Plumbing, and so on. Both the catalogue's top level

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { login, USERS, PLUMBING, CARPENTRY, NRB_OFFICE_BLOCK, startRequest, fillFacility, sendRequest } from './helpers';
+import { login, USERS, PLUMBING, CARPENTRY, NRB_HOSTEL, NRB_OFFICE_BLOCK, startRequest, fillFacility, sendRequest } from './helpers';
 
-// One job card, three jobs: a leaking tap named in two rooms of the same block,
+// One job card, three jobs: a leaking tap named in two rooms of one hostel,
 // which is two jobs, and a door in a third. Each job is a ticket numbered under
 // the card and routed to its own trade, and the card page follows them all.
 test('a requester raises several jobs on one job card, and follows them on it', async ({ page }) => {
@@ -9,14 +9,14 @@ test('a requester raises several jobs on one job card, and follows them on it', 
   await login(page, USERS.requester);
 
   const plumbing = await startRequest(page, PLUMBING.trade);
-  await fillFacility(page, plumbing, 0, 'Office', NRB_OFFICE_BLOCK, [[1, PLUMBING.item, `Room ${room}, ${room + 1}`, 'E2E card: tap drips all night']]);
+  await fillFacility(page, plumbing, 0, NRB_HOSTEL, [[1, PLUMBING.item, `${room}, ${room + 1}`, 'E2E card: tap drips all night']]);
   await expect(plumbing.getByText('2 jobs', { exact: true })).toBeVisible();
 
   const sheet = page.getByRole('dialog', { name: 'New request' });
   await sheet.getByRole('button', { name: `Add ${CARPENTRY.trade}` }).click();
   const carpentry = sheet.getByRole('region', { name: CARPENTRY.trade });
-  await fillFacility(page, carpentry, 0, 'Office', NRB_OFFICE_BLOCK, [[1, CARPENTRY.item, 'Main entrance', 'E2E card: door drags on the floor']]);
-  await expect(sheet.locator('footer')).toContainText(`3 jobs · 1 facility · goes to ${PLUMBING.trade}, ${CARPENTRY.trade}`);
+  await fillFacility(page, carpentry, 0, NRB_OFFICE_BLOCK, [[1, CARPENTRY.item, 'Main entrance', 'E2E card: door drags on the floor']]);
+  await expect(sheet.locator('footer')).toContainText(`3 jobs · 2 facilities · goes to ${PLUMBING.trade}, ${CARPENTRY.trade}`);
 
   const card = await sendRequest(page);
   expect(card.card_no).toMatch(/^JC-NRB-\d{5}$/);

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { jobsIn, type IssueDraft } from '@/components/shared/request/draft';
+import { FACILITY_TILES, type FacilityTypeValue } from '@/constants/catalogue';
 import type { CatalogItem } from '@/lib/api/catalogue';
 
 /** The columns an issue row shares with the labels over it. */
@@ -15,19 +16,21 @@ export const ISSUE_GRID = 'sm:grid sm:grid-cols-[24px_minmax(0,1.35fr)_minmax(0,
 
 export const FIELD = 'h-9 rounded-lg border-control-border text-ui shadow-none md:text-ui';
 
-export function IssueRow({ n, issue, items, hint, onChange, onCopy, onRemove }: {
+export function IssueRow({ n, issue, items, type, onChange, onCopy, onRemove }: {
   /** Its number in the section. */
   n: number;
   issue: IssueDraft;
   items: CatalogItem[];
-  /** The placeholder for where in the facility, by its type. */
-  hint: string;
+  /** The facility's type, which names the location field. */
+  type: FacilityTypeValue | null;
   onChange: (issue: IssueDraft) => void;
   onCopy: () => void;
   onRemove: () => void;
 }) {
   const photos = useRef<HTMLInputElement>(null);
-  const jobs = jobsIn(issue);
+  const jobs = jobsIn(issue, type);
+  const tile = type ? FACILITY_TILES[type] : null;
+  const where = tile?.where ?? 'Where';
   const set = (part: Partial<IssueDraft>) => onChange({ ...issue, ...part });
   const icon = 'size-8 max-sm:border max-sm:border-control-border max-sm:bg-card';
 
@@ -47,15 +50,17 @@ export function IssueRow({ n, issue, items, hint, onChange, onCopy, onRemove }: 
       </div>
 
       <div className="flex gap-2 pl-6 sm:contents">
-        <span className="relative min-w-0 flex-1">
-          <Input aria-label={`Room for row ${n}`} placeholder={hint} value={issue.rooms}
-            onChange={(e) => set({ rooms: e.target.value })} className={cn(FIELD, 'px-2.5', jobs > 1 && 'sm:pr-15')} />
+        {/* The label sits in the field, and follows the facility's type. */}
+        <label className={cn(FIELD, 'flex min-w-0 flex-1 items-center gap-2 border bg-card px-2.75 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50')}>
+          <span className="shrink-0 text-xs font-semibold text-text-quiet">{where}</span>
+          <input aria-label={`${where} for row ${n}`} placeholder={tile?.hint ?? 'Pick the facility first'} value={issue.where}
+            onChange={(e) => set({ where: e.target.value })} className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-muted" />
           {jobs > 1 && (
-            <span className="absolute top-2.25 right-2 hidden rounded-full bg-pill-open-bg px-1.75 py-px text-micro font-semibold text-pill-open sm:inline">
+            <span className="hidden shrink-0 rounded-full bg-pill-open-bg px-1.75 py-px text-micro font-semibold text-pill-open sm:inline">
               {jobs} jobs
             </span>
           )}
-        </span>
+        </label>
         <span className="flex shrink-0 justify-end gap-2 sm:order-last sm:gap-0">
           <Button variant="ghost" size="icon" className={cn(icon, issue.files.length > 0 && 'text-action')}
             aria-label={issue.files.length ? `Photos for row ${n}: ${issue.files.length}` : `Photo for row ${n}`}
@@ -67,7 +72,7 @@ export function IssueRow({ n, issue, items, hint, onChange, onCopy, onRemove }: 
         </span>
       </div>
 
-      <Input aria-label={`Description for row ${n}`} placeholder="Description (optional)" value={issue.description}
+      <Input aria-label={`Description for row ${n}`} placeholder={type === 'residential' ? "House no. if known, and what's wrong" : 'Description (optional)'} value={issue.description}
         onChange={(e) => set({ description: e.target.value })} className={cn(FIELD, 'ml-6 w-[calc(100%-24px)] px-2.5 sm:ml-0 sm:w-full')} />
     </div>
   );

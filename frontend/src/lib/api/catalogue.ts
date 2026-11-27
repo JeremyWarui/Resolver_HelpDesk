@@ -25,10 +25,9 @@ export async function getCatalog(): Promise<CatalogTrade[]> {
   return rows<CatalogTrade>(data);
 }
 
-/** Every facility on one campus. Each row names its own type, so this one call
- *  draws both the type tiles and the facility dropdown. */
+/** Every facility at one campus, for the request sheet's picker: one page of 100, the server's most, which no campus comes near. */
 export async function getCampusFacilities(campusId: number): Promise<Facility[]> {
-  const { data } = await apiClient.get('/facilities/', { params: { campus: campusId } });
+  const { data } = await apiClient.get('/facilities/', { params: { campus: campusId, page_size: 100 } });
   return rows<Facility>(data);
 }
 

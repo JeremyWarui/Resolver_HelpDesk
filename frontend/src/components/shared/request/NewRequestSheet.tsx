@@ -134,7 +134,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
         aria-describedby={undefined}
         className={cn('flex max-w-none flex-col gap-0 overflow-hidden border-0 p-0 shadow-dialog',
           'max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:translate-x-0 max-sm:translate-y-0',
-          step === 'sent' ? 'bg-card sm:w-154 sm:rounded-panel' : 'bg-sheet sm:max-h-[min(840px,calc(100dvh-2rem))] sm:w-250 sm:rounded-panel')}
+          step === 'sent' ? 'bg-card sm:w-154 sm:rounded-panel' : 'bg-sheet sm:h-[min(840px,calc(100dvh-2rem))] sm:w-250 sm:rounded-panel')}
       >
         {step === 'sent' && sent ? (
           <RequestSent
@@ -182,7 +182,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
                   {trades.map((t) => {
                     const trade = tradeOf(t.tradeId);
                     return trade && (
-                      <TradeSection key={t.tradeId} draft={t} trade={trade} facilities={facilities} shownOnPhone={t.tradeId === shown}
+                      <TradeSection key={t.tradeId} draft={t} trade={trade} facilities={facilities} tenant={user?.full_name ?? ''} shownOnPhone={t.tradeId === shown}
                         onChange={update} onRemove={() => remove(t.tradeId)} />
                     );
                   })}

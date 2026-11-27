@@ -14,22 +14,22 @@ test('R3: a sent request says which section takes which jobs', async ({ page }) 
   const addFacility = (section: Locator) => section.getByRole('button', { name: 'Add facility' }).click();
 
   const plumbing = await kind('Plumbing');
-  await fillFacility(page, plumbing, 0, 'Hostel', 'Mekatilili', [[1, 'Leaking tap or pipe', 'Room 12, 14']]);
+  await fillFacility(page, plumbing, 0, 'Mekatilili', [[1, 'Leaking tap or pipe', 'Room 12, 14']]);
   await addFacility(plumbing);
-  await fillFacility(page, plumbing, 1, 'Office', 'Administration Block', [[2, 'Blocked toilet, sink or drain', 'Ground floor washroom']]);
+  await fillFacility(page, plumbing, 1, 'Administration Block', [[2, 'Blocked toilet, sink or drain', 'Ground floor washroom']]);
   await addFacility(plumbing);
-  await fillFacility(page, plumbing, 2, 'Building', 'Main Kitchen', [[3, 'Burst pipe', 'Under the sink']]);
+  await fillFacility(page, plumbing, 2, 'Main Kitchen', [[3, 'Burst pipe', 'Under the sink']]);
 
   const electrical = await kind('Electrical');
-  await fillFacility(page, electrical, 0, 'Hostel', 'Mekatilili', [[1, 'Lighting fault', 'Room 14']]);
+  await fillFacility(page, electrical, 0, 'Mekatilili', [[1, 'Lighting fault', 'Room 14']]);
   await addFacility(electrical);
-  await fillFacility(page, electrical, 1, 'Office', 'Administration Block', [[2, 'Power outage in room', 'Office 3']]);
+  await fillFacility(page, electrical, 1, 'Administration Block', [[2, 'Power outage in room', 'Office 3']]);
   await addFacility(electrical);
-  await fillFacility(page, electrical, 2, 'Building', 'Main Kitchen', [[3, 'Faulty appliance', 'Cooking area']]);
+  await fillFacility(page, electrical, 2, 'Main Kitchen', [[3, 'Faulty appliance', 'Cooking area']]);
 
-  await fillFacility(page, await kind('Carpentry'), 0, 'Hostel', 'Wamalwa', [[1, 'Broken door handle', 'Room 4'], [2, 'Loose window hinge', 'Room 6']]);
-  await fillFacility(page, await kind('Masonry'), 0, 'Building', 'Main Kitchen', [[1, 'Plaster repair', 'Store'], [2, 'Cracked floor tile', 'Store']]);
-  await fillFacility(page, await kind('Painting'), 0, 'Office', 'Administration Block', [[1, 'Peeling paint', 'Office 3']]);
+  await fillFacility(page, await kind('Carpentry'), 0, 'Wamalwa', [[1, 'Broken door handle', 'Room 4'], [2, 'Loose window hinge', 'Room 6']]);
+  await fillFacility(page, await kind('Masonry'), 0, 'Main Kitchen', [[1, 'Plaster repair', 'Store'], [2, 'Cracked floor tile', 'Store']]);
+  await fillFacility(page, await kind('Painting'), 0, 'Administration Block', [[1, 'Peeling paint', 'Office 3']]);
 
   await sheet.getByRole('button', { name: 'Review and submit' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Send request' }).click();

@@ -31,14 +31,13 @@ export function tradeLook(code: string | null | undefined): TradeLook {
 
 // ── Facility types ────────────────────────────────────────────────────────────
 
-// The codes, in the order the request sheet lists them, most-used first.
-// Adding a type on this side is the code here and its tile in
-// FACILITY_TILES below, which is keyed by FacilityTypeValue so the compiler
-// points at the gap.
+// The codes, in the order the facility picker groups them. Adding a type on
+// this side is the code here and its entry in FACILITY_TILES below, which is
+// keyed by FacilityTypeValue so the compiler points at the gap.
 export const FACILITY_TYPE_CODES = [
-  'office_block',
-  'hostel',
   'building',
+  'hostel',
+  'office_block',
   'residential',
   'equipment',
   'grounds',
@@ -46,18 +45,24 @@ export const FACILITY_TYPE_CODES = [
 
 export type FacilityTypeValue = (typeof FACILITY_TYPE_CODES)[number];
 
-/** Each facility type's short name, and the placeholder for where in it. A
- *  comma there names a second room, so no hint has one. */
+/** What the request sheet asks of a facility of each type. */
 interface FacilityTile {
-  label: string;
+  /** The location field's label: what "where in it" means here. */
+  where: string;
+  /** Its placeholder. */
   hint: string;
+  /** The picker's heading over facilities of the type. */
+  group: string;
+  /** "12, 14" names two rooms, so two jobs. Elsewhere a comma is just part of the place. */
+  splits?: true;
 }
 
 export const FACILITY_TILES: Record<FacilityTypeValue, FacilityTile> = {
-  office_block: { label: 'Office',     hint: 'e.g. Room 14' },
-  hostel:       { label: 'Hostel',     hint: 'e.g. Room B-214' },
-  building:     { label: 'Building',   hint: 'e.g. Main hall' },
-  residential:  { label: 'Staff Qtrs', hint: 'e.g. Unit Q-12' },
-  equipment:    { label: 'Equipment',  hint: 'e.g. Plant room' },
-  grounds:      { label: 'Grounds',    hint: 'e.g. Near gate B' },
+  building:     { where: 'Area',   hint: 'e.g. Cold room',            group: 'Buildings' },
+  hostel:       { where: 'Room',   hint: 'e.g. 12, 14',               group: 'Hostels', splits: true },
+  office_block: { where: 'Office', hint: 'e.g. 2nd floor, Office 12', group: 'Office blocks' },
+  // The tenant, for access; the house number goes in the description.
+  residential:  { where: 'Tenant', hint: 'Tenant name',               group: 'Staff quarters' },
+  equipment:    { where: 'Item',   hint: 'e.g. Generator 2',          group: 'Equipment' },
+  grounds:      { where: 'Spot',   hint: 'e.g. Near the main gate',   group: 'Grounds / field' },
 };

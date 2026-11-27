@@ -44,6 +44,8 @@ export const CARPENTRY = { trade: 'Carpentry', item: 'Repair door or door frame'
 
 /** A Nairobi office block from the seed — the facility dropdown must offer it. */
 export const NRB_OFFICE_BLOCK = 'Administration Block';
+/** A Nairobi hostel: rooms there split, so "12, 14" is two jobs. */
+export const NRB_HOSTEL = 'Wamalwa';
 
 export function seedPassword(): string {
   const password = process.env.E2E_PASSWORD;
@@ -162,25 +164,18 @@ export type IssueLine = [n: number, issue: string, rooms: string, description?: 
 
 /**
  * Fills facility block `nth` of a kind of work on the request sheet, as a
- * person would: the type and then the facility on a computer, or the one
- * facility list on a phone, then each issue.
+ * person would: the facility picked from the one search field, then each
+ * issue. The location field is labelled by the facility's type.
  */
-export async function fillFacility(page: Page, section: Locator, nth: number, type: string, facility: string, issues: IssueLine[]) {
-  const phone = (page.viewportSize()?.width ?? 1440) < 640;
-  if (phone) {
-    await section.getByRole('combobox', { name: 'Facility', exact: true }).nth(nth).click();
-    await page.getByRole('option', { name: `${facility} · ${type}` }).click();
-  } else {
-    await section.getByRole('combobox', { name: 'Type of facility' }).nth(nth).click();
-    await page.getByRole('option', { name: type, exact: true }).click();
-    await section.getByRole('combobox', { name: 'Facility of that type' }).nth(nth).click();
-    await page.getByRole('option', { name: facility, exact: true }).click();
-  }
-  for (const [i, [n, issue, rooms, description]] of issues.entries()) {
+export async function fillFacility(page: Page, section: Locator, nth: number, facility: string, issues: IssueLine[]) {
+  await section.getByRole('button', { name: 'Facility', exact: true }).nth(nth).click();
+  await page.getByRole('combobox', { name: 'Facility' }).fill(facility);
+  await page.getByRole('option').filter({ has: page.getByText(facility, { exact: true }) }).click();
+  for (const [i, [n, issue, where, description]] of issues.entries()) {
     if (i > 0) await section.getByRole('button', { name: 'Add issue' }).nth(nth).click();
     await section.getByRole('combobox', { name: `Issue for row ${n}` }).click();
     await page.getByRole('option', { name: issue, exact: true }).click();
-    await section.getByRole('textbox', { name: `Room for row ${n}` }).fill(rooms);
+    await section.getByRole('textbox', { name: new RegExp(`^(Room|Office|Area|Tenant|Item|Spot) for row ${n}$`) }).fill(where);
     if (description) await section.getByRole('textbox', { name: `Description for row ${n}` }).fill(description);
   }
 }
@@ -218,7 +213,7 @@ export async function raiseTicket(
   },
 ): Promise<{ ticket_no: string; id: number }> {
   const section = await startRequest(page, trade);
-  await fillFacility(page, section, 0, 'Office', NRB_OFFICE_BLOCK, [[1, item, where, description]]);
+  await fillFacility(page, section, 0, NRB_OFFICE_BLOCK, [[1, item, where, description]]);
   await beforeReview?.(page.getByRole('dialog'));
   const card = await sendRequest(page);
   expect(card.jobs?.[0]?.ticket_no, 'the backend must allocate a ticket number').toBeTruthy();

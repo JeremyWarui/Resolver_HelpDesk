@@ -16,14 +16,14 @@ test('a location needs a facility and where in it', async ({ page }) => {
   await review.click();
   await expect(footer).toContainText('Pick a facility for every block.');
 
-  await plumbing.getByRole('combobox', { name: 'Type of facility' }).click();
-  await page.getByRole('option', { name: 'Equipment', exact: true }).click();
-  await plumbing.getByRole('combobox', { name: 'Facility of that type' }).click();
-  await page.getByRole('option').first().click();
+  // Picking the facility sets its type, and the type names the location field.
+  await plumbing.getByRole('button', { name: 'Facility', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Facility' }).fill('Standby');
+  await page.getByRole('option').filter({ has: page.getByText('Standby Generator', { exact: true }) }).click();
   await review.click();
-  await expect(footer).toContainText('Say where each issue is: a room or spot.');
+  await expect(footer).toContainText('Fill in the item for every issue.');
 
-  await plumbing.getByRole('textbox', { name: 'Room for row 1' }).fill('Generator house east side');
+  await plumbing.getByRole('textbox', { name: 'Item for row 1' }).fill('Generator house east side');
   await plumbing.getByRole('textbox', { name: 'Description for row 1' }).fill('E2E equipment fault: standby generator will not start');
   const card = await sendRequest(page);
   expect(card.jobs?.[0]?.ticket_no, 'the ticket must actually be created').toBeTruthy();
