@@ -1,120 +1,81 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { apiGet, loginAsAdmin, uniqueSuffix, USERS } from './helpers';
 
-// The Users admin page: create, search, edit, deactivate.
+// The Users setup page: create, search, edit, deactivate, each in the side form.
 //
 // The email is the whole identity — nothing here types a name or a username —
 // and the edit step proves that changing the address renames the account.
+
+const rows = (page: Page) => page.getByRole('table', { name: 'Users' }).locator('[role="row"]').filter({ has: page.getByRole('cell') });
+const search = (page: Page, text: string) => page.getByRole('searchbox', { name: 'Search users' }).fill(text);
+const chip = (page: Page, name: string) => page.getByRole('group', { name: 'Show' }).getByRole('button', { name: new RegExp(`^${name}`) });
+
 test('users: create, search, edit, deactivate', async ({ page }) => {
   const suffix = uniqueSuffix();
   const email = `e2e.${suffix}@example.test`;
-  const username = `e2e.${suffix}`;
   const emailEdited = `e2e.${suffix}.renamed@example.test`;
-  const usernameEdited = `e2e.${suffix}.renamed`;
 
   await loginAsAdmin(page);
   await page.goto('/dashboard/users');
 
-  // The register has loaded when the seeded admin's row shows.
-  await expect(page.getByRole('listitem', { name: 'System Administrator' })).toBeVisible();
-
-  // ── Create ─────────────────────────────────────────────────────────────────
-  await page.getByRole('button', { name: 'Add User' }).click();
-  const form = page.getByRole('dialog');
-  await expect(form.getByText('Add user')).toBeVisible();
-  await form.getByPlaceholder('you@ksg.ac.ke').fill(email);
-  await form.getByText('Select campus').click();
+  await page.getByRole('button', { name: 'Add user' }).click();
+  const form = page.getByRole('dialog', { name: 'New user' });
+  await form.getByLabel('Email').fill(email);
+  // The name is the address's, never typed.
+  await expect(form.getByLabel('Full name')).toHaveValue(new RegExp(`^E2e ${suffix}`, 'i'));
+  await form.getByLabel('Password', { exact: true }).fill('E2ePlaywright123!');
+  await form.getByRole('combobox', { name: 'Campus' }).click();
   await page.getByRole('option').first().click();
-  await form.getByPlaceholder('Minimum 8 characters').fill('E2ePlaywright123!');
   await form.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(form).toBeHidden({ timeout: 20_000 });
+  await expect(form).toHaveCount(0);
 
-  // ── Search finds the new user, by the username derived from the email ──────
-  await page.getByPlaceholder('Search users…').fill(username);
-  const row = page.getByRole('listitem').filter({ hasText: email });
-  await expect(row).toBeVisible();
+  await search(page, email);
+  await rows(page).filter({ hasText: email }).click();
+  const edit = page.getByRole('dialog').filter({ has: page.getByLabel('Email') });
+  await edit.getByLabel('Email').fill(emailEdited);
+  await edit.getByRole('button', { name: 'Save changes' }).click();
+  await expect(edit).toHaveCount(0);
 
-  // ── Edit: a new address renames the account ────────────────────────────────
-  await row.getByRole('button', { name: /^Edit / }).click();
-  const editForm = page.getByRole('dialog');
-  await expect(editForm.getByText('Edit user')).toBeVisible();
-  await editForm.getByPlaceholder('you@ksg.ac.ke').fill(emailEdited);
-  await editForm.getByRole('button', { name: 'Save changes' }).click();
-  await expect(editForm).toBeHidden({ timeout: 20_000 });
-  await page.getByPlaceholder('Search users…').fill(usernameEdited);
-  const rowAfterEdit = page.getByRole('listitem').filter({ hasText: emailEdited });
-  await expect(rowAfterEdit).toBeVisible();
+  await search(page, emailEdited);
+  await rows(page).filter({ hasText: emailEdited }).click();
+  await page.getByRole('switch', { name: 'Active' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
 
-  // ── Deactivate, never delete: the account leaves the list for Deactivated ──
-  await rowAfterEdit.getByRole('button', { name: /^Deactivate / }).click();
-  const confirm = page.getByRole('alertdialog');
-  await expect(confirm.getByText('Deactivate this account?')).toBeVisible();
-  await confirm.getByRole('button', { name: 'Deactivate', exact: true }).click();
-  await expect(page.getByRole('listitem').filter({ hasText: emailEdited })).toHaveCount(0, {
-    timeout: 20_000,
-  });
-
-  await page.getByRole('button', { name: /^Deactivated/ }).click();
-  const archived = page.getByRole('listitem').filter({ hasText: emailEdited });
-  await expect(archived).toBeVisible();
-  await expect(archived.getByRole('button', { name: /^Restore / })).toBeVisible();
+  // Deactivated, never deleted: it moves under Deactivated, reading Off.
+  await chip(page, 'Deactivated').click();
+  await expect(rows(page).filter({ hasText: emailEdited })).toContainText('Off');
 });
 
-test('Needs fixing lists the accounts the server flags, each with its fix', async ({ page }) => {
+test('Needs fixing lists the accounts the server flags, and the form says what is wrong', async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto('/dashboard/users');
-  const { results: users } = await apiGet<{ results: { email: string; is_active: boolean; problems: { label: string }[] }[] }>(
-    page, '/users/?page_size=100',
-  );
-  const flagged = users.filter((u) => u.is_active && u.problems.length);
+  type Row = { email: string; is_active: boolean; problems: { label: string }[] };
+  const body = await apiGet<Row[] | { results: Row[] }>(page, '/users/?page_size=100');
+  const users = Array.isArray(body) ? body : body.results;
+  const flagged = users.filter((u) => u.is_active && u.problems.length > 0);
 
-  await page.getByRole('button', { name: /^Needs fixing/ }).click();
-  const list = page.getByRole('list', { name: 'Accounts that need fixing' });
-  if (flagged.length) {
-    await expect(list.getByRole('listitem')).toHaveCount(flagged.length);
-    for (const u of flagged) {
-      await expect(list.getByRole('listitem').filter({ hasText: u.email })).toContainText(u.problems[0].label);
-    }
-  } else {
-    await expect(page.getByText('Every account works')).toBeVisible();
+  await chip(page, 'Needs fixing').click();
+  if (!flagged.length) {
+    await expect(page.getByText('Nobody here')).toBeVisible();
+    return;
   }
+  await expect(rows(page)).toHaveCount(flagged.length);
+  await rows(page).filter({ hasText: flagged[0].email }).click();
+  await expect(page.getByRole('note').filter({ hasText: flagged[0].problems[0].label })).toBeVisible();
 });
 
-// A person has one campus: the one they chose when they registered. A role
-// assignment also resolves to a campus, and for every scoped role the two
-// agree — but a plain requester's role carries no campus at all, so the row
-// and the filter must read the home campus, not the role's.
-test('the campus on the row and the filter are the campus a requester chose', async ({ page }) => {
+// A requester's role carries no campus, so the row reads the home campus they chose.
+test('the campus on the row is the campus a requester chose', async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto('/dashboard/users');
-
-  const requesterUsername = USERS.requester.split('@')[0];
-  const row = page.getByRole('listitem').filter({ hasText: USERS.requester });
-
-  await page.getByPlaceholder('Search users…').fill(requesterUsername);
-  await expect(row).toBeVisible();
-
-  // The seed puts this requester at Nairobi, and the row must say so
-  // rather than the em dash a null campus renders.
-  await expect(row).toContainText('Nairobi');
-
-  // Filtering by that campus must keep them, not drop every requester.
-  await page.getByRole('combobox', { name: 'Campus' }).click();
-  await page.getByRole('option', { name: 'Nairobi', exact: true }).click();
-  await expect(row).toBeVisible();
+  await search(page, USERS.requester);
+  await expect(rows(page).filter({ hasText: USERS.requester })).toContainText('Nairobi');
 });
 
-// The rail filters by role and counts what it filters: the seed has one Head
-// of Section per campus.
-test('the role rail narrows the register to one role', async ({ page }) => {
+test('Heads narrows the register to the section and department heads', async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto('/dashboard/users');
-  await expect(page.getByRole('listitem', { name: 'System Administrator' })).toBeVisible();
-
-  await page.getByRole('button', { name: /^Head of Section/ }).click();
-  await expect(page.locator('main h2')).toHaveText('Head of Section');
-  await expect(page.locator('main').getByRole('region')).toHaveCount(1);
-  await expect(page.locator('main').getByRole('listitem')).toHaveCount(5);
-  await expect(page.getByRole('listitem', { name: 'Peter Kimani' })).toBeVisible();
-  await expect(page.getByRole('listitem', { name: 'System Administrator' })).toHaveCount(0);
+  await chip(page, 'Heads').click();
+  await expect(rows(page).first()).toBeVisible();
+  for (const role of await rows(page).locator('[role="cell"]:nth-child(2)').allInnerTexts()) expect(['HOS', 'HOD']).toContain(role);
 });

@@ -28,6 +28,10 @@ export interface User {
   is_active?: boolean;
   /** Admin user list and technician roster only: what keeps the account from working. */
   problems?: AccountProblem[];
+  /** Admin user list only: when they last signed in. The backend's brief. */
+  last_login?: string | null;
+  /** Admin user list only: a technician's trades, by name. The backend's brief. */
+  trade_names?: string[];
 }
 
 /** Something wrong with an account that can still sign in, from `accounts/health.py`. */

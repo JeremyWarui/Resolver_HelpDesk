@@ -507,3 +507,29 @@ export const A2: Handler[] = [shell(WANJIKU, 3), (path) => {
   return undefined;
 }];
 
+// ── Jeremy, the admin: the Users setup page with Esther's form open (A3) ──
+
+const JEREMY = person(1, 'Jeremy', 'Mwangi', 'admin');
+const CAMPUSES = [NAIROBI, CAMPUS.EMB, CAMPUS.MSA, { id: 4, name: 'Matuga', code: 'MTG' }, CAMPUS.BAR];
+const account = (id: number, first: string, last: string, role: User['role'], campus: { id: number; name: string } | null, extra: Record<string, unknown> = {}) => ({
+  ...person(id, first, last, role), home_campus_id: campus?.id ?? null, home_campus_name: campus?.name ?? null,
+  primary_campus_id: campus?.id ?? null, primary_campus_name: campus?.name ?? null, is_active: true, problems: [], ...extra,
+});
+const A3_USERS = [
+  account(10, 'Esther', 'Wairimu', 'technician', NAIROBI, { trade_names: ['Plumbing'], last_login: at('08:12') }),
+  account(11, 'Kevin', 'Barasa', 'technician', NAIROBI, { trade_names: ['Electrical'] }),
+  account(12, 'Peter', 'Kimani', 'hos', NAIROBI),
+  account(13, 'Ann', 'Njeri', 'hod', CAMPUS.EMB),
+  account(14, 'Caroline', 'Wafula', 'user', NAIROBI),
+  account(15, 'Wanjiku', 'Kamau', 'manager', NAIROBI),
+  account(16, 'Brian', 'Ochieng', 'technician', NAIROBI, { trade_names: ['Painting'], is_active: false }),
+];
+export const A3: Handler[] = [shell(JEREMY, 3), (path) => {
+  if (path === '/users/') return A3_USERS;
+  if (path === '/users/10/role-assignments/') return [{ id: 1, role: 'technician', campus_id: 1, trade_ids: [PLUMBING.id] }];
+  if (path === '/campuses/') return CAMPUSES;
+  if (path === '/trades/') return TRADES.map((t) => ({ ...t, is_active: true }));
+  if (path === '/system-feedback/') return { count: 2, next: null, previous: null, results: [] };
+  return undefined;
+}];
+

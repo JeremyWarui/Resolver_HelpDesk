@@ -11,6 +11,8 @@ import { ROLE_NAV, sectionFromPath, sectionHref } from '@/constants/roleNav';
 import { EVERY_CAMPUS_ROLES, ROLE_BASE, SCOPE_SUBTITLE } from '@/constants/roles';
 import AdminDashboard from '@/features/admin/AdminDashboard';
 import Dashboard from '@/features/shared/Dashboard';
+import UsersPage, { UsersLine } from '@/features/admin/UsersPage';
+import { SetupAdd } from '@/components/shared/data/SetupPage';
 import ReportsPage, { ReportsActions, ReportsLine } from '@/features/shared/ReportsPage';
 import TechnicianReportsPage, { TechnicianReportsActions } from '@/features/technician/TechnicianReportsPage';
 import { MyJobsLine } from '@/features/technician/MyJobsLine';
@@ -25,7 +27,6 @@ const TechniciansPage = lazy(() => import('@/features/shared/Technicians/Technic
 const FacilitiesPage = lazy(() => import('@/features/shared/Facilities/FacilitiesPage'));
 const CampusesPage = lazy(() => import('@/features/admin/CampusesPage'));
 const CataloguePage = lazy(() => import('@/features/admin/Catalogue/CataloguePage'));
-const UsersPage = lazy(() => import('@/features/admin/UsersPage'));
 const SLARulesPage = lazy(() => import('@/features/admin/SLARulesPage'));
 const SystemFeedbackPage = lazy(() => import('@/features/admin/SystemFeedbackPage'));
 const PendingWorkView = lazy(() => import('@/features/shared/PendingWorkView'));
@@ -89,7 +90,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     facilities: <FacilitiesPage />,
     campuses: <CampusesPage />,
     inventory: <CataloguePage />,
-    users: <UsersPage />,
+    users: { page: <UsersPage />, subtitle: <UsersLine />, actions: <SetupAdd label="Add user" /> },
     'sla-rules': <SLARulesPage />,
     'system-feedback': <SystemFeedbackPage />,
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,

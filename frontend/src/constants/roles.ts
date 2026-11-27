@@ -12,13 +12,19 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   admin: 'Admin',
 };
 
+/** A role's pill: its short name and colours, in the status pills' tokens. */
 export const ROLE_BADGE_STYLES: Record<UserRole, string> = {
-  user: 'bg-gray-100 text-gray-600',
-  technician: 'bg-blue-100 text-blue-700',
-  hos: 'bg-purple-100 text-purple-700',
-  hod: 'bg-orange-100 text-orange-700',
-  manager: 'bg-teal-100 text-teal-700',
-  admin: 'bg-red-100 text-red-700',
+  user: 'bg-pill-closed-bg text-pill-closed',
+  technician: 'bg-pill-assigned-bg text-pill-assigned',
+  hos: 'bg-pill-hold-bg text-pill-hold',
+  hod: 'bg-pill-hold-bg text-pill-hold',
+  manager: 'bg-pill-open-bg text-pill-open',
+  admin: 'bg-pill-overdue-bg text-pill-overdue',
+};
+
+/** A role as a pill or a filter says it. */
+export const ROLE_SHORT: Record<UserRole, string> = {
+  user: 'Requester', technician: 'Technician', hos: 'HOS', hod: 'HOD', manager: 'Manager', admin: 'Admin',
 };
 
 export const ROLE_ORDER: UserRole[] = ['admin', 'manager', 'hod', 'hos', 'technician', 'user'];

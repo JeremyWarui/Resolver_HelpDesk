@@ -1,7 +1,7 @@
 // One job, beside the list it was opened from: what it is, where it stands,
 // and the one place to act on it. What each viewer sees is `PANEL`.
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Camera, ChevronLeft, ChevronRight, ClipboardList, Link2, MoreHorizontal, RotateCcw, Send, X } from 'lucide-react';
@@ -14,6 +14,7 @@ import {
 import { TabBar } from '@/components/shared/data/TabBar';
 import { EmptyState } from '@/components/shared/feedback/EmptyState';
 import { ConfirmDialog } from '@/components/shared/feedback/ConfirmDialog';
+import { SidePanel } from '@/components/layout/SidePanel';
 import { Pill } from '@/components/shared/ticket/Pill';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import { ProgressSteps } from '@/components/shared/ticket/ProgressSteps';
@@ -50,30 +51,12 @@ export function JobPanel({ ticketId, initial, onOpen, onClose }: {
   onOpen: (id: number) => void;
   onClose: () => void;
 }) {
-  const panel = useRef<HTMLElement>(null);
   const titleId = useId();
-
-  // Escape closes the panel, unless a dialog opened over it has the focus.
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      const over = (document.activeElement as HTMLElement | null)?.closest('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]');
-      if (!over || over === panel.current) onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
 
   const { ticket, loading, error } = useTicketDetail(ticketId);
 
   return (
-    <section
-      ref={panel}
-      role="dialog"
-      aria-modal="false"
-      aria-labelledby={titleId}
-      className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-card shadow-panel sm:inset-auto sm:top-2 sm:right-2 sm:bottom-2 sm:w-122 sm:rounded-panel"
-    >
+    <SidePanel labelledBy={titleId} width="job" onClose={onClose}>
       {loading ? (
         <div className="flex flex-col gap-3 p-4.5" aria-busy>
           <span id={titleId} className="sr-only">Loading job</span>
@@ -88,7 +71,7 @@ export function JobPanel({ ticketId, initial, onOpen, onClose }: {
       ) : (
         <Job key={ticket.id} ticket={ticket} titleId={titleId} initial={initial} onOpen={onOpen} onClose={onClose} />
       )}
-    </section>
+    </SidePanel>
   );
 }
 
