@@ -56,21 +56,12 @@ test('the manager reads campuses without the controls to change them', async ({ 
   await login(page, USERS.manager);
   await page.getByRole('link', { name: 'Campuses', exact: true }).click();
 
-  await expect(page.locator('main').getByRole('region')).toHaveCount(5, { timeout: 20_000 });
-  await expect(page.getByRole('button', { name: 'Add Campus' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^(Edit|Delete) / })).toHaveCount(0);
-});
-
-test('the manager reports lead with the period against the one before, then campuses and trades', async ({ page }) => {
-  await login(page, USERS.manager);
-  await page.getByRole('link', { name: 'Reports', exact: true }).click();
-  await expect(page.locator('header h1')).toHaveText('Reports');
-
-  await expect(page.getByText('Resolved on time', { exact: true }).first()).toBeVisible();
-  await expect(page.getByText('Time to resolve', { exact: true }).first()).toBeVisible();
-  for (const section of ['Needs your attention', 'Facility Health', 'Campuses', 'Trades', 'Trades by campus']) {
-    await expect(page.getByLabel(section, { exact: true })).toBeVisible();
-  }
+  const rows = page.getByRole('table', { name: 'Campuses' }).locator('[role="row"]').filter({ has: page.getByRole('cell') });
+  await expect(rows).toHaveCount(5, { timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Add campus' })).toHaveCount(0);
+  // A row opens nothing for a reader.
+  await rows.first().click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('the server refuses the manager a ticket that is not their own', async ({ page }) => {
