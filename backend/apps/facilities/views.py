@@ -5,9 +5,8 @@ is performing is a reporting question, and `analytics` answers it with a
 facility breakdown drawn over the caller's own scope.
 """
 
-from rest_framework import viewsets
+from rest_framework import mixins, viewsets
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.viewsets import ReadOnlyModelViewSet
 
 from django.db.models import Q
 
@@ -17,7 +16,7 @@ from apps.facilities.models import Facility, FacilityType
 from apps.facilities.serializers import FacilitySerializer, FacilityTypeSerializer
 
 
-class FacilityTypeViewSet(ReadOnlyModelViewSet):
+class FacilityTypeViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """The facility types from `facilities.models.FACILITY_TYPES`, read only."""
 
     queryset = FacilityType.objects.all().order_by("name")
@@ -25,14 +24,22 @@ class FacilityTypeViewSet(ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated]
 
 
-class FacilityViewSet(viewsets.ModelViewSet):
-    """The facility registry: admin CRUD, read within the caller's campuses.
+class FacilityViewSet(
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+    """The facility registry: admin create and edit, read within the caller's campuses.
+
+    No delete: a facility tickets point at stays on their record.
 
     The admin and the manager read every campus. Everyone else reads their
     home campus, where they raise tickets, plus any campus their post or
     trades cover. `?campus=` narrows it further.
     """
 
+    http_method_names = ["get", "post", "patch", "head", "options"]
     serializer_class = FacilitySerializer
     permission_classes = [IsAdminOrReadOnly]
 

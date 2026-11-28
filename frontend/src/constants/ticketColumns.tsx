@@ -148,16 +148,14 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
     id: 'rate', header: () => <span className="sr-only">Actions</span>, track: '130px',
     cell: ({ row, table }) => {
       const ticket = row.original;
-      // `has_feedback`, not `feedback`: list rows carry only the flag.
-      if (ticket.status === 'resolved' && !ticket.has_feedback) {
+      if (ticket.status === 'resolved' && ticket.rating == null) {
         return (
           <span onClick={(e) => e.stopPropagation()}>
             <Stars label={ticket.ticket_no} onRate={(stars) => table.options.meta?.actions.onRate?.(ticket, stars)} />
           </span>
         );
       }
-      if (!ticket.has_feedback) return null;
-      return ticket.rating ? <Stars value={ticket.rating} size="sm" /> : muted('Rated');
+      return ticket.rating == null ? null : <Stars value={ticket.rating} size="sm" />;
     },
   },
 };

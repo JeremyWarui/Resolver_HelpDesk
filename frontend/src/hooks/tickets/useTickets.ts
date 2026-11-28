@@ -76,8 +76,6 @@ export function useTicketFilterOptions(enabled = true) {
 
   return {
     trades: (data?.trades ?? []) as TicketFilterOption[],
-    technicians: (data?.technicians ?? []) as TicketFilterOption[],
-    requesters: (data?.requesters ?? []) as TicketFilterOption[],
     pendingReasons: (data?.pending_reasons ?? []) as PendingReasonOption[],
     loading: isLoading,
     error: error as Error | null,

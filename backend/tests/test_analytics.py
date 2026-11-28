@@ -119,22 +119,25 @@ def test_a_bad_query_param_falls_back_rather_than_breaking(
     "role,requested,expected",
     [
         # A technician is never ranked against a peer, however they ask.
-        ("technician", "technician", ["status"]),
+        ("technician", "technician", []),
         # A requester has nothing to be compared against.
-        ("user", "campus", ["status"]),
-        # Fail closed: an unknown role gets the requester's view.
-        ("director_of_everything", "campus", ["status"]),
+        ("user", "trade", []),
+        ("user", "status", ["status"]),
+        # Fail closed: an unknown role gets nothing.
+        ("director_of_everything", "status", []),
         # An allowed dimension is honoured, and so is an allowed pair.
         ("hos", "trade", ["trade"]),
         ("hos", "facility,trade", ["facility", "trade"]),
         # One bad half poisons the pair rather than being quietly dropped.
-        ("hos", "facility,campus", ["technician"]),
+        ("hos", "facility,campus", []),
+        # Nothing asked, nothing drawn.
+        ("manager", None, []),
     ],
 )
 def test_a_role_cannot_widen_its_own_view_with_a_query_param(role, requested, expected):
     """The dimensions a role may be compared on are the server's decision. A
-    stale or hostile client asking for one it is not served gets the role's
-    default, never the dimension."""
+    stale or hostile client asking for one it is not served gets no breakdown,
+    never the dimension."""
     assert resolve_group_by(role, requested) == expected
 
 
@@ -545,13 +548,26 @@ def test_the_envelope_carries_every_reported_section(
     api.force_authenticate(nrb_hos)
     body = api.get(reverse("analytics:analytics")).json()
 
-    assert set(body) == {
-        "scope",
-        "range",
-        "totals",
-        "breakdown",
-        "bottlenecks",
-        "trend",
-    }
-    assert body["scope"]["group_by"] == ["technician"]
-    assert body["range"]["bucket"] == "day"
+    assert set(body) == {"totals", "breakdown", "trend"}
+    assert body["breakdown"] == []
+
+
+def test_mine_reads_the_tickets_the_caller_raised_whatever_their_role(
+    api, nrb_hos, nrb, electrical, requester, nrb_electrical_ticket, priorities
+):
+    """My Requests: the HOS's own raised ticket, not the campus they run."""
+    factories.make_ticket(nrb_hos, nrb, electrical)
+    api.force_authenticate(nrb_hos)
+
+    scoped = api.get(reverse("analytics:analytics")).json()["totals"]["total"]
+    mine = api.get(reverse("analytics:analytics"), {"mine": "1", "group_by": "status"}).json()
+
+    assert scoped == 2
+    assert mine["totals"]["total"] == 1
+    assert [(r["key"], r["total"]) for r in mine["breakdown"]] == [("open", 1)]
+
+
+def test_mine_cannot_reach_past_the_callers_own_tickets(api, requester, msa_electrical_ticket, nrb_electrical_ticket):
+    """`mine` only narrows: a requester asking for it still reads nothing of anyone else's."""
+    api.force_authenticate(requester)
+    assert api.get(reverse("analytics:analytics"), {"mine": "1"}).json()["totals"]["total"] == 1

@@ -109,7 +109,7 @@ const shell = (user: User, unread: number, feed: unknown[] = []): Handler => (pa
 
 /** Ticket lists for the HOS's pages: S1 and R6. */
 const hosTickets: Handler = (path, q) => {
-  if (path === '/tickets/filter-options/') return { trades: TRADES.map(({ id, name }) => ({ id, name })), technicians: [], requesters: [], pending_reasons: [] };
+  if (path === '/tickets/filter-options/') return { trades: TRADES.map(({ id, name }) => ({ id, name })), pending_reasons: [] };
   if (path === '/catalog/') return TRADES.map((t) => ({ ...t, is_active: true, items: [] }));
   if (path === '/priorities/') return PRIORITIES;
   if (path === '/technicians/') return [{ ...ESTHER, trade_ids: [4], trade_names: ['Plumbing'], campus_ids: [1] }];
@@ -228,7 +228,7 @@ const S3_DETAIL = {
 };
 
 export const S3: Handler[] = [shell(ESTHER, 2), (path, q) => {
-  if (path === '/tickets/filter-options/') return { trades: [{ id: PLUMBING.id, name: PLUMBING.name }], technicians: [], requesters: [], pending_reasons: [] };
+  if (path === '/tickets/filter-options/') return { trades: [{ id: PLUMBING.id, name: PLUMBING.name }], pending_reasons: [] };
   if (path === '/tickets/4201/') return S3_DETAIL;
   if (path === '/tickets/4201/logs/') return paged(S2_LOGS.slice(1) as unknown as Ticket[]);
   if (path === '/tickets/4201/attachments/') return S2_PHOTOS.slice(0, 1);
@@ -322,12 +322,12 @@ const S6_JOBS = [
   cardJob(1, 'Leaking tap or pipe', PLUMBING, 'Mekatilili', 'Room 12', 'resolved', ESTHER),
   cardJob(2, 'Leaking tap or pipe', PLUMBING, 'Mekatilili', 'Room 14', 'resolved', ESTHER),
   cardJob(3, 'Blocked toilet, sink or drain', PLUMBING, 'Admin Block', 'GF washroom', 'in_progress', ESTHER),
-  cardJob(4, 'Burst pipe', PLUMBING, 'Main Kitchen', 'Under the sink', 'closed', ESTHER, { has_feedback: true, rating: 5 }),
+  cardJob(4, 'Burst pipe', PLUMBING, 'Main Kitchen', 'Under the sink', 'closed', ESTHER, { rating: 5 }),
   cardJob(5, 'Lighting fault', ELECTRICAL, 'Mekatilili', 'Room 14', 'resolved', KEVIN),
   cardJob(6, 'Power outage in room', ELECTRICAL, 'Admin Block', 'Office 3', 'resolved', KEVIN),
   cardJob(7, 'Faulty appliance', ELECTRICAL, 'Main Kitchen', 'Cooking area', 'in_progress', KEVIN),
-  cardJob(8, 'Broken door handle', CARPENTRY, 'Wamalwa', 'Room 4', 'closed', KEVIN, { has_feedback: true, rating: 4 }),
-  cardJob(9, 'Loose window hinge', CARPENTRY, 'Wamalwa', 'Room 6', 'closed', KEVIN, { has_feedback: true, rating: 5 }),
+  cardJob(8, 'Broken door handle', CARPENTRY, 'Wamalwa', 'Room 4', 'closed', KEVIN, { rating: 4 }),
+  cardJob(9, 'Loose window hinge', CARPENTRY, 'Wamalwa', 'Room 6', 'closed', KEVIN, { rating: 5 }),
   cardJob(10, 'Plaster repair', MASONRY, 'Main Kitchen', 'Store', 'assigned', KEVIN),
   cardJob(11, 'Cracked floor tile', MASONRY, 'Main Kitchen', 'Store', 'assigned', KEVIN),
   cardJob(12, 'Peeling paint', PAINTING, 'Admin Block', 'Office 3', 'assigned', KEVIN),
@@ -471,7 +471,7 @@ const A4_QUEUES: Record<string, Ticket[]> = {
 const A4_COUNTS: Record<string, number> = { active: 214, open: 31, pending: 22, overdue: 18 };
 
 export const A4: Handler[] = [shell(WANJIKU, 3), (path, q) => {
-  if (path === '/tickets/filter-options/') return { trades: TRADES.map(({ id, name }) => ({ id, name })), technicians: [], requesters: [], pending_reasons: [] };
+  if (path === '/tickets/filter-options/') return { trades: TRADES.map(({ id, name }) => ({ id, name })), pending_reasons: [] };
   if (path === '/catalog/') return TRADES.map((t) => ({ ...t, is_active: true, items: [] }));
   if (path === '/analytics/') return { totals: { resolution_sla_pct: 70.6 }, breakdown: [], window: {} };
   if (path !== '/tickets/') return undefined;

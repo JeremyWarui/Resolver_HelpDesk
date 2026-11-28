@@ -19,63 +19,6 @@ def socket(electrical):
     return factories.make_service_item(electrical, "Faulty socket")
 
 
-def test_creating_a_ticket_derives_trade_and_campus(
-    api,
-    requester,
-    nrb,
-    electrical,
-    socket,
-    priorities,
-    somewhere,
-):
-    api.force_authenticate(requester)
-    response = api.post(
-        reverse("ticket-list"),
-        {"service_item": socket.pk, "description": "no power", "location": somewhere},
-        format="json",
-    )
-    assert response.status_code == 201, response.json()
-
-    ticket = Ticket.objects.get(pk=response.json()["id"])
-    assert ticket.trade_id == electrical.pk
-    assert ticket.requester_campus_id == nrb.id
-
-
-def test_a_user_without_a_campus_cannot_raise_a_ticket(
-    api,
-    nrb,
-    socket,
-    priorities,
-    db,
-):
-    """Routing has nowhere to start, so fail at creation rather than produce a
-    ticket nobody owns."""
-    stray = factories.make_user("no_campus", campus=None, role="user")
-    api.force_authenticate(stray)
-    response = api.post(
-        reverse("ticket-list"), {"service_item": socket.pk}, format="json"
-    )
-    assert response.status_code == 400
-
-
-def test_every_ticket_must_say_where_it_is(
-    api,
-    requester,
-    nrb,
-    electrical,
-    socket,
-    priorities,
-):
-    """Maintenance work happens somewhere. A ticket the technician cannot find
-    is not a ticket, so there is no service for which the question is skipped."""
-    api.force_authenticate(requester)
-    response = api.post(
-        reverse("ticket-list"), {"service_item": socket.pk}, format="json"
-    )
-    assert response.status_code == 400
-    assert "location" in response.json()
-
-
 def test_a_ticket_can_be_raised_at_a_newly_added_campus(
     api,
     admin_user,
@@ -101,15 +44,7 @@ def test_a_ticket_can_be_raised_at_a_newly_added_campus(
     requester = factories.make_user("ksm_requester", campus=campus, role="user")
 
     api.force_authenticate(requester)
-    response = api.post(
-        reverse("ticket-list"),
-        {
-            "service_item": item.pk,
-            "description": "No power",
-            "location": {"facility": facility.pk, "detail": "Bay 4"},
-        },
-        format="json",
-    )
+    response = factories.raise_job(api, item, {"facility": facility.pk, "detail": "Bay 4"})
     assert response.status_code == 201, response.content
 
 
@@ -134,34 +69,6 @@ def test_a_retired_service_item_leaves_the_catalogue(api, requester, electrical,
     assert retired.name not in offered
 
 
-def test_a_retired_service_item_cannot_be_ticketed(
-    api,
-    requester,
-    electrical,
-    priorities,
-    somewhere,
-):
-    """The guard that actually holds: the pk arrives from a client.
-
-    Hiding the row from the catalogue is presentation. A stale wizard still
-    holding the old id would otherwise keep routing work to a retired item.
-    """
-    retired = factories.make_service_item(electrical, "Rewire the whole block")
-    retired.is_active = False
-    retired.save(update_fields=["is_active"])
-
-    api.force_authenticate(requester)
-    response = api.post(
-        reverse("ticket-list"),
-        {"service_item": retired.pk, "description": "no power", "location": somewhere},
-        format="json",
-    )
-
-    assert response.status_code == 400
-    assert "service_item" in response.data
-    assert not Ticket.objects.filter(service_item=retired).exists()
-
-
 def test_retiring_a_trade_takes_its_items_with_it(
     api,
     requester,
@@ -179,11 +86,7 @@ def test_retiring_a_trade_takes_its_items_with_it(
     offered_trades = api.get(reverse("catalog-tree")).data["results"]
     assert electrical.pk not in {row["id"] for row in offered_trades}
 
-    response = api.post(
-        reverse("ticket-list"),
-        {"service_item": socket.pk, "description": "no power", "location": somewhere},
-        format="json",
-    )
+    response = factories.raise_job(api, socket, somewhere)
     assert response.status_code == 400
     assert not Ticket.objects.exists()
 

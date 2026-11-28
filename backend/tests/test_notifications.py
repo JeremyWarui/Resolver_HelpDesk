@@ -19,31 +19,6 @@ def _for(user, event=None):
     return qs.filter(event_type=event) if event else qs
 
 
-def test_raising_a_ticket_tells_the_supervisors(
-    api,
-    requester,
-    nrb,
-    electrical,
-    nrb_hos,
-    nrb_hod,
-    priorities,
-    somewhere,
-):
-    item = factories.make_service_item(electrical, "Dead socket")
-    api.force_authenticate(requester)
-    response = api.post(
-        reverse("ticket-list"),
-        {"service_item": item.pk, "description": "no power", "location": somewhere},
-        format="json",
-    )
-    assert response.status_code == 201, response.json()
-
-    assert _for(nrb_hos, "ticket_created").exists()
-    assert _for(nrb_hod, "ticket_created").exists()
-    # The requester already knows — they just filed it.
-    assert not _for(requester, "ticket_created").exists()
-
-
 def test_assigning_tells_the_technician_and_the_requester(
     api,
     nrb_hos,

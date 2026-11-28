@@ -9,20 +9,19 @@ export interface AnalyticsParams {
   /** A financial year, by the year it starts, and optionally a quarter of it (1 to 4). Wins over days and dates. */
   fy?: number;
   quarter?: number;
-  /** One or two of: trade, facility, campus, technician, status. */
+  /** One or two of the role's dimensions (`role_config.py`); none, and no breakdown is drawn. */
   group_by?: string;
   bucket?: Bucket;
+  /** The tickets the caller raised, whatever their role: My Requests. */
+  mine?: 1;
 }
 
 export type Bucket = 'day' | 'week' | 'month';
 
 /** A download's period, and for a report over every campus, one campus to narrow it to. */
-export interface ReportParams extends AnalyticsParams {
+export interface ReportParams extends Omit<AnalyticsParams, 'group_by' | 'mine'> {
   campus?: number;
 }
-
-/** The dimensions a breakdown may be cut on. The role decides which it may ask for. */
-export type Dimension = 'trade' | 'facility' | 'campus' | 'technician' | 'status';
 
 /** The figures carried by the totals and by every breakdown row. */
 interface Figures {
@@ -81,11 +80,8 @@ export interface TrendPoint {
 export type PeriodBefore = Pick<Totals, 'total' | 'settled' | 'resolution_sla_pct' | 'resolution_seconds_avg'>;
 
 export interface AnalyticsEnvelope {
-  scope: { role: string | null; group_by: Dimension[] };
-  range: { from: string; to: string; bucket: Bucket };
   totals: Totals;
   breakdown: BreakdownRow[];
-  bottlenecks: Bottleneck[];
   trend: TrendPoint[];
 }
 

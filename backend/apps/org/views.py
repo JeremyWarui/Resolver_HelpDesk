@@ -20,11 +20,22 @@ from apps.org.serializers import (
 )
 
 
-class CampusViewSet(viewsets.ModelViewSet):
+# PATCH, never PUT: every form sends only what it changed.
+NO_PUT = ["get", "post", "patch", "delete", "head", "options"]
+
+
+class CampusViewSet(
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
     """A new campus is usable the moment it exists: trades are global and
     routing is (campus, trade), so there is nothing further to provision.
     """
 
+    http_method_names = NO_PUT
     queryset = Campus.objects.order_by("name")
     serializer_class = CampusSerializer
     permission_classes = [IsAdminOrManagerReadOnly]
@@ -43,7 +54,15 @@ class RetireInsteadOfDelete:
             )
 
 
-class TradeViewSet(RetireInsteadOfDelete, viewsets.ModelViewSet):
+class TradeViewSet(
+    RetireInsteadOfDelete,
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    http_method_names = NO_PUT
     serializer_class = TradeSerializer
     permission_classes = [IsAdminOrReadOnly]
     # A bare list, not a page: five trades exist and the set is fixed.
@@ -62,6 +81,7 @@ class ServiceItemViewSet(
 ):
     """Admin writes to service items. They are read through `/catalog/` and `/trades/`."""
 
+    http_method_names = NO_PUT
     serializer_class = ServiceItemSerializer
     permission_classes = [IsAdminOrReadOnly]
     queryset = ServiceItem.objects.all()

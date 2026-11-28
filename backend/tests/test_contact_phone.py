@@ -5,7 +5,6 @@ requester's profile: the useful contact is often not the requester.
 """
 
 import pytest
-from django.urls import reverse
 
 from apps.tickets.models import Ticket
 from tests import factories
@@ -24,16 +23,7 @@ def raise_ticket(api, item, somewhere):
     only has to say what it is actually about."""
 
     def _raise(**extra):
-        return api.post(
-            reverse("ticket-list"),
-            {
-                "service_item": item.pk,
-                "description": "no power",
-                "location": somewhere,
-                **extra,
-            },
-            format="json",
-        )
+        return factories.raise_job(api, item, somewhere, **extra)
 
     return _raise
 
@@ -49,7 +39,7 @@ def test_the_number_is_taken_from_the_ticket(
     api.force_authenticate(requester)
     response = raise_ticket(contact_phone="0722 111 222")
     assert response.status_code == 201
-    ticket = Ticket.objects.get(pk=response.json()["id"])
+    ticket = Ticket.objects.get(pk=factories.job_id(response))
     assert ticket.contact_phone == "+254722111222"
 
 
@@ -77,7 +67,7 @@ def test_numbers_are_stored_in_one_dialable_form(
     api.force_authenticate(requester)
     response = raise_ticket(contact_phone=given)
     assert response.status_code == 201
-    assert Ticket.objects.get(pk=response.json()["id"]).contact_phone == stored
+    assert Ticket.objects.get(pk=factories.job_id(response)).contact_phone == stored
 
 
 @pytest.mark.parametrize(
@@ -117,4 +107,4 @@ def test_a_ticket_raised_without_a_number_is_accepted(
     api.force_authenticate(user)
     response = raise_ticket()
     assert response.status_code == 201, response.json()
-    assert Ticket.objects.get(pk=response.json()["id"]).contact_phone == ""
+    assert Ticket.objects.get(pk=factories.job_id(response)).contact_phone == ""

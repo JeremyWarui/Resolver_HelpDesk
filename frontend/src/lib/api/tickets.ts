@@ -5,7 +5,6 @@ import type {
   EscalationRun,
   EscalationStatus,
   Ticket,
-  CreateTicketPayload,
   CreateJobCardPayload,
   CreatedJobCard,
   TicketsParams,
@@ -52,17 +51,11 @@ export interface PendingReasonOption {
 
 interface TicketFilterOptions {
   trades: TicketFilterOption[];
-  technicians: TicketFilterOption[];
-  requesters: TicketFilterOption[];
   /** The hold vocabulary, served here so the client keeps no copy of its own. */
   pending_reasons: PendingReasonOption[];
 }
 
-/**
- * What the tickets-table dropdowns may offer, built from the caller's own
- * scoped tickets — so an option can never come back empty or name someone
- * they cannot see.
- */
+/** The trades the caller's tickets are in, for the table's trade filter, and the hold reasons. */
 export async function getTicketFilterOptions(): Promise<TicketFilterOptions> {
   const { data } = await apiClient.get<TicketFilterOptions>('/tickets/filter-options/');
   return data;
@@ -74,11 +67,6 @@ export async function getTicketById(id: number): Promise<Ticket> {
 }
 
 // ── Create ────────────────────────────────────────────────────────────────────
-
-export async function createTicket(payload: CreateTicketPayload): Promise<Ticket> {
-  const { data } = await apiClient.post<Ticket>('/tickets/', payload);
-  return data;
-}
 
 /** Raise several jobs on one job card. Each job is a ticket routed on its own. */
 export async function createJobCard(payload: CreateJobCardPayload): Promise<CreatedJobCard> {

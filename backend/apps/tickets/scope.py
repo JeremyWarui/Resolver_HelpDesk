@@ -4,7 +4,8 @@ Scope derives server-side from the JWT role claim, never from client
 params, and fails closed: a role with no rule sees nothing.
 """
 
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Subquery, TextField, Value
+from django.db.models.functions import Coalesce
 
 from apps.accounts.models import TechnicianTrade
 from apps.accounts.scope import role_holds_campus
@@ -27,6 +28,23 @@ def ticket_base_qs():
         "requester_campus",
         "job_card",
         "facility__facility_type",
+    )
+
+
+def with_handover_note(qs):
+    """Annotate each ticket with what was written when it was last assigned since its clock started.
+
+    A reopen restarts the clock, so a reopened ticket carries no old handover.
+    """
+    from apps.tickets.models import TicketLog
+
+    last = TicketLog.objects.filter(
+        ticket=OuterRef("pk"),
+        event_type__in=("assigned", "reassigned"),
+        created_at__gte=OuterRef("clock_started_at"),
+    ).order_by("-created_at", "-id")
+    return qs.annotate(
+        handover_note=Coalesce(Subquery(last.values("reason")[:1]), Value(""), output_field=TextField())
     )
 
 

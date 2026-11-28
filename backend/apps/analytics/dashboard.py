@@ -20,7 +20,7 @@ from apps.org.models import Campus, Trade
 from . import metrics, overview
 
 DAYS = 7
-# The periods the two charts offer, in days, and how the trend cuts each.
+# The periods the trend chart offers, in days, and how it cuts each.
 PERIODS = {7: "day", 30: "day", 90: "week"}
 FACILITY_ROWS = 5
 # Whose dashboard this is; the admin has their own (`desk`).
@@ -47,13 +47,11 @@ def week(now=None, days: int = DAYS) -> dict:
     return {"from": midnight - timedelta(days=days - 1), "to": now, "bucket": "day"}
 
 
-def build(qs, trend_days: int = DAYS, open_days: int | None = None, now=None,
-          role: str = "manager", campus_ids=None) -> dict:
+def build(qs, trend_days: int = DAYS, now=None, role: str = "manager", campus_ids=None) -> dict:
     """Every section of the dashboard over `qs`, which is already scoped.
 
-    `trend_days` is the raised-and-resolved chart's period; `open_days`, when
-    given, narrows open work by stage to work raised in that many days.
-    `campus_ids` are the campuses an HOS or HOD runs.
+    `trend_days` is the raised-and-resolved chart's period. `campus_ids` are
+    the campuses an HOS or HOD runs.
     """
     every_campus = role in overview.EVERY_CAMPUS_ROLES
     window = week(now)
@@ -61,9 +59,8 @@ def build(qs, trend_days: int = DAYS, open_days: int | None = None, now=None,
     previous = metrics.totals(qs, metrics.previous_window(window))
 
     live = metrics.snapshot(qs, ["campus"])
-    open_qs = qs.filter(created_at__gte=week(now, open_days)["from"]) if open_days else qs
     stage_by = "campus" if every_campus else "trade"
-    by_stage = {row["key"]: row for row in metrics.snapshot(open_qs, [stage_by])}
+    by_stage = {row["key"]: row for row in metrics.snapshot(qs, [stage_by])}
     if every_campus:
         stage_rows = Campus.objects.order_by("name")
     else:

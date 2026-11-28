@@ -110,12 +110,12 @@ def test_a_quarter_trend_is_cut_into_weeks_that_count_every_day(
 
 
 @pytest.mark.parametrize("bad", ["14", "abc", "-7", ""])
-def test_a_period_that_is_not_offered_falls_back_to_the_week_and_all_open_work(
+def test_a_period_that_is_not_offered_falls_back_to_the_week(
     api, manager, requester, nrb, electrical, priorities, bad
 ):
     _raised(factories.make_ticket(requester, nrb, electrical), days_ago=20)
 
-    data = _get(api, manager, trend_days=bad, open_days=bad)
+    data = _get(api, manager, trend_days=bad)
 
     assert (data["trend"]["bucket"], len(data["trend"]["rows"])) == ("day", dashboard.DAYS)
     assert next(c for c in data["open_work"] if c["label"] == "Nairobi")["open_now"] == 1
@@ -128,25 +128,11 @@ def test_the_cards_and_campus_table_stay_on_the_week_whatever_the_charts_read(
     _raised(factories.make_ticket(requester, nrb, electrical), days_ago=40)
 
     week = _get(api, manager)
-    quarter = _get(api, manager, trend_days=90, open_days=90)
+    quarter = _get(api, manager, trend_days=90)
 
     for key in ("this_week", "last_week", "campus_table", "facilities"):
         assert quarter[key] == week[key], key
     assert quarter["this_week"]["total"] == 1
-
-
-def test_open_work_narrows_to_what_was_raised_in_its_period_and_the_cards_do_not(
-    api, manager, requester, nrb, electrical, priorities
-):
-    factories.make_ticket(requester, nrb, electrical)
-    _raised(factories.make_ticket(requester, nrb, electrical), days_ago=20)
-
-    every = _get(api, manager)
-    recent = _get(api, manager, open_days=7)
-    nairobi = lambda data: next(c for c in data["open_work"] if c["label"] == "Nairobi")
-
-    assert (nairobi(every)["open_now"], nairobi(recent)["open_now"]) == (2, 1)
-    assert recent["live"]["open_now"] == 2
 
 
 def test_the_facility_rows_are_the_reports_rows_over_the_week(
@@ -348,7 +334,7 @@ def test_a_supervisors_technicians_stay_on_the_week_whatever_the_charts_read(
     )
 
     week = _get(api, nrb_hos)
-    charts = _get(api, nrb_hos, trend_days=90, open_days=7)
+    charts = _get(api, nrb_hos, trend_days=90)
 
     assert charts["technicians"] == week["technicians"]
     mine = next(r for r in week["technicians"] if r["key"] == nrb_electrician.pk)

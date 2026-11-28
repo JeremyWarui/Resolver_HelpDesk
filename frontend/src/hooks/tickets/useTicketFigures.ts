@@ -38,7 +38,7 @@ export function useTicketFigures(kind: 'supervisor' | 'requester'): { cards: Car
     })),
   }) as { data?: Page<Ticket>; isLoading: boolean }[];
   const week = useAnalytics({ days: 7 }, { enabled: supervisor });
-  const window = useAnalytics({ group_by: 'status' }, { enabled: !supervisor });
+  const window = useAnalytics({ group_by: 'status', mine: 1 }, { enabled: !supervisor });
 
   if (supervisor) {
     const [open, working, held, overdue] = queues.map((q) => q.data);

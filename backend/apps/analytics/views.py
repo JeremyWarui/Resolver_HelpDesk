@@ -22,7 +22,7 @@ from apps.tickets.scope import reporting_ticket_qs
 from apps.tickets.serializers import TicketReadSerializer
 
 from . import cover, dashboard, desk, export, overview
-from .metrics import bottlenecks, group, resolve_window, totals, trend
+from .metrics import group, resolve_window, totals, trend
 from .role_config import resolve_group_by
 
 
@@ -111,29 +111,24 @@ class PdfExportView(_ExportView):
 
 
 class AnalyticsView(ReportingView):
-    """GET /analytics/ — every reported figure, in one call, for every role.
+    """GET /analytics/: the period's totals, its trend, and a breakdown when `group_by` asks for one.
 
-    One endpoint because a dashboard renders all of it at once. `group_by` is
-    the one thing a client may steer, and `resolve_group_by` checks it against
-    the role's list before it reaches the engine.
+    `?mine=1` reads the tickets the caller raised, as a requester would, for
+    any role's My Requests. `resolve_group_by` checks `group_by` against the
+    role's list before it reaches the engine.
     """
 
     def get(self, request):
-        role, qs = scoped_for(request)
+        if request.query_params.get("mine") == "1":
+            role, qs = "user", Ticket.objects.filter(raised_by=request.user)
+        else:
+            role, qs = scoped_for(request)
         window = resolve_window(request.query_params)
         dimensions = resolve_group_by(role, request.query_params.get("group_by"))
-
         return Response(
             {
-                "scope": {"role": role, "group_by": dimensions},
-                "range": {
-                    "from": window["from"].isoformat(),
-                    "to": window["to"].isoformat(),
-                    "bucket": window["bucket"],
-                },
                 "totals": totals(qs, window),
-                "breakdown": group(qs, window, dimensions),
-                "bottlenecks": bottlenecks(qs),
+                "breakdown": group(qs, window, dimensions) if dimensions else [],
                 "trend": trend(qs, window, window["bucket"]),
             }
         )
@@ -173,8 +168,8 @@ class OverviewView(ReportingView):
 class DashboardView(ReportingView):
     """GET /analytics/dashboard/: the dashboard of the manager, HOD and HOS.
 
-    `?trend_days=` and `?open_days=` set the two charts' periods (7, 30 or 90);
-    any other value falls back to the week and to all open work. An HOS or HOD
+    `?trend_days=` sets the trend chart's period (7, 30 or 90); any other
+    value falls back to the week. An HOS or HOD
     also gets the tickets waiting longest for a technician, in the list shape
     with `waiting_since`: when the clock last started, so a reopened ticket
     counts from its reopening.
@@ -193,7 +188,6 @@ class DashboardView(ReportingView):
         data = dashboard.build(
             qs,
             trend_days=dashboard.period(params.get("trend_days")) or dashboard.DAYS,
-            open_days=dashboard.period(params.get("open_days")),
             role=role,
             campus_ids=_campus_ids(request, role),
         )

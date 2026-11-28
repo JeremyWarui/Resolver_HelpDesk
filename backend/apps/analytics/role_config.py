@@ -2,37 +2,32 @@
 The only place a role changes what analytics does.
 
 The figures are identical for everyone; what varies is the dimensions the
-comparison is drawn on. What a role's list omits is what it cannot be shown
+breakdown may be drawn on. What a role's list omits is what it cannot be shown
 about other people.
 """
 
-# Campus, not section: one Maintenance section per campus draws the same chart.
-_SUPERVISOR = ("trade", "facility", "technician", "status")
-_ORGANISATION = _SUPERVISOR + ("campus",)
+_SUPERVISOR = ("trade", "facility", "technician")
 
-# role -> (the dimensions it is shown by default, the dimensions it may ask for)
+# role -> the dimensions it may ask for. A requester's own tickets go by status.
 ROLE_GROUP_BY = {
-    "admin": (("campus",), _ORGANISATION),
-    "manager": (("campus",), _ORGANISATION),
-    "hod": (("trade",), _SUPERVISOR),
-    "hos": (("technician",), _SUPERVISOR),
-    "technician": (("status",), ("status", "trade")),
-    "user": (("status",), ("status",)),
+    "admin": _SUPERVISOR,
+    "manager": _SUPERVISOR,
+    "hod": _SUPERVISOR,
+    "hos": _SUPERVISOR,
+    "technician": ("status", "trade"),
+    "user": ("status",),
 }
 
 
 def resolve_group_by(role, requested) -> list:
-    """The dimensions to group by: what was asked for if the role may have it.
+    """The dimensions asked for, if the role may have every one; otherwise none.
 
-    Fails closed. An unknown role gets the requester's list, and a request the
-    role is not served becomes the role's default rather than an error, so a
-    stale client cannot widen what it is compared against. One disallowed half
-    of a pair rejects the pair: a caller does not get half of what they asked
-    for without being told. The same dimension twice is rejected the same way,
-    rather than answered with a column repeated beside itself.
+    Fails closed: an unknown role may have nothing, and a request with one
+    disallowed or repeated dimension gets no breakdown at all rather than half
+    of what it asked for.
     """
-    default, allowed = ROLE_GROUP_BY.get(role, ROLE_GROUP_BY["user"])
+    allowed = ROLE_GROUP_BY.get(role, ())
     asked = [name for name in (requested or "").split(",") if name]
     if 1 <= len(set(asked)) == len(asked) <= 2 and all(n in allowed for n in asked):
         return asked
-    return list(default)
+    return []

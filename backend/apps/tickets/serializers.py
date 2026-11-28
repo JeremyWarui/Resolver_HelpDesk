@@ -1,8 +1,8 @@
 """
 What a ticket looks like coming out, and what a client is allowed to put in.
 
-The write shapes are narrow: a client supplies the service, the location and a
-description, while campus, trade and priority are derived here.
+Every ticket is raised on a job card. A client supplies each job's service,
+location and description; campus, trade and priority are derived here.
 """
 
 from django.contrib.auth import get_user_model
@@ -82,7 +82,7 @@ class TicketReadSerializer(serializers.ModelSerializer):
     """A ticket as a list row: what a table cell renders, and nothing else.
 
     Every field here earns a column. The SLA machinery behind "late" and the
-    full location are what a reader opens the ticket for, so they sit on the
+    facility type are what a reader opens the ticket for, so they sit on the
     detail shape.
     """
 
@@ -98,7 +98,8 @@ class TicketReadSerializer(serializers.ModelSerializer):
         source="job_card.card_no", read_only=True, allow_null=True, default=None
     )
     is_breaching = serializers.SerializerMethodField()
-    has_feedback = serializers.SerializerMethodField()
+    # Annotated by `scope.with_handover_note` on a staff list; empty anywhere else.
+    handover_note = serializers.CharField(read_only=True, default="")
     # The label, not the code: a cell renders words, and filtering is server-side.
     pending_reason_display = serializers.CharField(
         source="get_pending_reason_display", read_only=True
@@ -117,6 +118,8 @@ class TicketReadSerializer(serializers.ModelSerializer):
             "priority",
             "assigned_to",
             "facility",
+            "location_detail",
+            "handover_note",
             "description",
             "status",
             # An HOS's job includes seeing what escalated.
@@ -128,7 +131,7 @@ class TicketReadSerializer(serializers.ModelSerializer):
             "paused_at",
             "pending_reason_display",
             "is_breaching",
-            "has_feedback",
+            "rating",
             "created_at",
             "updated_at",
             "resolved_at",
@@ -138,10 +141,6 @@ class TicketReadSerializer(serializers.ModelSerializer):
     def get_is_breaching(self, ticket):
         """The badge. `tickets.sla` decides what late means; see its docstring."""
         return is_overdue(ticket)
-
-    def get_has_feedback(self, ticket):
-        """Whether the requester has rated this yet — a flag, not the rating."""
-        return ticket.rated_at is not None
 
 
 class TicketDetailReadSerializer(TicketReadSerializer):
@@ -191,59 +190,6 @@ class LocationInputSerializer(serializers.Serializer):
     detail = serializers.CharField(max_length=200, trim_whitespace=True)
 
 
-class TicketCreateSerializer(serializers.Serializer):
-    """Raising a ticket. Anyone may; the routing is not theirs to choose.
-
-    The requester picks a service, a place and a description. Campus, trade,
-    priority and both SLA due dates are derived, so two people raising the
-    same fault cannot land in different queues.
-    """
-
-    # The catalogue hides retired rows; the pk is client-supplied, so re-check.
-    service_item = serializers.PrimaryKeyRelatedField(
-        queryset=ServiceItem.objects.filter(
-            is_active=True, trade__is_active=True
-        ).select_related("trade")
-    )
-    location = LocationInputSerializer()
-    description = serializers.CharField(required=False, allow_blank=True, default="")
-    contact_phone = serializers.CharField(
-        required=False,
-        allow_blank=True,
-        default="",
-        max_length=32,
-        help_text=CONTACT_PHONE_HELP,
-    )
-
-    def validate_contact_phone(self, value):
-        """Normalise to E.164, rejecting anything that is not a Kenyan number."""
-        try:
-            return normalise_phone(value)
-        except InvalidPhoneNumber as exc:
-            raise serializers.ValidationError(str(exc)) from exc
-
-    def validate(self, attrs):
-        """The ticket is raised at the requester's home campus, so the facility must be on it."""
-        # Their *home* campus: a client-supplied one would be client-supplied routing.
-        campus_id = self.context["request"].user.campus_id
-        if campus_id is None:
-            raise serializers.ValidationError("User has no campus assigned.")
-        if attrs["location"]["facility"].campus_id != campus_id:
-            raise serializers.ValidationError(
-                {"location": "The facility is not on the requester's campus."}
-            )
-        return attrs
-
-    @transaction.atomic
-    def create(self, validated_data):
-        """Write the ticket and its `created` log row, together."""
-        return raise_ticket(
-            self.context["request"].user,
-            validated_data,
-            contact_phone=validated_data["contact_phone"],
-        )
-
-
 def raise_ticket(user, job, *, contact_phone, job_card=None, ticket_no=None):
     """Write one ticket and its `created` log row. The caller holds the transaction.
 
@@ -290,7 +236,7 @@ MAX_JOBS_PER_CARD = 20
 
 
 class JobInputSerializer(serializers.Serializer):
-    """One line of a job card: the same three things a ticket raised alone asks for."""
+    """One line of a job card: the service, where it is, and what is wrong."""
 
     service_item = serializers.PrimaryKeyRelatedField(
         queryset=ServiceItem.objects.filter(

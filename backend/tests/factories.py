@@ -7,6 +7,7 @@ asking for `campus("NRB")` get the same row.
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.models import CAMPUS_ROLES, TechnicianTrade
@@ -145,6 +146,19 @@ def make_ticket(raised_by, campus, trade, service_item=None, **kwargs):
         service_item=service_item or make_service_item(trade),
         **kwargs,
     )
+
+
+def raise_job(api, service_item, location=None, description="Needs fixing", **card):
+    """POST a job card holding one job, which is how every ticket is raised."""
+    job = {"service_item": service_item.pk, "description": description}
+    if location is not None:
+        job["location"] = location
+    return api.post(reverse("job-card-create"), {"jobs": [job], **card}, format="json")
+
+
+def job_id(response):
+    """The ticket id of the one job `raise_job` raised."""
+    return response.json()["jobs"][0]["id"]
 
 
 def rate_ticket(ticket, rating, comment=""):

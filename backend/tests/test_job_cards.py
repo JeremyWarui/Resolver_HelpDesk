@@ -80,6 +80,7 @@ def test_each_job_becomes_a_ticket_numbered_under_the_card(
     for t in tickets:
         assert t.job_card == card
         assert t.raised_by == requester
+        assert t.requester_campus == requester.campus
         assert t.status == "open"
         assert t.contact_phone == "+254712345678"
         assert TicketLog.objects.filter(ticket=t, event_type="created").count() == 1
@@ -104,11 +105,13 @@ def test_each_job_reaches_only_its_own_trade(
     assert listed == electrical_nos
 
 
-def test_supervisors_hear_of_every_job(api, requester, three_jobs, nrb_hos, priorities):
-    """Each job waits to be assigned on its own, so each is announced."""
+def test_supervisors_hear_of_every_job(api, requester, three_jobs, nrb_hos, nrb_hod, priorities):
+    """Each job waits to be assigned on its own, so each is announced. The requester filed it, so is not told."""
     api.force_authenticate(requester)
     _raise(api, three_jobs)
-    assert Notification.objects.filter(user=nrb_hos, event_type="ticket_created").count() == 3
+    for supervisor in (nrb_hos, nrb_hod):
+        assert Notification.objects.filter(user=supervisor, event_type="ticket_created").count() == 3
+    assert not Notification.objects.filter(user=requester).exists()
 
 
 def test_one_bad_job_raises_nothing(api, requester, three_jobs, tap, msa, facility_types, priorities):

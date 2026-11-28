@@ -178,15 +178,7 @@ def test_a_new_ticket_is_undone_when_its_log_row_fails(
     api.force_authenticate(requester)
 
     with pytest.raises(RuntimeError):
-        api.post(
-            reverse("ticket-list"),
-            {
-                "service_item": item.pk,
-                "description": "no power",
-                "location": {"facility": block.pk, "detail": "Room 204"},
-            },
-            format="json",
-        )
+        factories.raise_job(api, item, {"facility": block.pk, "detail": "Room 204"})
 
     assert not Ticket.objects.exists()
 

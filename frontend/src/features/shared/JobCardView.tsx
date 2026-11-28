@@ -23,7 +23,7 @@ import type { Ticket } from '@/types';
 const ROW = 'grid grid-cols-[70px_minmax(0,1.3fr)_minmax(0,1.3fr)_110px_140px_150px] items-center gap-3 px-3.5';
 
 const done = (t: Ticket) => t.status === 'resolved' || t.status === 'closed';
-const toRate = (t: Ticket) => t.status === 'resolved' && !t.has_feedback;
+const toRate = (t: Ticket) => t.status === 'resolved' && t.rating == null;
 /** Withdrawn by its requester only while nobody has it. */
 const cancellable = (t: Ticket) => t.status === 'open' && !t.assigned_to;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -37,7 +37,7 @@ function cardStatus(jobs: Ticket[]): Ticket['status'] {
 
 /** Where a collapsed section stands, in a word. */
 function sectionState(jobs: Ticket[]): string {
-  if (jobs.every((t) => done(t) && t.has_feedback)) return 'rated';
+  if (jobs.every((t) => done(t) && t.rating != null)) return 'rated';
   if (jobs.every(done)) return 'done';
   if (jobs.some((t) => t.status === 'in_progress')) return 'in progress';
   if (jobs.some((t) => t.status === 'pending')) return 'on hold';
@@ -141,9 +141,7 @@ function JobRow({ job, others, onOpen }: { job: Ticket; others: number; onOpen: 
   const where = [job.facility, job.location_detail].filter(Boolean).join(' · ');
   let right;
   if (toRate(job)) right = <Stars label={job.ticket_no} disabled={busy} onRate={(stars) => rate([job], stars)} />;
-  else if (job.has_feedback) right = job.rating
-    ? <span className="inline-flex items-center gap-1.5"><Stars value={job.rating} size="sm" /><span className="text-micro text-text-muted">rated</span></span>
-    : <span className="text-text-muted">Rated</span>;
+  else if (job.rating != null) right = <span className="inline-flex items-center gap-1.5"><Stars value={job.rating} size="sm" /><span className="text-micro text-text-muted">rated</span></span>;
   else if (cancellable(job)) right = <RowMenu job={job} n={n} others={others} />;
   else right = <span className="text-text-muted">—</span>;
 

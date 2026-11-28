@@ -39,11 +39,7 @@ def raise_at(api, requester, electrical, priorities):
 
     def post(location):
         api.force_authenticate(requester)
-        return api.post(
-            reverse("ticket-list"),
-            {"service_item": item.pk, "location": location, "description": "x"},
-            format="json",
-        )
+        return factories.raise_job(api, item, location)
 
     return post
 
@@ -52,13 +48,13 @@ def test_a_ticket_stores_its_facility_and_the_spot_in_it(raise_at, wamalwa):
     response = raise_at({"facility": wamalwa.pk, "detail": "  Room B-214  "})
 
     assert response.status_code == 201
-    ticket = Ticket.objects.get(pk=response.json()["id"])
+    ticket = Ticket.objects.get(pk=factories.job_id(response))
     assert ticket.facility == wamalwa
     assert ticket.location_detail == "Room B-214"
 
 
 def test_the_detail_shape_returns_the_location(api, raise_at, requester, wamalwa):
-    ticket_id = raise_at({"facility": wamalwa.pk, "detail": "Room B-214"}).json()["id"]
+    ticket_id = factories.job_id(raise_at({"facility": wamalwa.pk, "detail": "Room B-214"}))
 
     location = api.get(reverse("ticket-detail", args=[ticket_id])).json()["location"]
     assert location["facility"]["name"] == "Wamalwa"
@@ -120,12 +116,6 @@ def test_the_admin_and_manager_read_every_campus_facilities(
     api, request, two_campuses, role
 ):
     assert _facility_names(api, request.getfixturevalue(role)) == {"NRB Hall", "MSA Hall"}
-
-
-def test_an_hos_cannot_reach_another_campus_facility_by_id(api, nrb_hos, two_campuses):
-    api.force_authenticate(nrb_hos)
-    _, elsewhere = two_campuses
-    assert api.get(reverse("facility-detail", args=[elsewhere.pk])).status_code == 404
 
 
 def test_a_facility_row_carries_its_type(

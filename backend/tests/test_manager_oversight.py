@@ -25,7 +25,7 @@ def test_a_manager_reads_the_reporting_for_every_campus(
     assert body.data["totals"]["open_backlog"] == 2
 
 
-@pytest.mark.parametrize("dimension", ["campus", "trade", "facility", "technician"])
+@pytest.mark.parametrize("dimension", ["trade", "facility", "technician"])
 def test_a_manager_may_break_the_figures_down_by(
     api,
     manager,
@@ -46,15 +46,15 @@ def test_a_manager_may_break_the_figures_down_by(
     api.force_authenticate(manager)
     body = api.get(reverse("analytics:analytics"), {"group_by": dimension}).data
 
-    assert body["scope"]["group_by"] == [dimension]
+    assert body["breakdown"]
     assert sum(row["total"] for row in body["breakdown"]) == 2
 
 
-def test_a_manager_breakdown_by_campus_carries_response_and_resolution_times(
+def test_a_manager_breakdown_carries_response_and_resolution_times(
     api, manager, nrb_electrical_ticket, msa_electrical_ticket
 ):
     api.force_authenticate(manager)
-    rows = api.get(reverse("analytics:analytics"), {"group_by": "campus"}).data[
+    rows = api.get(reverse("analytics:analytics"), {"group_by": "facility"}).data[
         "breakdown"
     ]
 
@@ -81,19 +81,20 @@ def test_a_manager_cannot_open_a_ticket(api, manager, nrb_electrical_ticket):
 
 
 def test_a_manager_reads_every_campuses_ratings_and_filter_options(
-    api, manager, nrb_electrical_ticket, msa_electrical_ticket
+    api, manager, nrb_electrical_ticket, msa, plumbing, msa_requester
 ):
+    msa_plumbing = factories.make_ticket(msa_requester, msa, plumbing)
     factories.rate_ticket(nrb_electrical_ticket, 4)
-    factories.rate_ticket(msa_electrical_ticket, 2)
+    factories.rate_ticket(msa_plumbing, 2)
     api.force_authenticate(manager)
 
     rows = api.get(reverse("ticket-feedback-list")).json()["results"]
     assert {r["ticket_no"] for r in rows} == {
         nrb_electrical_ticket.ticket_no,
-        msa_electrical_ticket.ticket_no,
+        msa_plumbing.ticket_no,
     }
     options = api.get(reverse("ticket-filter-options")).json()
-    assert len(options["requesters"]) == 2
+    assert [t["name"] for t in options["trades"]] == ["Electrical", "Plumbing"]
 
 
 def test_a_manager_reads_the_campus_registers_but_cannot_change_them(

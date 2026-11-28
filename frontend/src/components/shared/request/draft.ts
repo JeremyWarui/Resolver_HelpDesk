@@ -80,7 +80,7 @@ export function missing(trades: TradeDraft[]): string | null {
   return null;
 }
 
-/** The card's jobs in order, each with the photos taken for its issue. At Staff Quarters the place is the tenant's name: the backend's brief is a tenant field of its own. */
+/** The card's jobs in order, each with the photos taken for its issue. At Staff Quarters the place is the tenant's name. */
 export function toJobs(trades: TradeDraft[]): { job: JobCardJobPayload; files: File[] }[] {
   return trades.flatMap((t) => t.facilities.flatMap((f) => f.issues.flatMap((i) =>
     placesIn(i, f.typeCode).map((place) => ({

@@ -1,4 +1,4 @@
-"""The ticket row itself: its number, its location, and its rating.
+"""The ticket row itself: its number, its location, its rating and its handover.
 
 All three are columns on Ticket: the number is allocated once and stays
 stable, the location comes back nested, and a rating is one per ticket and
@@ -54,8 +54,7 @@ def test_the_ticket_number_survives_every_later_save(
 def test_a_rating_shows_on_the_ticket_it_belongs_to(
     api, requester, nrb_electrician, nrb_electrical_ticket
 ):
-    """`has_feedback` on the list row and the rating itself on the detail —
-    both read the ticket's own columns, so the flag cannot disagree with it."""
+    """The stars on the list row, and the comment with them on the detail."""
     ticket = nrb_electrical_ticket
     ticket.assigned_to = nrb_electrician
     ticket.save(update_fields=["assigned_to"])
@@ -63,7 +62,7 @@ def test_a_rating_shows_on_the_ticket_it_belongs_to(
         transition_status(ticket, status, nrb_electrician)
 
     api.force_authenticate(requester)
-    assert api.get(reverse("ticket-list")).json()["results"][0]["has_feedback"] is False
+    assert api.get(reverse("ticket-list")).json()["results"][0]["rating"] is None
 
     api.post(
         reverse("ticket-feedback", args=[ticket.pk]),
@@ -72,10 +71,57 @@ def test_a_rating_shows_on_the_ticket_it_belongs_to(
     )
 
     detail = api.get(reverse("ticket-detail", args=[ticket.pk])).json()
-    assert detail["has_feedback"] is True
     assert detail["feedback"]["rating"] == 4
     assert detail["feedback"]["comment"] == "Sorted the same morning."
-    assert api.get(reverse("ticket-list")).json()["results"][0]["has_feedback"] is True
+    assert api.get(reverse("ticket-list")).json()["results"][0]["rating"] == 4
+
+
+def test_a_list_row_says_where_in_the_facility(api, nrb_hos, nrb_electrical_ticket):
+    Ticket.objects.filter(pk=nrb_electrical_ticket.pk).update(location_detail="Room 12")
+    api.force_authenticate(nrb_hos)
+    assert api.get(reverse("ticket-list")).json()["results"][0]["location_detail"] == "Room 12"
+
+
+def _assign(api, hos, ticket, technician, note):
+    api.force_authenticate(hos)
+    response = api.post(
+        reverse("ticket-assign", args=[ticket.pk]),
+        {"assigned_to": technician.pk, "note": note},
+        format="json",
+    )
+    assert response.status_code == 200, response.json()
+
+
+def _row(api, user, **params):
+    api.force_authenticate(user)
+    return api.get(reverse("ticket-list"), params).json()["results"][0]
+
+
+def test_the_list_row_carries_the_latest_handover_to_staff(
+    api, nrb_hos, nrb_electrician, nrb_plumber, nrb, electrical, nrb_electrical_ticket
+):
+    second = factories.make_technician("second.sparky", nrb, [electrical])
+    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, "Bring the long ladder.")
+    _assign(api, nrb_hos, nrb_electrical_ticket, second, "Ask at reception for the key.")
+
+    assert _row(api, nrb_hos)["handover_note"] == "Ask at reception for the key."
+    assert _row(api, second)["handover_note"] == "Ask at reception for the key."
+
+
+def test_the_requester_never_reads_the_handover(api, nrb_hos, nrb_electrician, requester, nrb_electrical_ticket):
+    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, "Bring the long ladder.")
+
+    assert _row(api, requester)["handover_note"] == ""
+    assert _row(api, requester, mine="1")["handover_note"] == ""
+
+
+def test_a_reopened_ticket_carries_no_old_handover(api, nrb_hos, nrb_electrician, nrb_electrical_ticket):
+    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, "Bring the long ladder.")
+    ticket = Ticket.objects.get(pk=nrb_electrical_ticket.pk)
+    for status in ("in_progress", "resolved", "open"):
+        transition_status(ticket, status, nrb_electrician)
+
+    assert _row(api, nrb_hos)["handover_note"] == ""
 
 
 @pytest.mark.parametrize("rating", [0, 6])

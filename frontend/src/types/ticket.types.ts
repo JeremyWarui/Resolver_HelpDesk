@@ -74,12 +74,12 @@ export interface Ticket {
   viewer_is_requester?: boolean;
   /** The facility's name, on a list row. */
   facility?: string;
-  /** Where in the facility, on a list row: the backend's brief; until it serves it, the facility alone shows. */
-  location_detail?: string;
+  /** Where in the facility, in the requester's words. */
+  location_detail: string;
   /** The full location, on the detail shape. */
   location?: TicketLocation | null;
-  /** What the HOS wrote when assigning it, on a list row: the backend's brief, absent until it serves it. */
-  handover_note?: string;
+  /** What the HOS wrote when they last assigned it; empty to its requester. */
+  handover_note: string;
 
   // Timestamps
   created_at: string;
@@ -94,11 +94,8 @@ export interface Ticket {
   pending_reason_display?: string | null;
   pending_reason_note?: string | null;
 
-  /** Whether the requester has rated it. Sent on list rows; use this there.
-   *  The rating object itself stays on the detail view. */
-  has_feedback?: boolean;
-  /** The stars it was given, on a list row: the backend's brief, absent until it serves it. */
-  rating?: number | null;
+  /** The stars it was given; null until the requester rates it. */
+  rating: number | null;
 
   /** Past its resolution deadline right now, decided server-side. A paused
    *  ticket is never breaching. Read this, never `resolution_due_at` against
@@ -110,8 +107,7 @@ export interface Ticket {
    *  `tickets/sla.py`. Null while live and on time, or with no target. */
   sla_outcome?: 'met' | 'missed' | 'overdue' | null;
 
-  /** Detail endpoint only. On a list row this is always undefined — read
-   *  `has_feedback` there instead. */
+  /** Detail only: the rating's comment and when it was given. A list row has `rating`. */
   feedback?: Feedback | null;
   /** Detail only: a phone number is for whoever opens the ticket, not for a
    *  table. Stored E.164, rendered locally. */
@@ -123,22 +119,16 @@ export interface Ticket {
   } | null;
 }
 
-// The create payload. The server derives the trade, the campus and the priority
-// from the service item and the requester.
-export interface CreateTicketPayload {
+/** One line of a job card. The server derives the trade, the campus and the priority. */
+export interface JobCardJobPayload {
   service_item: number;
   description: string;
-  /** Left out, the requester's own number is used. */
-  contact_phone?: string;
   /** The facility names its own type, so only its id is sent. */
   location: {
     facility: number;
     detail: string;
   };
 }
-
-/** One line of a job card: what a ticket raised alone asks for, less the phone. */
-export type JobCardJobPayload = Omit<CreateTicketPayload, 'contact_phone'>;
 
 export interface CreateJobCardPayload {
   jobs: JobCardJobPayload[];
@@ -171,7 +161,6 @@ export interface TicketsParams {
    *  analytics' `breached`. Settled and paused tickets are never overdue. */
   overdue?: '1';
   assigned_to?: number;  // technician (assignee) user id
-  raised_by?: number;    // requester user id
 }
 
 /** A `TicketLog.event_type`. */

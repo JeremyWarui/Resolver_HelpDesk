@@ -32,7 +32,6 @@ from apps.tickets.models import (
 )
 from apps.tickets.serializers import (
     JobCardCreateSerializer,
-    TicketCreateSerializer,
     TicketReadSerializer,
     TicketDetailReadSerializer,
     TicketStatusUpdateSerializer,
@@ -67,13 +66,14 @@ from apps.tickets.scope import (
     reporting_ticket_qs,
     scoped_ticket_qs,
     ticket_base_qs,
+    with_handover_note,
 )
 from apps.tickets.sla import q_overdue
 from apps.analytics import metrics
 from apps.common.pagination import AppendOnlyFeedPagination
 from apps.common.roles import IsAdminGroup, TICKET_SUPERVISOR_ROLES, resolve_role
 from apps.notifications.notify import emit_ticket_created, emit_comment_added
-from apps.accounts.identity import display_name, display_name_parts
+from apps.accounts.identity import display_name
 
 
 def get_ticket_for_request_or_403(
@@ -381,8 +381,8 @@ class TicketOrdering(OrderingFilter):
         return [*super().get_ordering(request, queryset, view), "-id"]
 
 
-class TicketListCreateView(generics.ListCreateAPIView):
-    """GET and POST /tickets/ — the role-scoped list, and raising a new one.
+class TicketListView(generics.ListAPIView):
+    """GET /tickets/ — the role-scoped list. Tickets are raised on a job card.
 
     `?mine=1` asks a different question from role scope, and is open to
     everyone: someone with no role at all still gets their own tickets.
@@ -394,34 +394,22 @@ class TicketListCreateView(generics.ListCreateAPIView):
     search_fields = ["ticket_no", "service_item__name", "description"]
     ordering_fields = ["ticket_no", "trade__name", "status", "created_at", "updated_at"]
     ordering = ["-updated_at"]
-
-    def get_serializer_class(self):
-        """The write shape for a create, the read shape for a list."""
-        if self.request.method == "POST":
-            return TicketCreateSerializer
-        return TicketReadSerializer
-
-    def create(self, request, *args, **kwargs):
-        """Raise a ticket and return its number."""
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        ticket = serializer.save()
-        emit_ticket_created(ticket)
-        return Response(
-            {"id": ticket.id, "ticket_no": ticket.ticket_no},
-            status=status.HTTP_201_CREATED,
-        )
+    serializer_class = TicketReadSerializer
 
     def get_queryset(self):
         """Scope first, then the filters. In that order, and never the reverse."""
         user = self.request.user
         params = self.request.query_params
 
+        role = resolve_role(self.request)
         if params.get("mine") == "1":
             # The literal "user", never the caller's role: ?mine=1 can only narrow.
             qs = scoped_ticket_qs(user, "user")
         else:
-            qs = listed_ticket_qs(user, resolve_role(self.request))
+            qs = listed_ticket_qs(user, role)
+            # The handover is written for the technician; a requester's list leaves it out.
+            if role not in (None, "user"):
+                qs = with_handover_note(qs)
 
         # "active" is every live status at once: what a worklist shows by default.
         if params.get("status") == "active":
@@ -434,8 +422,6 @@ class TicketListCreateView(generics.ListCreateAPIView):
             qs = qs.filter(trade_id=params["trade"])
         if params.get("assigned_to"):
             qs = qs.filter(assigned_to_id=params["assigned_to"])
-        if params.get("raised_by"):
-            qs = qs.filter(raised_by_id=params["raised_by"])
         # Active only: `current_level` survives resolution, so a closed job keeps it.
         if params.get("escalated") == "1":
             qs = qs.filter(
@@ -474,71 +460,24 @@ class JobCardCreateView(APIView):
 
 
 class TicketFilterOptionsView(APIView):
-    """GET /tickets/filter-options/ — what the tickets-table dropdowns may offer.
+    """GET /tickets/filter-options/: the trades the caller's tickets are in, and the hold reasons.
 
-    Built from the caller's own scoped tickets: any other source offers filters
-    that come back empty, and leaks the names of people they cannot see.
+    The trades come from the caller's own listed tickets, so a filter never
+    offers one that comes back empty.
     """
 
     permission_classes = [IsAuthenticated]
 
-    @staticmethod
-    def _people(scoped, prefix, exclude_null=False):
-        """Distinct people on `prefix` (assigned_to / raised_by), sorted by name.
-
-        Columns rather than instances, so the whole list is one query. That is
-        why it is display_name_parts and not display_name.
-        """
-        rows = scoped.exclude(**{f"{prefix}__isnull": True}) if exclude_null else scoped
-        rows = (
-            rows.values(
-                f"{prefix}_id",
-                f"{prefix}__first_name",
-                f"{prefix}__last_name",
-                f"{prefix}__username",
-            )
-            .order_by()
-            .distinct()
-        )
-        return sorted(
-            (
-                {
-                    "id": r[f"{prefix}_id"],
-                    "name": display_name_parts(
-                        r[f"{prefix}__first_name"],
-                        r[f"{prefix}__last_name"],
-                        r[f"{prefix}__username"],
-                    ),
-                }
-                for r in rows
-            ),
-            key=lambda p: p["name"].lower(),
-        )
-
     def get(self, request):
-        """The four lists, plus the hold vocabulary."""
-        role = resolve_role(request)
-        scoped = listed_ticket_qs(request.user, role)
-
-        trade_rows = (
-            scoped.exclude(trade__isnull=True)
+        trades = (
+            listed_ticket_qs(request.user, resolve_role(request))
             .values("trade_id", "trade__name")
-            .order_by()
+            .order_by("trade__name")
             .distinct()
         )
-        trades = sorted(
-            ({"id": r["trade_id"], "name": r["trade__name"]} for r in trade_rows),
-            key=lambda s: s["name"].lower(),
-        )
-
-        technicians = self._people(scoped, "assigned_to", exclude_null=True)
-        requesters = self._people(scoped, "raised_by")
-
         return Response(
             {
-                "trades": trades,
-                "technicians": technicians,
-                "requesters": requesters,
+                "trades": [{"id": r["trade_id"], "name": r["trade__name"]} for r in trades],
                 "pending_reasons": [
                     {"value": code, "label": label} for code, label in PENDING_REASONS
                 ],

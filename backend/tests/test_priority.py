@@ -27,13 +27,9 @@ def test_new_ticket_opens_at_the_lowest_priority(
 ):
     item = factories.make_service_item(electrical, "Dead socket")
     api.force_authenticate(requester)
-    response = api.post(
-        reverse("ticket-list"),
-        {"service_item": item.pk, "description": "no power", "location": somewhere},
-        format="json",
-    )
+    response = factories.raise_job(api, item, somewhere)
     assert response.status_code == 201, response.json()
-    ticket = Ticket.objects.get(pk=response.json()["id"])
+    ticket = Ticket.objects.get(pk=factories.job_id(response))
     assert ticket.priority_id == low_priority.pk
 
 

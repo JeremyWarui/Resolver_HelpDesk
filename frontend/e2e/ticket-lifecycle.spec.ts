@@ -156,8 +156,7 @@ test('the assignee resolves it, and the requester sees it resolved', async ({ pa
   await expect(detail).toBeHidden();
 
   // Rating is the requester's half of the lifecycle: one press of the stars
-  // rates it and closes it. The cell keys on `has_feedback`, which list rows
-  // carry; `feedback` is on the detail shape alone.
+  // rates it and closes it. The cell keys on the row's `rating`.
   const stars = row.getByRole('radiogroup', { name: `Rate ${ticketNo}` });
   await expect(stars.getByRole('radio')).toHaveCount(5);
   const rated = page.waitForResponse((r) => r.url().includes('/feedback/') && r.request().method() === 'POST');
