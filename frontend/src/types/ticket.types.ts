@@ -47,7 +47,8 @@ export interface Ticket {
   /** The job card it was raised on; null for a ticket raised alone. */
   job_card_no?: string | null;
   description: string;
-  status: 'open' | 'assigned' | 'in_progress' | 'pending' | 'resolved' | 'closed';
+  /** `cancelled`: withdrawn by its requester before anyone had it. Final. */
+  status: 'open' | 'assigned' | 'in_progress' | 'pending' | 'resolved' | 'closed' | 'cancelled';
   priority?: Priority;
   current_level?: 'technician' | 'hos' | 'hod';
 

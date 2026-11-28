@@ -234,6 +234,20 @@ def emit_ticket_status_changed(
 
 
 @_never_fails
+def emit_ticket_cancelled(ticket, actor, note="") -> None:
+    """The supervisors told of the request hear it was withdrawn, and why."""
+    _notify_users(
+        _supervisor_ids(ticket),
+        "ticket_status_changed",
+        f"{_name(actor)} cancelled {_service(ticket)}",
+        f"Nobody needs to go · #{ticket.ticket_no}",
+        ticket,
+        actor=actor,
+        note=note,
+    )
+
+
+@_never_fails
 def emit_ticket_resolved(ticket, actor, note="") -> None:
     """The requester hears it is fixed and is asked to rate it; the HOS hears too."""
     title = f"{_name(actor)} resolved {_service(ticket)}"
@@ -270,13 +284,14 @@ def emit_comment_added(ticket, comment) -> None:
 
 
 @_never_fails
-def emit_ticket_escalated(ticket, holder=None) -> None:
+def emit_ticket_escalated(ticket, holder=None, actor=None, note="") -> None:
     """Tell the two people an escalation actually concerns.
 
     `holder` is the post the ticket escalated TO, resolved structurally by
-    `tickets.escalation.resolve_active_holder` — the same user the TicketLog
+    `tickets.escalation.resolve_active_holder`, the same user the TicketLog
     records as `level_user`. The assignee is told separately: the ticket is
-    leaving their level.
+    leaving their level. `actor` and `note` are set when someone escalated it
+    by hand, and nobody is told of their own escalation.
     """
     level = ticket.current_level.upper()
     service = _service(ticket)
@@ -285,9 +300,11 @@ def emit_ticket_escalated(ticket, holder=None) -> None:
         _notify_users(
             [holder.pk],
             "ticket_escalated",
-            f"{service} escalated to you",
+            f"{_name(actor)} escalated {service} to you" if actor else f"{service} escalated to you",
             f"It reached you as {level} · #{ticket.ticket_no}",
             ticket,
+            actor=actor,
+            note=note,
         )
 
     # A technician who also holds the post has already had the message above.
@@ -298,4 +315,6 @@ def emit_ticket_escalated(ticket, holder=None) -> None:
             f"Your job {service} was escalated",
             f"It went to the {level} · #{ticket.ticket_no}",
             ticket,
+            actor=actor,
+            note=note,
         )

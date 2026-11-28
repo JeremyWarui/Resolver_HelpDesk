@@ -74,10 +74,7 @@ export async function createJobCard(payload: CreateJobCardPayload): Promise<Crea
   return data;
 }
 
-/**
- * More jobs on a card already sent, answered as a new card is. The backend's
- * brief: typed here and served by the visual fixtures until it exists.
- */
+/** More jobs on a card already sent, numbered on after its last; answered as a new card is. */
 export async function addJobsToCard(cardNo: string, payload: CreateJobCardPayload): Promise<CreatedJobCard> {
   const { data } = await apiClient.post<CreatedJobCard>(`/job-cards/${cardNo}/jobs/`, payload);
   return data;
@@ -227,21 +224,14 @@ export async function startWork(id: number): Promise<Ticket> {
   return updateTicketStatus(id, 'in_progress', 'Started work');
 }
 
-/**
- * The requester withdraws a job nobody has been assigned yet. The backend's
- * brief, as `addJobsToCard` is.
- */
-export async function cancelJob(id: number, reason: string): Promise<void> {
-  await apiClient.post(`/tickets/${id}/cancel/`, { reason });
+/** The requester withdraws a job nobody has been assigned yet, saying why if they like. */
+export async function cancelJob(id: number, note: string): Promise<void> {
+  await apiClient.post(`/tickets/${id}/cancel/`, { note });
 }
 
-/**
- * Raise a held job to the next level now, with why. The backend's brief: the
- * endpoint is typed here and served by the visual fixtures until it exists.
- */
-export async function escalateTicket(id: number, note: string): Promise<Ticket> {
-  const { data } = await apiClient.post<Ticket>(`/tickets/${id}/escalate/`, { note });
-  return data;
+/** Raise a job being worked to the next level with someone in post, now, with why. */
+export async function escalateTicket(id: number, note: string): Promise<void> {
+  await apiClient.post(`/tickets/${id}/escalate/`, { note });
 }
 
 /** A technician takes an open, unassigned ticket in their scope, straight to in progress. */
@@ -260,8 +250,8 @@ export interface TicketAttachmentRow {
   url: string;
   uploaded_by: AssignedUser | null;
   created_at: string;
-  /** Taken before the work or after it; the backend's brief, absent until it serves it. */
-  stage?: PhotoStage;
+  /** Taken before the work or after it; null when the upload did not say. */
+  stage: PhotoStage | null;
 }
 
 export type PhotoStage = 'before' | 'after';

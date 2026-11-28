@@ -4,7 +4,9 @@ import { login, USERS, PLUMBING, CARPENTRY, NRB_HOSTEL, NRB_OFFICE_BLOCK, startR
 // One job card, three jobs: a leaking tap named in two rooms of one hostel,
 // which is two jobs, and a door in a third. Each job is a ticket numbered under
 // the card and routed to its own trade, and the card page follows them all.
-test('a requester raises several jobs on one job card, and follows them on it', async ({ page }) => {
+// Nobody has the door yet, so the requester can withdraw it, and a job added
+// later is numbered on after the card's last.
+test('a requester raises several jobs on one job card, follows them, cancels one and adds another', async ({ page }) => {
   const room = 100 + (Date.now() % 800);
   await login(page, USERS.requester);
 
@@ -31,5 +33,23 @@ test('a requester raises several jobs on one job card, and follows them on it', 
   await expect(page.locator('header h1')).toHaveText(card.card_no);
   await expect(page.getByText('0 of 3 done')).toBeVisible();
   await expect(page.getByRole('table', { name: `${PLUMBING.trade} jobs` }).getByRole('row')).toHaveCount(2);
-  await expect(page.getByRole('table', { name: `${CARPENTRY.trade} jobs` }).getByRole('row')).toHaveCount(1);
+  const door = page.getByRole('table', { name: `${CARPENTRY.trade} jobs` }).getByRole('row');
+  await expect(door).toHaveCount(1);
+
+  await door.getByRole('button', { name: 'Actions for /3' }).click();
+  await page.getByRole('textbox', { name: 'Reason' }).fill('E2E card: a colleague fixed it');
+  const cancelled = page.waitForResponse((r) => r.url().endsWith(`/tickets/${card.jobs[2].id}/cancel/`));
+  await page.getByRole('button', { name: 'Cancel job' }).click();
+  expect((await cancelled).status()).toBe(200);
+  // Nothing on the door is left to do, so its section folds to a word.
+  await expect(page.getByRole('button', { name: `${CARPENTRY.trade} cancelled` })).toBeVisible();
+  await expect(page.getByText('0 of 2 done')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Add jobs' }).click();
+  const more = page.getByRole('dialog', { name: `Add jobs to ${card.card_no}` });
+  await more.getByRole('button', { name: `Add ${PLUMBING.trade}`, exact: true }).click();
+  await fillFacility(page, more.getByRole('region', { name: PLUMBING.trade }), 0, NRB_HOSTEL, [[1, PLUMBING.item, `${room + 2}`, 'E2E card: and this one']]);
+  const added = await sendRequest(page);
+  expect(added.card_no).toBe(card.card_no);
+  expect(added.jobs.map((j) => j.ticket_no)).toEqual([`${card.card_no}/4`]);
 });

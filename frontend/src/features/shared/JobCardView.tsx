@@ -23,20 +23,26 @@ import type { Ticket } from '@/types';
 const ROW = 'grid grid-cols-[70px_minmax(0,1.3fr)_minmax(0,1.3fr)_110px_140px_150px] items-center gap-3 px-3.5';
 
 const done = (t: Ticket) => t.status === 'resolved' || t.status === 'closed';
+/** The jobs still on the card: a cancelled one says nothing about where it stands. */
+const kept = (jobs: Ticket[]) => jobs.filter((t) => t.status !== 'cancelled');
 const toRate = (t: Ticket) => t.status === 'resolved' && t.rating == null;
 /** Withdrawn by its requester only while nobody has it. */
 const cancellable = (t: Ticket) => t.status === 'open' && !t.assigned_to;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** The whole card in one word: Open until work starts, then In Progress until every job is done. */
-function cardStatus(jobs: Ticket[]): Ticket['status'] {
+function cardStatus(all: Ticket[]): Ticket['status'] {
+  const jobs = kept(all);
+  if (!jobs.length) return 'cancelled';
   if (jobs.every((t) => t.status === 'closed')) return 'closed';
   if (jobs.every(done)) return 'resolved';
   return jobs.some((t) => t.status !== 'open') ? 'in_progress' : 'open';
 }
 
 /** Where a collapsed section stands, in a word. */
-function sectionState(jobs: Ticket[]): string {
+function sectionState(all: Ticket[]): string {
+  const jobs = kept(all);
+  if (!jobs.length) return 'cancelled';
   if (jobs.every((t) => done(t) && t.rating != null)) return 'rated';
   if (jobs.every(done)) return 'done';
   if (jobs.some((t) => t.status === 'in_progress')) return 'in progress';
@@ -65,7 +71,9 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
   const folded = sections.filter((s) => !isOpen(s.trade.name, s.jobs));
   const raised = jobs.reduce((first, t) => (t.created_at < first ? t.created_at : first), jobs[0].created_at);
   const places = new Set(jobs.map((t) => t.facility)).size;
+  const live = kept(jobs).length;
   const finished = jobs.filter(done).length;
+  const share = (n: number) => `${live ? (n / live) * 100 : 0}%`;
   const working = jobs.filter((t) => t.status === 'in_progress').length;
   const rateable = jobs.filter(toRate);
 
@@ -82,14 +90,14 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
           </p>
         </div>
         <span className="flex-1" />
-        <div className="flex w-65 flex-col gap-1.5" aria-label={`${finished} of ${jobs.length} done`}>
+        <div className="flex w-65 flex-col gap-1.5" aria-label={`${finished} of ${live} done`}>
           <div className="flex justify-between text-ui">
-            <span className="font-semibold">{finished} of {jobs.length} done</span>
+            <span className="font-semibold">{finished} of {live} done</span>
             {rateable.length > 0 && <span className="text-text-muted">{rateable.length} to rate</span>}
           </div>
           <span className="flex h-1.5 overflow-hidden rounded-full bg-chip-border">
-            <span className="bg-tone-green" style={{ width: `${(finished / jobs.length) * 100}%` }} />
-            <span className="bg-tone-amber" style={{ width: `${(working / jobs.length) * 100}%` }} />
+            <span className="bg-tone-green" style={{ width: share(finished) }} />
+            <span className="bg-tone-amber" style={{ width: share(working) }} />
           </span>
         </div>
         <Button variant="outline" onClick={onAddJobs}><Plus />Add jobs</Button>
@@ -104,7 +112,7 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
             <div className="flex h-11 items-center gap-2.5 bg-row-group px-3.5">
               <TradeBadge code={trade.code} />
               <button type="button" className="text-sm font-semibold" onClick={() => setOpened({ ...opened, [trade.name]: false })}>{trade.name}</button>
-              <span className="text-xs text-text-muted">{resolved} of {list.length} resolved</span>
+              <span className="text-xs text-text-muted">{resolved} of {kept(list).length} resolved</span>
               <span className="flex-1" />
               {waiting.length > 0 && <RateMany jobs={waiting} label={`Rate ${waiting.length} resolved`} />}
             </div>
@@ -122,7 +130,7 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
               className="flex items-center gap-2.5 rounded-lg border border-card-border bg-card px-3.5 py-3 text-left hover:bg-row-group">
               <TradeBadge code={trade.code} />
               <span className="text-ui font-semibold">{trade.name}</span>
-              <span className="text-xs text-text-muted">{list.filter(done).length} of {list.length} · {sectionState(list)}</span>
+              <span className="text-xs text-text-muted">{kept(list).length ? `${list.filter(done).length} of ${kept(list).length} · ` : ''}{sectionState(list)}</span>
             </button>
           ))}
         </div>

@@ -242,6 +242,7 @@ class TicketLog(models.Model):
         ("closed", "Closed"),
         ("reopened", "Reopened"),
         ("rated", "Rated"),
+        ("cancelled", "Cancelled"),
     ]
 
     ticket = models.ForeignKey(
@@ -358,7 +359,12 @@ def _attachment_upload_to(instance, filename):
 
 
 class TicketAttachment(models.Model):
-    """A file attached to a ticket, stored after `tickets.attachments` has shrunk it."""
+    """A file attached to a ticket, stored after `tickets.attachments` has shrunk it.
+
+    A photo may say whether it was taken before the work or after it.
+    """
+
+    STAGES = [("before", "Before"), ("after", "After")]
 
     ticket = models.ForeignKey(
         Ticket,
@@ -369,6 +375,7 @@ class TicketAttachment(models.Model):
     original_name = models.CharField(max_length=255)
     mime_type = models.CharField(max_length=128)
     stored_size = models.PositiveIntegerField()
+    stage = models.CharField(max_length=6, choices=STAGES, null=True, blank=True)
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,

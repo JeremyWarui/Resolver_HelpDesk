@@ -14,10 +14,13 @@ from django.utils import timezone
 from apps.accounts.identity import display_name
 from apps.notifications.notify import (
     emit_ticket_assigned,
+    emit_ticket_cancelled,
     emit_ticket_resolved,
     emit_ticket_status_changed,
 )
 from apps.tickets.constants import (
+    ACTIVE_STATUSES,
+    CANCELLED,
     PENDING_REASON_CODES,
     PENDING_REASON_LABELS,
     TERMINAL_STATUSES,
@@ -254,6 +257,25 @@ def claim_ticket(ticket, technician):
 
 
 @transaction.atomic
+def cancel_ticket(ticket, actor, reason=""):
+    """The requester withdraws a job nobody has been assigned. Final.
+
+    The caller holds the row lock, so an assignment made a moment before wins.
+    """
+    if ticket.status != "open" or ticket.assigned_to_id is not None:
+        raise TransitionError("Only a job nobody has been assigned can be cancelled.")
+    reason = (reason or "").strip()
+    ticket.status = CANCELLED
+    ticket.save(update_fields=["status", "updated_at"])
+    TicketLog.objects.create(
+        ticket=ticket, actor=actor, event_type="cancelled",
+        from_value="open", to_value=CANCELLED, reason=reason,
+    )
+    emit_ticket_cancelled(ticket, actor, note=reason)
+    return ticket
+
+
+@transaction.atomic
 def rate_ticket(ticket, actor, rating, comment=""):
     """Record the requester's rating, and close the ticket if it is resolved.
 
@@ -292,6 +314,8 @@ def assign_ticket(ticket, assignee, actor, priority=None, note=""):
         raise TransitionError(
             f"Cannot assign a ticket that is '{ticket.status}'. Reopen it first."
         )
+    if ticket.status not in ACTIVE_STATUSES:
+        raise TransitionError(f"Cannot assign a ticket that is '{ticket.status}'.")
 
     previous_assignee = ticket.assigned_to
     old_status = ticket.status

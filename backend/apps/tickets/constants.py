@@ -11,6 +11,7 @@ STATUSES = (
     ("pending", "Pending"),
     ("resolved", "Resolved"),
     ("closed", "Closed"),
+    ("cancelled", "Cancelled"),
 )
 
 # Everything not finished. `pending` is in here: it is still open work.
@@ -20,6 +21,10 @@ ACTIVE_STATUSES = ("open", "assigned", "in_progress", "pending")
 RUNNING_STATUSES = ("open", "assigned", "in_progress")
 
 TERMINAL_STATUSES = ("resolved", "closed")
+
+# Withdrawn by its requester before anyone was assigned: never worked, rated,
+# reopened or reported on.
+CANCELLED = "cancelled"
 
 # When the requester may read the comments on their ticket: while it is held,
 # so they can see why, and once it is resolved, so they can see what was done.

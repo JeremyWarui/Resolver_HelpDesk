@@ -9,8 +9,8 @@ type Status = Ticket['status'];
 
 const STEPS = ['Raised', 'Assigned', 'Started', 'Resolved', 'Closed'];
 
-/** The step a status stands at. A hold can only follow work starting, so it stands at Started. */
-const STEP_OF: Record<Status, number> = { open: 0, assigned: 1, in_progress: 2, pending: 2, resolved: 3, closed: 4 };
+/** The step a status stands at. A hold can only follow work starting, so it stands at Started; a cancelled job never left Raised. */
+const STEP_OF: Record<Status, number> = { open: 0, cancelled: 0, assigned: 1, in_progress: 2, pending: 2, resolved: 3, closed: 4 };
 
 /** When each step was last reached, from the trail since the job last reopened. */
 function reachedAt(ticket: Ticket, events: TicketTimelineEvent[]): (string | undefined)[] {

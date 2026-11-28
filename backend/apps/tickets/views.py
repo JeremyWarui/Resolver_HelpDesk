@@ -25,6 +25,7 @@ from django.utils import timezone
 from apps.tickets import escalation
 from apps.tickets.models import (
     EscalationRun,
+    JobCard,
     Ticket,
     TicketAttachment,
     TicketLog,
@@ -32,6 +33,9 @@ from apps.tickets.models import (
 )
 from apps.tickets.serializers import (
     JobCardCreateSerializer,
+    JobsSerializer,
+    NoteSerializer,
+    raise_jobs,
     TicketReadSerializer,
     TicketDetailReadSerializer,
     TicketStatusUpdateSerializer,
@@ -56,6 +60,7 @@ from apps.tickets.attachments import (
 from apps.tickets.lifecycle import (
     AlreadyRated,
     assign_ticket,
+    cancel_ticket,
     claim_ticket,
     rate_ticket,
     transition_status,
@@ -247,6 +252,51 @@ class TicketClaimView(APIView):
         )
 
 
+class TicketCancelView(APIView):
+    """POST /tickets/{pk}/cancel/: the requester withdraws a job nobody has been assigned."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        serializer = NoteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            with transaction.atomic():
+                ticket = get_ticket_for_request_or_403(request, pk, lock=True)
+                if ticket.raised_by_id != request.user.pk:
+                    raise PermissionDenied("Only the person who raised it can cancel it.")
+                cancel_ticket(ticket, request.user, serializer.validated_data["note"])
+        except TransitionError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_409_CONFLICT)
+        return Response({"ticket_no": ticket.ticket_no, "status": ticket.status})
+
+
+class TicketEscalateView(APIView):
+    """POST /tickets/{pk}/escalate/: raise a job to the next level now, with why.
+
+    The assigned technician, or a supervisor in scope.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        serializer = NoteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            with transaction.atomic():
+                ticket = get_ticket_for_request_or_403(
+                    request, pk, allow_requester=False, lock=True,
+                    qs=Ticket.objects.select_related("requester_campus"),
+                )
+                role = resolve_role(request)
+                if role not in TICKET_SUPERVISOR_ROLES and ticket.assigned_to_id != request.user.pk:
+                    raise PermissionDenied("Only the assigned technician or a supervisor can escalate it.")
+                escalation.escalate_now(ticket, request.user, serializer.validated_data["note"])
+        except TransitionError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"ticket_no": ticket.ticket_no, "current_level": ticket.current_level})
+
+
 class TicketCommentListCreateView(generics.ListCreateAPIView):
     """GET and POST /tickets/{pk}/comments/ — the staff working log on one ticket.
 
@@ -434,11 +484,25 @@ class TicketListView(generics.ListAPIView):
         return qs
 
 
-class JobCardCreateView(APIView):
-    """POST /job-cards/ — raise several jobs on one sheet.
+def _announce_jobs(card, tickets):
+    """Tell the supervisors of each new job, and answer with the card and its new jobs' numbers."""
+    for ticket in tickets:
+        emit_ticket_created(ticket)
+    return Response(
+        {
+            "id": card.id,
+            "card_no": card.card_no,
+            "jobs": [{"id": t.id, "ticket_no": t.ticket_no} for t in tickets],
+        },
+        status=status.HTTP_201_CREATED,
+    )
 
-    Anyone may, as with a single ticket. Each job is a ticket that routes and
-    notifies exactly as one raised alone; the card only groups them.
+
+class JobCardCreateView(APIView):
+    """POST /job-cards/: raise several jobs on one sheet.
+
+    Anyone may. Each job is a ticket that routes and notifies on its own; the
+    card only groups them.
     """
 
     permission_classes = [IsAuthenticated]
@@ -447,16 +511,30 @@ class JobCardCreateView(APIView):
         serializer = JobCardCreateSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         card = serializer.save()
-        for ticket in card.raised_tickets:
-            emit_ticket_created(ticket)
-        return Response(
-            {
-                "id": card.id,
-                "card_no": card.card_no,
-                "jobs": [{"id": t.id, "ticket_no": t.ticket_no} for t in card.raised_tickets],
-            },
-            status=status.HTTP_201_CREATED,
-        )
+        return _announce_jobs(card, card.raised_tickets)
+
+
+class JobCardJobsView(APIView):
+    """POST /job-cards/{card_no}/jobs/: more jobs on a card its requester already sent.
+
+    They are numbered on after the card's last job and carry its contact number.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, card_no):
+        serializer = JobsSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            card = get_object_or_404(JobCard.objects.select_for_update(), card_no=card_no)
+            if card.raised_by_id != request.user.pk:
+                raise PermissionDenied("Only the person who sent the card can add to it.")
+            if card.requester_campus_id != request.user.campus_id:
+                raise drf_serializers.ValidationError(
+                    {"detail": "The card is from another campus. Send a new card."}
+                )
+            tickets = raise_jobs(card, request.user, serializer.validated_data["jobs"])
+        return _announce_jobs(card, tickets)
 
 
 class TicketFilterOptionsView(APIView):
@@ -530,6 +608,8 @@ class TicketAttachmentView(APIView):
     def post(self, request, pk):
         """Upload files into the ticket's free slots, compressing each first.
 
+        `stage` tags every file in the upload as taken before the work or after.
+
         All or nothing: every file is checked before any is stored, and the
         count is read under the row lock, so two uploads cannot both take the
         last slot.
@@ -540,6 +620,9 @@ class TicketAttachmentView(APIView):
                 {"detail": "No files provided. Send them as 'files'."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        stage = request.data.get("stage") or None
+        if stage not in (None, *dict(TicketAttachment.STAGES)):
+            return Response({"stage": "Must be before or after."}, status=status.HTTP_400_BAD_REQUEST)
 
         with transaction.atomic():
             ticket = get_ticket_for_request_or_403(request, pk, lock=True)
@@ -573,6 +656,7 @@ class TicketAttachmentView(APIView):
                         original_name=f.name,
                         mime_type=mime,
                         stored_size=len(data),
+                        stage=stage,
                         uploaded_by=request.user,
                     )
                     # The stored path is random; only this name's extension is kept.

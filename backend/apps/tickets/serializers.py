@@ -235,6 +235,12 @@ def raise_ticket(user, job, *, contact_phone, job_card=None, ticket_no=None):
 MAX_JOBS_PER_CARD = 20
 
 
+class NoteSerializer(serializers.Serializer):
+    """What someone wrote with an action. Whether it may be blank is the action's call."""
+
+    note = serializers.CharField(required=False, allow_blank=True, default="", max_length=2000)
+
+
 class JobInputSerializer(serializers.Serializer):
     """One line of a job card: the service, where it is, and what is wrong."""
 
@@ -247,15 +253,42 @@ class JobInputSerializer(serializers.Serializer):
     description = serializers.CharField(required=False, allow_blank=True, default="")
 
 
-class JobCardCreateSerializer(serializers.Serializer):
-    """Raising a job card: several jobs at once, each routed on its own.
-
-    Each job becomes a Ticket numbered `<card_no>/<n>` in the order given, and
-    routes exactly as a ticket raised alone would. The contact number is asked
-    once and travels with every job.
-    """
+class JobsSerializer(serializers.Serializer):
+    """The jobs going on a card: one to MAX_JOBS_PER_CARD, each at the requester's home campus."""
 
     jobs = JobInputSerializer(many=True)
+
+    def validate_jobs(self, jobs):
+        if not jobs:
+            raise serializers.ValidationError("A job card needs at least one job.")
+        if len(jobs) > MAX_JOBS_PER_CARD:
+            raise serializers.ValidationError(
+                f"A job card holds at most {MAX_JOBS_PER_CARD} jobs."
+            )
+        return jobs
+
+    def validate(self, attrs):
+        """Every job is at the requester's home campus: routing starts there."""
+        campus_id = self.context["request"].user.campus_id
+        if campus_id is None:
+            raise serializers.ValidationError("User has no campus assigned.")
+        errors = [
+            {"location": "The facility is not on the requester's campus."}
+            if job["location"]["facility"].campus_id != campus_id
+            else {}
+            for job in attrs["jobs"]
+        ]
+        if any(errors):
+            raise serializers.ValidationError({"jobs": errors})
+        return attrs
+
+
+class JobCardCreateSerializer(JobsSerializer):
+    """Raising a job card: several jobs at once, each routed on its own.
+
+    The contact number is asked once and travels with every job.
+    """
+
     contact_phone = serializers.CharField(
         required=False,
         allow_blank=True,
@@ -271,51 +304,36 @@ class JobCardCreateSerializer(serializers.Serializer):
         except InvalidPhoneNumber as exc:
             raise serializers.ValidationError(str(exc)) from exc
 
-    def validate_jobs(self, jobs):
-        if not jobs:
-            raise serializers.ValidationError("A job card needs at least one job.")
-        if len(jobs) > MAX_JOBS_PER_CARD:
-            raise serializers.ValidationError(
-                f"A job card holds at most {MAX_JOBS_PER_CARD} jobs."
-            )
-        return jobs
-
-    def validate(self, attrs):
-        """Every job is at the requester's home campus, as for a ticket raised alone."""
-        campus_id = self.context["request"].user.campus_id
-        if campus_id is None:
-            raise serializers.ValidationError("User has no campus assigned.")
-        errors = [
-            {"location": "The facility is not on the requester's campus."}
-            if job["location"]["facility"].campus_id != campus_id
-            else {}
-            for job in attrs["jobs"]
-        ]
-        if any(errors):
-            raise serializers.ValidationError({"jobs": errors})
-        return attrs
-
     @transaction.atomic
     def create(self, validated_data):
         """Write the card and every job on it, or none of them."""
         user = self.context["request"].user
-        phone = validated_data["contact_phone"]
         card = JobCard.objects.create(
             raised_by=user,
             requester_campus_id=user.campus_id,
-            contact_phone=phone,
+            contact_phone=validated_data["contact_phone"],
         )
-        card.raised_tickets = [
-            raise_ticket(
-                user,
-                job,
-                contact_phone=phone,
-                job_card=card,
-                ticket_no=f"{card.card_no}/{n}",
-            )
-            for n, job in enumerate(validated_data["jobs"], start=1)
-        ]
+        card.raised_tickets = raise_jobs(card, user, validated_data["jobs"])
         return card
+
+
+def raise_jobs(card, user, jobs):
+    """Write each job onto `card`, numbered `<card_no>/<n>` after the jobs already on it.
+
+    The caller holds the transaction, and the card's row lock when the card
+    already existed, so two additions cannot take the same number.
+    """
+    start = card.jobs.count() + 1
+    return [
+        raise_ticket(
+            user,
+            job,
+            contact_phone=card.contact_phone,
+            job_card=card,
+            ticket_no=f"{card.card_no}/{n}",
+        )
+        for n, job in enumerate(jobs, start=start)
+    ]
 
 
 class TicketStatusUpdateSerializer(serializers.Serializer):
@@ -433,6 +451,7 @@ class TicketAttachmentSerializer(serializers.ModelSerializer):
             "original_name",
             "mime_type",
             "stored_size",
+            "stage",
             "url",
             "uploaded_by",
             "created_at",

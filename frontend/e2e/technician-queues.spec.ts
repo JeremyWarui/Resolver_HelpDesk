@@ -83,3 +83,25 @@ test('ticking an assigned job and pressing Start in the bar moves it on', async 
   await expect(row).toContainText('In Progress');
   await expect(page.getByRole('toolbar', { name: 'Bulk actions' })).toHaveCount(0);
 });
+
+test('the technician escalates a job they are working, saying why, and it climbs to the HOS', async ({ page, request }) => {
+  const techAuth = await authHeaders(request, USERS.technician);
+  const hosAuth = await authHeaders(request, USERS.hos);
+  const [job] = (await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`])).jobs;
+  const me = await (await request.get(`${API}/auth/me/`, { headers: techAuth })).json();
+  expect((await request.post(`${API}/tickets/${job.id}/assign/`, { headers: hosAuth, data: { assigned_to: me.id } })).ok()).toBeTruthy();
+  expect((await request.post(`${API}/tickets/${job.id}/status/`, { headers: techAuth, data: { status: 'in_progress', reason: 'Started work' } })).ok()).toBeTruthy();
+
+  await login(page, USERS.technician);
+  await page.goto(`/tech?job=${job.id}`);
+  const panel = page.getByRole('dialog');
+  await panel.getByRole('radio', { name: 'Escalate' }).click();
+  await panel.getByLabel(/^Why it needs/).fill('The main valve is behind a locked plant room.');
+  const escalated = page.waitForResponse((r) => r.url().endsWith(`/tickets/${job.id}/escalate/`));
+  await panel.getByRole('button', { name: /^Escalate to/ }).click();
+  expect((await escalated).status()).toBe(200);
+  await expect(page.getByText(`${job.ticket_no} escalated.`)).toBeVisible();
+
+  const after = await (await request.get(`${API}/tickets/${job.id}/`, { headers: techAuth })).json();
+  expect(after.current_level).toBe('hos');
+});

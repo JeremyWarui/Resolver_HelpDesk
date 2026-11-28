@@ -134,3 +134,80 @@ def test_a_vacant_hos_seat_is_skipped_not_escalated_to(
         is True
     )
     assert nrb_electrical_ticket.current_level == "hod"
+
+
+# ─── By hand ────────────────────────────────────────────────────────────────
+
+
+def _working(ticket, technician, status="in_progress"):
+    ticket.assigned_to = technician
+    ticket.status = status
+    ticket.save(update_fields=["assigned_to", "status"])
+    return ticket
+
+
+def _escalate_now(api, user, ticket, note="Needs a part only the HOS can order."):
+    from django.urls import reverse
+
+    api.force_authenticate(user)
+    return api.post(reverse("ticket-escalate", args=[ticket.pk]), {"note": note}, format="json")
+
+
+def test_the_technician_escalates_a_held_job_now_with_why(
+    api, nrb_electrical_ticket, nrb_electrician, nrb_hos, priorities
+):
+    from apps.notifications.models import Notification
+    from apps.tickets.models import TicketLog
+
+    ticket = _working(nrb_electrical_ticket, nrb_electrician, "pending")
+    response = _escalate_now(api, nrb_electrician, ticket)
+
+    assert response.status_code == 200, response.json()
+    ticket.refresh_from_db()
+    assert ticket.current_level == "hos"
+    log = TicketLog.objects.get(ticket=ticket, event_type="escalated")
+    assert (log.actor, log.level_user, log.reason) == (
+        nrb_electrician, nrb_hos, "Needs a part only the HOS can order."
+    )
+    told = Notification.objects.get(user=nrb_hos, event_type="ticket_escalated")
+    assert told.note == "Needs a part only the HOS can order."
+    assert not Notification.objects.filter(user=nrb_electrician).exists()
+
+
+def test_escalating_by_hand_skips_a_vacant_post(
+    api, nrb_electrical_ticket, nrb_electrician, nrb_hod, priorities
+):
+    ticket = _working(nrb_electrical_ticket, nrb_electrician)
+    assert _escalate_now(api, nrb_electrician, ticket).status_code == 200
+    ticket.refresh_from_db()
+    assert ticket.current_level == "hod"
+
+
+@pytest.mark.parametrize(
+    "status,level,note",
+    [
+        ("assigned", "technician", "Why"),
+        ("in_progress", "hod", "Why"),
+        ("in_progress", "technician", "   "),
+    ],
+)
+def test_escalating_by_hand_is_refused_where_it_cannot_climb(
+    api, nrb_electrical_ticket, nrb_electrician, nrb_hos, nrb_hod, priorities, status, level, note
+):
+    ticket = _working(nrb_electrical_ticket, nrb_electrician, status)
+    ticket.current_level = level
+    ticket.save(update_fields=["current_level"])
+
+    assert _escalate_now(api, nrb_electrician, ticket, note).status_code == 400
+    ticket.refresh_from_db()
+    assert ticket.current_level == level
+
+
+def test_only_the_assignee_or_a_supervisor_escalates(
+    api, nrb_electrical_ticket, nrb_electrician, nrb, electrical, nrb_hos, priorities
+):
+    other = factories.make_technician("other.sparky", nrb, [electrical])
+    ticket = _working(nrb_electrical_ticket, nrb_electrician)
+
+    assert _escalate_now(api, other, ticket).status_code == 403
+    assert _escalate_now(api, nrb_hos, ticket).status_code == 200

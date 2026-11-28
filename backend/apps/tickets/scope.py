@@ -98,8 +98,13 @@ def reporting_ticket_qs(user, role):
     """The tickets a role's figures and ratings are computed over.
 
     The manager's cover every campus. A technician's cover the jobs assigned
-    to them, not their whole trade: the report is about their own work.
+    to them, not their whole trade: the report is about their own work. A
+    cancelled job was never work, so no figure counts it.
     """
+    from apps.tickets.constants import CANCELLED
+
     if role == "technician":
-        return ticket_base_qs().order_by("-updated_at").filter(assigned_to=user)
-    return listed_ticket_qs(user, role)
+        qs = ticket_base_qs().order_by("-updated_at").filter(assigned_to=user)
+    else:
+        qs = listed_ticket_qs(user, role)
+    return qs.exclude(status=CANCELLED)

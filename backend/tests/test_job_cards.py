@@ -189,3 +189,51 @@ def test_searching_the_card_number_finds_every_job_on_it(api, requester, three_j
     card_no = _raise(api, three_jobs).json()["card_no"]
     rows = api.get(reverse("ticket-list"), {"mine": "1", "search": card_no}).json()["results"]
     assert len(rows) == 3
+
+
+# ─── Adding to a card already sent ──────────────────────────────────────────
+
+
+def _add(api, card_no, jobs, **extra):
+    return api.post(reverse("job-card-jobs", args=[card_no]), {"jobs": jobs, **extra}, format="json")
+
+
+def test_jobs_added_to_a_card_number_on_after_its_last(api, requester, three_jobs, tap, hostel, nrb_hos, priorities):
+    api.force_authenticate(requester)
+    card = _raise(api, three_jobs, contact_phone="0712 345 678").json()
+
+    response = _add(api, card["card_no"], [_job(tap, hostel, "Room 20")], contact_phone="0799 999 999")
+
+    assert response.status_code == 201, response.json()
+    body = response.json()
+    assert body["card_no"] == card["card_no"]
+    assert [j["ticket_no"] for j in body["jobs"]] == [f"{card['card_no']}/4"]
+    added = Ticket.objects.get(pk=body["jobs"][0]["id"])
+    assert added.job_card_id == card["id"]
+    assert added.contact_phone == "+254712345678"
+    assert Notification.objects.filter(user=nrb_hos, ticket=added, event_type="ticket_created").exists()
+
+
+def test_only_whoever_sent_the_card_adds_to_it(api, requester, three_jobs, tap, hostel, nrb, priorities):
+    api.force_authenticate(requester)
+    card_no = _raise(api, three_jobs).json()["card_no"]
+    colleague = factories.make_user("colleague", campus=nrb, role="user")
+
+    api.force_authenticate(colleague)
+    assert _add(api, card_no, [_job(tap, hostel, "Room 20")]).status_code == 403
+    assert Ticket.objects.count() == 3
+
+
+def test_adding_to_a_card_that_does_not_exist_is_a_404(api, requester, tap, hostel, priorities):
+    api.force_authenticate(requester)
+    assert _add(api, "JC-NRB-99999", [_job(tap, hostel, "Room 1")]).status_code == 404
+
+
+def test_added_jobs_are_checked_as_a_new_card_is(api, requester, three_jobs, tap, msa, facility_types, priorities):
+    api.force_authenticate(requester)
+    card_no = _raise(api, three_jobs).json()["card_no"]
+    elsewhere = factories.make_facility(msa, "Mombasa Block", facility_types["building"])
+
+    assert _add(api, card_no, []).status_code == 400
+    assert _add(api, card_no, [_job(tap, elsewhere, "Room 1")]).status_code == 400
+    assert Ticket.objects.count() == 3

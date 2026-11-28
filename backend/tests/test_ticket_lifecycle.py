@@ -679,3 +679,60 @@ def test_the_detail_carries_the_sla_verdict_from_tickets_sla(
     body = api.get(reverse("ticket-detail", args=[ticket.pk])).json()
 
     assert body["sla_outcome"] == outcome
+
+
+# ─── Cancelling ─────────────────────────────────────────────────────────────
+
+
+def _cancel(api, user, ticket, note=""):
+    api.force_authenticate(user)
+    return api.post(reverse("ticket-cancel", args=[ticket.pk]), {"note": note}, format="json")
+
+
+def test_the_requester_cancels_a_job_nobody_has(api, requester, nrb_hos, nrb_electrical_ticket):
+    response = _cancel(api, requester, nrb_electrical_ticket, "  Fixed it myself.  ")
+
+    assert response.status_code == 200, response.json()
+    ticket = Ticket.objects.get(pk=nrb_electrical_ticket.pk)
+    assert ticket.status == "cancelled"
+    log = TicketLog.objects.get(ticket=ticket, event_type="cancelled")
+    assert (log.actor, log.reason) == (requester, "Fixed it myself.")
+    from apps.notifications.models import Notification
+
+    told = Notification.objects.get(user=nrb_hos, ticket=ticket)
+    assert told.note == "Fixed it myself."
+
+
+def test_an_assigned_job_cannot_be_cancelled(api, requester, assigned_ticket):
+    assert _cancel(api, requester, assigned_ticket).status_code == 409
+    assert Ticket.objects.get(pk=assigned_ticket.pk).status == "assigned"
+
+
+def test_only_the_requester_cancels(api, nrb_hos, nrb_electrical_ticket):
+    assert _cancel(api, nrb_hos, nrb_electrical_ticket).status_code == 403
+    assert Ticket.objects.get(pk=nrb_electrical_ticket.pk).status == "open"
+
+
+def test_a_cancelled_job_is_final(nrb_electrical_ticket, requester, nrb_hos, nrb_electrician):
+    from apps.tickets.lifecycle import cancel_ticket, rate_ticket
+
+    cancel_ticket(nrb_electrical_ticket, requester)
+    with pytest.raises(TransitionError):
+        transition_status(nrb_electrical_ticket, "open", requester)
+    with pytest.raises(TransitionError):
+        assign_ticket(nrb_electrical_ticket, nrb_electrician, nrb_hos)
+    with pytest.raises(TransitionError):
+        rate_ticket(nrb_electrical_ticket, requester, 5)
+
+
+def test_a_cancelled_job_counts_in_no_figure_but_stays_on_the_list(
+    api, requester, nrb_hos, nrb_electrical_ticket, nrb_plumbing_ticket
+):
+    from apps.tickets.lifecycle import cancel_ticket
+
+    cancel_ticket(nrb_electrical_ticket, requester)
+    api.force_authenticate(nrb_hos)
+
+    assert api.get(reverse("analytics:analytics")).json()["totals"]["total"] == 1
+    listed = {r["id"] for r in api.get(reverse("ticket-list")).json()["results"]}
+    assert listed == {nrb_electrical_ticket.pk, nrb_plumbing_ticket.pk}

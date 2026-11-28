@@ -19,7 +19,8 @@ from django.utils import timezone
 
 from apps.accounts.scope import post_holder
 from apps.notifications.notify import emit_ticket_escalated
-from apps.tickets.constants import ACTIVE_STATUSES, LEVEL_ORDER, TERMINAL_STATUSES
+from apps.tickets.constants import ACTIVE_STATUSES, LEVEL_ORDER, LEVELS, TERMINAL_STATUSES
+from apps.tickets.lifecycle import TransitionError
 from apps.tickets.models import EscalationRun, Ticket, TicketLog
 
 logger = logging.getLogger(__name__)
@@ -73,12 +74,33 @@ def next_step(ticket, now):
         return None
     if active_elapsed(ticket, now) < timedelta(minutes=remaining[0][1]):
         return None
+    return _first_holder(ticket, [level for level, _ in remaining])
 
-    for level, _ in remaining:
+
+def _first_holder(ticket, levels):
+    """The first of `levels` with someone in post, as (level, holder), or None."""
+    for level in levels:
         holder = resolve_active_holder(ticket.requester_campus, level)
         if holder is not None:
             return level, holder
     return None
+
+
+def _move(ticket, level, holder, actor=None, note=""):
+    """Put the ticket at `level`, log it, and tell the people it concerns."""
+    old_level = ticket.current_level
+    ticket.current_level = level
+    ticket.save(update_fields=["current_level", "updated_at"])
+    TicketLog.objects.create(
+        ticket=ticket,
+        actor=actor,
+        event_type="escalated",
+        from_value=old_level,
+        to_value=level,
+        reason=note,
+        level_user=holder,
+    )
+    emit_ticket_escalated(ticket, holder, actor=actor, note=note)
 
 
 def _escalate(ticket, now):
@@ -86,20 +108,28 @@ def _escalate(ticket, now):
     step = next_step(ticket, now)
     if step is None:
         return None
-    level, holder = step
-    old_level = ticket.current_level
-    ticket.current_level = level
-    ticket.save(update_fields=["current_level", "updated_at"])
-    TicketLog.objects.create(
-        ticket=ticket,
-        actor=None,
-        event_type="escalated",
-        from_value=old_level,
-        to_value=level,
-        level_user=holder,
-    )
-    emit_ticket_escalated(ticket, holder)
-    return level
+    _move(ticket, *step)
+    return step[0]
+
+
+@transaction.atomic
+def escalate_now(ticket, actor, note):
+    """Raise a job being worked to the next level with someone in post, now, with why.
+
+    The caller holds the row lock. Only a job in progress or on hold, and
+    never past the HOD.
+    """
+    note = (note or "").strip()
+    if not note:
+        raise TransitionError("Say why it needs escalating.")
+    if ticket.status not in ("in_progress", "pending"):
+        raise TransitionError("Only a job being worked or on hold can be escalated.")
+    above = [level for level, _ in LEVELS if LEVEL_ORDER[level] > LEVEL_ORDER[ticket.current_level]]
+    step = _first_holder(ticket, above)
+    if step is None:
+        raise TransitionError("Nobody holds a post above this level.")
+    _move(ticket, *step, actor=actor, note=note)
+    return ticket
 
 
 def _candidates():

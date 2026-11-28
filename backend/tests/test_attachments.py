@@ -239,3 +239,26 @@ def test_vercel_blob_storage_round_trip(monkeypatch):
     storage.delete(name)
     storage.delete(name)  # a second delete is not an error
     assert not storage.exists(name)
+
+
+@pytest.mark.django_db
+def test_an_upload_says_whether_its_photos_were_before_or_after(api, requester, nrb_electrical_ticket, media):
+    api.force_authenticate(requester)
+    url = reverse("ticket-attachments", args=[nrb_electrical_ticket.pk])
+
+    tagged = api.post(url, {"files": an_image(), "stage": "before"}, format="multipart")
+    plain = api.post(url, {"files": an_image()}, format="multipart")
+
+    assert tagged.status_code == 201
+    assert tagged.data[0]["stage"] == "before"
+    assert plain.data[0]["stage"] is None
+    assert [r["stage"] for r in api.get(url).data] == ["before", None]
+
+
+@pytest.mark.django_db
+def test_an_unknown_stage_stores_nothing(api, requester, nrb_electrical_ticket, media):
+    api.force_authenticate(requester)
+    url = reverse("ticket-attachments", args=[nrb_electrical_ticket.pk])
+
+    assert api.post(url, {"files": an_image(), "stage": "during"}, format="multipart").status_code == 400
+    assert not nrb_electrical_ticket.attachments.exists()

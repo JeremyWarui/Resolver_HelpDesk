@@ -14,9 +14,10 @@ export const STATUS_LABELS: Record<Ticket['status'], string> = {
   pending: 'On Hold',
   resolved: 'Resolved',
   closed: 'Closed',
+  cancelled: 'Cancelled',
 };
 
-/** Every pill's colours and shape: the six statuses, Overdue, and the four
+/** Every pill's colours and shape: the seven statuses, Overdue, and the four
  *  priorities. `Pill` is the only reader. */
 export type PillTone = Ticket['status'] | 'overdue' | 'low' | 'medium' | 'high' | 'critical';
 
@@ -35,6 +36,7 @@ export const PILL: Record<PillTone, { label: string; shape: keyof typeof PILL_SH
   pending:     { label: STATUS_LABELS.pending,     shape: 'status', colours: 'bg-pill-hold-bg text-pill-hold',         colour: 'var(--pill-hold)' },
   resolved:    { label: STATUS_LABELS.resolved,    shape: 'status', colours: 'bg-pill-resolved-bg text-pill-resolved', colour: 'var(--pill-resolved)' },
   closed:      { label: STATUS_LABELS.closed,      shape: 'status', colours: 'bg-pill-closed-bg text-pill-closed',     colour: 'var(--pill-closed)' },
+  cancelled:   { label: STATUS_LABELS.cancelled,   shape: 'status', colours: 'bg-pill-closed-bg text-pill-closed',     colour: 'var(--pill-closed)' },
   overdue:     { label: 'Overdue',  shape: 'status', colours: 'bg-pill-overdue-bg text-pill-overdue',   colour: 'var(--pill-overdue)' },
   low:         { label: 'Low',      shape: 'priority', colours: 'bg-pill-low-bg text-pill-low',           colour: 'var(--pill-low)' },
   medium:      { label: 'Medium',   shape: 'priority', colours: 'bg-pill-medium-bg text-pill-medium',     colour: 'var(--pill-medium)' },
@@ -47,16 +49,6 @@ export function priorityTone(name: string): PillTone {
   const key = name.toLowerCase();
   return key === 'medium' || key === 'high' || key === 'critical' ? key : 'low';
 }
-
-// All statuses in order
-export const ALL_TICKET_STATUSES: Ticket['status'][] = [
-  'open',
-  'assigned',
-  'in_progress',
-  'pending',
-  'resolved',
-  'closed',
-];
 
 // The hold vocabulary is not declared here. It is defined in
 // `apps/tickets/constants.py` and arrives with `GET /tickets/filter-options/`;

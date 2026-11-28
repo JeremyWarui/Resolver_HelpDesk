@@ -13,6 +13,9 @@ from apps.tickets.views import (
     EscalationRunView,
     EscalationStatusView,
     JobCardCreateView,
+    JobCardJobsView,
+    TicketCancelView,
+    TicketEscalateView,
     TicketAssignView,
     TicketAttachmentView,
     TicketClaimView,
@@ -32,6 +35,7 @@ urlpatterns = [
     path("escalations/preview/", EscalationPreviewView.as_view(), name="escalation-preview"),
     path("escalations/run/", EscalationRunView.as_view(), name="escalation-run"),
     path("job-cards/", JobCardCreateView.as_view(), name="job-card-create"),
+    path("job-cards/<str:card_no>/jobs/", JobCardJobsView.as_view(), name="job-card-jobs"),
     path("tickets/", TicketListView.as_view(), name="ticket-list"),
     path(
         "tickets/filter-options/",
@@ -52,6 +56,8 @@ urlpatterns = [
     path("tickets/<int:pk>/status/", TicketStatusView.as_view(), name="ticket-status"),
     path("tickets/<int:pk>/assign/", TicketAssignView.as_view(), name="ticket-assign"),
     path("tickets/<int:pk>/claim/", TicketClaimView.as_view(), name="ticket-claim"),
+    path("tickets/<int:pk>/cancel/", TicketCancelView.as_view(), name="ticket-cancel"),
+    path("tickets/<int:pk>/escalate/", TicketEscalateView.as_view(), name="ticket-escalate"),
     path(
         "tickets/<int:pk>/comments/",
         TicketCommentListCreateView.as_view(),

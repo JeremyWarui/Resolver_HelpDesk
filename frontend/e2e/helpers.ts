@@ -189,14 +189,14 @@ export async function startRequest(page: Page, trade: string): Promise<Locator> 
   return sheet.getByRole('region', { name: trade });
 }
 
-/** Reviews and sends what the sheet holds; returns the card the server made. */
+/** Reviews and sends what the sheet holds, a new card or jobs added to one; returns what the server answered. */
 export async function sendRequest(page: Page): Promise<{ card_no: string; jobs: { id: number; ticket_no: string }[] }> {
   const phone = (page.viewportSize()?.width ?? 1440) < 640;
   await page.getByRole('dialog').getByRole('button', { name: phone ? 'Review' : 'Review and submit', exact: true }).click();
   const created = page.waitForResponse(
-    (r) => /\/job-cards\/$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST' && r.ok(),
+    (r) => /\/job-cards\/([^/]+\/jobs\/)?$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST' && r.ok(),
   );
-  await page.getByRole('dialog').getByRole('button', { name: 'Send request' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^(Send request|Add to the card)$/ }).click();
   const body = await (await created).json();
   await expect(page.getByRole('dialog', { name: 'Request sent' })).toBeVisible();
   return body;
