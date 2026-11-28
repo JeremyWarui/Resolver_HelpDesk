@@ -1,10 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
+import { PORTS } from './e2e/ports.mjs';
 
 // E2E tests on their own servers and their own database. `e2e/backend.mjs`
-// migrates and seeds a fresh SQLite file and serves it on 8001; vite runs on
-// 5174 and the production preview on 4174, both pointed at it. None of these
-// is ever reused, so a developer's servers on 8000 and 5173, and the database
-// behind them, are never touched.
+// serves a seeded SQLite file of its own on PORTS.api, and vite runs on
+// PORTS.dev pointed at it; installable.spec.ts builds and previews the
+// production bundle itself. None of these is ever reused, so a developer's
+// servers on 8000 and 5173, and the database behind them, are never touched.
+// `npm run test:e2e` runs several such stacks side by side (scripts/e2e.mjs).
 export default defineConfig({
   testDir: './e2e',
   timeout: 90_000,
@@ -14,7 +16,7 @@ export default defineConfig({
   retries: 0,
   reporter: [['list']],
   use: {
-    baseURL: 'http://localhost:5174',
+    baseURL: `http://localhost:${PORTS.dev}`,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
@@ -32,25 +34,16 @@ export default defineConfig({
     {
       command: 'node e2e/backend.mjs',
       // An unauthenticated GET here answers 401, which Playwright takes as up.
-      url: 'http://localhost:8001/api/v1/tickets/',
+      url: `http://localhost:${PORTS.api}/api/v1/tickets/`,
       reuseExistingServer: false,
       timeout: 300_000,
     },
     {
-      command: 'npm run dev -- --port 5174 --strictPort',
-      url: 'http://localhost:5174',
-      env: { VITE_API_URL_DEV: 'http://localhost:8001/api/v1' },
+      command: `npm run dev -- --port ${PORTS.dev} --strictPort`,
+      url: `http://localhost:${PORTS.dev}`,
+      env: { VITE_API_URL_DEV: `http://localhost:${PORTS.api}/api/v1` },
       reuseExistingServer: false,
       timeout: 120_000,
-    },
-    {
-      // The built bundle, for installable.spec.ts: the service worker and the
-      // manifest exist only in a production build.
-      command: 'npm run build && npm run preview -- --port 4174 --strictPort',
-      url: 'http://localhost:4174',
-      env: { PREVIEW_API: 'http://localhost:8001', PREVIEW_ORIGIN: 'http://localhost:4174' },
-      reuseExistingServer: false,
-      timeout: 180_000,
     },
   ],
 });

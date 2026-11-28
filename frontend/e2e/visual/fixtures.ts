@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { PORTS } from '../ports.mjs';
 import type { User } from '../../src/types';
 import type { Ticket } from '../../src/types/ticket.types';
 
@@ -7,7 +8,7 @@ import type { Ticket } from '../../src/types/ticket.types';
 // such as "12m" read the same on every run, and `still` stops it before a
 // screenshot.
 
-const API = 'http://localhost:8001/api/v1';
+const API = `http://localhost:${PORTS.api}/api/v1`;
 export const NOW = new Date('2026-11-25T09:00:00+03:00').getTime();
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 /** A time on the day the panels are drawn, Nairobi time. */

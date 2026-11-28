@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { PORTS } from './ports.mjs';
 
 // Accounts created by `backend/manage.py seed`. Every seeded user shares one
 // password — the SEED_DEFAULT_PASSWORD the seed was run with — so the suite
@@ -137,7 +138,7 @@ export function uniqueSuffix(): string {
 }
 
 /** The e2e backend's API, from e2e/backend.mjs. */
-export const API = 'http://localhost:8001/api/v1';
+export const API = `http://localhost:${PORTS.api}/api/v1`;
 
 /** GET `path` under the API as whoever this page is signed in as. */
 export async function apiGet<T = any>(page: Page, path: string): Promise<T> { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -233,7 +234,7 @@ export async function resolveFromSheet(page: Page, note: string): Promise<void> 
 }
 
 /** Where e2e/backend.mjs has Django write each email, one file per send. */
-const MAIL_DIR = join(tmpdir(), 'resolver-e2e-mail');
+const MAIL_DIR = join(tmpdir(), `resolver-e2e-mail-${PORTS.api}`);
 
 /** The newest password reset link emailed to `email`, or null if none was sent. */
 export function latestResetLink(email: string): string | null {

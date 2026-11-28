@@ -39,7 +39,8 @@ test('two tabs refreshing at once both stay signed in', async ({ context }) => {
   await context.unroute('**/api/v1/auth/refresh/');
 
   for (const page of [first, second]) {
-    await page.waitForTimeout(1500);
+    // Past the refused tab's wait for the other tab's token (OTHER_TAB_WAIT_MS).
+    await page.waitForTimeout(3500);
     await expect(page).toHaveURL(/\/dashboard/);
     expect(await page.evaluate(() => localStorage.getItem('authToken'))).toBeTruthy();
   }

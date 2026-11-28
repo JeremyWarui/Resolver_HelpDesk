@@ -86,8 +86,10 @@ export function reconcileRole(serverRole: UserRole | null): boolean {
   return true;
 }
 
-/** How long a refused refresh waits for another tab's token to arrive. */
-const OTHER_TAB_WAIT_MS = 1000;
+/** How long a refused refresh waits for another tab's token to arrive. A slow
+ *  device can take over a second to pass it across; a session that has truly
+ *  ended only waits this long before signing out. */
+const OTHER_TAB_WAIT_MS = 3000;
 
 /** A token another tab stored after `before`, or null if none arrives in time. */
 async function tokenFromAnotherTab(before: string | null): Promise<string | null> {
