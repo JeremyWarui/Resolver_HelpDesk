@@ -20,14 +20,12 @@ export function useCardJobs(cardNo: string | null | undefined, mine = false) {
 }
 
 /**
- * Each job card's totals across every trade on it, for the table's group headers.
- *
- * One request per card on screen. The bulk endpoint of phase 6 is to carry
- * these on the list row instead.
+ * Each job card's totals across every trade on it, for the table's group headers;
+ * with `mine`, across the jobs the caller raised. One request per card on screen.
  */
-export function useCardTotals(cardNos: string[]): Map<string, CardTotals> {
+export function useCardTotals(cardNos: string[], mine = false): Map<string, CardTotals> {
   const results = useQueries({
-    queries: cardNos.map((cardNo) => cardQuery(cardNo)),
+    queries: cardNos.map((cardNo) => cardQuery(cardNo, mine)),
   });
   const totals = new Map<string, CardTotals>();
   cardNos.forEach((cardNo, i) => {

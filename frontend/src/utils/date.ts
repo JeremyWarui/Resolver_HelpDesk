@@ -33,7 +33,9 @@ export function age(dateString: string): string {
   if (hrs < 24) return `${hrs}h`;
   const days = Math.floor(hrs / 24);
   if (days < 7) return `${days}d`;
-  return date.toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' });
+  // The year only when it is not this one: "26 Nov", "26 Nov 2025".
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
 }
 
 /** A duration as "2h 15m". Analytics reports every duration in seconds. */

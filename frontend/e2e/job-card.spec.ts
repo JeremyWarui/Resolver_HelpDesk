@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login, USERS, PLUMBING, CARPENTRY, NRB_HOSTEL, NRB_OFFICE_BLOCK, startRequest, fillFacility, sendRequest } from './helpers';
+import { login, USERS, PLUMBING, CARPENTRY, NRB_HOSTEL, NRB_OFFICE_BLOCK, startRequest, fillFacility, sendRequest, openSearched, raiseCard, jobRows, uniqueSuffix } from './helpers';
 
 // One job card, three jobs: a leaking tap named in two rooms of one hostel,
 // which is two jobs, and a door in a third. Each job is a ticket numbered under
@@ -52,4 +52,17 @@ test('a requester raises several jobs on one job card, follows them, cancels one
   const added = await sendRequest(page);
   expect(added.card_no).toBe(card.card_no);
   expect(added.jobs.map((j) => j.ticket_no)).toEqual([`${card.card_no}/4`]);
+});
+
+test('My Tickets lists a card’s jobs under the card, without naming the requester to themselves', async ({ page, request }) => {
+  const suffix = uniqueSuffix();
+  const card = await raiseCard(request, PLUMBING, [`Room ${suffix}-1`, `Room ${suffix}-2`, `Room ${suffix}-3`]);
+
+  await login(page, USERS.requester);
+  await openSearched(page, '/user/tickets', card.card_no);
+
+  const header = page.locator('[role="row"][data-group]').filter({ hasText: card.card_no });
+  await expect(header).toContainText('3 jobs');
+  await expect(header).not.toContainText('Caroline');
+  for (const job of card.jobs) await expect(jobRows(page).filter({ hasText: job.ticket_no })).toBeVisible();
 });

@@ -131,7 +131,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
   const rowsById = new Map(table.getRowModel().rows.map((r) => [r.original.id, r]));
 
   const groups = useMemo(() => groupByCard(tickets, grouped), [tickets, grouped]);
-  const totals = useCardTotals(groups.filter((g) => g.card).map((g) => g.card!));
+  const totals = useCardTotals(groups.filter((g) => g.card).map((g) => g.card!), config.params?.mine === 1);
 
   const filtered = chip !== firstChip || trade != null || campus != null || !!search;
   const clearFilters = () => {
@@ -348,7 +348,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
 
 function GroupHeader({ group, mode, totals, tradeName, open, onToggle, ticked, onTick }: {
   group: Group;
-  /** What the line says: the card's size, the requester and the HOS's handover note, or the requester and the campus. */
+  /** What the line says: the card's size, the requester and the HOS's handover note, the requester and the campus, or for the reader's own cards the size alone. */
   mode: NonNullable<ViewConfig['groups']>;
   totals?: CardTotals;
   /** The trade the table is narrowed to, which the header says it is showing. */
@@ -374,7 +374,7 @@ function GroupHeader({ group, mode, totals, tradeName, open, onToggle, ticked, o
       : [`${campuses} campus${campuses === 1 ? '' : 'es'}`, jobs(n)]).filter(Boolean).join(' · ')
     : group.card
     ? [
-        totals?.requester,
+        mode === 'own' ? null : totals?.requester,
         [
           totals ? `${totals.jobs} job${totals.jobs === 1 ? '' : 's'}` : `${n} job${n === 1 ? '' : 's'}`,
           totals && totals.facilities > 1 ? `${totals.facilities} facilities` : null,

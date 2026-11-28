@@ -47,7 +47,7 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
     cell: ({ row }) => <span className="font-mono text-xs text-text-body">{row.original.ticket_no}</span>,
   },
   issue: {
-    id: 'issue', header: 'Issue', track: 'minmax(0,1.4fr)',
+    id: 'issue', header: 'Issue', track: 'minmax(0,1.2fr)',
     cell: ({ row }) => {
       const text = row.original.service_item?.name ?? row.original.description;
       return <span className="block truncate font-medium" title={text}>{text}</span>;
@@ -62,7 +62,7 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
     cell: ({ row }) => <span className="block truncate">{row.original.requester_campus?.name}</span>,
   },
   where: {
-    id: 'where', header: 'Where', track: 'minmax(0,1.2fr)',
+    id: 'where', header: 'Where', track: 'minmax(0,1fr)',
     cell: ({ row }) => {
       const { facility, location_detail } = row.original;
       const text = [facility, location_detail].filter(Boolean).join(' · ');
@@ -87,7 +87,7 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
     },
   },
   age: {
-    id: 'age', header: 'Age', sortField: '-created_at', track: '70px',
+    id: 'age', header: 'Age', sortField: '-created_at', track: '96px',
     cell: ({ row }) => <span className="tabular-nums text-text-muted" title={new Date(row.original.created_at).toLocaleString()}>{age(row.original.created_at)}</span>,
   },
   due: {
@@ -184,8 +184,8 @@ export interface ViewConfig {
   chips: Chip[];
   /** Pinned to the view's purpose and never cleared from the toolbar. */
   params?: Partial<TicketsParams>;
-  /** Rows group under their job card; the header says the card's size, the requester and the HOS's words, or the requester and the campus. */
-  groups?: 'counts' | 'handover' | 'campus';
+  /** Rows group under their job card; the header says the card's size, the requester and the HOS's words, the requester and the campus, or on the reader's own list the size alone. */
+  groups?: 'counts' | 'handover' | 'campus' | 'own';
   /** Rows tick for a bulk action: assigning, for a role that can assign, or working them, for the technician. */
   bulk?: 'assign' | 'work';
   /** The trade dropdown: off where every row is already one person's. */
@@ -241,6 +241,7 @@ export const VIEWS: Record<TicketView, ViewConfig> = {
   myTickets: {
     columns: ['job', 'issue', 'where', 'status', 'technician', 'age', 'rate'],
     hidden: ['priority'],
+    groups: 'own',
     chips: [ALL, UNASSIGNED, IN_PROGRESS, ON_HOLD, RESOLVED, { key: 'closed', label: 'Closed', params: { status: 'closed' } }],
     params: { mine: 1 },
   },

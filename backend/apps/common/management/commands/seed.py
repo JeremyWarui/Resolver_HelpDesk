@@ -16,6 +16,7 @@ from django.contrib.auth.hashers import make_password
 from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.identity import display_name, local_part
@@ -39,7 +40,7 @@ from apps.tickets.constants import (
     PENDING_REASON_LABELS,
     TERMINAL_STATUSES,
 )
-from apps.tickets.models import Ticket, TicketAttachment, TicketComment, TicketLog
+from apps.tickets.models import JobCard, Ticket, TicketAttachment, TicketComment, TicketLog
 from apps.tickets.phone import normalise_phone
 
 User = get_user_model()
@@ -403,7 +404,9 @@ SUPERVISORS = {
     "BAR": (("Cherop", "Kiptoo"), ("Mercy", "Jepkosgei")),
 }
 
-DEMO_TICKET_COUNT = 100
+DEMO_TICKET_COUNT = 50
+# How many jobs a demo job card carries, drawn from this list: mostly one.
+CARD_SIZES = (1, 1, 1, 1, 2, 2, 3, 4, 5)
 DEMO_WINDOW_DAYS = 90
 # Past this age every demo ticket is finished (`STATUS_BY_AGE`).
 SETTLED_AFTER_DAYS = 14
@@ -444,6 +447,11 @@ STATUS_BY_AGE = [
     (SETTLED_AFTER_DAYS, {"in_progress": 1, "pending": 3, "resolved": 8, "closed": 88}),
     (None, {"closed": 1}),
 ]
+
+
+def recent_age_minutes(rng):
+    """How long ago a recent demo card was raised: within the last three days."""
+    return rng.randint(30, 3 * 24 * 60)
 
 
 def status_for_age(rng, age_minutes):
@@ -934,48 +942,57 @@ class Command(BaseCommand):
             requesters_by_campus[user.campus.code].append(user)
 
         created = 0
-        for index in range(DEMO_TICKET_COUNT):
-            age_minutes = demo_age_minutes(rng)
-            # Every twelfth recent ticket lands in an unstaffed trade, so the
+        index = 0
+        while created < DEMO_TICKET_COUNT:
+            # Every third card is from the last few days, so a small demo still has live work.
+            age_minutes = recent_age_minutes(rng) if index % 3 == 0 else demo_age_minutes(rng)
+            # Every twelfth recent card lands in an unstaffed trade, so the
             # "routed but nobody to assign" state shows without piling up.
             unstaffed = (
                 index % 12 == 5 and unstaffed_pairs
                 and age_minutes < SETTLED_AFTER_DAYS * 24 * 60
             )
             pool = unstaffed_pairs if unstaffed else staffed_pairs
-            campus_code, trade_code = rng.choice(pool)
+            campus_code, _ = rng.choice(pool)
             campus = campuses[campus_code]
-            trade = trades[trade_code]
             # Raised by someone based at that campus; one in eight by staff.
             if index % 8 == 3 and staff_raisers.get(campus_code):
                 requester = rng.choice(staff_raisers[campus_code])
             else:
                 requester = rng.choice(requesters_by_campus[campus_code])
-            item = rng.choice(items_by_trade[trade_code])
-            status = status_for_age(rng, age_minutes)
-
-            candidates = technicians.get((campus.id, trade.id)) or []
-            technician = rng.choice(candidates) if candidates else None
-
-            if technician is None:
-                status = "open"
             created_at = now - timedelta(minutes=age_minutes)
-            priority = demo_priority(rng, priorities, status)
-
+            card = self._create_card(requester, created_at)
+            # Each job on the card is its own trade's, and moves on its own.
+            jobs = min(rng.choice(CARD_SIZES), DEMO_TICKET_COUNT - created)
+            trade_codes = [trade for code, trade in pool if code == campus_code]
             facility = self._pick_facility(facilities_by_campus[campus_code], rng)
-            ticket = self._create_ticket(
-                requester=requester, trade=trade,
-                item=item, priority=priority, status=status,
-                technician=technician, created_at=created_at,
-                facility=facility, rng=rng,
-                description=rng.choice(DESCRIPTIONS[item.name]),
-            )
-
-            self._write_history(
-                ticket, technician, created_at, rng,
-                self._hos(posts, campus_code), now,
-            )
-            created += 1
+            for n in range(1, jobs + 1):
+                trade_code = rng.choice(trade_codes)
+                trade = trades[trade_code]
+                item = rng.choice(items_by_trade[trade_code])
+                status = status_for_age(rng, age_minutes)
+                candidates = technicians.get((campus.id, trade.id)) or []
+                technician = rng.choice(candidates) if candidates else None
+                if technician is None:
+                    status = "open"
+                priority = demo_priority(rng, priorities, status)
+                # Most of a card is one building; now and then a job is in another.
+                if n > 1 and rng.random() < 0.3:
+                    facility = self._pick_facility(facilities_by_campus[campus_code], rng)
+                ticket = self._create_ticket(
+                    requester=requester, trade=trade,
+                    item=item, priority=priority, status=status,
+                    technician=technician, created_at=created_at,
+                    facility=facility, rng=rng,
+                    description=rng.choice(DESCRIPTIONS[item.name]),
+                    card=card, n=n,
+                )
+                self._write_history(
+                    ticket, technician, created_at, rng,
+                    self._hos(posts, campus_code), now,
+                )
+                created += 1
+            index += 1
 
         created += self._seed_chronic_faults(
             campuses, trades, requesters_by_campus, priorities, technicians,
@@ -1028,7 +1045,7 @@ class Command(BaseCommand):
                 continue
 
             candidates = technicians.get((campus.id, trade.id)) or []
-            for _ in range(rng.randint(3, 5)):
+            for _ in range(rng.randint(2, 3)):
                 requester = rng.choice(requesters_by_campus[campus_code])
                 age = demo_age_minutes(rng)
                 status = status_for_age(rng, age)
@@ -1043,6 +1060,7 @@ class Command(BaseCommand):
                     technician=technician, created_at=created_at,
                     facility=facility, rng=rng,
                     description=rng.choice(DESCRIPTIONS[item.name]),
+                    card=self._create_card(requester, created_at), n=1,
                 )
                 self._write_history(
                     ticket, technician, created_at, rng,
@@ -1095,9 +1113,17 @@ class Command(BaseCommand):
 
         self.stdout.write(f"  Attachments: {count}")
 
+    def _create_card(self, requester, created_at):
+        """A job card from `requester`, back-dated to `created_at`; every ticket is raised on one."""
+        card = JobCard.objects.create(
+            raised_by=requester, requester_campus=requester.campus, contact_phone=self._next_phone(),
+        )
+        JobCard.objects.filter(pk=card.pk).update(created_at=created_at)
+        return card
+
     def _create_ticket(self, *, requester, trade, item, priority,
-                       status, technician, created_at, facility, rng, description):
-        """Create one demo ticket and back-date it to `created_at`.
+                       status, technician, created_at, facility, rng, description, card, n):
+        """Create job `n` on `card` and back-date it to `created_at`.
 
         The campus is the requester's own, as the API derives it, and the
         facility must be on it.
@@ -1109,6 +1135,8 @@ class Command(BaseCommand):
             )
         response_due_at, resolution_due_at = priority.due_dates(created_at)
         ticket = Ticket.objects.create(
+            job_card=card,
+            ticket_no=f"{card.card_no}/{n}",
             raised_by=requester,
             requester_campus=requester.campus,
             service_item=item,
@@ -1118,7 +1146,7 @@ class Command(BaseCommand):
             facility=facility,
             location_detail=LOCATION_DETAILS[facility.facility_type.code](rng),
             description=description,
-            contact_phone=self._next_phone(),
+            contact_phone=card.contact_phone,
             status=status,
             response_due_at=response_due_at,
             resolution_due_at=resolution_due_at,
@@ -1159,8 +1187,10 @@ class Command(BaseCommand):
             Notification.objects.order_by("-pk").values_list("pk", flat=True).first()
             or 0
         )
+        started = timezone.now()
         emit(*args, **kwargs)
-        Notification.objects.filter(pk__gt=high_water).update(created_at=when)
+        # New rows, and a card's message a job just joined, which the merge dated now.
+        Notification.objects.filter(Q(pk__gt=high_water) | Q(created_at__gte=started)).update(created_at=when)
 
     def _write_comment(self, ticket, author, when, body, status_then="in_progress"):
         """Write one comment with the trail row and notification the view writes.
