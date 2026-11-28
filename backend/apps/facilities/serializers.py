@@ -28,6 +28,8 @@ class FacilitySerializer(serializers.ModelSerializer):
     facility_type_name = serializers.CharField(
         source="facility_type.name", read_only=True
     )
+    # Annotated by the view: when the caller last raised a job here.
+    last_used_at = serializers.DateTimeField(read_only=True, default=None)
 
     class Meta:
         model = Facility
@@ -39,4 +41,6 @@ class FacilitySerializer(serializers.ModelSerializer):
             "facility_type",
             "facility_type_code",
             "facility_type_name",
+            "detail",
+            "last_used_at",
         ]

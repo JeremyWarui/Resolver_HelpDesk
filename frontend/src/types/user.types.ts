@@ -28,9 +28,9 @@ export interface User {
   is_active?: boolean;
   /** Admin user list and technician roster only: what keeps the account from working. */
   problems?: AccountProblem[];
-  /** Admin user list only: when they last signed in. The backend's brief. */
+  /** Admin user list and technician roster only: when they last signed in. */
   last_login?: string | null;
-  /** Admin user list only: a technician's trades, by name. The backend's brief. */
+  /** Admin user list and technician roster only: a technician's trades, by name. */
   trade_names?: string[];
 }
 

@@ -161,3 +161,29 @@ def test_the_facility_registry_is_readable_by_everyone_and_writable_by_admins(
     api.force_authenticate(admin_user)
     assert api.post(url, payload, format="json").status_code == 201
     assert Facility.objects.filter(name="Registry Block").exists()
+
+
+def test_an_admin_writes_a_word_on_where_a_facility_is(api, admin_user, requester, admin_block):
+    api.force_authenticate(admin_user)
+    response = api.patch(reverse("facility-detail", args=[admin_block.pk]), {"detail": "Block C"}, format="json")
+    assert response.status_code == 200, response.json()
+
+    api.force_authenticate(requester)
+    rows = api.get(reverse("facility-list")).json()["results"]
+    assert next(r for r in rows if r["id"] == admin_block.pk)["detail"] == "Block C"
+
+
+def test_each_facility_says_when_the_caller_last_raised_a_job_there(
+    api, requester, nrb, electrical, admin_block, wamalwa, priorities
+):
+    colleague = factories.make_user("colleague", campus=nrb, role="user")
+    older = factories.make_ticket(requester, nrb, electrical, facility=admin_block)
+    newer = factories.make_ticket(requester, nrb, electrical, facility=admin_block)
+    factories.make_ticket(colleague, nrb, electrical, facility=wamalwa)
+
+    api.force_authenticate(requester)
+    rows = {r["id"]: r for r in api.get(reverse("facility-list"), {"campus": nrb.pk}).json()["results"]}
+
+    assert older.created_at <= newer.created_at
+    assert rows[admin_block.pk]["last_used_at"] == newer.created_at.isoformat().replace("+00:00", "Z")
+    assert rows[wamalwa.pk]["last_used_at"] is None

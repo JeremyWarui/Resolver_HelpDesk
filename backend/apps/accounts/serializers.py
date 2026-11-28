@@ -173,6 +173,7 @@ class UserAdminSerializer(UserMinSerializer, serializers.ModelSerializer):
     home_campus_id = serializers.IntegerField(source="campus_id", read_only=True)
     home_campus_name = serializers.CharField(source="campus.name", read_only=True)
     problems = serializers.SerializerMethodField()
+    trade_names = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -184,6 +185,7 @@ class UserAdminSerializer(UserMinSerializer, serializers.ModelSerializer):
             "full_name",
             "email",
             "date_joined",
+            "last_login",
             "is_active",
             "role",
             "primary_campus_id",
@@ -191,6 +193,7 @@ class UserAdminSerializer(UserMinSerializer, serializers.ModelSerializer):
             "home_campus_id",
             "home_campus_name",
             "problems",
+            "trade_names",
         ]
         read_only_fields = fields
 
@@ -201,6 +204,10 @@ class UserAdminSerializer(UserMinSerializer, serializers.ModelSerializer):
         """What keeps this account from working, from `accounts.health`; empty when nothing does."""
         codes = health.problems(obj, obj.role, len(obj.technician_trades.all()))
         return [{"code": c, "label": health.PROBLEMS[c][0], "effect": health.PROBLEMS[c][1]} for c in codes]
+
+    def get_trade_names(self, obj):
+        """The trades a technician works, by name, once each: prefetch `technician_trades__trade`."""
+        return sorted({link.trade.name for link in obj.technician_trades.all()})
 
     def get_primary_campus_id(self, obj):
         return obj.role_campus.pk if obj.role_campus else None

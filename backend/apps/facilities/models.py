@@ -42,6 +42,8 @@ class Facility(models.Model):
         related_name="facilities",
     )
     name = models.CharField(max_length=160)
+    # A word on where or what it is, shown under the name when picking it: "Block C", "120 rooms".
+    detail = models.CharField(max_length=80, blank=True)
 
     class Meta:
         app_label = "facilities"

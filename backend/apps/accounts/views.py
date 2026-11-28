@@ -282,7 +282,7 @@ class UserListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAdminGroup]
     queryset = (
         User.objects.select_related("campus", "role_assignment__campus")
-        .prefetch_related("technician_trades")
+        .prefetch_related("technician_trades__trade")
         .order_by("-date_joined")
     )
 
@@ -372,7 +372,7 @@ class ScopedTechnicianRosterView(APIView):
         users = (
             User.objects.filter(pk__in=list(trades))
             .select_related("campus", "role_assignment__campus")
-            .prefetch_related("technician_trades")
+            .prefetch_related("technician_trades__trade")
         )
         rows = UserAdminSerializer(users, many=True).data
         for row in rows:

@@ -53,6 +53,27 @@ def test_an_account_row_carries_the_post_its_holder_has(
     assert row["home_campus_name"] == nrb.name
 
 
+def test_an_account_row_says_when_they_last_signed_in_and_a_technicians_trades(
+    api, admin_user, nrb, msa, electrical, plumbing
+):
+    from django.utils import timezone
+
+    from tests import factories
+
+    tech = factories.make_technician("two.trades", nrb, [plumbing, electrical])
+    factories.link_technician(tech, msa, plumbing)
+    tech.last_login = timezone.now()
+    tech.save(update_fields=["last_login"])
+
+    api.force_authenticate(admin_user)
+    rows = {r["id"]: r for r in api.get(reverse("user-list"), {"page_size": 100}).json()["results"]}
+
+    assert rows[tech.pk]["trade_names"] == ["Electrical", "Plumbing"]
+    assert rows[tech.pk]["last_login"] is not None
+    assert rows[admin_user.pk]["trade_names"] == []
+    assert rows[admin_user.pk]["last_login"] is None
+
+
 def test_there_is_no_django_admin_site(api):
     """Roles go through assign_role and tickets through lifecycle; a back
     office that edits either row directly would skip both."""

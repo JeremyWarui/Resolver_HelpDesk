@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { API, bearer, loginAsAdmin, uniqueSuffix } from './helpers';
+import { loginAsAdmin, uniqueSuffix } from './helpers';
 
-// The facility side form sends what FacilitySerializer accepts: a name, a
-// campus and the facility_type FK. tsc cannot see a payload that describes a
-// different API than the one being called, so this drives the form.
+// The facility side form sends what FacilitySerializer accepts: a name, a word
+// on where it is, a campus and the facility_type FK. tsc cannot see a payload
+// that describes a different API than the one being called, so this drives the form.
 test('a facility can actually be created and renamed', async ({ page }) => {
   const name = `E2E Block ${uniqueSuffix()}`;
 
@@ -12,6 +12,7 @@ test('a facility can actually be created and renamed', async ({ page }) => {
   await page.getByRole('button', { name: 'Add facility' }).click();
   const form = page.getByRole('dialog', { name: 'New facility' });
   await form.getByLabel('Name').fill(name);
+  await form.getByLabel('Where or what it is').fill('Block C');
   await form.getByRole('combobox', { name: 'Campus' }).click();
   await page.getByRole('option').first().click();
   // The type list comes from GET /facility-types/ and carries the FK id.
@@ -22,7 +23,7 @@ test('a facility can actually be created and renamed', async ({ page }) => {
   await form.getByRole('button', { name: 'Add facility' }).click();
   const response = await created;
   expect(response.status(), `create must succeed; got ${response.status()} ${await response.text()}`).toBe(201);
-  const body = await response.json();
+  expect((await response.json()).detail).toBe('Block C');
   await expect(form).toBeHidden({ timeout: 20_000 });
 
   await page.getByRole('searchbox', { name: 'Search facilities' }).fill(name);
@@ -39,9 +40,4 @@ test('a facility can actually be created and renamed', async ({ page }) => {
   const patch = await saved;
   expect(patch.status(), `update must persist; got ${await patch.text()}`).toBe(200);
   expect((await patch.json()).name).toBe(renamed);
-
-  // There is no delete on this page, so clean up through the API rather than leave a row behind on every run.
-  const token = await bearer(page);
-  const cleanup = await page.request.delete(`${API}/facilities/${body.id}/`, { headers: { Authorization: `Bearer ${token}` } });
-  expect(cleanup.status()).toBe(204);
 });

@@ -8,7 +8,7 @@ facility breakdown drawn over the caller's own scope.
 from rest_framework import mixins, viewsets
 from rest_framework.permissions import IsAuthenticated
 
-from django.db.models import Q
+from django.db.models import OuterRef, Q, Subquery
 
 from apps.accounts.scope import UNSCOPED_ROLES, visible_campuses
 from apps.common.roles import IsAdminOrReadOnly, resolve_role
@@ -24,6 +24,17 @@ class FacilityTypeViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     permission_classes = [IsAuthenticated]
 
 
+def _last_raised_here(user):
+    """When `user` last raised a job at the facility in the outer query."""
+    from apps.tickets.models import Ticket
+
+    return (
+        Ticket.objects.filter(facility=OuterRef("pk"), raised_by=user)
+        .order_by("-created_at")
+        .values("created_at")[:1]
+    )
+
+
 class FacilityViewSet(
     mixins.ListModelMixin,
     mixins.CreateModelMixin,
@@ -36,7 +47,8 @@ class FacilityViewSet(
 
     The admin and the manager read every campus. Everyone else reads their
     home campus, where they raise tickets, plus any campus their post or
-    trades cover. `?campus=` narrows it further.
+    trades cover. `?campus=` narrows it further. Each row says when the
+    caller last raised a job there, so the request sheet lists those first.
     """
 
     http_method_names = ["get", "post", "patch", "head", "options"]
@@ -56,4 +68,4 @@ class FacilityViewSet(
         campus = self.request.query_params.get("campus")
         if campus:
             qs = qs.filter(campus_id=campus)
-        return qs
+        return qs.annotate(last_used_at=Subquery(_last_raised_here(user)))

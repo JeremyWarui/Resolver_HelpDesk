@@ -9,10 +9,11 @@ import { useFacilityTypes } from '@/hooks/useCatalogue';
 import { handleDRFError } from '@/utils/handleDRFError';
 import type { Facility } from '@/types';
 
-/** A facility on the register, in the setup side panel: its name, campus and type. */
+/** A facility on the register, in the setup side panel: its name, a word on where it is, its campus and type. */
 export function FacilityForm({ facility, onSaved, onClose }: { facility: Facility | null; onSaved: () => void; onClose: () => void }) {
   const { facilityTypes } = useFacilityTypes();
   const [name, setName] = useState(facility?.name ?? '');
+  const [detail, setDetail] = useState(facility?.detail ?? '');
   const [campus, setCampus] = useState(facility ? String(facility.campus) : '');
   const [type, setType] = useState(facility ? String(facility.facility_type) : '');
   const [saving, setSaving] = useState(false);
@@ -21,7 +22,7 @@ export function FacilityForm({ facility, onSaved, onClose }: { facility: Facilit
     if (!name.trim() || !campus || !type) return toast.error('A facility needs a name, a campus and a type');
     setSaving(true);
     try {
-      const payload = { name: name.trim(), campus: Number(campus), facility_type: Number(type) };
+      const payload = { name: name.trim(), detail: detail.trim(), campus: Number(campus), facility_type: Number(type) };
       if (facility) await updateFacility(facility.id, payload);
       else await createFacility(payload);
       toast.success(facility ? 'Saved' : `${name.trim()} added`);
@@ -37,6 +38,9 @@ export function FacilityForm({ facility, onSaved, onClose }: { facility: Facilit
   return (
     <SideForm title={facility?.name ?? 'New facility'} saving={saving} submitLabel={facility ? 'Save changes' : 'Add facility'} onSubmit={save} onClose={onClose}>
       <SideField label="Name" htmlFor="facility-name"><Input id="facility-name" value={name} onChange={(e) => setName(e.target.value)} className="h-9" /></SideField>
+      <SideField label="Where or what it is" htmlFor="facility-detail">
+        <Input id="facility-detail" value={detail} maxLength={80} placeholder="Block C, or 120 rooms" onChange={(e) => setDetail(e.target.value)} className="h-9" />
+      </SideField>
       <div className="grid grid-cols-2 gap-3">
         <SideField label="Campus" htmlFor="facility-campus"><CampusSelect id="facility-campus" value={campus} onValueChange={setCampus} /></SideField>
         <SideField label="Type" htmlFor="facility-type">

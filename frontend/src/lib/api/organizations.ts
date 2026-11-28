@@ -32,7 +32,7 @@ export function getFacilities(): Promise<Facility[]> {
 }
 
 /** `facility_type` is the FK id, and required: the model has no default. */
-export async function createFacility(payload: { name: string; campus: number; facility_type: number }): Promise<Facility> {
+export async function createFacility(payload: { name: string; detail: string; campus: number; facility_type: number }): Promise<Facility> {
   const { data } = await apiClient.post<Facility>('/facilities/', payload);
   return data;
 }
