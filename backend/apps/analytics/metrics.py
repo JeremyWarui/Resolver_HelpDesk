@@ -243,6 +243,73 @@ def ratings(qs) -> dict:
     }
 
 
+# One or two stars is a low rating.
+LOW_STARS = 2
+
+
+def technician_ratings(qs) -> list:
+    """A row per technician over rated tickets: how many, the average, the count at
+    each star from one to five, and how many were low. Sorted by name."""
+    rows = (
+        qs.filter(rating__isnull=False, assigned_to__isnull=False)
+        .order_by()
+        .values("assigned_to_id")
+        .annotate(
+            name=_TECHNICIAN_NAME,
+            count=Count("id"),
+            average=Avg("rating"),
+            **{f"s{s}": Count("id", filter=Q(rating=s)) for s in sorted(STARS)},
+        )
+    )
+    return sorted(
+        (
+            {
+                "id": r["assigned_to_id"],
+                "full_name": r["name"],
+                "count": r["count"],
+                "average": round(r["average"], 2),
+                "stars": [r[f"s{s}"] for s in sorted(STARS)],
+                "low": sum(r[f"s{s}"] for s in sorted(STARS) if s <= LOW_STARS),
+            }
+            for r in rows
+        ),
+        key=lambda row: row["full_name"].lower(),
+    )
+
+
+def cell_ratings(qs) -> dict:
+    """The average and count of the ratings on rated tickets, per (trade id, campus id)."""
+    rows = (
+        qs.filter(rating__isnull=False)
+        .order_by()
+        .values("trade_id", "requester_campus_id")
+        .annotate(average=Avg("rating"), count=Count("id"))
+    )
+    return {(r["trade_id"], r["requester_campus_id"]): (r["average"], r["count"]) for r in rows}
+
+
+def waiting_for_rating(qs, now=None) -> dict:
+    """Resolved tickets nobody has rated yet, as of now: how many, at how many
+    campuses, and how many whole days the oldest has waited since it was resolved."""
+    waiting = qs.filter(status="resolved", rated_at__isnull=True).order_by()
+    figures = waiting.aggregate(
+        count=Count("id"), campuses=Count("requester_campus", distinct=True), oldest=Min("resolved_at")
+    )
+    oldest = figures["oldest"]
+    return {
+        "count": figures["count"],
+        "campuses": figures["campuses"],
+        "oldest_days": ((now or timezone.now()) - oldest).days if oldest else None,
+    }
+
+
+def rated_share(qs, window) -> float | None:
+    """Of the tickets resolved in the window, the percentage rated since."""
+    resolved = qs.filter(resolved_at__gte=window["from"], resolved_at__lte=window["to"]).order_by()
+    figures = resolved.aggregate(total=Count("id"), rated=Count("id", filter=Q(rated_at__isnull=False)))
+    return _pct(figures["rated"], figures["total"])
+
+
 # ─── The figures ────────────────────────────────────────────────────────────
 
 

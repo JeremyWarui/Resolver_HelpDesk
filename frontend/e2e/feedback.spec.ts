@@ -49,3 +49,17 @@ test('a link to the resolved jobs opens the Tickets page on its Resolved chip', 
   await expect(page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Resolved/ })).toHaveAttribute('aria-pressed', 'true');
   for (const row of await jobRows(page).all()) await expect(row).toContainText('Resolved');
 });
+
+test('the manager reads ratings by section and campus, as the server averages them', async ({ page }) => {
+  await login(page, USERS.manager);
+  await page.getByRole('link', { name: 'Feedback', exact: true }).click();
+  await expect(page.locator('header h1')).toHaveText('Ratings by section');
+
+  // The page opens on the last 30 days, as Reports does.
+  const data = await apiGet<{ average: number | null; count: number; rows: unknown[]; campuses: unknown[] }>(page, '/tickets/feedback/sections/?days=30');
+  expect(data.count, 'the seed rates fixes on every campus').toBeGreaterThan(0);
+  await expect(card(page, 'Across KSG')).toContainText(`${data.average!.toFixed(1)} ★`);
+  const grid = page.getByRole('table', { name: 'Average rating by section and campus' });
+  await expect(grid.getByRole('rowheader')).toHaveCount(data.rows.length);
+  await expect(grid.getByRole('columnheader')).toHaveCount(data.campuses.length + 2);
+});

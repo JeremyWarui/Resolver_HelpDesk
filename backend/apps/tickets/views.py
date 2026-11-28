@@ -74,7 +74,8 @@ from apps.tickets.scope import (
     with_handover_note,
 )
 from apps.tickets.sla import q_overdue
-from apps.analytics import metrics
+from apps.analytics import metrics, sections
+from apps.analytics.overview import EVERY_CAMPUS_ROLES
 from apps.common.pagination import AppendOnlyFeedPagination
 from apps.common.roles import IsAdminGroup, TICKET_SUPERVISOR_ROLES, resolve_role
 from apps.notifications.notify import emit_ticket_created, emit_comment_added
@@ -678,52 +679,84 @@ class TicketAttachmentView(APIView):
 FEEDBACK_ROLES = ("admin", "manager", "hod", "hos", "technician")
 
 
-def rated_in_period(request):
-    """Tickets the caller reports on that were rated in the requested period.
+def feedback_scope(request, roles=FEEDBACK_ROLES):
+    """The caller's role, the tickets their ratings cover, and the requested period.
 
     A technician reads the ratings on jobs assigned to them; a supervisor
     their campus; the manager and admin every campus. A requester has none.
-    The period is the Reports page's (`days`, or `date_from` and `date_to`),
-    measured on when the rating was given. A client paging through a list
-    sends a fixed `date_from` and `date_to`, so the window cannot move
-    between pages.
+    The period is the Reports page's (`days`, `date_from` and `date_to`, or
+    `fy` and `quarter`), measured on when the rating was given. A client
+    paging through a list sends a fixed `date_from` and `date_to`, so the
+    window cannot move between pages.
     """
     role = resolve_role(request)
-    if role not in FEEDBACK_ROLES:
-        raise PermissionDenied("Ratings are listed for staff only.")
-    qs = reporting_ticket_qs(request.user, role).filter(rated_at__isnull=False)
-    return metrics.rated_in(qs, metrics.resolve_window(request.query_params))
+    if role not in roles:
+        raise PermissionDenied("These ratings are not available to your role.")
+    return role, reporting_ticket_qs(request.user, role), metrics.resolve_window(request.query_params)
+
+
+def _stars(param):
+    """`?rating=1,2` as a set of stars, or None without one; anything but stars is a 400."""
+    if param is None:
+        return None
+    asked = param.split(",")
+    if not asked or any(s not in {str(n) for n in metrics.STARS} for s in asked):
+        raise drf_serializers.ValidationError({"rating": "Stars from 1 to 5, separated by commas."})
+    return {int(s) for s in asked}
 
 
 class TicketFeedbackListView(generics.ListAPIView):
     """GET /tickets/feedback/: the period's ratings, newest first, 20 a page.
 
-    `?rating=1..5` narrows to one star; anything else is a 400.
+    `?rating=1,2` narrows to those stars.
     """
 
     permission_classes = [IsAuthenticated]
     serializer_class = TicketFeedbackRowSerializer
 
     def get_queryset(self):
-        qs = rated_in_period(self.request)
-        rating = self.request.query_params.get("rating")
-        if rating is not None:
-            if rating not in {str(s) for s in metrics.STARS}:
-                raise drf_serializers.ValidationError({"rating": "Must be a whole number from 1 to 5."})
-            qs = qs.filter(rating=int(rating))
+        _, qs, window = feedback_scope(self.request)
+        qs = metrics.rated_in(qs, window)
+        stars = _stars(self.request.query_params.get("rating"))
+        if stars:
+            qs = qs.filter(rating__in=stars)
         return qs.order_by("-rated_at", "-id")
 
 
 class TicketFeedbackSummaryView(APIView):
     """GET /tickets/feedback/summary/: the period's figures, over every rating in it.
 
+    With them, the share of the period's resolved jobs rated, the jobs waiting
+    for a rating now, and for anyone but a technician a row per technician.
     `?rating` is ignored: the figures are always the whole period's.
     """
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        return Response(metrics.ratings(rated_in_period(request)))
+        role, qs, window = feedback_scope(request)
+        rated = metrics.rated_in(qs, window)
+        waiting = metrics.waiting_for_rating(qs)
+        data = {
+            **metrics.ratings(rated),
+            "rated_pct": metrics.rated_share(qs, window),
+            "waiting": {"count": waiting["count"], "oldest_days": waiting["oldest_days"]},
+        }
+        if role != "technician":
+            rows = metrics.technician_ratings(rated)
+            labels = sections.technician_labels([r["id"] for r in rows])
+            data["technicians"] = [{**r, "trade": labels.get(r["id"], ("", ""))[0]} for r in rows]
+        return Response(data)
+
+
+class TicketFeedbackSectionsView(APIView):
+    """GET /tickets/feedback/sections/: average stars by section and campus, for the admin and manager."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        _, qs, window = feedback_scope(request, roles=EVERY_CAMPUS_ROLES)
+        return Response(sections.build(qs, window))
 
 
 # ─── The escalation check ───────────────────────────────────────────────────

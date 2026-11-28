@@ -294,7 +294,7 @@ export interface FeedbackWindow {
   date_to: string;
 }
 
-/** One page of the window's ratings, newest first; `stars` narrows to those stars ("1,2" is the backend's brief). */
+/** One page of the window's ratings, newest first; `stars` narrows to those stars. */
 export async function getFeedback(
   window: FeedbackWindow,
   stars: number[] | null,
@@ -306,7 +306,7 @@ export async function getFeedback(
   return data;
 }
 
-/** One technician's ratings in the period: the backend's brief. */
+/** One technician's ratings in the period. */
 export interface TechnicianRating {
   id: number;
   full_name: string;
@@ -326,11 +326,11 @@ export interface FeedbackSummary {
   commented: number;
   /** Five stars down to one, always all five. */
   stars: { stars: number; count: number }[];
-  /** Rated jobs over resolved ones in the period, as a percentage: the backend's brief. */
-  rated_pct?: number | null;
-  /** Resolved jobs not yet rated, now, and how long the oldest has waited: the backend's brief. */
-  waiting?: { count: number; oldest_days: number | null };
-  /** A row per technician in scope, for a role that reads others' ratings: the backend's brief. */
+  /** Of the jobs resolved in the period, the percentage rated since. */
+  rated_pct: number | null;
+  /** Resolved jobs not yet rated, now, and how many whole days the oldest has waited. */
+  waiting: { count: number; oldest_days: number | null };
+  /** A row per technician in scope; absent for a technician, who reads only their own. */
   technicians?: TechnicianRating[];
 }
 
@@ -362,11 +362,7 @@ export async function runEscalations(): Promise<EscalationRun> {
 /** One technician among the lowest rated, for the ratings by section. */
 export interface LowTechnician { id: number; full_name: string; trade: string; campus: string; average: number; count: number; low: number }
 
-/**
- * Average stars by section and campus over a period, for the administration
- * (R2): the backend's brief, `GET /tickets/feedback/sections/`, taking the
- * period as `/analytics/` does.
- */
+/** Average stars by section and campus over a period, for the admin and manager (R2); the period is taken as `/analytics/` takes it. */
 export interface SectionRatings {
   /** "July to September". */
   period_label: string;

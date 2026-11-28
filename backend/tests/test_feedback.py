@@ -159,3 +159,118 @@ def test_the_figures_ignore_a_star_however_it_is_written(
     for rating in ("abc", "2", "9"):
         response = api.get(reverse(SUMMARY), {"days": 30, "rating": rating})
         assert response.status_code == 200 and response.json()["count"] == 2
+
+
+def test_several_stars_narrow_the_list_together(api, manager, requester, nrb, electrical, priorities):
+    for stars in (1, 2, 4, 5):
+        _rated(requester, nrb, electrical, stars)
+    api.force_authenticate(manager)
+
+    rows = api.get(reverse(LIST), {"days": 30, "rating": "1,2"}).json()["results"]
+
+    assert sorted(r["rating"] for r in rows) == [1, 2]
+    assert api.get(reverse(LIST), {"rating": "1,7"}).status_code == 400
+
+
+def _resolved(requester, campus, trade, days_ago, assigned_to=None):
+    ticket = factories.make_ticket(requester, campus, trade, assigned_to=assigned_to, status="resolved")
+    Ticket.objects.filter(pk=ticket.pk).update(resolved_at=timezone.now() - timedelta(days=days_ago, hours=1))
+    return ticket
+
+
+def test_the_summary_says_how_much_resolved_work_was_rated_and_what_still_waits(
+    api, nrb_hos, requester, nrb, electrical, nrb_electrician, priorities
+):
+    rated = _resolved(requester, nrb, electrical, 3, nrb_electrician)
+    factories.rate_ticket(rated, 4)
+    _resolved(requester, nrb, electrical, 9, nrb_electrician)
+    _resolved(requester, nrb, electrical, 2, nrb_electrician)
+    api.force_authenticate(nrb_hos)
+
+    summary = api.get(reverse(SUMMARY), {"days": 30}).json()
+
+    assert summary["rated_pct"] == round(1 / 3 * 100, 1)
+    assert summary["waiting"] == {"count": 2, "oldest_days": 9}
+
+
+def test_the_summary_has_a_row_per_technician_with_their_stars(
+    api, nrb_hos, requester, nrb, electrical, plumbing, nrb_electrician, priorities
+):
+    nrb_electrician.first_name, nrb_electrician.last_name = "Kevin", "Barasa"
+    nrb_electrician.save(update_fields=["first_name", "last_name"])
+    for stars in (5, 4, 2):
+        _rated(requester, nrb, electrical, stars, assigned_to=nrb_electrician)
+    api.force_authenticate(nrb_hos)
+
+    (row,) = api.get(reverse(SUMMARY), {"days": 30}).json()["technicians"]
+
+    assert row == {
+        "id": nrb_electrician.pk, "full_name": "Kevin Barasa", "trade": "Electrical",
+        "count": 3, "average": round(11 / 3, 2), "stars": [0, 1, 0, 1, 1], "low": 1,
+    }
+
+
+def test_a_technician_reads_no_one_elses_row(api, requester, nrb, electrical, nrb_electrician, priorities):
+    _rated(requester, nrb, electrical, 5, assigned_to=nrb_electrician)
+    api.force_authenticate(nrb_electrician)
+    assert "technicians" not in api.get(reverse(SUMMARY), {"days": 30}).json()
+
+
+# ─── By section and campus ──────────────────────────────────────────────────
+
+SECTIONS = "ticket-feedback-sections"
+
+
+def test_ratings_by_section_are_for_the_admin_and_manager_only(api, nrb_hos, nrb_hod, nrb_electrician, requester, manager, admin_user):
+    for user in (nrb_hos, nrb_hod, nrb_electrician, requester):
+        api.force_authenticate(user)
+        assert api.get(reverse(SECTIONS)).status_code == 403
+    for user in (manager, admin_user):
+        api.force_authenticate(user)
+        assert api.get(reverse(SECTIONS)).status_code == 200
+
+
+def test_ratings_by_section_average_each_trade_at_each_campus(
+    api, manager, requester, msa_requester, nrb, msa, electrical, plumbing, nrb_electrician, priorities
+):
+    for stars in (5, 4):
+        _rated(requester, nrb, electrical, stars, assigned_to=nrb_electrician)
+    _rated(msa_requester, msa, electrical, 2)
+    _rated(requester, nrb, plumbing, 5)
+    _resolved(msa_requester, msa, plumbing, 1)
+    api.force_authenticate(manager)
+
+    data = api.get(reverse(SECTIONS), {"days": 30}).json()
+
+    assert [c["name"] for c in data["campuses"]] == ["Mombasa", "Nairobi"]
+    rows = {r["trade"]["name"]: r for r in data["rows"]}
+    assert rows["Electrical"]["cells"] == [2.0, 4.5]
+    assert rows["Electrical"]["average"] == round(11 / 3, 2)
+    assert rows["Plumbing"]["cells"] == [None, 5.0]
+    assert (data["count"], data["average"]) == (4, 4.0)
+    assert data["best"] == {"trade": "Plumbing", "average": 5.0}
+    assert data["worst"] == {"trade": "Electrical", "campus": "Mombasa", "average": 2.0, "count": 1}
+    assert data["waiting"] == {"count": 1, "campuses": 1}
+    assert data["low_technicians"] == []
+
+
+def test_a_technician_under_the_line_is_named(api, manager, requester, nrb, electrical, nrb_electrician, priorities):
+    for stars in (3, 2):
+        _rated(requester, nrb, electrical, stars, assigned_to=nrb_electrician)
+    api.force_authenticate(manager)
+
+    (low,) = api.get(reverse(SECTIONS), {"days": 30}).json()["low_technicians"]
+
+    assert (low["id"], low["average"], low["count"], low["low"]) == (nrb_electrician.pk, 2.5, 2, 1)
+    assert (low["trade"], low["campus"]) == ("Electrical", "Nairobi")
+
+
+def test_the_period_is_named_by_its_months(db):
+    from datetime import datetime
+
+    from apps.analytics.sections import period_label
+
+    tz = metrics.REPORT_TZ
+    window = {"from": datetime(2026, 7, 1, tzinfo=tz), "to": datetime(2026, 9, 30, 23, tzinfo=tz)}
+    assert period_label(window) == "July to September"
+    assert period_label({"from": window["from"], "to": datetime(2026, 7, 20, tzinfo=tz)}) == "July"

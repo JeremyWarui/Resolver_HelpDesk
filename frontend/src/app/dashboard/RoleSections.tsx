@@ -67,7 +67,7 @@ const dashboardPage = (covers: string): OwnHeader => ({ page: <Dashboard />, sub
 /** The Reports page of the admin, manager, HOD and HOS, its period and downloads in the header. */
 const reportsPage = (covers: string): OwnHeader => ({ page: <ReportsPage />, subtitle: <ReportsLine where={covers} />, actions: <ReportsActions /> });
 
-/** Ratings by section and campus, the administration's, under the admin's Reports. */
+/** Ratings by section and campus, the administration's: under the admin's Reports, and the manager's Feedback. */
 const sectionRatings = (): OwnHeader => ({ page: <SectionRatingsPage />, title: 'Ratings by section', subtitle: <SectionRatingsLine /> });
 
 /** The Ratings page under a role's Feedback item, saying what it covers. */
@@ -114,7 +114,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     technicians: <TechniciansPage manage={false} />,
     facilities: <FacilitiesPage manage={false} />,
     campuses: <CampusesPage manage={false} />,
-    feedback: ratings(ctx.where),
+    feedback: sectionRatings(),
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
     myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
     card: cardPage(ctx, 'My Requests'),
