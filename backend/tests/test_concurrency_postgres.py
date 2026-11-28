@@ -326,3 +326,37 @@ def test_a_notification_that_breaks_its_query_does_not_undo_the_ticket(
 
     stored = Ticket.objects.get(pk=nrb_electrical_ticket.pk)
     assert (stored.status, stored.assigned_to_id) == ("in_progress", nrb_electrician.pk)
+
+
+def test_a_cancel_and_an_assignment_at_once_leave_one_of_them(
+    requester, nrb_hos, nrb_electrician, nrb_electrical_ticket
+):
+    """The requester withdraws the job as the HOS hands it out: one wins, never both."""
+    pk = nrb_electrical_ticket.pk
+    cancel, assign = at_once(
+        lambda: client_for(requester).post(reverse("ticket-cancel", args=[pk]), {}, format="json").status_code,
+        lambda: client_for(nrb_hos).post(
+            reverse("ticket-assign", args=[pk]), {"assigned_to": nrb_electrician.pk}, format="json"
+        ).status_code,
+    )
+
+    ticket = Ticket.objects.get(pk=pk)
+    assert sorted([cancel["value"], assign["value"]]) in ([200, 400], [200, 409])
+    assert (ticket.status, ticket.assigned_to_id) in (("cancelled", None), ("assigned", nrb_electrician.pk))
+
+
+def test_two_additions_to_one_card_at_once_take_different_numbers(
+    api, requester, electrical, somewhere, priorities
+):
+    item = factories.make_service_item(electrical)
+    job = {"service_item": item.pk, "location": somewhere}
+    api.force_authenticate(requester)
+    card_no = api.post(reverse("job-card-create"), {"jobs": [job]}, format="json").json()["card_no"]
+
+    def add():
+        return client_for(requester).post(reverse("job-card-jobs", args=[card_no]), {"jobs": [job]}, format="json").json()
+
+    first, second = at_once(add, add)
+
+    numbers = {first["value"]["jobs"][0]["ticket_no"], second["value"]["jobs"][0]["ticket_no"]}
+    assert numbers == {f"{card_no}/2", f"{card_no}/3"}

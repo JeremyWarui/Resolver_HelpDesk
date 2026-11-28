@@ -105,12 +105,14 @@ def test_each_job_reaches_only_its_own_trade(
     assert listed == electrical_nos
 
 
-def test_supervisors_hear_of_every_job(api, requester, three_jobs, nrb_hos, nrb_hod, priorities):
-    """Each job waits to be assigned on its own, so each is announced. The requester filed it, so is not told."""
+def test_supervisors_hear_of_every_job_in_one_message_for_the_card(api, requester, three_jobs, nrb_hos, nrb_hod, priorities):
+    """One message per card, listing each job. The requester filed it, so is not told."""
     api.force_authenticate(requester)
-    _raise(api, three_jobs)
+    body = _raise(api, three_jobs).json()
     for supervisor in (nrb_hos, nrb_hod):
-        assert Notification.objects.filter(user=supervisor, event_type="ticket_created").count() == 3
+        (message,) = Notification.objects.filter(user=supervisor, event_type="ticket_created")
+        assert [j["id"] for j in message.jobs] == [j["id"] for j in body["jobs"]]
+        assert message.title == f"3 new jobs on {body['card_no']}"
     assert not Notification.objects.filter(user=requester).exists()
 
 
@@ -211,7 +213,8 @@ def test_jobs_added_to_a_card_number_on_after_its_last(api, requester, three_job
     added = Ticket.objects.get(pk=body["jobs"][0]["id"])
     assert added.job_card_id == card["id"]
     assert added.contact_phone == "+254712345678"
-    assert Notification.objects.filter(user=nrb_hos, ticket=added, event_type="ticket_created").exists()
+    (message,) = Notification.objects.filter(user=nrb_hos, event_type="ticket_created")
+    assert added.pk in [j["id"] for j in message.jobs]
 
 
 def test_only_whoever_sent_the_card_adds_to_it(api, requester, three_jobs, tap, hostel, nrb, priorities):

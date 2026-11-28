@@ -243,6 +243,7 @@ class TicketLog(models.Model):
         ("reopened", "Reopened"),
         ("rated", "Rated"),
         ("cancelled", "Cancelled"),
+        ("unassigned", "Assignment undone"),
     ]
 
     ticket = models.ForeignKey(
@@ -320,6 +321,34 @@ class EscalationRun(models.Model):
     class Meta:
         app_label = "tickets"
         ordering = ["-started_at", "-id"]
+
+
+class BulkAssignment(models.Model):
+    """One bulk assign, kept while it can be undone: who did it, and each job as it was before.
+
+    `before` is a list of {ticket, assigned_to, status, priority,
+    response_due_at, resolution_due_at}, one per job the action changed. The
+    token is the undo's key and the batch of the messages it held back.
+    """
+
+    token = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="+",
+    )
+    assignee = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="+",
+    )
+    before = models.JSONField(default=list)
+    created_at = models.DateTimeField(auto_now_add=True)
+    undo_until = models.DateTimeField()
+    undone_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        app_label = "tickets"
 
 
 class TicketComment(models.Model):

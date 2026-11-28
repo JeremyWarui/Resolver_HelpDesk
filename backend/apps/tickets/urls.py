@@ -13,6 +13,8 @@ from apps.tickets.views import (
     EscalationRunView,
     EscalationStatusView,
     JobCardCreateView,
+    TicketBulkAssignView,
+    TicketBulkUndoView,
     JobCardJobsView,
     TicketCancelView,
     TicketEscalateView,
@@ -38,6 +40,8 @@ urlpatterns = [
     path("job-cards/", JobCardCreateView.as_view(), name="job-card-create"),
     path("job-cards/<str:card_no>/jobs/", JobCardJobsView.as_view(), name="job-card-jobs"),
     path("tickets/", TicketListView.as_view(), name="ticket-list"),
+    path("tickets/bulk-assign/", TicketBulkAssignView.as_view(), name="ticket-bulk-assign"),
+    path("tickets/bulk-assign/undo/", TicketBulkUndoView.as_view(), name="ticket-bulk-undo"),
     path(
         "tickets/filter-options/",
         TicketFilterOptionsView.as_view(),

@@ -4,8 +4,9 @@ import {
 } from './helpers';
 
 // The bulk bar is the one place to act on many jobs: tick a job card's header
-// and its jobs go to one technician together. Each job is still its own
-// ticket, so one that someone else took first is left alone and said so.
+// and its jobs go to one technician together, with an Undo while its window
+// is open. Each job is still its own ticket, so one that someone else took
+// first is left alone and said so.
 
 test.describe.configure({ mode: 'serial' });
 
@@ -23,14 +24,32 @@ test('ticking a job card’s header assigns every job on it to one technician', 
   await header.getByRole('checkbox', { name: `Select all on ${card.card_no}` }).click();
   await expect(page.getByRole('toolbar', { name: 'Bulk actions' })).toContainText('3 selected');
 
-  expect(await assignTicked(page, /Esther Wairimu/), 'every job must be accepted').toEqual([200, 200, 200]);
+  expect(await assignTicked(page, /Esther Wairimu/), 'every job must be accepted').toEqual([true, true, true]);
   const toast = page.getByRole('status').filter({ hasText: 'assigned to Esther Wairimu' });
   await expect(toast).toContainText('3 jobs assigned to Esther Wairimu');
-  // No bulk endpoint yet, so nothing to undo: the button would promise what the API cannot do.
-  await expect(toast.getByRole('button', { name: 'Undo' })).toHaveCount(0);
 
   for (const job of card.jobs) {
     await expect(jobRows(page).filter({ hasText: job.ticket_no })).toContainText('Esther Wairimu', { timeout: 20_000 });
+  }
+});
+
+test('Undo puts every job on the card back as it was', async ({ page, request }) => {
+  const suffix = uniqueSuffix();
+  const card = await raiseCard(request, PLUMBING, [`Room ${suffix}-1`, `Room ${suffix}-2`]);
+
+  await login(page, USERS.hos);
+  await openSearched(page, '/hos/tickets', card.card_no);
+  await page.getByRole('checkbox', { name: `Select all on ${card.card_no}` }).click();
+  expect(await assignTicked(page, /Esther Wairimu/)).toEqual([true, true]);
+
+  const undone = page.waitForResponse((r) => r.url().endsWith('/tickets/bulk-assign/undo/'));
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+  expect((await undone).status()).toBe(200);
+
+  const hos = await authHeaders(request, USERS.hos);
+  for (const job of card.jobs) {
+    const now = await (await request.get(`${API}/tickets/${job.id}/`, { headers: hos })).json();
+    expect([now.status, now.assigned_to]).toEqual(['open', null]);
   }
 });
 
@@ -52,12 +71,12 @@ test('a job someone else took since the list loaded is left alone, and can be as
   const taken = await request.post(`${API}/tickets/${second.id}/assign/`, { headers: hos, data: { assigned_to: other.id } });
   expect(taken.status()).toBe(200);
 
-  expect(await assignTicked(page, /Anthony Gitau/), 'the guard skips the taken job before asking').toEqual([200]);
+  expect((await assignTicked(page, /Anthony Gitau/)).sort(), 'the server leaves the taken job alone').toEqual([false, true]);
   const toast = page.getByRole('status').filter({ hasText: 'assigned to Anthony Gitau' });
   await expect(toast).toContainText('1 of 2 jobs assigned to Anthony Gitau');
-  await expect(toast).toContainText(`/2 was not changed. ${other.full_name} took it`);
+  await expect(toast).toContainText(`/2 was not changed. ${other.full_name} has it now.`);
 
-  const anyway = page.waitForResponse((r) => r.url().includes(`/tickets/${second.id}/assign/`) && r.request().method() === 'POST');
+  const anyway = page.waitForResponse((r) => r.url().endsWith('/tickets/bulk-assign/') && r.request().method() === 'POST');
   await toast.getByRole('button', { name: 'Assign to Anthony anyway' }).click();
   expect((await anyway).status()).toBe(200);
   await expect(page.getByRole('status').filter({ hasText: '1 job assigned to Anthony Gitau' })).toBeVisible();

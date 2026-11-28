@@ -39,6 +39,22 @@ class Notification(models.Model):
         related_name="+",
     )
     note = models.TextField(blank=True)
+    # Where a status change moved the job: it picks the message's icon.
+    to_status = models.CharField(max_length=16, blank=True)
+    # The card the jobs are on, and a line per job the message covers: one
+    # message per card per update gathers its jobs here.
+    job_card = models.ForeignKey(
+        "tickets.JobCard",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    jobs = models.JSONField(default=list, blank=True)
+    # A message from an action that can still be undone stays out of the feed
+    # until this passes; undoing the action deletes every row in its batch.
+    held_until = models.DateTimeField(null=True, blank=True)
+    batch = models.UUIDField(null=True, blank=True, db_index=True)
     read = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 

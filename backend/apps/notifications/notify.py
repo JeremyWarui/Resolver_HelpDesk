@@ -2,21 +2,26 @@
 
 A message names who acted and what they did, and carries what they typed,
 when they typed something, to the people it was written for. One action sends
-one message to each recipient, and nobody is told about their own action.
+one message to each recipient, and nobody is told about their own action. A
+job on a job card joins the reader's unread message for that card and update,
+so a card's jobs arrive as one message, not one each.
 
 Every emitter is wrapped in `@_never_fails`: these rows are the courtesy, the
 ticket is the work. The frontend polls `/notifications/`; nothing is pushed.
 """
 
+import contextvars
 import functools
 import logging
+from contextlib import contextmanager
 
 from django.db import transaction
+from django.utils import timezone
 
 from apps.accounts.identity import display_name
 from apps.accounts.scope import post_holder
 from apps.notifications.models import Notification
-from apps.tickets.constants import REQUESTER_COMMENT_STATUSES
+from apps.tickets.constants import CANCELLED, REQUESTER_COMMENT_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +81,77 @@ def _clip(text: str, limit: int) -> str:
     return f"{cut}…"
 
 
+_HOLD = contextvars.ContextVar("notify_hold", default=None)
+
+
+@contextmanager
+def held(batch, until):
+    """Hold every message written inside until `until`, as `batch`, so the action can still be undone."""
+    token = _HOLD.set((batch, until))
+    try:
+        yield
+    finally:
+        _HOLD.reset(token)
+
+
+def discard_held(batch) -> None:
+    """Delete the messages an undone action held back; nobody has seen them."""
+    Notification.objects.filter(batch=batch).delete()
+
+
+def _job_line(ticket, actor, note) -> dict:
+    """One job as a card's message lists it: "/1 Leaking tap, Room 12", and what was written."""
+    card_no = ticket.job_card.card_no
+    return {
+        "id": ticket.pk,
+        "no": ticket.ticket_no[len(card_no):],
+        "item": _service(ticket),
+        "where": ticket.location_detail or getattr(ticket.facility, "name", ""),
+        "note": (note or "").strip(),
+        "by": _name(actor, ""),
+    }
+
+
+def _card_text(event_type, to_status, jobs, card, to_requester) -> tuple[str, str]:
+    """The title and body of a message covering several jobs on one card."""
+    n, no = len(jobs), card.card_no
+    by = ", ".join(dict.fromkeys(j["by"] for j in jobs if j["by"]))
+    if event_type == "ticket_created":
+        return f"{n} new jobs on {no}", f"{by} reported them"
+    if event_type == "ticket_assigned":
+        if to_requester:
+            every = n >= card.jobs.exclude(status=CANCELLED).count()
+            return f"{'All ' if every else ''}{n} jobs have a technician", f"Assigned by {by} · {no}"
+        return f"{by} assigned you {n} jobs on {no}", no
+    if event_type == "ticket_resolved":
+        if to_requester:
+            return f"{n} jobs on {no} are resolved", "Ready for you to rate. Rating a job closes it."
+        return f"{n} jobs on {no} resolved", f"By {by}"
+    if to_status == "pending":
+        return f"{n} jobs on hold", f"{by} · {no}"
+    return f"Work started on {n} jobs", f"{by} · {no}"
+
+
+def _merge_into(uid, event_type, to_status, ticket, actor, note) -> bool:
+    """Add this job to the reader's unread message for its card and update, if there is one."""
+    card = ticket.job_card
+    hold = _HOLD.get()
+    open_rows = Notification.objects.filter(
+        user_id=uid, read=False, job_card=card, event_type=event_type, to_status=to_status
+    )
+    open_rows = open_rows.filter(batch=hold[0]) if hold else open_rows.filter(batch__isnull=True)
+    existing = open_rows.order_by("-created_at", "-pk").first()
+    if existing is None:
+        return False
+    jobs = [j for j in existing.jobs if j["id"] != ticket.pk] + [_job_line(ticket, actor, note)]
+    title, body = _card_text(event_type, to_status, jobs, card, uid == card.raised_by_id)
+    Notification.objects.filter(pk=existing.pk).update(
+        jobs=jobs, title=_clip(title, 128), body=_clip(body, 256), note="",
+        actor=actor, created_at=timezone.now(),
+    )
+    return True
+
+
 def _notify_users(
     user_ids,
     event_type: str,
@@ -84,14 +160,23 @@ def _notify_users(
     ticket=None,
     actor=None,
     note: str = "",
+    to_status: str = "",
+    merge: bool = False,
 ) -> None:
-    """Write one message per recipient, never to the actor, in one insert."""
+    """Write one message per recipient, never to the actor.
+
+    A job on a card with `merge` joins the reader's unread message for that
+    card and update instead of arriving on its own. Inside `held`, every
+    message waits out the undo window.
+    """
     actor_id = getattr(actor, "pk", None)
     recipients = {uid for uid in user_ids if uid and uid != actor_id}
-    if not recipients:
-        return
-    Notification.objects.bulk_create(
-        Notification(
+    card = ticket.job_card if ticket is not None and ticket.job_card_id else None
+    hold = _HOLD.get()
+    for uid in recipients:
+        if card and merge and _merge_into(uid, event_type, to_status, ticket, actor, note):
+            continue
+        Notification.objects.create(
             user_id=uid,
             event_type=event_type,
             title=_clip(title, 128),
@@ -99,9 +184,12 @@ def _notify_users(
             ticket=ticket,
             actor=actor,
             note=(note or "").strip(),
+            to_status=to_status,
+            job_card=card,
+            jobs=[_job_line(ticket, actor, note)] if card else [],
+            batch=hold[0] if hold else None,
+            held_until=hold[1] if hold else None,
         )
-        for uid in recipients
-    )
 
 
 @_never_fails
@@ -118,6 +206,7 @@ def emit_ticket_created(ticket, actor=None) -> None:
         + f" · #{ticket.ticket_no}",
         ticket,
         actor=raiser,
+        merge=True,
     )
 
 
@@ -139,19 +228,21 @@ def emit_ticket_assigned(ticket, actor, previous_assignee=None, note="", claimed
         and previous_assignee.pk == assignee.pk
     )
 
-    messages = []  # (user_id, title, body, note), first one per person wins
+    # (user_id, title, body, note, merge), first one per person wins. A job
+    # handed to someone joins their message for the card; one taken away does not.
+    messages = []
     if assignee is not None and not (same_hands and not note):
         if same_hands:
             title = f"{_name(actor)} sent you a note on {service}"
         else:
             verb = "reassigned" if previous_assignee is not None else "assigned"
             title = f"{_name(actor)} {verb} you {service}"
-        messages.append((assignee.pk, title, no, note))
+        messages.append((assignee.pk, title, no, note, not same_hands))
     if not same_hands:
         if previous_assignee is not None:
             messages.append(
                 (previous_assignee.pk, f"{service} was reassigned",
-                 f"{assignee_name} has it now · {no}", "")
+                 f"{assignee_name} has it now · {no}", "", False)
             )
         if claimed:
             title = f"{assignee_name} has started on your request"
@@ -159,14 +250,14 @@ def emit_ticket_assigned(ticket, actor, previous_assignee=None, note="", claimed
             title = f"{assignee_name} is now handling your request"
         else:
             title = f"{assignee_name} will handle your request"
-        messages.append((ticket.raised_by_id, title, f"{service} · {no}", ""))
+        messages.append((ticket.raised_by_id, title, f"{service} · {no}", "", True))
 
     told = set()
-    for uid, title, body, text in messages:
+    for uid, title, body, text, merge in messages:
         if uid in told:
             continue
         told.add(uid)
-        _notify_users([uid], "ticket_assigned", title, body, ticket, actor=actor, note=text)
+        _notify_users([uid], "ticket_assigned", title, body, ticket, actor=actor, note=text, merge=merge)
 
 
 @_never_fails
@@ -199,6 +290,8 @@ def emit_ticket_status_changed(
             ticket,
             actor=actor,
             note=note,
+            to_status="in_progress",
+            merge=True,
         )
     elif status == "pending":
         changed = old_status == "pending"
@@ -210,6 +303,8 @@ def emit_ticket_status_changed(
             ticket,
             actor=actor,
             note=note,
+            to_status="pending",
+            merge=not changed,
         )
     elif status == "open":
         _notify_users(
@@ -220,6 +315,7 @@ def emit_ticket_status_changed(
             ticket,
             actor=actor,
             note=note,
+            to_status="open",
         )
     elif status == "closed":
         _notify_users(
@@ -230,6 +326,7 @@ def emit_ticket_status_changed(
             ticket,
             actor=actor,
             note=note,
+            to_status="closed",
         )
 
 
@@ -244,6 +341,7 @@ def emit_ticket_cancelled(ticket, actor, note="") -> None:
         ticket,
         actor=actor,
         note=note,
+        to_status=CANCELLED,
     )
 
 
@@ -254,11 +352,11 @@ def emit_ticket_resolved(ticket, actor, note="") -> None:
     no = f"#{ticket.ticket_no}"
     _notify_users(
         [ticket.raised_by_id], "ticket_resolved", title,
-        f"Rate the fix to close it · {no}", ticket, actor=actor, note=note,
+        f"Rate the fix to close it · {no}", ticket, actor=actor, note=note, merge=True,
     )
     _notify_users(
         [uid for uid in _hos_ids(ticket) if uid != ticket.raised_by_id],
-        "ticket_resolved", title, no, ticket, actor=actor, note=note,
+        "ticket_resolved", title, no, ticket, actor=actor, note=note, merge=True,
     )
 
 

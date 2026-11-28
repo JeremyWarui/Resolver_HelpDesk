@@ -10,7 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
-from apps.accounts.models import TechnicianTrade
+from apps.tickets.lifecycle import can_take
 from apps.org.models import ServiceItem
 from apps.tickets.phone import (
     CONTACT_PHONE_HELP,
@@ -368,13 +368,7 @@ class TicketAssignSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         """Refuse an assignee who does not work this ticket's (campus, trade) pair."""
-        ticket = self.context["ticket"]
-        if not TechnicianTrade.objects.filter(
-            campus=ticket.requester_campus,
-            trade=ticket.trade,
-            user=attrs["assigned_to"],
-            user__is_active=True,
-        ).exists():
+        if not can_take(attrs["assigned_to"], self.context["ticket"]):
             raise serializers.ValidationError(
                 {
                     "assigned_to": "User is not a technician for this ticket's "
@@ -382,6 +376,35 @@ class TicketAssignSerializer(serializers.Serializer):
                 }
             )
         return attrs
+
+
+class SeenJobSerializer(serializers.Serializer):
+    """A job as the table showed it: which one, and who held it then."""
+
+    id = serializers.IntegerField()
+    holder = serializers.IntegerField(required=False, allow_null=True, default=None)
+
+
+# One page of the table, and then some.
+MAX_BULK_JOBS = 100
+
+
+class BulkAssignSerializer(serializers.Serializer):
+    """Several jobs to one technician. Whether each may go is `bulk`'s call, job by job."""
+
+    jobs = SeenJobSerializer(many=True)
+    assigned_to = serializers.PrimaryKeyRelatedField(queryset=User.objects.filter(is_active=True))
+    priority = serializers.PrimaryKeyRelatedField(queryset=Priority.objects.all(), required=False)
+    note = serializers.CharField(required=False, allow_blank=True, default="", trim_whitespace=True)
+    # Assign even a job someone else took since it was shown.
+    force = serializers.BooleanField(required=False, default=False)
+
+    def validate_jobs(self, jobs):
+        if not 1 <= len(jobs) <= MAX_BULK_JOBS:
+            raise serializers.ValidationError(f"From 1 to {MAX_BULK_JOBS} jobs at a time.")
+        if len({j["id"] for j in jobs}) != len(jobs):
+            raise serializers.ValidationError("A job is named twice.")
+        return jobs
 
 
 class TicketCommentSerializer(serializers.ModelSerializer):

@@ -302,6 +302,18 @@ def rate_ticket(ticket, actor, rating, comment=""):
     return ticket
 
 
+def can_take(technician, ticket) -> bool:
+    """Whether `technician` can still sign in and works this ticket's (campus, trade) pair."""
+    from apps.accounts.models import TechnicianTrade
+
+    return TechnicianTrade.objects.filter(
+        campus_id=ticket.requester_campus_id,
+        trade_id=ticket.trade_id,
+        user=technician,
+        user__is_active=True,
+    ).exists()
+
+
 @transaction.atomic
 def assign_ticket(ticket, assignee, actor, priority=None, note=""):
     """Hand a ticket to `technician`, optionally setting its real priority.

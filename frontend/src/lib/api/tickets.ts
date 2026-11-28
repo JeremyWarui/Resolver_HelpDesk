@@ -1,6 +1,7 @@
 import apiClient, { fetchAll, type Page } from './client';
 import type {
   AssignedUser,
+  BulkResult,
   EscalationMove,
   EscalationRun,
   EscalationStatus,
@@ -104,12 +105,19 @@ export async function assignTicket(
   return data;
 }
 
-/**
- * Undoes a bulk assign while its window is open.
- *
- * The backend's brief: the endpoint arrives with bulk assign in phase 6, and
- * until then no result carries a token, so nothing calls this.
- */
+/** Several jobs to one technician; `holder` is who had each when the table showed it. */
+export async function bulkAssign(payload: {
+  jobs: { id: number; holder: number | null }[];
+  assigned_to: number;
+  priority?: number;
+  note?: string;
+  force?: boolean;
+}): Promise<BulkResult> {
+  const { data } = await apiClient.post<BulkResult>('/tickets/bulk-assign/', payload);
+  return data;
+}
+
+/** Puts back every job a bulk assign moved, while its window is open. All or nothing. */
 export async function undoBulkAssign(token: string): Promise<void> {
   await apiClient.post('/tickets/bulk-assign/undo/', { token });
 }

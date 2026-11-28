@@ -61,7 +61,7 @@ test('the HOS is offered the carpenters and not the plumber, and assigns one', a
   await page.keyboard.press('Escape');
 
   // Priority is the HOS's call, never the requester's: it opened at Low.
-  expect(await assignTicked(page, /Anthony/, 'Medium'), 'assignment must be accepted').toEqual([200]);
+  expect(await assignTicked(page, /Anthony/, 'Medium'), 'assignment must be accepted').toEqual([true]);
 });
 
 test('the plumber cannot see it, and is refused it by id', async ({ page }) => {

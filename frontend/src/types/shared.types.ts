@@ -63,13 +63,13 @@ export interface AppNotification {
   note: string;
   read: boolean;
   created_at: string;
-  /** Where a status change moved the job, which picks the card's icon: the backend's brief, absent until it serves it. */
-  to_status?: Ticket['status'] | null;
-  /** The job card one message covers, with a line per job on it: the backend's brief, one message per card per update. */
-  card_no?: string | null;
-  jobs?: NotificationJob[];
-  /** How many of its jobs still wait for the reader's rating; none when nothing does. The backend's brief. */
-  to_rate?: number;
+  /** Where a status change moved the job, which picks the card's icon. */
+  to_status: Ticket['status'] | null;
+  /** The job card the message is about, and a line per job when it covers more than one. */
+  card_no: string | null;
+  jobs: NotificationJob[];
+  /** How many of a resolved message's jobs still wait for the reader's rating. */
+  to_rate: number;
 }
 
 /** One job a card's message is about: "/1 Leaking tap, Room 12 · “Replaced the washer.”" */

@@ -25,7 +25,7 @@ test('the HOS assigns it to a technician and sets the priority', async ({ page }
   await login(page, USERS.hos);
   await openSearched(page, '/hos/tickets', ticketNo);
   await tickJob(page, ticketNo);
-  expect(await assignTicked(page, /Esther/, 'High'), 'assignment must be accepted').toEqual([200]);
+  expect(await assignTicked(page, /Esther/, 'High'), 'assignment must be accepted').toEqual([true]);
   await expect(page.getByRole('status').filter({ hasText: '1 job assigned to Esther' })).toBeVisible();
 });
 

@@ -429,3 +429,115 @@ def test_mark_all_read_with_a_bound_that_is_not_an_id_is_a_400(api, requester, u
 
     assert response.status_code == 400
     assert Notification.objects.get(pk=note.pk).read is False
+
+
+# ─── One message per job card per update ────────────────────────────────────
+
+
+@pytest.fixture
+def card_jobs(api, requester, nrb, electrical, somewhere, priorities):
+    """Three jobs on one card, raised through the API."""
+    item = factories.make_service_item(electrical, "Lighting fault")
+    api.force_authenticate(requester)
+    body = api.post(
+        reverse("job-card-create"),
+        {"jobs": [{"service_item": item.pk, "location": {**somewhere, "detail": f"Room {n}"}} for n in (1, 2, 3)]},
+        format="json",
+    ).json()
+    from apps.tickets.models import Ticket
+
+    return body["card_no"], [Ticket.objects.get(pk=j["id"]) for j in body["jobs"]]
+
+
+def _resolve(ticket, technician, note):
+    from apps.tickets.lifecycle import transition_status
+
+    ticket.assigned_to = technician
+    ticket.save(update_fields=["assigned_to"])
+    for status in ("assigned", "in_progress"):
+        transition_status(ticket, status, technician, notify=False)
+    transition_status(ticket, "resolved", technician, reason=note)
+
+
+def _feed(api, user):
+    api.force_authenticate(user)
+    return api.get(reverse("notifications-list")).json()["results"]
+
+
+def test_jobs_resolved_on_one_card_arrive_as_one_message(api, requester, nrb_electrician, card_jobs):
+    card_no, jobs = card_jobs
+    _resolve(jobs[0], nrb_electrician, "Replaced the bulb holder.")
+    _resolve(jobs[2], nrb_electrician, "Socket rewired.")
+
+    (message,) = [n for n in _feed(api, requester) if n["event_type"] == "ticket_resolved"]
+
+    assert message["card_no"] == card_no
+    assert message["title"] == f"2 jobs on {card_no} are resolved"
+    assert message["jobs"] == [
+        {"no": "/1", "item": "Lighting fault", "where": "Room 1", "note": "Replaced the bulb holder."},
+        {"no": "/3", "item": "Lighting fault", "where": "Room 3", "note": "Socket rewired."},
+    ]
+    assert message["to_rate"] == 2
+
+
+def test_rating_a_job_takes_it_off_what_the_message_waits_for(api, requester, nrb_electrician, card_jobs):
+    _, jobs = card_jobs
+    for job in jobs[:2]:
+        _resolve(job, nrb_electrician, "Done.")
+    api.post(reverse("ticket-feedback", args=[jobs[0].pk]), {"rating": 5}, format="json")
+
+    (message,) = [n for n in _feed(api, requester) if n["event_type"] == "ticket_resolved"]
+
+    assert message["to_rate"] == 1
+
+
+def test_a_message_already_read_takes_no_more_jobs(api, requester, nrb_electrician, card_jobs):
+    _, jobs = card_jobs
+    _resolve(jobs[0], nrb_electrician, "Done.")
+    Notification.objects.filter(user=requester).update(read=True)
+    _resolve(jobs[1], nrb_electrician, "Done too.")
+
+    resolved = [n for n in _feed(api, requester) if n["event_type"] == "ticket_resolved"]
+
+    assert len(resolved) == 2
+    assert resolved[0]["jobs"] == [] and resolved[0]["ticket_id"] == jobs[1].pk
+
+
+def test_a_single_job_on_a_card_says_its_card_and_where_it_moved(api, requester, nrb_electrician, card_jobs):
+    from apps.tickets.lifecycle import transition_status
+
+    card_no, jobs = card_jobs
+    job = jobs[0]
+    job.assigned_to = nrb_electrician
+    job.save(update_fields=["assigned_to"])
+    transition_status(job, "assigned", nrb_electrician, notify=False)
+    transition_status(job, "in_progress", nrb_electrician)
+
+    (started,) = [n for n in _feed(api, requester) if n["event_type"] == "ticket_status_changed"]
+
+    assert (started["card_no"], started["to_status"], started["jobs"]) == (card_no, "in_progress", [])
+    assert started["to_rate"] == 0
+
+
+def test_a_ticket_raised_alone_carries_no_card(api, requester, nrb_hos, nrb_electrician, nrb_electrical_ticket):
+    api.force_authenticate(nrb_hos)
+    api.post(reverse("ticket-assign", args=[nrb_electrical_ticket.pk]), {"assigned_to": nrb_electrician.pk}, format="json")
+
+    (message,) = _feed(api, requester)
+
+    assert (message["card_no"], message["jobs"], message["to_status"]) == (None, [], None)
+
+
+def test_a_held_message_stays_out_of_the_feed_and_the_count_until_its_time(api, requester):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    Notification.objects.create(user=requester, event_type="ticket_assigned", title="Held", body="", held_until=timezone.now() + timedelta(minutes=1))
+    Notification.objects.create(user=requester, event_type="ticket_assigned", title="Shown", body="")
+    api.force_authenticate(requester)
+
+    feed = api.get(reverse("notifications-list")).json()
+
+    assert [n["title"] for n in feed["results"]] == ["Shown"]
+    assert feed["unread_count"] == 1

@@ -22,8 +22,9 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 from django.utils import timezone
 
-from apps.tickets import escalation
+from apps.tickets import bulk, escalation
 from apps.tickets.models import (
+    BulkAssignment,
     EscalationRun,
     JobCard,
     Ticket,
@@ -32,6 +33,7 @@ from apps.tickets.models import (
     TicketComment,
 )
 from apps.tickets.serializers import (
+    BulkAssignSerializer,
     JobCardCreateSerializer,
     JobsSerializer,
     NoteSerializer,
@@ -218,6 +220,56 @@ class TicketAssignView(APIView):
             },
             status=200,
         )
+
+
+def _supervisor_fetch(request):
+    """Fetch one ticket locked and in a supervisor's scope, or raise; for the bulk actions."""
+    def fetch(pk):
+        return get_ticket_for_request_or_403(
+            request, pk, allow_requester=False, supervisor_only=True, lock=True,
+            qs=Ticket.objects.select_related("assigned_to", "priority", "trade", "requester_campus", "job_card"),
+        )
+    return fetch
+
+
+class TicketBulkAssignView(APIView):
+    """POST /tickets/bulk-assign/: several jobs to one technician, with a result per job.
+
+    Supervisors only. A job someone else took since the table showed it is
+    left alone unless `force`. The answer carries a token that undoes it all
+    for `undo_seconds`, while the messages it sent are held back.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if resolve_role(request) not in TICKET_SUPERVISOR_ROLES:
+            raise PermissionDenied("Only a section head assigns jobs.")
+        serializer = BulkAssignSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        return Response(bulk.bulk_assign(
+            _supervisor_fetch(request), data["jobs"], data["assigned_to"], request.user,
+            priority=data.get("priority"), note=data["note"], force=data["force"],
+        ))
+
+
+class TicketBulkUndoView(APIView):
+    """POST /tickets/bulk-assign/undo/: put back every job a bulk assign moved, while its window is open."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        token = request.data.get("token") if isinstance(request.data, dict) else None
+        try:
+            record = BulkAssignment.objects.get(token=token, actor=request.user)
+        except (BulkAssignment.DoesNotExist, DjangoValidationError, ValueError):
+            return Response({"detail": "Nothing to undo."}, status=status.HTTP_404_NOT_FOUND)
+        try:
+            restored = bulk.undo(record, _supervisor_fetch(request), request.user)
+        except TransitionError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_409_CONFLICT)
+        return Response({"restored": restored})
 
 
 class TicketClaimView(APIView):

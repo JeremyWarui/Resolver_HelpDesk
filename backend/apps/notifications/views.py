@@ -7,8 +7,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from django.utils import timezone
+
 from apps.accounts.identity import display_name
 from apps.notifications.models import Notification
+from apps.tickets.models import Ticket
 
 EVENT_TYPES = {code for code, _ in Notification.EVENT_TYPES}
 
@@ -26,8 +29,28 @@ def _whole_number(params, name, default=None):
     return int(value)
 
 
-def _serialize_notification(n):
-    """One notification row, in the snake_case every other endpoint uses."""
+def _job_ids(n):
+    """The tickets a message is about: each job it lists, or its one ticket."""
+    return [j["id"] for j in n.jobs] or ([n.ticket_id] if n.ticket_id else [])
+
+
+def _waiting_for_rating(user, page):
+    """Of the tickets on these messages, the ones the reader raised that are resolved and unrated."""
+    ids = {pk for n in page if n.event_type == "ticket_resolved" for pk in _job_ids(n)}
+    if not ids:
+        return set()
+    return set(
+        Ticket.objects.filter(pk__in=ids, raised_by=user, status="resolved", rated_at__isnull=True)
+        .values_list("pk", flat=True)
+    )
+
+
+def _serialize_notification(n, to_rate):
+    """One notification row, in the snake_case every other endpoint uses.
+
+    A message about several jobs on one card lists them; `to_rate` counts
+    those of a resolved message still waiting for the reader's rating.
+    """
     return {
         "id": n.pk,
         "event_type": n.event_type,
@@ -39,7 +62,16 @@ def _serialize_notification(n):
         "note": n.note,
         "read": n.read,
         "created_at": n.created_at.isoformat(),
+        "to_status": n.to_status or None,
+        "card_no": n.job_card.card_no if n.job_card else None,
+        "jobs": [{k: j[k] for k in ("no", "item", "where", "note")} for j in n.jobs] if len(n.jobs) > 1 else [],
+        "to_rate": sum(1 for pk in _job_ids(n) if pk in to_rate) if n.event_type == "ticket_resolved" else 0,
     }
+
+
+def visible(user):
+    """The reader's messages, less any an action that can still be undone is holding back."""
+    return Notification.objects.filter(user=user).exclude(held_until__gt=timezone.now())
 
 
 class NotificationListView(APIView):
@@ -57,7 +89,7 @@ class NotificationListView(APIView):
     MAX_LIMIT = 100
 
     def get(self, request):
-        own = Notification.objects.filter(user=request.user)
+        own = visible(request.user)
         params = request.query_params
 
         limit = _whole_number(params, "limit", default=self.FEED_LIMIT)
@@ -88,10 +120,11 @@ class NotificationListView(APIView):
 
         # Newest first by when it happened; the id breaks ties so paging never
         # skips or repeats a row.
-        page = list(rows.select_related("actor").order_by("-created_at", "-pk")[: limit + 1])
+        page = list(rows.select_related("actor", "job_card").order_by("-created_at", "-pk")[: limit + 1])
+        to_rate = _waiting_for_rating(request.user, page[:limit])
         return Response(
             {
-                "results": [_serialize_notification(n) for n in page[:limit]],
+                "results": [_serialize_notification(n, to_rate) for n in page[:limit]],
                 "unread_count": own.filter(read=False).count(),
                 "has_more": len(page) > limit,
             }
@@ -102,7 +135,7 @@ class NotificationMarkReadView(APIView):
     permission_classes = [IsAuthenticated]
 
     def patch(self, request, pk):
-        n = get_object_or_404(Notification, pk=pk, user=request.user)
+        n = get_object_or_404(visible(request.user), pk=pk)
         n.read = True
         n.save(update_fields=["read"])
         return Response(status=204)
@@ -115,7 +148,7 @@ class NotificationMarkAllReadView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        unread = Notification.objects.filter(user=request.user, read=False)
+        unread = visible(request.user).filter(read=False)
         up_to = request.data.get("up_to") if isinstance(request.data, dict) else None
         if up_to is not None:
             if not isinstance(up_to, int) or isinstance(up_to, bool):

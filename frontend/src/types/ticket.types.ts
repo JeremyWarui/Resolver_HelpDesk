@@ -223,7 +223,8 @@ export interface EscalationMove {
 /** One job's outcome in a bulk action. `reason` says why a job was left as it was. */
 export interface BulkJobResult {
   id: number;
-  ticket_no: string;
+  /** Null when the job could not be reached at all. */
+  ticket_no: string | null;
   ok: boolean;
   reason?: string;
   /** Who holds the job now, when someone else took it first. */
@@ -231,16 +232,13 @@ export interface BulkJobResult {
 }
 
 /**
- * What a bulk assign answers: a result per job, in the order asked.
- *
- * `undo_token` comes from the bulk endpoint the backend has yet to build; until
- * then the jobs are assigned one call at a time and there is nothing to undo.
+ * What a bulk assign answers: a result per job, in the order asked. With any
+ * job changed, the token that undoes it all and for how many seconds.
  */
 export interface BulkResult {
   assignee: { id: number; full_name: string };
   jobs: BulkJobResult[];
   undo_token?: string;
-  /** Seconds the undo stays open. */
   undo_seconds?: number;
 }
 

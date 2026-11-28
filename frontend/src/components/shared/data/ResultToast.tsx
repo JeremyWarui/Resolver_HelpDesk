@@ -74,13 +74,13 @@ export function ResultToast({ result, onResult, onDone }: {
         <div key={job.id} className="flex items-center gap-3 rounded-[10px] bg-dark-raised px-3 py-2.5">
           <Info className="size-4 shrink-0 text-dark-danger" aria-hidden />
           <span className="flex-1 text-dark-text">
-            <span className="font-mono text-xs">{shortNo(job.ticket_no)}</span> was not changed. {job.reason}
+            {job.ticket_no ? <span className="font-mono text-xs">{shortNo(job.ticket_no)}</span> : 'A job'} was not changed. {job.reason}
           </span>
           {job.holder && (
             <button
               type="button"
               disabled={busy}
-              onClick={async () => onResult(await assign({ jobs: [{ id: job.id, ticket_no: job.ticket_no, assigned_to: null }], assignee: result.assignee, force: true }))}
+              onClick={async () => onResult(await assign({ jobs: [{ id: job.id, assigned_to: null }], assignee: result.assignee, force: true }))}
               className="shrink-0 font-semibold text-dark-link hover:underline"
             >
               Assign to {first} anyway

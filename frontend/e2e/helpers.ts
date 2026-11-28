@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, type APIRequestContext, type Locator, type Page, type Response } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
 // Accounts created by `backend/manage.py seed`. Every seeded user shares one
 // password — the SEED_DEFAULT_PASSWORD the seed was run with — so the suite
@@ -280,7 +280,8 @@ export async function tickJob(page: Page, ticketNo: string): Promise<Locator> {
 }
 
 /** Assigns the ticked jobs from the bulk bar, at `priority` if given; returns each assign call's status. */
-export async function assignTicked(page: Page, technician: RegExp, priority?: string): Promise<number[]> {
+/** Assigns the ticked jobs from the bulk bar; returns whether each was assigned, in order, as the server answered. */
+export async function assignTicked(page: Page, technician: RegExp, priority?: string): Promise<boolean[]> {
   const bar = page.getByRole('toolbar', { name: 'Bulk actions' });
   await bar.getByRole('combobox', { name: 'Assign to' }).click();
   await page.getByRole('option', { name: technician }).click();
@@ -288,16 +289,12 @@ export async function assignTicked(page: Page, technician: RegExp, priority?: st
     await bar.getByRole('combobox', { name: 'Priority' }).click();
     await page.getByRole('option', { name: priority, exact: true }).click();
   }
-  // Every answer counted, not the first one N times: the jobs are assigned one call each.
-  const statuses: number[] = [];
-  const count = (r: Response) => {
-    if (r.url().includes('/assign/') && r.request().method() === 'POST') statuses.push(r.status());
-  };
-  page.on('response', count);
+  const answered = page.waitForResponse((r) => r.url().endsWith('/tickets/bulk-assign/') && r.request().method() === 'POST');
   await bar.getByRole('button', { name: /^Assign \d+ jobs?$/ }).click();
+  const response = await answered;
+  expect(response.status(), 'the bulk assign must be answered').toBe(200);
   await expect(page.getByRole('status').filter({ hasText: / assigned to / })).toBeVisible({ timeout: 20_000 });
-  page.off('response', count);
-  return statuses;
+  return ((await response.json()).jobs as { ok: boolean }[]).map((j) => j.ok);
 }
 
 /** A row's job number cell, wherever the row's tick box puts it. */
