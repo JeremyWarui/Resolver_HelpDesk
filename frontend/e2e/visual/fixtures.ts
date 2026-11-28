@@ -428,8 +428,7 @@ const A1_DASHBOARD = {
   open_by: 'campus',
   open_work: ([['Baringo', 6, 4, 1], ['Embu', 2, 5, 1], ['Matuga', 5, 4, 1], ['Mombasa', 4, 1, 0], ['Nairobi', 0, 13, 7]] as const)
     .map(([label, waiting, with_technician, on_hold], key) => ({ key, label, waiting, with_technician, on_hold, open_now: waiting + with_technician + on_hold })),
-  facilities: [],
-  campus_table: [
+  table: [
     campusRow(1, 'Baringo', 14, 11, 6, 80, hm(17, 32), null), campusRow(2, 'Embu', 23, 8, 3, 52.9, hm(32, 30), 4.1),
     campusRow(3, 'Matuga', 19, 10, 4, 71.4, hm(26, 10), 4.3), campusRow(4, 'Mombasa', 12, 5, 1, 75, hm(22, 5), 3.9),
     campusRow(5, 'Nairobi', 60, 20, 4, 74.2, hm(28, 54), 4.4),

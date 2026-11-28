@@ -54,8 +54,8 @@ def build(qs, window: dict, role: str = "manager", campus_ids=None) -> dict:
     live_campus_rows = metrics.snapshot(qs, ["campus"])
 
     all_campuses = set(Campus.objects.values_list("id", flat=True))
-    campuses = _campuses(
-        campus_rows, live_campus_rows, metrics.technicians_by_campus(all_campuses)
+    campuses = _table_rows(
+        campus_rows, live_campus_rows, metrics.technicians_by(all_campuses, "campus_id")
     )
     gaps = _staffing_gaps(qs, metrics.staffed_pairs(all_campuses))
     facility_rows = facilities(qs, window)
@@ -84,13 +84,15 @@ def build(qs, window: dict, role: str = "manager", campus_ids=None) -> dict:
     return data
 
 
-def campus_table(qs, window: dict) -> list:
-    """The Campuses table over `qs` and `window`, as Reports and the dashboard show it."""
-    campus_ids = set(Campus.objects.values_list("id", flat=True))
-    return _campuses(
-        metrics.group(qs, window, ["campus"]),
-        metrics.snapshot(qs, ["campus"]),
-        metrics.technicians_by_campus(campus_ids),
+def figure_table(qs, window: dict, dimension: str, campus_ids) -> list:
+    """A row per campus or per trade over `qs` and `window`, in the Reports page's Campuses shape.
+
+    `technicians` on each row counts the working technicians at `campus_ids`.
+    """
+    return _table_rows(
+        metrics.group(qs, window, [dimension]),
+        metrics.snapshot(qs, [dimension]),
+        metrics.technicians_by(campus_ids, f"{dimension}_id"),
     )
 
 
@@ -123,11 +125,11 @@ def technician_table(qs, window: dict, campus_ids=None) -> list:
     return sorted(rows, key=lambda r: r["label"])
 
 
-def _campuses(rows, live_rows, technicians) -> list:
-    """One row per campus with work raised in the period or live now.
+def _table_rows(rows, live_rows, technicians) -> list:
+    """One row per key with work raised in the period or live now.
 
-    `technicians` is everyone covering the campus, so a technician who works
-    two campuses counts at both.
+    `technicians` is everyone covering the key, so a technician who works two
+    campuses counts at both.
     """
     period = {row["key"]: row for row in rows}
     live = {row["key"]: row for row in live_rows}

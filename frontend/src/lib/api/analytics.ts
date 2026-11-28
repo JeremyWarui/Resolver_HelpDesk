@@ -1,5 +1,5 @@
 import apiClient from './client';
-import type { AnalyticsEnvelope, AnalyticsParams, CoverEnvelope, DashboardEnvelope, DeskEnvelope, DashboardParams, ReportParams, OverviewEnvelope, OverviewParams } from '@/types';
+import type { AnalyticsEnvelope, AnalyticsParams, CoverEnvelope, DashboardEnvelope, DashboardParams, ReportParams, OverviewEnvelope, OverviewParams } from '@/types';
 
 /** Every figure the system reports, in one call. Scope comes from the JWT. */
 export async function getAnalytics(params?: AnalyticsParams): Promise<AnalyticsEnvelope> {
@@ -13,7 +13,7 @@ export async function getOverview(params: OverviewParams): Promise<OverviewEnvel
   return data;
 }
 
-/** The dashboard of the manager, HOD or HOS: right now and this week, the chart over its own period. */
+/** The dashboard of the admin, manager, HOD or HOS: right now and this week, the chart over its own period. */
 export async function getDashboard(params: DashboardParams): Promise<DashboardEnvelope> {
   const { data } = await apiClient.get<DashboardEnvelope>('/analytics/dashboard/', {
     params: { trend_days: params.trend_days },
@@ -24,12 +24,6 @@ export async function getDashboard(params: DashboardParams): Promise<DashboardEn
 /** Technicians per (campus, trade) over the caller's campuses, and the gaps. */
 export async function getCover(): Promise<CoverEnvelope> {
   const { data } = await apiClient.get<CoverEnvelope>('/analytics/cover/');
-  return data;
-}
-
-/** The admin's dashboard: what needs setting up, and whether the work is moving. */
-export async function getDesk(): Promise<DeskEnvelope> {
-  const { data } = await apiClient.get<DeskEnvelope>('/analytics/desk/');
   return data;
 }
 

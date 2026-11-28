@@ -4,9 +4,9 @@
 
 import { useMemo } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { getAnalytics, getCover, getDashboard, getDesk, getOverview } from '@/lib/api/analytics';
+import { getAnalytics, getCover, getDashboard, getOverview } from '@/lib/api/analytics';
 import { useFacilities } from '@/hooks/useOrganizations';
-import type { AnalyticsEnvelope, AnalyticsParams, CoverEnvelope, DashboardEnvelope, DeskEnvelope, DashboardParams, Facility, OverviewEnvelope, OverviewParams } from '@/types';
+import type { AnalyticsEnvelope, AnalyticsParams, CoverEnvelope, DashboardEnvelope, DashboardParams, Facility, OverviewEnvelope, OverviewParams } from '@/types';
 
 /** The reporting envelope for the signed-in user. `group_by` is checked server-side. */
 export function useAnalytics(params?: AnalyticsParams, options?: { enabled?: boolean }) {
@@ -29,7 +29,7 @@ export function useOverview(params: OverviewParams) {
   return { data: data ?? null, loading: isLoading, error };
 }
 
-/** The dashboard of the manager, HOD or HOS, refreshed every minute while it
+/** The dashboard of the admin, manager, HOD or HOS, refreshed every minute while it
  *  is open. A new chart period keeps the last figures on screen until its own
  *  arrive. */
 export function useDashboard(params: DashboardParams) {
@@ -41,16 +41,6 @@ export function useDashboard(params: DashboardParams) {
     placeholderData: keepPreviousData,
   });
   return { data: data ?? null, loading: isLoading, error };
-}
-
-/** The admin's dashboard, refreshed every minute while it is open. */
-export function useDesk() {
-  const { data, isLoading, error } = useQuery<DeskEnvelope>({
-    queryKey: ['analytics', 'desk'],
-    queryFn: getDesk,
-    refetchInterval: 60 * 1000,
-  });
-  return { desk: data ?? null, loading: isLoading, error };
 }
 
 /** Who can work each trade at each campus the caller reads. */

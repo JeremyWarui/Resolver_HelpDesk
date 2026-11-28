@@ -9,7 +9,6 @@ import { useAuthStore } from '@/stores/authStore';
 import { DataTable } from '@/components/shared/data/DataTable';
 import { ROLE_NAV, sectionFromPath, sectionHref } from '@/constants/roleNav';
 import { EVERY_CAMPUS_ROLES, ROLE_BASE, SCOPE_SUBTITLE } from '@/constants/roles';
-import AdminDashboard from '@/features/admin/AdminDashboard';
 import Dashboard from '@/features/shared/Dashboard';
 import UsersPage, { UsersLine } from '@/features/admin/UsersPage';
 import { SetupAdd } from '@/components/shared/data/SetupPage';
@@ -61,7 +60,7 @@ const hasOwnHeader = (s: Section): s is OwnHeader => typeof s === 'object' && s 
 
 type SupervisorRole = 'hos' | 'hod';
 
-/** The dashboard of the manager, the HOD and the HOS, saying what it covers. */
+/** The dashboard of the admin, the manager, the HOD and the HOS, saying what it covers. */
 const dashboardPage = (covers: string): OwnHeader => ({ page: <Dashboard />, subtitle: `${covers} · last seven days against the seven before` });
 
 /** The Reports page of the admin, manager, HOD and HOS, its period and downloads in the header. */
@@ -87,7 +86,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
   admin: (ctx) => {
     const { onTicketSelect, onNavigate, scope } = ctx;
     return {
-    dashboard: <AdminDashboard onNavigate={onNavigate} />,
+    dashboard: dashboardPage('Every campus'),
     tickets: { page: <RoleTicketsPage onTicketSelect={onTicketSelect} />, subtitle: scope },
     reports: reportsPage(ctx.where),
     sectionRatings: sectionRatings(),

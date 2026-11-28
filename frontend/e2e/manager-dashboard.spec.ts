@@ -1,15 +1,15 @@
 import { test, expect, type Page } from '@playwright/test';
 import { login, USERS, apiGet } from './helpers';
 
-// The manager's dashboard is an overview: live work and the last seven days,
-// every figure the server's, and no ticket list. Read-only.
+// The dashboard of the manager and the admin is an overview: live work and the
+// last seven days, every figure the server's, and no ticket list. Read-only.
 
 interface Dashboard {
   live: { overdue: number; at_hod: number };
   this_week: { total: number; settled: number };
   last_week: { total: number; settled: number };
   open_work: { label: string; waiting: number; with_technician: number; on_hold: number }[];
-  campus_table: { label: string; total: number; open_now: number; overdue: number }[];
+  table: { label: string; total: number; open_now: number; overdue: number }[];
 }
 
 async function dashboard(page: Page): Promise<Dashboard> {
@@ -19,8 +19,8 @@ async function dashboard(page: Page): Promise<Dashboard> {
 const bar = (c: Dashboard['open_work'][number]) =>
   `${c.label}: ${c.waiting} waiting, ${c.with_technician} with a technician, ${c.on_hold} on hold`;
 
-test('the manager dashboard shows the server’s figures, by campus, and no ticket list', async ({ page }) => {
-  await login(page, USERS.manager);
+for (const who of ['manager', 'admin'] as const) test(`the ${who}'s dashboard shows the server’s figures, by campus, and no ticket list`, async ({ page }) => {
+  await login(page, USERS[who]);
   await expect(page.locator('header h1')).toHaveText('Dashboard');
   const data = await dashboard(page);
 
@@ -34,8 +34,8 @@ test('the manager dashboard shows the server’s figures, by campus, and no tick
 
   // A row per campus: raised over the week, open and overdue now.
   const table = page.getByRole('table', { name: 'Campuses' });
-  await expect(table.getByRole('row')).toHaveCount(data.campus_table.length + 1);
-  for (const c of data.campus_table) {
+  await expect(table.getByRole('row')).toHaveCount(data.table.length + 1);
+  for (const c of data.table) {
     await expect(table.getByRole('row', { name: new RegExp(`^${c.label}\\b`) }))
       .toHaveText(new RegExp(`^${c.label}\\s*${c.total}\\s*${c.open_now}\\s*${c.overdue}\\s*`));
   }

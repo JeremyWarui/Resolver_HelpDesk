@@ -1,5 +1,3 @@
-import type { Ticket } from './ticket.types';
-
 // The shape of GET /api/v1/analytics/ — the one reporting endpoint.
 
 export interface AnalyticsParams {
@@ -167,13 +165,11 @@ export interface OverviewEnvelope {
   bottlenecks: Bottleneck[];
 }
 
-// The shape of GET /api/v1/analytics/dashboard/ — the manager's, HOD's and HOS's dashboard.
+// The shape of GET /api/v1/analytics/dashboard/ — the admin's, manager's, HOD's and HOS's dashboard.
 
 type WeekFigures = Pick<Totals, 'total' | 'settled' | 'resolution_sla_pct' | 'resolution_seconds_avg' | 'rating_avg' | 'rating_count'>;
 
 export interface DashboardEnvelope {
-  /** The last seven Kenyan days, today included. */
-  week: { from: string; to: string };
   /** Live work right now. */
   live: { open_now: number; waiting: number; with_technician: number; on_hold: number; overdue: number; at_hod: number };
   this_week: WeekFigures;
@@ -181,25 +177,13 @@ export interface DashboardEnvelope {
   /** Raised and resolved over the chart's period: a row per day, or per seven days from the first. */
   trend: { bucket: Bucket; rows: { start: string; raised: number; resolved: number }[] };
   target_pct: number;
-  /** What open work is cut by: every campus for the manager, every active trade for an HOS or HOD. */
+  /** What open work and the table are cut by: every campus for the admin and manager, every active trade for an HOS or HOD. */
   open_by: 'campus' | 'trade';
   /** Live work by stage, a row for each, calm ones included. */
   open_work: { key: number; label: string; open_now: number; waiting: number; with_technician: number; on_hold: number }[];
-  /** The Reports page's Facility Health rows over the week, the first few. */
-  facilities: OverviewFacility[];
-  /** The manager's: the Reports page's Campuses table, over the week. */
-  campus_table?: OverviewCampus[];
-  /** An HOS's or HOD's: their technicians over the week. */
-  technicians?: TechnicianRow[];
-  /** An HOS's or HOD's: a row per trade over the week, in the campus table's shape. The backend's brief. */
-  trade_table?: OverviewCampus[];
-  /** An HOS's or HOD's: the tickets waiting longest for a technician, in the
-   *  list shape, each with when its clock last started. */
-  waiting?: { count: number; rows: WaitingTicket[] };
+  /** The week's figures per campus or per trade, as `open_by` cuts them, in the Reports page's Campuses shape. */
+  table: OverviewCampus[];
 }
-
-/** A ticket waiting for a technician, since its clock last started: a reopen restarts it. */
-export type WaitingTicket = Ticket & { waiting_since: string };
 
 /** The periods the dashboard's chart offers, in days. */
 export type DashboardPeriod = 7 | 30 | 90;
@@ -223,36 +207,3 @@ export interface CoverEnvelope {
   stuck: number;
 }
 
-// The shape of GET /api/v1/analytics/desk/ — the admin's dashboard.
-
-export interface DeskEnvelope {
-  escalation: {
-    state: 'never' | 'failing' | 'stale' | 'running';
-    last_finished_at: string | null;
-    due_hos: number;
-    due_hod: number;
-  };
-  cover: { gaps: number; gap_campuses: number; stuck: number };
-  accounts_to_fix: { count: number; by_problem: Record<'no_home_campus' | 'technician_without_trade', number> };
-  email_configured: boolean;
-  /** Open, with nobody sent, for a day or more by the clock. */
-  waiting_too_long: number;
-  /** Working technicians, how many touched a ticket in the last week, and who did not. */
-  technicians: { total: number; active: number; quiet: { id: number; name: string; where: string }[] };
-  feedback: {
-    unread: number;
-    by_category: Record<'problem' | 'idea' | 'praise' | 'other', number>;
-    latest: { id: number; category: 'problem' | 'idea' | 'praise' | 'other'; message: string; author_role: string; created_at: string }[];
-  };
-  /** Each campus: who holds its two posts, its people and buildings, the trades with nobody, the work stuck there. */
-  campuses: {
-    id: number;
-    name: string;
-    hod: string | null;
-    hos: string | null;
-    technicians: number;
-    facilities: number;
-    gaps: string[];
-    stuck: number;
-  }[];
-}

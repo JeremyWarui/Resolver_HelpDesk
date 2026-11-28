@@ -19,9 +19,8 @@ from apps.common.roles import resolve_role
 from apps.org.models import Campus
 from apps.tickets.models import Ticket
 from apps.tickets.scope import reporting_ticket_qs
-from apps.tickets.serializers import TicketReadSerializer
 
-from . import cover, dashboard, desk, export, overview
+from . import cover, dashboard, export, overview
 from .metrics import group, resolve_window, totals, trend
 from .role_config import resolve_group_by
 
@@ -166,16 +165,11 @@ class OverviewView(ReportingView):
 
 
 class DashboardView(ReportingView):
-    """GET /analytics/dashboard/: the dashboard of the manager, HOD and HOS.
+    """GET /analytics/dashboard/: the dashboard of the admin, manager, HOD and HOS.
 
     `?trend_days=` sets the trend chart's period (7, 30 or 90); any other
-    value falls back to the week. An HOS or HOD
-    also gets the tickets waiting longest for a technician, in the list shape
-    with `waiting_since`: when the clock last started, so a reopened ticket
-    counts from its reopening.
+    value falls back to the week.
     """
-
-    WAITING_ROWS = 5
 
     def get(self, request):
         role, qs = scoped_for(request)
@@ -185,23 +179,12 @@ class DashboardView(ReportingView):
         # The dashboard reads the caller's whole scope; Reports is where a campus narrows.
         if "campus" in params:
             raise ValidationError({"campus": "The dashboard does not narrow to a campus."})
-        data = dashboard.build(
+        return Response(dashboard.build(
             qs,
             trend_days=dashboard.period(params.get("trend_days")) or dashboard.DAYS,
             role=role,
             campus_ids=_campus_ids(request, role),
-        )
-        if role not in overview.EVERY_CAMPUS_ROLES:
-            first = list(dashboard.waiting(qs)[: self.WAITING_ROWS])
-            rows = TicketReadSerializer(first, many=True, context={"request": request}).data
-            data["waiting"] = {
-                "count": data["live"]["waiting"],
-                "rows": [
-                    {**row, "waiting_since": ticket.clock_started_at.isoformat()}
-                    for row, ticket in zip(rows, first)
-                ],
-            }
-        return Response(data)
+        ))
 
 
 class CoverView(ReportingView):
@@ -219,11 +202,3 @@ class CoverView(ReportingView):
         campus_ids = list(visible_campuses(request.user, role).values_list("id", flat=True))
         return Response(cover.build(qs, campus_ids))
 
-
-class DeskView(ReportingView):
-    """GET /analytics/desk/: the admin's dashboard, what needs setting up and whether work moves."""
-
-    def get(self, request):
-        if resolve_role(request) != "admin":
-            raise PermissionDenied("The set-up desk is the admin's.")
-        return Response(desk.build())

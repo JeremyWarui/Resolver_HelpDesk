@@ -1,4 +1,4 @@
-"""The dashboard of the manager, HOD and HOS: who may read it, and what it says."""
+"""The dashboard of the admin, manager, HOD and HOS: who may read it, and what it says."""
 
 from datetime import timedelta
 
@@ -29,8 +29,8 @@ def _raised(ticket, days_ago):
     return ticket
 
 
-@pytest.mark.parametrize("role", ["admin_user", "nrb_electrician", "requester"])
-def test_only_the_manager_hod_and_hos_read_the_dashboard(api, request, role):
+@pytest.mark.parametrize("role", ["nrb_electrician", "requester"])
+def test_a_technician_and_a_requester_have_no_dashboard(api, request, role):
     api.force_authenticate(request.getfixturevalue(role))
     assert api.get(reverse(URL)).status_code == 403
 
@@ -130,24 +130,9 @@ def test_the_cards_and_campus_table_stay_on_the_week_whatever_the_charts_read(
     week = _get(api, manager)
     quarter = _get(api, manager, trend_days=90)
 
-    for key in ("this_week", "last_week", "campus_table", "facilities"):
+    for key in ("this_week", "last_week", "table"):
         assert quarter[key] == week[key], key
     assert quarter["this_week"]["total"] == 1
-
-
-def test_the_facility_rows_are_the_reports_rows_over_the_week(
-    api, manager, requester, nrb, electrical, priorities
-):
-    block = factories.make_facility(nrb, "Wamalwa")
-    socket = factories.make_service_item(electrical)
-    for _ in range(overview.REPEAT_AT):
-        factories.make_ticket(requester, nrb, electrical, service_item=socket, facility=block)
-
-    data = _get(api, manager)
-
-    reports = overview.facilities(Ticket.objects.all(), dashboard.week())[:dashboard.FACILITY_ROWS]
-    assert sorted(f["key"] for f in data["facilities"]) == sorted(f["key"] for f in reports)
-    assert [(f["label"], f["total"], f["flag"]) for f in data["facilities"]] == [("Wamalwa", 3, "act")]
 
 
 def test_every_campus_has_a_bar_even_when_calm(api, manager, requester, nrb, msa, electrical, priorities):
@@ -172,60 +157,43 @@ def test_the_campus_bars_add_up_to_the_cards(
         assert sum(c[key] for c in data["open_work"]) == data["live"][key], key
 
 
+@pytest.mark.parametrize("who", ["manager", "admin_user"])
 def test_the_campus_table_is_the_reports_table_over_the_week(
-    api, manager, requester, nrb, electrical, priorities
+    api, request, requester, nrb, electrical, priorities, who
 ):
     _raised(factories.make_ticket(requester, nrb, electrical), days_ago=2)
     _raised(factories.make_ticket(requester, nrb, electrical), days_ago=9)
 
-    data = _get(api, manager)
+    data = _get(api, request.getfixturevalue(who))
     window = dashboard.week()
+    every = list(type(nrb).objects.values_list("id", flat=True))
 
-    assert data["campus_table"] == overview.campus_table(Ticket.objects.all(), window)
-    assert [(r["label"], r["total"], r["open_now"]) for r in data["campus_table"]] == [("Nairobi", 1, 2)]
+    assert data["table"] == overview.figure_table(Ticket.objects.all(), window, "campus", every)
+    assert [(r["label"], r["total"], r["open_now"]) for r in data["table"]] == [("Nairobi", 1, 2)]
     assert data["target_pct"] == metrics.SLA_TARGET_PCT
 
 
-def test_the_dashboard_lists_the_buildings_most_faults_first(
-    api, manager, requester, nrb, electrical, priorities
+@pytest.mark.parametrize("role", ["nrb_hos", "nrb_hod"])
+def test_a_supervisors_table_is_a_row_per_trade_on_their_campus(
+    api, request, requester, msa_requester, nrb, msa, electrical, plumbing, priorities, nrb_electrician, role
 ):
-    hostel, library = factories.make_facility(nrb, "Hostel"), factories.make_facility(nrb, "Library")
-    socket = factories.make_service_item(electrical)
-    for _ in range(overview.REPEAT_AT):  # one fault over and over: act on it
-        factories.make_ticket(requester, nrb, electrical, service_item=socket, facility=hostel)
-    for n in range(6):  # many different faults: worth watching
-        item = factories.make_service_item(electrical, f"Fault {n}")
-        factories.make_ticket(requester, nrb, electrical, service_item=item, facility=library)
-    factories.make_ticket(requester, nrb, electrical)
+    _raised(factories.make_ticket(requester, nrb, electrical), days_ago=2)
+    factories.make_ticket(requester, nrb, plumbing, status="in_progress", assigned_to=nrb_electrician)
+    factories.make_ticket(msa_requester, msa, plumbing)
 
-    rows = _get(api, manager)["facilities"]
+    rows = {r["label"]: r for r in _get(api, request.getfixturevalue(role))["table"]}
 
-    assert [(f["label"], f["flag"]) for f in rows] == [("Library", "watch"), ("Hostel", "act")]
+    assert (rows["Electrical"]["total"], rows["Electrical"]["open_now"]) == (1, 1)
+    assert (rows["Plumbing"]["total"], rows["Plumbing"]["open_now"]) == (1, 1)
+    assert rows["Electrical"]["technicians"] == 1
 
 
-def test_the_dashboard_keeps_the_reports_first_rows_before_it_sorts_them(
-    api, manager, requester, nrb, electrical, priorities
-):
-    socket = factories.make_service_item(electrical)
-    for name in ("Block A", "Block B", "Block C", "Block D", "Block E"):
-        place = factories.make_facility(nrb, name)
-        for _ in range(overview.REPEAT_AT):  # a repeated fault: act on it
-            factories.make_ticket(requester, nrb, electrical, service_item=socket, facility=place)
-    busy = factories.make_facility(nrb, "Busy Hall")
-    for n in range(8):  # many different faults: worth watching, and the busiest
-        item = factories.make_service_item(electrical, f"Fault {n}")
-        factories.make_ticket(requester, nrb, electrical, service_item=item, facility=busy)
-
-    labels = [f["label"] for f in _get(api, manager)["facilities"]]
-
-    assert labels == ["Block A", "Block B", "Block C", "Block D", "Block E"]
-
-
-def test_the_manager_reads_open_work_by_campus_and_the_campus_table(api, manager):
-    data = _get(api, manager)
+@pytest.mark.parametrize("who", ["manager", "admin_user"])
+def test_the_admin_and_manager_read_open_work_by_campus(api, request, who):
+    data = _get(api, request.getfixturevalue(who))
 
     assert data["open_by"] == "campus"
-    assert "campus_table" in data and "technicians" not in data and "waiting" not in data
+    assert set(data) == {"live", "this_week", "last_week", "trend", "open_by", "open_work", "target_pct", "table"}
 
 
 # ─── The HOS and HOD ────────────────────────────────────────────────────────
@@ -245,7 +213,6 @@ def test_a_supervisor_reads_open_work_by_trade_on_their_campus_only(
     assert data["open_by"] == "trade"
     assert (rows["Electrical"]["waiting"], rows["Plumbing"]["on_hold"], rows["Plumbing"]["waiting"]) == (1, 1, 0)
     assert data["live"]["open_now"] == 2
-    assert "campus_table" not in data
 
 
 def test_every_active_trade_has_a_bar_for_a_supervisor(api, nrb_hos, electrical, plumbing):
@@ -273,103 +240,10 @@ def test_a_retired_trade_with_nothing_open_has_no_bar(api, nrb_hos, electrical, 
     assert "Plumbing" not in {r["label"] for r in _get(api, nrb_hos)["open_work"]}
 
 
-def test_the_waiting_list_is_the_oldest_unassigned_work_on_their_campus(
-    api, nrb_hos, requester, msa_requester, nrb, msa, electrical, priorities, nrb_electrician
-):
-    newer = factories.make_ticket(requester, nrb, electrical)
-    older = _raised(factories.make_ticket(requester, nrb, electrical), days_ago=2)
-    factories.make_ticket(requester, nrb, electrical, status="assigned", assigned_to=nrb_electrician)
-    factories.make_ticket(msa_requester, msa, electrical)
-
-    waiting = _get(api, nrb_hos)["waiting"]
-
-    assert waiting["count"] == 2
-    assert [r["ticket_no"] for r in waiting["rows"]] == [older.ticket_no, newer.ticket_no]
-    assert {"requester_campus", "trade", "service_item"} <= set(waiting["rows"][0])
-    older.refresh_from_db()
-    assert waiting["rows"][0]["waiting_since"] == older.clock_started_at.isoformat()
-
-
-def test_a_reopened_ticket_waits_from_its_reopening_not_from_when_it_was_raised(
-    api, nrb_hos, requester, nrb, electrical, priorities
-):
-    stale = _raised(factories.make_ticket(requester, nrb, electrical), days_ago=3)
-    reopened = _raised(factories.make_ticket(requester, nrb, electrical), days_ago=60)
-    Ticket.objects.filter(pk=reopened.pk).update(clock_started_at=timezone.now())
-    reopened.refresh_from_db()
-
-    rows = _get(api, nrb_hos)["waiting"]["rows"]
-
-    assert [r["ticket_no"] for r in rows] == [stale.ticket_no, reopened.ticket_no]
-    assert rows[1]["waiting_since"] == reopened.clock_started_at.isoformat()
-    assert rows[1]["waiting_since"] != reopened.created_at.isoformat()
-
-
-def test_the_waiting_count_is_the_cards_waiting_count(api, nrb_hos, requester, nrb, electrical, priorities):
-    for _ in range(3):
-        factories.make_ticket(requester, nrb, electrical)
-
-    data = _get(api, nrb_hos)
-
-    assert data["waiting"]["count"] == data["live"]["waiting"] == 3
-
-
-@pytest.mark.parametrize("who", ["manager", "nrb_hos", "nrb_hod"])
+@pytest.mark.parametrize("who", ["admin_user", "manager", "nrb_hos", "nrb_hod"])
 def test_the_dashboard_refuses_a_campus_it_would_not_narrow_to(api, request, msa, who):
     api.force_authenticate(request.getfixturevalue(who))
     assert api.get(reverse(URL), {"campus": msa.pk}).status_code == 400
-
-
-def test_a_supervisors_technicians_stay_on_the_week_whatever_the_charts_read(
-    api, nrb_hos, requester, nrb, electrical, priorities, nrb_electrician
-):
-    settled = _raised(factories.make_ticket(requester, nrb, electrical), days_ago=2)
-    Ticket.objects.filter(pk=settled.pk).update(
-        assigned_to=nrb_electrician, status="closed", resolved_at=timezone.now(),
-        resolution_due_at=timezone.now() + timedelta(days=1), rating=4, rated_at=timezone.now(),
-    )
-    old = _raised(factories.make_ticket(requester, nrb, electrical), days_ago=40)
-    Ticket.objects.filter(pk=old.pk).update(
-        assigned_to=nrb_electrician, status="in_progress", resolution_due_at=timezone.now() - timedelta(days=1),
-    )
-
-    week = _get(api, nrb_hos)
-    charts = _get(api, nrb_hos, trend_days=90)
-
-    assert charts["technicians"] == week["technicians"]
-    mine = next(r for r in week["technicians"] if r["key"] == nrb_electrician.pk)
-    assert (mine["total"], mine["open_now"], mine["overdue"]) == (1, 1, 1)
-    assert (mine["resolution_sla_pct"], mine["rating_avg"]) == (100.0, 4.0)
-
-
-def test_the_waiting_list_shows_five_and_counts_them_all(api, nrb_hos, requester, nrb, electrical, priorities):
-    for _ in range(7):
-        factories.make_ticket(requester, nrb, electrical)
-
-    waiting = _get(api, nrb_hos)["waiting"]
-
-    assert (waiting["count"], len(waiting["rows"])) == (7, 5)
-
-
-def test_a_supervisors_technicians_include_the_idle_and_leave_out_unassigned_work(
-    api, nrb_hos, requester, nrb, electrical, priorities, nrb_electrician
-):
-    idle = factories.make_technician("idle_one", nrb, [electrical])
-    factories.make_ticket(requester, nrb, electrical, status="in_progress", assigned_to=nrb_electrician)
-    factories.make_ticket(requester, nrb, electrical)
-
-    rows = {r["key"]: r for r in _get(api, nrb_hos)["technicians"]}
-
-    assert set(rows) == {nrb_electrician.pk, idle.pk}
-    assert (rows[nrb_electrician.pk]["total"], rows[nrb_electrician.pk]["open_now"]) == (1, 1)
-    assert (rows[idle.pk]["total"], rows[idle.pk]["open_now"]) == (0, 0)
-
-
-def test_a_supervisor_never_sees_another_campus_technician(api, nrb_hos, msa_electrician, msa_requester, msa,
-                                                          electrical, priorities):
-    factories.make_ticket(msa_requester, msa, electrical, status="in_progress", assigned_to=msa_electrician)
-
-    assert msa_electrician.pk not in {r["key"] for r in _get(api, nrb_hos)["technicians"]}
 
 
 def test_the_week_starts_at_kenyan_midnight_six_days_back():

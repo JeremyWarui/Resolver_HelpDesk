@@ -21,7 +21,7 @@ def build(qs, campus_ids) -> dict:
         (row["key"], row["key_2"]): row["open_now"]
         for row in metrics.snapshot(qs.filter(requester_campus_id__in=campus_ids), ["campus", "trade"])
     }
-    staff = metrics.technicians_by_campus(campus_ids)
+    staff = metrics.technicians_by(campus_ids, "campus_id")
 
     cells = [
         {

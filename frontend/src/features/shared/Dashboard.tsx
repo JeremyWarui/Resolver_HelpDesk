@@ -20,16 +20,17 @@ const PERIOD_LABEL: Record<DashboardPeriod, string> = { 7: 'This week', 30: 'Thi
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 /**
- * The dashboard of the manager, the HOD and the HOS (A1): the operation right
- * now and over the last seven days, against the seven before. The server
- * scopes it: every campus, cut by campus, for the manager; one campus, cut by
- * trade, for an HOS or HOD. Every figure comes from `/analytics/dashboard/`.
+ * The dashboard of the admin, the manager, the HOD and the HOS (A1): the
+ * operation right now and over the last seven days, against the seven before.
+ * The server scopes it: every campus, cut by campus, for the admin and the
+ * manager; one campus, cut by trade, for an HOS or HOD. Every figure comes
+ * from `/analytics/dashboard/`.
  */
 export default function Dashboard() {
   const [trendDays, setTrendDays] = useState<DashboardPeriod>(7);
   const { data, loading, error } = useDashboard({ trend_days: trendDays });
   const byCampus = (data?.open_by ?? 'campus') === 'campus';
-  const rows = data ? (byCampus ? data.campus_table : data.trade_table) ?? [] : null;
+  const rows = data?.table ?? null;
   const trend = data?.trend;
 
   if (error) {

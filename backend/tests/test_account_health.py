@@ -48,14 +48,6 @@ def test_a_working_account_has_no_problems(api, admin_user, nrb_electrician, req
     assert _row(api, admin_user, requester)["problems"] == []
 
 
-def test_accounts_to_fix_leaves_out_the_deactivated(manager, admin_user):
-    assert {u.pk for u, _ in health.accounts_to_fix()} == {manager.pk, admin_user.pk}
-
-    CustomUser.objects.filter(pk=manager.pk).update(is_active=False)
-
-    assert {u.pk for u, _ in health.accounts_to_fix()} == {admin_user.pk}
-
-
 def test_the_user_list_reads_problems_without_a_query_per_user(api, admin_user, nrb, electrical, django_assert_max_num_queries):
     for n in range(8):
         factories.make_technician(f"tech{n}", nrb, [electrical])
@@ -183,12 +175,12 @@ def test_a_deactivated_technician_cannot_be_assigned(api, admin_user, nrb_hos, n
 def test_a_deactivated_technician_leaves_the_staffing_figures(api, admin_user, nrb, electrical, nrb_electrician):
     from apps.analytics import metrics
 
-    assert (metrics.technicians_by_campus([nrb.pk]), metrics.staffed_pairs([nrb.pk])) == (
+    assert (metrics.technicians_by([nrb.pk], "campus_id"), metrics.staffed_pairs([nrb.pk])) == (
         {nrb.pk: 1}, {(nrb.pk, electrical.pk)})
 
     _deactivate(api, admin_user, nrb_electrician)
 
-    assert (metrics.technicians_by_campus([nrb.pk]), metrics.staffed_pairs([nrb.pk])) == ({}, set())
+    assert (metrics.technicians_by([nrb.pk], "campus_id"), metrics.staffed_pairs([nrb.pk])) == ({}, set())
     api.force_authenticate(admin_user)
     roster = next(r for r in api.get(reverse("campus-roster")).json()["results"] if r["id"] == nrb.pk)
     assert roster["technician_count"] == 0

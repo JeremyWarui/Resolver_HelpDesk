@@ -1,13 +1,12 @@
 """
-The dashboard for the manager, the HOD and the HOS: the operation right now
-and this week, at a glance.
+The dashboard for the admin, the manager, the HOD and the HOS: the operation
+right now and this week, at a glance.
 
 Live work as it stands, the last seven Kenyan days against the seven before,
-raised and resolved over a chosen period, and the buildings with faults that
-keep coming back. The manager also reads each campus's live work by stage and
-the Reports page's Campuses table; an HOS or HOD each trade's live work by
-stage and their technicians. Every number comes from `metrics` or `overview`;
-this module only arranges them. Reports is where any other period is read.
+and raised and resolved over a chosen period. The admin and manager read
+live work by stage and the week's figures per campus; an HOS or HOD per
+trade. Every number comes from `metrics` or `overview`; this module only
+arranges them. Reports is where any other period is read.
 """
 
 from datetime import timedelta
@@ -22,9 +21,7 @@ from . import metrics, overview
 DAYS = 7
 # The periods the trend chart offers, in days, and how it cuts each.
 PERIODS = {7: "day", 30: "day", 90: "week"}
-FACILITY_ROWS = 5
-# Whose dashboard this is; the admin has their own (`desk`).
-DASHBOARD_ROLES = ("manager", "hod", "hos")
+DASHBOARD_ROLES = ("admin", "manager", "hod", "hos")
 
 _LIVE = ("open_now", "waiting", "with_technician", "on_hold", "overdue", "at_hod")
 _STAGES = ("open_now", "waiting", "with_technician", "on_hold")
@@ -51,7 +48,7 @@ def build(qs, trend_days: int = DAYS, now=None, role: str = "manager", campus_id
     """Every section of the dashboard over `qs`, which is already scoped.
 
     `trend_days` is the raised-and-resolved chart's period. `campus_ids` are
-    the campuses an HOS or HOD runs.
+    the campuses an HOS or HOD runs; None reads every campus.
     """
     every_campus = role in overview.EVERY_CAMPUS_ROLES
     window = week(now)
@@ -63,12 +60,12 @@ def build(qs, trend_days: int = DAYS, now=None, role: str = "manager", campus_id
     by_stage = {row["key"]: row for row in metrics.snapshot(qs, [stage_by])}
     if every_campus:
         stage_rows = Campus.objects.order_by("name")
+        campus_ids = list(stage_rows.values_list("id", flat=True))
     else:
         # A retired trade still has a bar while it has open work, so the bars add up to the cards.
         stage_rows = Trade.objects.filter(Q(is_active=True) | Q(pk__in=by_stage)).order_by("name")
 
-    data = {
-        "week": {"from": window["from"].isoformat(), "to": window["to"].isoformat()},
+    return {
         "live": {k: sum(row[k] for row in live) for k in _LIVE},
         "this_week": {k: current[k] for k in _WEEK},
         "last_week": {k: previous[k] for k in _WEEK},
@@ -79,23 +76,9 @@ def build(qs, trend_days: int = DAYS, now=None, role: str = "manager", campus_id
             for r in stage_rows
         ],
         "target_pct": metrics.SLA_TARGET_PCT,
-        # The Reports page's first rows; with no flag column to explain its order, most faults first.
-        "facilities": sorted(overview.facilities(qs, window)[:FACILITY_ROWS], key=lambda f: -f["total"]),
+        # The week's figures per campus or trade, cut the way open work is.
+        "table": overview.figure_table(qs, window, stage_by, campus_ids),
     }
-    if every_campus:
-        data["campus_table"] = overview.campus_table(qs, window)
-    else:
-        data["technicians"] = overview.technician_table(qs, window, campus_ids)
-    return data
-
-
-def waiting(qs):
-    """Open tickets nobody has been sent to, waiting longest first.
-
-    Ordered by `clock_started_at`, which a reopen restarts, so a reopened
-    ticket waits from its reopening. The same tickets `live.waiting` counts.
-    """
-    return qs.filter(status="open").order_by("clock_started_at", "id")
 
 
 def _trend(qs, window, days: int) -> list:

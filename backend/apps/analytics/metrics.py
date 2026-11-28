@@ -567,15 +567,16 @@ def working_links(campus_ids):
     return TechnicianTrade.objects.filter(campus_id__in=campus_ids, user__is_active=True)
 
 
-def technicians_by_campus(campus_ids) -> dict:
-    """How many working technicians each campus has, each counted once: {campus_id: count}."""
+def technicians_by(campus_ids, field) -> dict:
+    """How many working technicians each campus or trade has at `campus_ids`, each
+    counted once: {id: count}. `field` is "campus_id" or "trade_id"."""
     rows = (
         working_links(campus_ids)
-        .values("campus_id")
+        .values(field)
         .annotate(n=Count("user_id", distinct=True))
         .order_by()
     )
-    return {row["campus_id"]: row["n"] for row in rows}
+    return {row[field]: row["n"] for row in rows}
 
 
 def technicians_by_pair(campus_ids) -> dict:
