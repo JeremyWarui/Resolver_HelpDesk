@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import {
-  API, CARPENTRY, PLUMBING, USERS, assignTicked, authHeaders, jobRows, login, openSearched, raiseCard, uniqueSuffix,
+  API, CARPENTRY, PLUMBING, USERS, assignJob, assignTicked, authHeaders, jobRows, login, openSearched, raiseCard, uniqueSuffix,
 } from './helpers';
 
 // The bulk bar is the one place to act on many jobs: tick a job card's header
@@ -68,8 +68,7 @@ test('a job someone else took since the list loaded is left alone, and can be as
   const rows = (Array.isArray(carpenters) ? carpenters : carpenters.results) as { id: number; full_name: string; email: string; trade_names: string[]; campus_ids: number[] }[];
   const other = rows.find((t) => t.trade_names.includes('Carpentry') && t.email !== USERS.technicianOtherTrade)!;
   expect(other, 'the seed staffs a second Nairobi carpenter').toBeTruthy();
-  const taken = await request.post(`${API}/tickets/${second.id}/assign/`, { headers: hos, data: { assigned_to: other.id } });
-  expect(taken.status()).toBe(200);
+  expect((await assignJob(request, hos, second, other.id)).ok, 'another HOS tab takes the second job first').toBeTruthy();
 
   expect((await assignTicked(page, /Anthony Gitau/)).sort(), 'the server leaves the taken job alone').toEqual([false, true]);
   const toast = page.getByRole('status').filter({ hasText: 'assigned to Anthony Gitau' });

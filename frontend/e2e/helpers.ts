@@ -183,7 +183,7 @@ export async function fillFacility(page: Page, section: Locator, nth: number, fa
 
 /** Opens the request sheet and adds a kind of work to it; returns its section. */
 export async function startRequest(page: Page, trade: string): Promise<Locator> {
-  await page.getByRole('button', { name: 'New Ticket' }).first().click();
+  await page.getByRole('button', { name: 'New request' }).first().click();
   const sheet = page.getByRole('dialog', { name: 'New request' });
   const phone = (page.viewportSize()?.width ?? 1440) < 640;
   await sheet.getByRole('button', { name: phone ? trade : `Add ${trade}`, exact: true }).click();
@@ -197,7 +197,7 @@ export async function sendRequest(page: Page): Promise<{ card_no: string; jobs: 
   const created = page.waitForResponse(
     (r) => /\/job-cards\/([^/]+\/jobs\/)?$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST' && r.ok(),
   );
-  await page.getByRole('dialog').getByRole('button', { name: /^(Send request|Add to the card)$/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^(Send \d+ jobs?|Add \d+ jobs? to the card)$/ }).click();
   const body = await (await created).json();
   await expect(page.getByRole('dialog', { name: 'Request sent' })).toBeVisible();
   return body;
@@ -315,4 +315,29 @@ export async function raiseCard(request: APIRequestContext, trade: { trade: stri
   });
   expect(res.status(), 'the card must be raised').toBe(201);
   return (await res.json()) as { card_no: string; jobs: { id: number; ticket_no: string }[] };
+}
+
+/** How long a bulk assign holds its messages back for its undo. Mirrors `UNDO_SECONDS` in `tickets/bulk.py`. */
+const UNDO_MS = 10_000;
+
+/**
+ * The HOS hands one job to a technician through bulk assign, as the table
+ * does; returns what became of it. With `messages`, waits out the undo
+ * window so the messages it sent have arrived.
+ */
+export async function assignJob(
+  request: APIRequestContext,
+  hos: { Authorization: string },
+  job: { id: number; holder?: number | null },
+  technician: number,
+  { note, messages = false }: { note?: string; messages?: boolean } = {},
+): Promise<{ ok: boolean; reason?: string }> {
+  const res = await request.post(`${API}/tickets/bulk-assign/`, {
+    headers: hos,
+    data: { jobs: [{ id: job.id, holder: job.holder ?? null }], assigned_to: technician, ...(note ? { note } : {}) },
+  });
+  expect(res.ok(), 'the bulk assign must answer').toBeTruthy();
+  const [result] = (await res.json()).jobs;
+  if (messages) await new Promise((done) => setTimeout(done, UNDO_MS + 500));
+  return result;
 }

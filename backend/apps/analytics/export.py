@@ -434,7 +434,7 @@ def report_data(user, role, window, campus=None, campus_ids=None):
         "areas": [(link.trade.name, link.campus.name) for link in links],
         "totals": totals(qs, window),
         "by_status": _by_status(qs, window),
-        "by_trade": group(qs, window, ["trade"]),
+        "by_issue": group(qs, window, ["service_item"]),
         "holds": bottlenecks(qs),
         "tickets": _ticket_rows(qs, window),
     }
@@ -780,8 +780,8 @@ def build_workbook(data) -> bytes:
 
     _tickets_sheet(wb, "3 Jobs", data["tickets"])
 
-    ws = _sheet(wb, "4 By trade", ["Trade"] + [h for _, h in BREAKDOWN_COLUMNS])
-    for row in data["by_trade"]:
+    ws = _sheet(wb, "4 By issue", ["Issue"] + [h for _, h in BREAKDOWN_COLUMNS])
+    for row in data["by_issue"]:
         _append(ws, [row["label"]])
         r = ws.max_row
         for i, (key, _) in enumerate(BREAKDOWN_COLUMNS, start=2):
@@ -1507,17 +1507,17 @@ def build_pdf(data) -> bytes:
         ), Spacer(1, 1.5 * mm), Paragraph(escape(counts), note))
 
         story += opened(4, "Achievements and outcomes", Paragraph(escape(data["summary"]), body))
-        # A trade with no jobs in the period is no row, so this counts trades worked, not held.
-        if len(data["by_trade"]) > 1:
+        # An issue with no jobs in the period is no row.
+        if data["by_issue"]:
             columns = [("total", "Raised", "count"), ("settled", "Settled", "count"), ("open", "Open", "count"),
                        ("resolution_sla_pct", "On time", "pct"),
                        ("resolution_seconds_avg", "Time to resolve", "duration"),
                        ("escalated", "Escalated", "count"), ("rating_avg", "Rating", "number")]
             story += titled(
-                Paragraph("Trade performance", sub), Spacer(1, 1.5 * mm),
-                table(["Trade"] + [h for _, h, _ in columns],
+                Paragraph("By issue", sub), Spacer(1, 1.5 * mm),
+                table(["Issue"] + [h for _, h, _ in columns],
                       [[row["label"]] + [_cell(row.get(k), kind) for k, _, kind in columns]
-                       for row in data["by_trade"]], [0.28] + [0.72 / len(columns)] * len(columns)),
+                       for row in data["by_issue"]], [0.28] + [0.72 / len(columns)] * len(columns)),
             )
 
         story += opened(5, "Challenges encountered", Paragraph("On hold now, by reason", sub), Spacer(1, 1.5 * mm),

@@ -22,17 +22,22 @@ async function openSlaRules(page: Page) {
   await expect(page.locator('header h1')).toHaveText('SLA Rules');
 }
 
-test('the card says what the server says', async ({ page }) => {
+test('the line says what the server says, and opens its recent runs on demand', async ({ page }) => {
   await openSlaRules(page);
   const data = await status(page);
   const card = page.getByLabel('Escalation check', { exact: true });
 
-  // The pill comes first; with nothing scheduled, Next run says it again.
-  await expect(card.getByText(LABEL[data.state], { exact: true }).first()).toBeVisible();
+  await expect(card.getByText(LABEL[data.state], { exact: true })).toBeVisible();
   await expect(card.getByText(`Every ${data.interval_minutes} minutes`, { exact: true })).toBeVisible();
   const due = data.due.hos || data.due.hod ? `${data.due.hos} to the HOS · ${data.due.hod} to the HOD` : 'None';
   await expect(card.getByText(due, { exact: true })).toBeVisible();
-  await expect(page.getByText('Starts when raised, or reopened')).toBeVisible();
+
+  const runs = card.getByRole('button', { name: 'Recent runs' });
+  if (await runs.count()) {
+    await expect(card.getByRole('columnheader', { name: 'Started by' })).toHaveCount(0);
+    await runs.click();
+    await expect(card.getByRole('columnheader', { name: 'Started by' })).toBeVisible();
+  }
 });
 
 test('Preview lists what a run would move and changes nothing', async ({ page }) => {

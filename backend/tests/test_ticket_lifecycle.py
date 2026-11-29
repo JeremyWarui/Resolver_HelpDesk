@@ -637,15 +637,10 @@ def test_a_settled_ticket_cannot_be_assigned(
     ticket.status = "closed"
     ticket.save(update_fields=["status"])
 
-    api.force_authenticate(nrb_hos)
-    response = api.post(
-        reverse("ticket-assign", args=[ticket.pk]),
-        {"assigned_to": nrb_electrician.pk},
-        format="json",
-    )
+    [job] = factories.assign(api, nrb_hos, ticket, nrb_electrician).json()["jobs"]
 
-    assert response.status_code == 400
-    assert "Reopen it first" in response.data["detail"]
+    assert job["ok"] is False
+    assert "Reopen it first" in job["reason"]
     ticket.refresh_from_db()
     assert ticket.assigned_to_id is None
     assert ticket.status == "closed"

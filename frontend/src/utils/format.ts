@@ -1,10 +1,6 @@
-/** A file size in the units a person reads. Shared by the uploader, which
- *  sizes what is being staged, and the ticket detail, which sizes what was
- *  stored. */
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+/** "1 job", "3 jobs": a count with its noun. */
+export function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
 }
 
 /** A server percentage as the reports print it: 72.3%, or a dash for none. */

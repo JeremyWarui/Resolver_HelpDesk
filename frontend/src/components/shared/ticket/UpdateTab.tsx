@@ -93,7 +93,7 @@ export function UpdateTab({ ticket, me, photos, next, initial, onNext }: {
           <div role="radiogroup" aria-label="What to do" className="mt-1 flex gap-0.5 rounded-lg bg-subtle p-0.75">
             {actions.map((a) => (
               <button key={a} type="button" role="radio" aria-checked={a === action} onClick={() => pick(a)}
-                className={cn('flex-1 rounded-md py-1.5 text-ui font-semibold',
+                className={cn('flex-1 rounded-md py-1.5 text-ui font-bold',
                   a === action ? 'bg-card text-text shadow-segment' : 'text-text-muted hover:text-text')}>
                 {UPDATE_LABEL[a]}
               </button>

@@ -43,19 +43,6 @@ export const ROLE_BASE: Record<UserRole, string> = {
   admin: '/dashboard',
 };
 
-/**
- * What a role's figures cover. Every scoped page carries this under its title,
- * and all of them read the same server-side scope.
- */
-export const SCOPE_SUBTITLE: Partial<Record<UserRole, string>> = {
-  admin: 'Every campus',
-  manager: 'Every campus',
-  hod: 'Your campus',
-  hos: 'Your campus',
-  // Only the Reports page shows it: a technician's figures cover their own jobs.
-  technician: 'Jobs assigned to you',
-};
-
 /** Who a ticket has climbed to. Keys are `Ticket.current_level`.
  *
  *  Two forms because a badge and a sentence need different lengths: `short`

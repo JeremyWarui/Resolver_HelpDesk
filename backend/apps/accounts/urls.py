@@ -17,19 +17,17 @@ from apps.accounts.views import (
     jwt_login,
     jwt_logout,
     jwt_refresh,
-    jwt_register,
+    password_change,
     password_reset_confirm,
     password_reset_request,
-    public_campus_list,
 )
 
 urlpatterns = [
     path("auth/login/", jwt_login, name="auth-login"),
-    path("auth/register/", jwt_register, name="auth-register"),
-    path("auth/campuses/", public_campus_list, name="auth-campuses"),
     path("auth/refresh/", jwt_refresh, name="auth-refresh"),
     path("auth/logout/", jwt_logout, name="auth-logout"),
     path("auth/me/", MeView.as_view(), name="auth-me"),
+    path("auth/password/", password_change, name="auth-password-change"),
     path("auth/password-reset/", password_reset_request, name="auth-password-reset"),
     path("auth/password-reset/confirm/", password_reset_confirm, name="auth-password-reset-confirm"),
     # `org` serves the campus; the posts behind it are read here.

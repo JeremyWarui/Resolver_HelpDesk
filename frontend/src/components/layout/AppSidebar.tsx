@@ -18,7 +18,7 @@ const COUNT_TONE: Record<SidebarCount, string> = {
   escalated: 'bg-tone-red',
   pending: 'bg-tone-violet',
   notifications: 'bg-tone-red',
-  systemFeedback: 'bg-tone-blue',
+  systemFeedback: 'bg-tone-red',
 };
 
 /** The floating brown rail. The desktop sidebar and the phone drawer both wear it. */

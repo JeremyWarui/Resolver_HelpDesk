@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -9,10 +9,9 @@ import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { toast } from 'sonner';
-import { Mail, Lock, Shield } from 'lucide-react';
-import { Separator } from '@/components/ui/separator';
 import { ROLE_BASE } from '@/constants/roles';
 import { AuthShell } from './AuthShell';
+import { AUTH_BUTTON, AUTH_FIELD, AUTH_LABEL } from './styles';
 
 const loginSchema = z.object({
   email: z.string().min(1, { message: 'Email is required' })
@@ -22,7 +21,6 @@ const loginSchema = z.object({
 
 export function LoginForm() {
   const { login, isLoading } = useAuth();
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Set by apiClient's refresh interceptor when a silent token refresh finds
@@ -70,92 +68,45 @@ export function LoginForm() {
   };
 
   return (
-    <AuthShell
-      icon={Shield}
-      title="Welcome Back"
-      description="Sign in to Resolver"
-    >
+    <AuthShell title="Sign in" description="Use your KSG email.">
       <Form {...loginForm}>
-        <form onSubmit={loginForm.handleSubmit(handleLogin)} className="space-y-6">
+        <form onSubmit={loginForm.handleSubmit(handleLogin)} className="flex flex-col gap-4">
           <FormField
             control={loginForm.control}
             name="email"
             render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-sm font-medium text-gray-700">
-                  Email Address
-                </FormLabel>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" aria-hidden="true" />
-                  <FormControl>
-                    <Input
-                      type="email"
-                      autoComplete="email"
-                      placeholder="you@ksg.ac.ke"
-                      className="pl-10 h-11"
-                      {...field}
-                      disabled={isLoading}
-                    />
-                  </FormControl>
-                </div>
+              <FormItem className="gap-1.5">
+                <FormLabel className={AUTH_LABEL}>Email</FormLabel>
+                <FormControl>
+                  <Input type="email" autoComplete="email" placeholder="name@ksg.ac.ke" className={AUTH_FIELD} {...field} disabled={isLoading} />
+                </FormControl>
                 <FormMessage />
               </FormItem>
             )}
           />
-
           <FormField
             control={loginForm.control}
             name="password"
             render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-sm font-medium text-gray-700">
-                  Password
-                </FormLabel>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" aria-hidden="true" />
-                  <FormControl>
-                    <PasswordInput
-                      placeholder="Enter your password"
-                      className="pl-10 h-11"
-                      {...field}
-                      disabled={isLoading}
-                    />
-                  </FormControl>
+              <FormItem className="gap-1.5">
+                <div className="flex items-center justify-between">
+                  <FormLabel className={AUTH_LABEL}>Password</FormLabel>
+                  <Link to="/forgot-password" className="text-detail font-semibold text-link">Forgot password?</Link>
                 </div>
+                <FormControl>
+                  <PasswordInput autoComplete="current-password" className={AUTH_FIELD} {...field} disabled={isLoading} />
+                </FormControl>
                 <FormMessage />
               </FormItem>
             )}
           />
-
-          <Button
-            type="submit"
-            className="w-full h-11 bg-sidebar-to hover:bg-sidebar-from text-white shadow-lg"
-            disabled={isLoading}
-          >
-            {isLoading ? 'Signing in...' : 'Sign In'}
-          </Button>
+          <Button type="submit" className={AUTH_BUTTON} disabled={isLoading}>{isLoading ? 'Signing in…' : 'Sign in'}</Button>
         </form>
       </Form>
-
-      <div className="text-center">
-        <Link to="/forgot-password" className="text-sm font-semibold text-foreground underline-offset-4 hover:underline">
-          Forgot your password?
-        </Link>
-      </div>
-
-      <div className="pt-4">
-          <Separator className="mb-6" />
-          <div className="text-center pb-4">
-            <span className="text-sm text-gray-600">Don't have an account? </span>
-            <button
-              type="button"
-              onClick={() => navigate('/register')}
-              className="text-sm font-semibold text-foreground underline-offset-4 hover:underline"
-            >
-              Create account
-            </button>
-          </div>
-        </div>
+      <p className="text-center text-ui">
+        <span className="text-text-muted">First time here?</span>{' '}
+        <Link to="/forgot-password?first=1" className="font-semibold text-link">Set up your password</Link>
+      </p>
     </AuthShell>
   );
 }

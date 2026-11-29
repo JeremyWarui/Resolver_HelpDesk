@@ -189,3 +189,24 @@ def age_ticket(ticket, **delta):
     Ticket.objects.filter(pk=ticket.pk).update(created_at=then, clock_started_at=then)
     ticket.refresh_from_db()
     return ticket
+
+
+def assign(api, supervisor, ticket, technician, **body):
+    """Hand one job to `technician` as every screen does, through bulk assign, and let its undo window pass.
+
+    Returns the response; `response.json()["jobs"][0]` says what became of the job.
+    """
+    from apps.notifications.models import Notification
+
+    # Who has it now, as the table would show it, whatever the caller's copy of the ticket says.
+    holder = Ticket.objects.filter(pk=ticket.pk).values_list("assigned_to_id", flat=True).first()
+    api.force_authenticate(supervisor)
+    response = api.post(
+        reverse("ticket-bulk-assign"),
+        {"jobs": [{"id": ticket.pk, "holder": holder}], "assigned_to": technician.pk, **body},
+        format="json",
+    )
+    token = response.json().get("undo_token") if response.status_code == 200 else None
+    if token:
+        Notification.objects.filter(batch=token).update(held_until=None)
+    return response

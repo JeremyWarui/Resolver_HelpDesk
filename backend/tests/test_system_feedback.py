@@ -4,6 +4,7 @@ import pytest
 from django.core.cache import cache
 from django.urls import reverse
 
+from apps.notifications.models import Notification
 from apps.system_feedback.models import SystemFeedback
 
 pytestmark = pytest.mark.django_db
@@ -35,12 +36,23 @@ def test_a_requester_sends_feedback_and_it_records_who_from_the_request(
     assert row.author == requester
     assert row.author_role == "user"
     assert row.page == "/user/tickets"
-    assert row.reviewed is False
+    assert row.status == "new"
 
 
-def test_a_sender_cannot_mark_their_own_feedback_reviewed(api, requester):
-    _send(api, requester, reviewed=True)
-    assert SystemFeedback.objects.get().reviewed is False
+def test_a_sender_cannot_answer_or_close_their_own_feedback(api, requester):
+    _send(api, requester, status="closed", reply="All sorted")
+    row = SystemFeedback.objects.get()
+    assert (row.status, row.reply) == ("new", "")
+
+
+@pytest.mark.parametrize("category", ["idea", "problem", "praise", "question"])
+def test_each_kind_the_dialog_offers_is_accepted(api, requester, category):
+    assert _send(api, requester, category=category).status_code == 201
+
+
+def test_the_device_it_was_sent_from_is_kept(api, requester):
+    _send(api, requester, device="phone")
+    assert SystemFeedback.objects.get().device == "phone"
 
 
 def test_staff_feedback_keeps_the_role_it_was_sent_under(api, nrb_hos):
@@ -54,6 +66,8 @@ def test_staff_feedback_keeps_the_role_it_was_sent_under(api, nrb_hos):
         ({"message": "   hi  "}, "message"),
         ({"message": "x" * (SystemFeedback.MESSAGE_MAX + 1)}, "message"),
         ({"category": "complaint"}, "category"),
+        ({"category": "other"}, "category"),
+        ({"device": "tablet"}, "device"),
     ],
 )
 def test_bad_feedback_is_refused_by_field(api, requester, body, field):
@@ -83,63 +97,142 @@ def test_the_admin_reads_who_sent_it_and_from_where(api, admin_user, requester, 
 
 
 def test_status_narrows_the_list(api, admin_user, requester):
-    _send(api, requester, message="first one")
-    _send(api, requester, message="second one")
-    SystemFeedback.objects.filter(message="first one").update(reviewed=True)
+    for message in ("first one", "second one", "third one"):
+        _send(api, requester, message=message)
+    SystemFeedback.objects.filter(message="first one").update(status="answered")
+    SystemFeedback.objects.filter(message="third one").update(status="closed")
     api.force_authenticate(admin_user)
 
-    new = api.get(reverse(LIST), {"status": "new"}).json()
-    reviewed = api.get(reverse(LIST), {"status": "reviewed"}).json()
-    everything = api.get(reverse(LIST)).json()
+    def listed(status=None):
+        return [r["message"] for r in api.get(reverse(LIST), {"status": status} if status else {}).json()["results"]]
 
-    assert [r["message"] for r in new["results"]] == ["second one"]
-    assert [r["message"] for r in reviewed["results"]] == ["first one"]
-    assert everything["count"] == 2
+    assert listed("new") == ["second one"]
+    assert listed("answered") == ["first one"]
+    assert listed("closed") == ["third one"]
+    assert len(listed()) == 3
 
 
-def test_the_admin_marks_feedback_reviewed_and_back(api, admin_user, requester):
+def _answer(api, row, body):
+    return api.patch(reverse("system-feedback-review", args=[row.pk]), body, format="json")
+
+
+def test_a_reply_answers_it_and_tells_the_sender_with_what_they_said(api, admin_user, requester):
+    _send(api, requester, message="The Rate all button does nothing on my phone.")
+    row = SystemFeedback.objects.get()
+    api.force_authenticate(admin_user)
+
+    response = _answer(api, row, {"reply": "  Fixed in today's update.  "})
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "answered"
+    row.refresh_from_db()
+    assert (row.status, row.reply, row.replied_by) == ("answered", "Fixed in today's update.", admin_user)
+    assert row.replied_at is not None
+    [message] = Notification.objects.filter(user=requester)
+    assert message.event_type == "feedback_replied"
+    assert message.note == "Fixed in today's update."
+    assert "The Rate all button does nothing" in message.body
+    assert not Notification.objects.filter(user=admin_user).exists()
+
+
+def test_closing_without_a_reply_tells_nobody(api, admin_user, requester):
     _send(api, requester)
     row = SystemFeedback.objects.get()
     api.force_authenticate(admin_user)
-    url = reverse("system-feedback-review", args=[row.pk])
 
-    assert api.patch(url, {"reviewed": True}, format="json").status_code == 200
+    assert _answer(api, row, {"status": "closed"}).status_code == 200
     row.refresh_from_db()
-    assert row.reviewed is True
+    assert (row.status, row.reply) == ("closed", "")
+    assert not Notification.objects.exists()
 
-    api.patch(url, {"reviewed": False}, format="json")
+
+@pytest.mark.parametrize("body", [{}, {"reply": "   "}, {"reply": "Both", "status": "closed"}, {"status": "new"}])
+def test_an_answer_is_a_reply_or_a_close_and_never_both_or_neither(api, admin_user, requester, body):
+    _send(api, requester)
+    row = SystemFeedback.objects.get()
+    api.force_authenticate(admin_user)
+
+    assert _answer(api, row, body).status_code == 400
     row.refresh_from_db()
-    assert row.reviewed is False
+    assert row.status == "new"
 
 
-def test_the_review_cannot_rewrite_what_was_said(api, admin_user, requester):
+def test_answering_cannot_rewrite_what_was_said(api, admin_user, requester):
     _send(api, requester, message="original words")
     row = SystemFeedback.objects.get()
     api.force_authenticate(admin_user)
 
-    api.patch(
-        reverse("system-feedback-review", args=[row.pk]),
-        {"message": "edited words", "reviewed": True},
-        format="json",
-    )
+    _answer(api, row, {"message": "edited words", "status": "closed"})
 
     row.refresh_from_db()
     assert row.message == "original words"
 
 
 @pytest.mark.parametrize("who", ["requester", "nrb_hos", "manager"])
-def test_only_the_admin_reviews(api, request, who, requester):
+def test_only_the_admin_answers(api, request, who, requester):
     _send(api, requester)
     row = SystemFeedback.objects.get()
     api.force_authenticate(request.getfixturevalue(who))
 
-    response = api.patch(
-        reverse("system-feedback-review", args=[row.pk]), {"reviewed": True}, format="json"
-    )
-
-    assert response.status_code == 403
+    assert _answer(api, row, {"reply": "I can answer it"}).status_code == 403
     row.refresh_from_db()
-    assert row.reviewed is False
+    assert row.status == "new"
+
+
+def _png(size=(40, 30)):
+    from io import BytesIO
+
+    from PIL import Image
+
+    out = BytesIO()
+    Image.new("RGB", size, "#a1a1aa").save(out, format="PNG")
+    out.seek(0)
+    out.name = "shot.png"
+    return out
+
+
+def test_a_screenshot_goes_with_it_and_the_admin_opens_it_by_a_signed_link(api, admin_user, requester):
+    api.force_authenticate(requester)
+    sent = api.post(reverse(LIST), {"category": "problem", "message": "It broke here", "screenshot": _png()}, format="multipart")
+    assert sent.status_code == 201, sent.json()
+    assert "screenshot" not in sent.json()
+
+    api.force_authenticate(admin_user)
+    [row] = api.get(reverse(LIST)).json()["results"]
+    assert row["screenshot_url"]
+    api.force_authenticate(None)
+    shown = api.get(row["screenshot_url"])
+    assert shown.status_code == 200
+    assert shown["Content-Type"] == "image/png"
+
+
+def test_a_tampered_screenshot_link_shows_nothing(api, admin_user, requester):
+    api.force_authenticate(requester)
+    api.post(reverse(LIST), {"category": "problem", "message": "It broke here", "screenshot": _png()}, format="multipart")
+    api.force_authenticate(admin_user)
+    [row] = api.get(reverse(LIST)).json()["results"]
+
+    api.force_authenticate(None)
+    assert api.get(row["screenshot_url"].rstrip("/")[:-3] + "abc/").status_code == 404
+
+
+def test_a_screenshot_must_be_an_image(api, requester):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    api.force_authenticate(requester)
+    pdf = SimpleUploadedFile("notes.pdf", b"%PDF-1.4 hello", content_type="application/pdf")
+    response = api.post(reverse(LIST), {"category": "problem", "message": "It broke here", "screenshot": pdf}, format="multipart")
+
+    assert response.status_code == 400
+    assert "screenshot" in response.json()
+    assert not SystemFeedback.objects.exists()
+
+
+def test_without_a_screenshot_there_is_no_link(api, admin_user, requester):
+    _send(api, requester)
+    api.force_authenticate(admin_user)
+    [row] = api.get(reverse(LIST)).json()["results"]
+    assert row["screenshot_url"] is None
 
 
 def test_feedback_outlives_its_author(api, requester, admin_user):

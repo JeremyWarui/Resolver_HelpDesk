@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueries } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable } from '@tanstack/react-table';
@@ -10,6 +10,7 @@ import {
   DropdownMenuRadioItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { FilterPills } from '@/components/shared/data/FilterPills';
+import { SearchBox } from '@/components/shared/data/SearchBox';
 import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import { BulkBar } from '@/components/shared/data/BulkBar';
@@ -19,6 +20,7 @@ import { useCardTotals } from '@/hooks/tickets/useCardTotals';
 import { useIsPhone } from '@/hooks/useIsPhone';
 import { JobList } from '@/components/shared/data/JobList';
 import { cardNote, groupByCard, type Group } from '@/components/shared/data/groups';
+import { dayMonth } from '@/utils/date';
 import { useCatalog } from '@/hooks/useCatalogue';
 import { useCampuses } from '@/hooks/useOrganizations';
 import { usePermissions, useRole } from '@/lib/auth/permissions';
@@ -45,14 +47,19 @@ interface DataTableProps {
   empty: { title: string; body: string; action?: ReactNode };
   /** A bulk result already on screen, for the R6 design page. */
   initialResult?: BulkResult;
+  /** Opens a whole job card, from a card group cut short on the reader's own list. */
+  onCard?: (cardNo: string) => void;
 }
+
+/** Rows a card shows on the reader's own list before Show all. */
+const OWN_ROWS = 3;
 
 /**
  * Every ticket list: the page's view from `VIEWS`, its chips, trade, grouping
  * and columns, paged, sorted and searched on the server. A role that can
  * assign ticks rows and acts on them from the bulk bar.
  */
-export function DataTable({ view, params, skip = false, onOpen, actions = {}, empty, initialResult }: DataTableProps) {
+export function DataTable({ view, params, skip = false, onOpen, actions = {}, empty, initialResult, onCard }: DataTableProps) {
   'use no memo';
   const config = VIEWS[view];
   const role = useRole();
@@ -72,7 +79,8 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
   const [page, setPage] = useState(0);
   const [ordering, setOrdering] = useState<string | undefined>(undefined);
   const [grouped, setGrouped] = useState(!!config.groups);
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  // Groups the reader folded or unfolded; a card all rated on the reader's own list starts folded.
+  const [toggled, setToggled] = useState<Set<string>>(new Set());
   const [hidden, setHidden] = useState<Set<ColumnId>>(() => new Set([
     ...(config.hidden ?? []),
     ...(config.columns.includes('priority') && !seesPriority(role) ? ['priority' as const] : []),
@@ -132,6 +140,27 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
 
   const groups = useMemo(() => groupByCard(tickets, grouped), [tickets, grouped]);
   const totals = useCardTotals(groups.filter((g) => g.card).map((g) => g.card!), config.params?.mine === 1);
+
+  const foldsAlone = (g: Group) => {
+    const t = g.card ? totals.get(g.card) : undefined;
+    return config.groups === 'own' && !!t && t.rated === t.jobs;
+  };
+  const isFolded = (g: Group) => toggled.has(g.key) !== foldsAlone(g);
+  const [typed, setTyped] = useState(search);
+  const [searchedFor, setSearchedFor] = useState(search);
+  if (searchedFor !== search) {
+    setSearchedFor(search);
+    setTyped(search);
+  }
+  useEffect(() => {
+    if (typed === search) return;
+    const id = setTimeout(() => setUrlParams((p) => {
+      if (typed.trim()) p.set('search', typed.trim());
+      else p.delete('search');
+      return p;
+    }, { replace: true }), 300);
+    return () => clearTimeout(id);
+  }, [typed, search, setUrlParams]);
 
   const filtered = chip !== firstChip || trade != null || campus != null || !!search;
   const clearFilters = () => {
@@ -214,7 +243,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
             className={cn(phoneList && '-mx-3 flex-nowrap overflow-x-auto px-3 [scrollbar-width:none]')}
           />
         )}
-        {search && (
+        {search && !config.search && (
           <button
             type="button"
             onClick={() => setUrlParams((p) => { p.delete('search'); return p; })}
@@ -225,7 +254,8 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
           </button>
         )}
         <span className="flex-1" />
-        {!phoneList && <>
+        {config.search && !phoneList && <SearchBox label="Search tickets" placeholder={config.search} value={typed} onChange={setTyped} />}
+        {!phoneList && !config.search && <>
         {config.campusFilter && <CampusFilter value={campus} onChange={relist(setCampus)} />}
         {config.tradeFilter && <TradeFilter value={trade} onChange={relist(setTrade)} />}
         {config.groups && (
@@ -305,8 +335,8 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
                   mode={config.groups ?? 'counts'}
                   totals={g.card ? totals.get(g.card) : undefined}
                   tradeName={trade != null ? g.jobs[0]?.trade?.name : undefined}
-                  open={!collapsed.has(g.key)}
-                  onToggle={() => setCollapsed((prev) => {
+                  open={!isFolded(g)}
+                  onToggle={() => setToggled((prev) => {
                     const next = new Set(prev);
                     if (next.has(g.key)) next.delete(g.key);
                     else next.add(g.key);
@@ -316,7 +346,14 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
                   onTick={(on) => tick(g.jobs, on)}
                 />
               )}
-              {!collapsed.has(g.key) && g.jobs.map(row)}
+              {!isFolded(g) && (config.groups === 'own' && g.card ? g.jobs.slice(0, OWN_ROWS) : g.jobs).map(row)}
+              {!isFolded(g) && config.groups === 'own' && g.card && (totals.get(g.card)?.jobs ?? g.jobs.length) > OWN_ROWS && onCard && (
+                <div className="border-t border-divider px-3.5 py-2">
+                  <button type="button" onClick={() => onCard(g.card!)} className="text-detail font-semibold text-link">
+                    Show all {totals.get(g.card)?.jobs ?? g.jobs.length} jobs
+                  </button>
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -363,7 +400,7 @@ function GroupHeader({ group, mode, totals, tradeName, open, onToggle, ticked, o
   const jobs = (count: number) => `${count} job${count === 1 ? '' : 's'}`;
   const campuses = new Set(group.jobs.map((t) => t.requester_campus?.name)).size;
   // Across every campus the tickets raised alone are counted where they stand, on this page.
-  const progress = totals ?? (mode === 'campus' && !group.card
+  const progress = totals ?? ((mode === 'campus' || mode === 'own') && !group.card
     ? { done: group.jobs.filter((t) => t.status === 'resolved' || t.status === 'closed').length, jobs: n }
     : undefined);
   const meta = group.card && mode === 'handover'
@@ -372,9 +409,18 @@ function GroupHeader({ group, mode, totals, tradeName, open, onToggle, ticked, o
     ? (group.card
       ? [totals?.requester, group.jobs[0]?.requester_campus?.name, jobs(totals?.jobs ?? n)]
       : [`${campuses} campus${campuses === 1 ? '' : 'es'}`, jobs(n)]).filter(Boolean).join(' · ')
+    : mode === 'own'
+    ? (group.card
+      ? [
+          totals && `Raised ${dayMonth(totals.raised)}`,
+          jobs(totals?.jobs ?? n),
+          totals && totals.facilities > 1 ? `${totals.facilities} facilities` : null,
+          totals && totals.rated === totals.jobs ? 'all rated' : null,
+        ].filter(Boolean).join(' · ')
+      : `${n} ticket${n === 1 ? '' : 's'}`)
     : group.card
     ? [
-        mode === 'own' ? null : totals?.requester,
+        totals?.requester,
         [
           totals ? `${totals.jobs} job${totals.jobs === 1 ? '' : 's'}` : `${n} job${n === 1 ? '' : 's'}`,
           totals && totals.facilities > 1 ? `${totals.facilities} facilities` : null,

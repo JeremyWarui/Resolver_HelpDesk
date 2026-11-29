@@ -3,7 +3,6 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { KeyRound, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { PasswordInput } from '@/components/ui/password-input';
@@ -11,15 +10,16 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { confirmPasswordReset } from '@/lib/api/auth';
 import { handleDRFError } from '@/utils/handleDRFError';
 import { AuthShell } from './AuthShell';
+import { AUTH_BUTTON, AUTH_FIELD, AUTH_LABEL } from './styles';
 
 const schema = z.object({
-  password: z.string().min(8, 'Use at least 8 characters'),
+  password: z.string().min(10, 'Use at least 10 characters'),
   confirm: z.string().min(1, 'Type the password again'),
 }).refine((v) => v.password === v.confirm, { message: 'The two passwords differ', path: ['confirm'] });
 
 type DRFBody = { token?: string[]; password?: string[] };
 
-/** Sets a new password from the uid and token in an emailed reset link. */
+/** Sets a password from the uid and token in an emailed link: a forgotten one, or the first. */
 export function ResetPasswordForm() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -50,50 +50,38 @@ export function ResetPasswordForm() {
 
   return (
     <AuthShell
-      icon={KeyRound}
-      title={dead ? 'This link no longer works' : 'Choose a new password'}
+      title={dead ? 'This link no longer works' : 'Choose your password'}
       description={dead
-        ? 'A reset link works once, for one hour. Ask for a new one and use the latest email.'
+        ? 'A link works once, for one hour. Ask for a new one and use the latest email.'
         : 'You will sign in with it from now on, and every other device is signed out.'}
     >
       {dead ? (
-        <Button asChild className="w-full h-11 bg-sidebar-to hover:bg-sidebar-from text-white shadow-lg">
-          <Link to="/forgot-password">Send a new link</Link>
-        </Button>
+        <Button asChild className={AUTH_BUTTON}><Link to="/forgot-password">Send a new link</Link></Button>
       ) : (
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(submit)} className="space-y-6">
+          <form onSubmit={form.handleSubmit(submit)} className="flex flex-col gap-4">
             {(['password', 'confirm'] as const).map((name) => (
               <FormField
                 key={name}
                 control={form.control}
                 name={name}
                 render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-sm font-medium text-gray-700">{name === 'password' ? 'New password' : 'Type it again'}</FormLabel>
-                    <div className="relative">
-                      <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" aria-hidden="true" />
-                      <FormControl>
-                        <PasswordInput autoComplete="new-password" className="pl-10 h-11" {...field} disabled={saving} />
-                      </FormControl>
-                    </div>
+                  <FormItem className="gap-1.5">
+                    <FormLabel className={AUTH_LABEL}>{name === 'password' ? 'New password' : 'Type it again'}</FormLabel>
+                    <FormControl>
+                      <PasswordInput autoComplete="new-password" className={AUTH_FIELD} {...field} disabled={saving} />
+                    </FormControl>
+                    {name === 'password' && <span className="text-xs text-text-muted">At least 10 characters.</span>}
                     <FormMessage />
                   </FormItem>
                 )}
               />
             ))}
-            <Button type="submit" className="w-full h-11 bg-sidebar-to hover:bg-sidebar-from text-white shadow-lg" disabled={saving}>
-              {saving ? 'Saving...' : 'Set new password'}
-            </Button>
+            <Button type="submit" className={AUTH_BUTTON} disabled={saving}>{saving ? 'Saving…' : 'Set the password'}</Button>
           </form>
         </Form>
       )}
-
-      <div className="text-center">
-        <Link to="/login" className="text-sm font-semibold text-foreground underline-offset-4 hover:underline">
-          Back to sign in
-        </Link>
-      </div>
+      <Link to="/login" className="text-center text-ui font-semibold text-link">Back to sign in</Link>
     </AuthShell>
   );
 }

@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils';
 import { periodBefore, periodParams, type ReportPeriod } from '@/constants/analytics';
 import { EVERY_CAMPUS_ROLES } from '@/constants/roles';
 import { sectionHref } from '@/constants/roleNav';
-import { formatSeconds } from '@/utils/date';
+import { bucketLabel, formatSeconds } from '@/utils/date';
 import { belowTarget, formatPct as pct } from '@/utils/format';
 import type { OverviewEnvelope, OverviewInsight } from '@/types';
 
@@ -67,7 +67,7 @@ export default function ReportsPage() {
             {!data ? <SkeletonRows label="Loading…" className="border-t border-divider" /> : <Attention data={data} />}
           </Panel>
           <Panel title={`Raised and resolved, ${params.bucket} by ${params.bucket}`}>
-            <DayBars size="short" loading={loading} bars={trend?.map((t, i) => ({ label: barLabel(t.bucket, params.bucket, i), raised: t.total, resolved: t.settled })) ?? null} />
+            <DayBars size="short" loading={loading} bars={trend?.map((t, i) => ({ label: bucketLabel(t.bucket, params.bucket, i), raised: t.total, resolved: t.settled })) ?? null} />
           </Panel>
         </div>
         <Panel title="By section">
@@ -130,12 +130,6 @@ function Attention({ data }: { data: OverviewEnvelope }) {
       ))}
     </ul>
   );
-}
-
-/** A bar's label: the day, "Week 2", or the month. */
-function barLabel(iso: string, bucket: string, i: number): string {
-  if (bucket === 'week') return `Week ${i + 1}`;
-  return new Date(iso).toLocaleDateString('en-US', bucket === 'month' ? { month: 'short' } : { month: 'short', day: 'numeric' });
 }
 
 /** A trade's icon by its name, as the catalogue spells it. */

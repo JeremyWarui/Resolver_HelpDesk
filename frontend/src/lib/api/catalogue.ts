@@ -8,7 +8,7 @@ import type { Facility } from '@/types';
 // It takes no campus: all five trades run at every campus, so there is nothing
 // for a campus to narrow.
 
-export type CatalogItem = Pick<ServiceItem, 'id' | 'name' | 'is_active'>;
+export type CatalogItem = Pick<ServiceItem, 'id' | 'name' | 'is_active' | 'hint'>;
 
 export type CatalogTrade = Trade & { items: CatalogItem[] };
 
@@ -55,6 +55,8 @@ export const createServiceItem = (data: {
   trade: number;
   name: string;
   is_active?: boolean;
+  hint?: string;
+  default_priority?: number | null;
 }) => apiClient.post<ServiceItem>(`/service-items/`, data);
 
 export const updateServiceItem = (id: number, data: Partial<ServiceItem>) =>

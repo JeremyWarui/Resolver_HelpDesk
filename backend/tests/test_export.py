@@ -99,7 +99,7 @@ EVERY_CAMPUS_SHEETS = SECTION_SHEETS + [
     "6 Campuses", "6 Trades", "6 Trades by campus", "7 Attention", "8 Watchlist", "Tickets",
 ]
 ONE_CAMPUS_SHEETS = SECTION_SHEETS + ["6 Technicians", "6 Trades", "7 Attention", "8 Watchlist", "Tickets"]
-TECHNICIAN_SHEETS = ["1 Overview", "2 Areas of work", "3 Jobs", "4 By trade", "5 On hold"]
+TECHNICIAN_SHEETS = ["1 Overview", "2 Areas of work", "3 Jobs", "4 By issue", "5 On hold"]
 
 
 @pytest.mark.parametrize(
@@ -142,7 +142,7 @@ def _pct(value):
 def test_the_workbook_says_what_the_reports_page_says(api, nrb_electrician, worked):
     """A technician's workbook and their reports page: same period, same numbers."""
     api.force_authenticate(nrb_electrician)
-    page = api.get(reverse("analytics:analytics"), {"days": 30, "group_by": "trade"}).json()
+    page = api.get(reverse("analytics:analytics"), {"days": 30, "group_by": "service_item"}).json()
     totals = page["totals"]
     wb = _workbook(api, nrb_electrician, days=30)
     summary = _summary(wb)
@@ -158,7 +158,7 @@ def test_the_workbook_says_what_the_reports_page_says(api, nrb_electrician, work
             seconds=totals["resolution_seconds_avg"]
         )
 
-    rows = list(wb["4 By trade"].iter_rows(values_only=True))
+    rows = list(wb["4 By issue"].iter_rows(values_only=True))
     sheet = {r[0]: dict(zip(rows[0], r)) for r in rows[1:]}
     assert set(sheet) == {row["label"] for row in page["breakdown"]}
     for row in page["breakdown"]:
@@ -632,12 +632,12 @@ def test_a_one_trade_technicians_pdf_has_no_trade_sections(
     assert "1. Electrical at Nairobi campus." in words
     (job,) = _table(tables, "Date", "Job")
     assert job[1] == f"{nrb_electrical_ticket.ticket_no}: {nrb_electrical_ticket.service_item.name}"
-    assert "Trade performance" not in words
+    assert {r[0] for r in _table(tables, "Issue", "Raised")} == {nrb_electrical_ticket.service_item.name}
     # Response time is how fast work is assigned, which is the HOS's figure.
     assert "Time to respond" not in words
 
 
-def test_a_two_trade_technicians_pdf_keeps_its_trade_sections(
+def test_a_two_trade_technicians_pdf_has_a_row_per_issue_across_both(
     api, monkeypatch, nrb, electrical, plumbing, nrb_hos, nrb_electrical_ticket, nrb_plumbing_ticket
 ):
     both = factories.make_technician("elec_and_plumb", nrb, [electrical, plumbing])
@@ -645,8 +645,9 @@ def test_a_two_trade_technicians_pdf_keeps_its_trade_sections(
     assign_ticket(nrb_plumbing_ticket, both, nrb_hos)
     words, tables = _pdf(api, both, monkeypatch)
 
-    assert "Trade performance" in words
-    assert {r[0] for r in _table(tables, "Trade", "Raised")} == {"Electrical", "Plumbing"}
+    assert {r[0] for r in _table(tables, "Issue", "Raised")} == {
+        nrb_electrical_ticket.service_item.name, nrb_plumbing_ticket.service_item.name,
+    }
     assert "Avg resp." not in words
 
 

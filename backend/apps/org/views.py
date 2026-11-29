@@ -6,7 +6,8 @@ campus is a post, and `accounts.CampusRosterView` answers that. Nothing here
 reads a user, so `org` depends on no other app.
 """
 
-from django.db.models import Prefetch, ProtectedError
+from django.db.models import Count, Prefetch, ProtectedError, Q
+from django.utils import timezone
 from rest_framework import generics, mixins, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -15,9 +16,21 @@ from apps.common.roles import IsAdminOrManagerReadOnly, IsAdminOrReadOnly
 from apps.org.models import Campus, ServiceItem, Trade
 from apps.org.serializers import (
     CampusSerializer,
+    CatalogTradeSerializer,
     ServiceItemSerializer,
     TradeSerializer,
 )
+
+
+def with_job_counts(items):
+    """Each issue with how many jobs have used it, ever and this financial year."""
+    from apps.analytics.metrics import fy_bounds, fy_of  # deferred: analytics reads tickets, which read org
+
+    start, _ = fy_bounds(fy_of(timezone.now()))
+    return items.annotate(
+        jobs_total=Count("tickets"),
+        jobs_this_year=Count("tickets", filter=Q(tickets__created_at__gte=start)),
+    )
 
 
 # PATCH, never PUT: every form sends only what it changed.
@@ -69,7 +82,9 @@ class TradeViewSet(
     pagination_class = None
 
     def get_queryset(self):
-        return Trade.objects.prefetch_related("service_items").order_by("name")
+        return Trade.objects.prefetch_related(
+            Prefetch("service_items", queryset=with_job_counts(ServiceItem.objects.all()))
+        ).order_by("name")
 
 
 class ServiceItemViewSet(
@@ -84,7 +99,9 @@ class ServiceItemViewSet(
     http_method_names = NO_PUT
     serializer_class = ServiceItemSerializer
     permission_classes = [IsAdminOrReadOnly]
-    queryset = ServiceItem.objects.all()
+
+    def get_queryset(self):
+        return with_job_counts(ServiceItem.objects.all())
 
 
 class CatalogTreeView(generics.ListAPIView):
@@ -94,7 +111,7 @@ class CatalogTreeView(generics.ListAPIView):
     one. The admin lists stay unfiltered, or a retired row could never return.
     """
 
-    serializer_class = TradeSerializer
+    serializer_class = CatalogTradeSerializer
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):

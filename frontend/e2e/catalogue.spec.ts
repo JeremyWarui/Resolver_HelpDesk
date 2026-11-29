@@ -12,7 +12,7 @@ import { loginAsAdmin, uniqueSuffix } from './helpers';
 const rows = (page: Page) => page.getByRole('table', { name: 'Service catalogue' }).locator('[role="row"]').filter({ has: page.getByRole('cell') });
 const chip = (page: Page, name: string) => page.getByRole('group', { name: 'Show' }).getByRole('button', { name: new RegExp(`^${name}`) });
 
-test('catalogue CRUD: trade, service item, edit, delete', async ({ page }) => {
+test('catalogue CRUD: a kind of work, an issue under it with a default priority, edit, delete', async ({ page }) => {
   const suffix = uniqueSuffix();
   const tradeName = `E2E Trade ${suffix}`;
   const tradeNameEdited = `${tradeName} v2`;
@@ -21,39 +21,41 @@ test('catalogue CRUD: trade, service item, edit, delete', async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto('/dashboard/catalogue');
 
-  await page.getByRole('button', { name: 'Add trade' }).click();
-  const newTrade = page.getByRole('dialog', { name: 'New trade' });
+  await page.getByRole('button', { name: 'Add kind of work' }).click();
+  const newTrade = page.getByRole('dialog', { name: 'New kind of work' });
   await newTrade.getByLabel('Name').fill(tradeName);
   await newTrade.getByLabel('Code').fill(`T${suffix.slice(-4)}`);
-  await newTrade.getByRole('button', { name: 'Add trade' }).click();
+  await newTrade.getByRole('button', { name: 'Add kind of work' }).click();
   await expect(newTrade).toBeHidden();
 
-  // A service item under it.
-  await page.getByRole('button', { name: 'Add item' }).click();
-  const newItem = page.getByRole('dialog', { name: 'New item' });
-  await newItem.getByRole('combobox', { name: 'Trade' }).click();
+  // An issue under it, opening jobs at High.
+  await page.getByRole('button', { name: 'Add issue' }).click();
+  const newItem = page.getByRole('dialog', { name: 'New issue' });
+  await newItem.getByRole('combobox', { name: 'Kind of work' }).click();
   await page.getByRole('option', { name: tradeName }).click();
-  await newItem.getByLabel('Name').fill(itemName);
-  await newItem.getByRole('button', { name: 'Add item' }).click();
+  await newItem.getByLabel('Issue name').fill(itemName);
+  await newItem.getByRole('radio', { name: 'High' }).click();
+  await newItem.getByRole('button', { name: 'Add issue' }).click();
   await expect(newItem).toBeHidden();
-  await expect(rows(page).filter({ hasText: itemName })).toContainText(tradeName);
+  await chip(page, tradeName).click();
+  await expect(rows(page).filter({ hasText: itemName })).toContainText('High');
 
-  // Rename the trade, under the Trades chip.
-  await chip(page, 'Trades').click();
+  // Rename the kind of work, under its own chip.
+  await chip(page, 'Kinds of work').click();
   await rows(page).filter({ hasText: tradeName }).click();
   const editTrade = page.getByRole('dialog', { name: tradeName });
   await editTrade.getByLabel('Name').fill(tradeNameEdited);
   await editTrade.getByRole('button', { name: 'Save changes' }).click();
   await expect(rows(page).filter({ hasText: tradeNameEdited })).toBeVisible();
 
-  // Delete the item, then the trade.
-  await chip(page, 'All items').click();
+  // Delete the issue, which no job has used, then the kind of work.
+  await chip(page, tradeNameEdited).click();
   await rows(page).filter({ hasText: itemName }).click();
   await page.getByRole('dialog', { name: itemName }).getByRole('button', { name: 'Delete' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
   await expect(rows(page).filter({ hasText: itemName })).toHaveCount(0);
 
-  await chip(page, 'Trades').click();
+  await chip(page, 'Kinds of work').click();
   await rows(page).filter({ hasText: tradeNameEdited }).click();
   await page.getByRole('dialog', { name: tradeNameEdited }).getByRole('button', { name: 'Delete' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();

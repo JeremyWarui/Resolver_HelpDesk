@@ -10,11 +10,11 @@ import { cn } from '@/lib/utils';
 import { jobsIn, type IssueDraft } from '@/components/shared/request/draft';
 import { FACILITY_TILES, type FacilityTypeValue } from '@/constants/catalogue';
 import type { CatalogItem } from '@/lib/api/catalogue';
+import { FIELD } from '@/components/shared/forms/field';
 
 /** The columns an issue row shares with the labels over it. */
 export const ISSUE_GRID = 'sm:grid sm:grid-cols-[24px_minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1.5fr)_100px] sm:gap-x-2.5';
 
-export const FIELD = 'h-9 rounded-lg border-control-border text-ui shadow-none md:text-ui';
 
 export function IssueRow({ n, issue, items, type, onChange, onCopy, onRemove }: {
   /** Its number in the section. */
@@ -44,7 +44,7 @@ export function IssueRow({ n, issue, items, type, onChange, onCopy, onRemove }: 
             <SelectValue placeholder="Choose an issue" />
           </SelectTrigger>
           <SelectContent>
-            {items.map((item) => <SelectItem key={item.id} value={String(item.id)}>{item.name}</SelectItem>)}
+            {items.map((item) => <SelectItem key={item.id} value={String(item.id)} title={item.hint || undefined}>{item.name}</SelectItem>)}
           </SelectContent>
         </Select>
       </div>

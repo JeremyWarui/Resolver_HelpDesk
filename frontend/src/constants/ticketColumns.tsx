@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Pill } from '@/components/shared/ticket/Pill';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import { Stars } from '@/components/shared/ticket/Stars';
+import { RateJobs } from '@/components/shared/ticket/RateJobs';
 import { JobMenu } from '@/components/shared/ticket/JobMenu';
 import type { UpdateAction } from '@/constants/tickets';
 import { age, dueLabel } from '@/utils/date';
@@ -15,7 +16,6 @@ import type { Ticket, TicketsParams, UserRole } from '@/types';
 /** What a row's buttons do, handed to the table by the page that owns them. */
 export interface TicketActions {
   /** Rates a resolved job, which closes it. */
-  onRate?: (ticket: Ticket, stars: number) => void;
   onResume?: (ticket: Ticket) => void;
   onChangeReason?: (ticket: Ticket) => void;
   /** Opens the job's panel with an update chosen, from the row's menu. */
@@ -145,17 +145,18 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
     },
   },
   rate: {
-    id: 'rate', header: () => <span className="sr-only">Actions</span>, track: '130px',
-    cell: ({ row, table }) => {
+    id: 'rate', header: 'Technician or rating', track: '150px',
+    cell: ({ row }) => {
       const ticket = row.original;
       if (ticket.status === 'resolved' && ticket.rating == null) {
         return (
           <span onClick={(e) => e.stopPropagation()}>
-            <Stars label={ticket.ticket_no} onRate={(stars) => table.options.meta?.actions.onRate?.(ticket, stars)} />
+            <RateJobs jobs={[ticket]} stars="md" />
           </span>
         );
       }
-      return ticket.rating == null ? null : <Stars value={ticket.rating} size="sm" />;
+      if (ticket.rating != null) return <Stars value={ticket.rating} size="sm" />;
+      return muted(ticket.assigned_to?.full_name ?? (ticket.status === 'cancelled' ? '—' : 'Waiting'));
     },
   },
 };
@@ -184,7 +185,7 @@ export interface ViewConfig {
   chips: Chip[];
   /** Pinned to the view's purpose and never cleared from the toolbar. */
   params?: Partial<TicketsParams>;
-  /** Rows group under their job card; the header says the card's size, the requester and the HOS's words, the requester and the campus, or on the reader's own list the size alone. */
+  /** Rows group under their job card; the header says the card's size, the requester and the HOS's words, the requester and the campus, or on the reader's own list when it was raised and its size, three rows a card. */
   groups?: 'counts' | 'handover' | 'campus' | 'own';
   /** Rows tick for a bulk action: assigning, for a role that can assign, or working them, for the technician. */
   bulk?: 'assign' | 'work';
@@ -200,6 +201,8 @@ export interface ViewConfig {
   bare?: true;
   /** On a phone, the chips alone above a list of cards in place of the table. */
   phoneList?: true;
+  /** A search box with this placeholder, in place of the grouping and column menus. */
+  search?: string;
 }
 
 export const VIEWS: Record<TicketView, ViewConfig> = {
@@ -239,11 +242,17 @@ export const VIEWS: Record<TicketView, ViewConfig> = {
   },
   // What the account raised itself: My Tickets, and every staff role's My Requests.
   myTickets: {
-    columns: ['job', 'issue', 'where', 'status', 'technician', 'age', 'rate'],
-    hidden: ['priority'],
+    columns: ['job', 'issue', 'where', 'trade', 'status', 'rate'],
     groups: 'own',
-    chips: [ALL, UNASSIGNED, IN_PROGRESS, ON_HOLD, RESOLVED, { key: 'closed', label: 'Closed', params: { status: 'closed' } }],
+    chips: [
+      ALL,
+      { key: 'active', label: 'Active', params: { status: 'active' } },
+      { key: 'resolved', label: 'To rate', params: { status: 'resolved' } },
+      { key: 'closed', label: 'Done', params: { status: 'closed' } },
+      { key: 'cancelled', label: 'Cancelled', params: { status: 'cancelled' } },
+    ],
     params: { mine: 1 },
+    search: 'Search issue, place or number',
   },
   // Everything on hold says the same status, so the reason and how long take its place.
   pending: {

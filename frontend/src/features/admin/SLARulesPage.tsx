@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Pause, RotateCcw, Timer, TrendingUp } from 'lucide-react';
+import { Info } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { SetupPage } from '@/components/shared/data/SetupPage';
-import type { FigureColumn } from '@/components/shared/data/FigureTable';
+import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
 import { Panel } from '@/components/shared/data/Panel';
 import { Pill } from '@/components/shared/ticket/Pill';
 import { SideField, SideForm } from '@/components/shared/forms/SideForm';
+import { useAnalytics } from '@/hooks/useAnalytics';
 import { usePriorities, useUpdatePriority } from '@/hooks/usePriorities';
+import { useSetupEdit } from '@/hooks/useSetupEdit';
 import { formatMinutes } from '@/utils/date';
 import { drfMessages } from '@/utils/handleDRFError';
 import type { Priority } from '@/types';
@@ -15,70 +16,54 @@ import EscalationCheck from './EscalationCheck';
 
 /** The four durations, in the order they fire, each counted from when the clock last started. */
 const FIELDS = [
-  { key: 'response_minutes', label: 'Response', measures: 'Raised to first assignment' },
-  { key: 'resolution_minutes', label: 'Resolution', measures: 'Raised to resolved' },
-  { key: 'escalate_to_hos_minutes', label: 'To HOS', measures: 'Raised to climbing to the HOS' },
-  { key: 'escalate_to_hod_minutes', label: 'To HOD', measures: 'Raised to climbing to the HOD' },
+  { key: 'response_minutes', label: 'Assign within', measures: 'Raised to first assignment' },
+  { key: 'resolution_minutes', label: 'Resolve within', measures: 'Raised to resolved' },
+  { key: 'escalate_to_hos_minutes', label: 'Goes to the HOS after', measures: 'Raised to climbing to the HOS' },
+  { key: 'escalate_to_hod_minutes', label: 'Goes to the HOD after', measures: 'Raised to climbing to the HOD' },
 ] as const;
 
 type Field = (typeof FIELDS)[number]['key'];
 
-const CLOCK_RULES = [
-  { icon: Timer, title: 'Starts when raised, or reopened', text: 'Every duration counts from when the clock last started: when the ticket was raised, or when it was reopened. Time spent unassigned counts.' },
-  { icon: Pause, title: 'A hold freezes it', text: 'Every target moves out by however long the hold lasted, so waiting on a part is not late.' },
-  { icon: RotateCcw, title: 'Reopening restarts it', text: 'The clock starts again, and the hold and the assignee are cleared with it.' },
-  { icon: TrendingUp, title: 'Escalation climbs', text: 'Technician, then HOS, then HOD, on each run of the escalation check. A vacant post is skipped and the ticket keeps climbing. The ladder is fixed.' },
-];
+/** The window the on-time share is read over. */
+const ON_TIME_DAYS = 90;
+
+/** When a job reaches the HOD, said against its resolution target. */
+function toHod(p: Priority): string {
+  const past = p.escalate_to_hod_minutes - p.resolution_minutes;
+  return past > 0 ? `${formatMinutes(past)} past target` : past === 0 ? 'At the target' : `${formatMinutes(-past)} before target`;
+}
 
 /**
- * The SLA rules (A3's pattern): whether the scheduled escalation check is
- * alive, then a row per priority with its targets and escalation thresholds,
- * each edited in the side form. Every ticket opens at the lowest priority,
- * and the HOS sets the real one when they assign it.
+ * SLA Rules (N4): each priority's targets, the share of jobs at it finished
+ * on time, and whether the scheduled escalation check is alive. A priority
+ * opens in the side form with its four times, the HOS threshold among them.
  */
 export default function SLARulesPage() {
   const { priorities, loading } = usePriorities();
-  const lowest = Math.min(...priorities.map((p) => p.rank));
+  const { data: onTime } = useAnalytics({ days: ON_TIME_DAYS, group_by: 'priority' });
+  const { editing, open, close } = useSetupEdit();
+  const pct = (p: Priority) => onTime?.breakdown.find((r) => Number(r.key) === p.rank)?.resolution_sla_pct;
   const columns: FigureColumn<Priority>[] = [
-    {
-      header: 'Priority', track: 'minmax(0,1.3fr)', cell: (p) => (
-        <span className="flex items-center gap-2">
-          <Pill priority={p} />
-          {p.rank === lowest && <span className="text-xs text-text-muted">New tickets start here</span>}
-        </span>
-      ),
-    },
-    ...FIELDS.map((f) => ({ header: f.label, track: 'minmax(0,1fr)', right: true as const, cell: (p: Priority) => formatMinutes(p[f.key]) })),
+    { header: 'Priority', track: '160px', cell: (p) => <Pill priority={p} /> },
+    { header: 'Assign within', track: 'minmax(0,1fr)', cell: (p) => <span className="font-semibold tabular-nums">{formatMinutes(p.response_minutes)}</span> },
+    { header: 'Resolve within', track: 'minmax(0,1fr)', cell: (p) => <span className="font-semibold tabular-nums">{formatMinutes(p.resolution_minutes)}</span> },
+    { header: 'Goes to the HOD after', track: 'minmax(0,1fr)', cell: (p) => <span className="tabular-nums">{toHod(p)}</span> },
+    { header: 'Jobs on time', track: '140px', cell: (p) => <span className="text-text-muted">{pct(p) == null ? '—' : `${Math.round(pct(p)!)}%`}</span> },
   ];
+  const row = typeof editing === 'number' ? priorities.find((p) => p.id === editing) ?? null : null;
 
   return (
-    <div className="flex flex-col">
-      <div className="px-5 pt-4"><EscalationCheck /></div>
-      <SetupPage
-        label="Priorities"
-        rows={loading ? null : [...priorities].sort((a, b) => a.rank - b.rank)}
-        rowKey={(p) => p.id}
-        chips={[{ key: 'all', label: 'All' }]}
-        search={{ label: 'Search priorities', placeholder: 'Search priorities', text: (p) => p.name }}
-        columns={columns}
-        empty={{ title: 'No priorities', body: 'The seed sets four.' }}
-        form={(row, close) => row && <PriorityForm priority={row} onClose={close} />}
-      />
-      <div className="px-5 pb-4">
-        <Panel title="How the clock works">
-          <div className="grid gap-5 px-4 pb-4 sm:grid-cols-2 xl:grid-cols-4">
-            {CLOCK_RULES.map(({ icon: Icon, title, text }) => (
-              <div key={title} className="flex gap-3">
-                <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-subtle text-text-muted"><Icon className="size-4" aria-hidden /></span>
-                <span className="flex flex-col gap-0.5">
-                  <span className="text-ui font-semibold">{title}</span>
-                  <span className="text-xs leading-relaxed text-text-muted">{text}</span>
-                </span>
-              </div>
-            ))}
-          </div>
-        </Panel>
-      </div>
+    <div className="flex flex-col gap-3.5 px-5 py-4">
+      <Panel title="Targets for every campus and trade" right={<span className="text-detail text-text-muted">On time over the last {ON_TIME_DAYS} days</span>}>
+        <FigureTable label="Priorities" columns={columns} tall rows={loading ? null : [...priorities].sort((a, b) => b.rank - a.rank)}
+          rowKey={(p) => p.id} onOpen={(p) => open(p.id)} current={typeof editing === 'number' ? editing : null}
+          empty={{ title: 'No priorities', body: 'The seed sets four.' }} />
+      </Panel>
+      <p className="flex items-center gap-2 text-detail text-text-muted">
+        <Info className="size-3.5" aria-hidden />New targets apply to jobs raised from now on. Escalation uses the new times at once.
+      </p>
+      <EscalationCheck />
+      {row && <PriorityForm key={row.id} priority={row} onClose={close} />}
     </div>
   );
 }
@@ -101,7 +86,7 @@ function PriorityForm({ priority, onClose }: { priority: Priority; onClose: () =
   }
 
   return (
-    <SideForm title={priority.name} subtitle="Minutes, counted from when the clock last started" saving={update.isPending} submitLabel="Save changes" onSubmit={save} onClose={onClose}>
+    <SideForm title={priority.name} subtitle="Minutes, counted from when the job was raised or reopened" saving={update.isPending} submitLabel="Save changes" onSubmit={save} onClose={onClose}>
       {FIELDS.map((f) => (
         <SideField key={f.key} label={f.label} htmlFor={`priority-${f.key}`}>
           <Input id={`priority-${f.key}`} type="number" min={1} value={draft[f.key]} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} className="h-9" />

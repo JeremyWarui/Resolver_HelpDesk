@@ -29,7 +29,7 @@ export function DialogActions({
 }: DialogActionsProps) {
   return (
     <DialogFooter className="gap-2">
-      <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
+      <Button type="button" variant="ghost" onClick={onCancel} disabled={pending}>
         Cancel
       </Button>
       <Button

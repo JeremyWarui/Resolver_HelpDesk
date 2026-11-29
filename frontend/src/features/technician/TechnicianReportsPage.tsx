@@ -1,4 +1,4 @@
-import { CheckCircle2, ClipboardList, Hourglass, ShieldCheck, Star, Wrench } from 'lucide-react';
+import { Check, Clock, Star } from 'lucide-react';
 import { StatCardRow, type StatCardProps } from '@/components/shared/data/StatCard';
 import { Panel } from '@/components/shared/data/Panel';
 import { DayBars } from '@/components/shared/data/DayBars';
@@ -6,76 +6,86 @@ import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureT
 import RangeSelector from '@/components/shared/data/RangeSelector';
 import ReportDownloads from '@/components/shared/data/ReportDownloads';
 import { useAnalytics } from '@/hooks/useAnalytics';
+import { useTicketFilterOptions } from '@/hooks/tickets/useTickets';
 import { useReportFilters } from '@/hooks/useReportFilters';
-import { periodParams } from '@/constants/analytics';
-import { formatSeconds } from '@/utils/date';
-import type { BreakdownRow } from '@/types';
+import { useAuthStore } from '@/stores/authStore';
+import { periodBefore, periodLabel, periodParams } from '@/constants/analytics';
+import { bucketLabel, formatSeconds } from '@/utils/date';
+import { formatPct } from '@/utils/format';
+import type { BreakdownRow, Totals } from '@/types';
 
-const COUNT: FigureColumn<BreakdownRow>[] = [
-  { header: 'Status', track: 'minmax(0,1fr)', cell: (r) => r.label },
-  { header: 'Jobs', track: '80px', right: true, cell: (r) => r.total },
+/** Below this share on time an issue's figure reads red. */
+const ON_TIME_FLOOR = 70;
+
+const BY_ISSUE: FigureColumn<BreakdownRow>[] = [
+  { header: 'Issue', track: 'minmax(0,1.5fr)', cell: (r) => <span className="font-medium">{r.label}</span> },
+  { header: 'Resolved', track: '90px', right: true, cell: (r) => r.settled },
+  {
+    header: 'On time', track: '100px', right: true,
+    cell: (r) => <span className={r.resolution_sla_pct != null && r.resolution_sla_pct < ON_TIME_FLOOR ? 'font-semibold text-tone-red' : 'font-semibold'}>{formatPct(r.resolution_sla_pct == null ? null : Math.round(r.resolution_sla_pct))}</span>,
+  },
+  { header: 'Time to resolve', track: '120px', right: true, cell: (r) => formatSeconds(r.resolution_seconds_avg) },
+  { header: 'Rating', track: '90px', right: true, cell: (r) => (r.rating_avg == null ? '—' : r.rating_avg.toFixed(1)) },
 ];
 
+/** "31 the month before": a figure from the period before, in words. */
+const before = (value: string | number | null | undefined, when: string) => (value == null || value === '—' ? `None ${when}` : `${value} ${when}`);
+
 /**
- * A technician's report on their own work: how many jobs, how fast, how many
- * on time, and how they were rated. The figures are the same `/analytics/`
- * ones every role reads, over the jobs assigned to them; the downloads print
- * the same headline (`summary_rows` in `analytics/export.py`). The period is
- * the header's (`TechnicianReportsActions`), held in the address.
+ * A technician's report on their own work (N5): what they resolved, how much
+ * on time, how fast and how they were rated, each against the period before;
+ * assigned and resolved over the period, and the same figures by issue. The
+ * downloads print the same figures (`analytics/export.py`). The period is the
+ * header's, held in the address.
  */
 export default function TechnicianReportsPage() {
   const { period } = useReportFilters();
   const params = periodParams(period);
   const { data, loading } = useAnalytics(params);
-  const byStatus = useAnalytics({ ...params, group_by: 'status' });
-  const byTrade = useAnalytics({ ...params, group_by: 'trade' });
-  // A breakdown by one trade says nothing; it shows once the period's jobs span two or more.
-  const severalTrades = (byTrade.data?.breakdown.length ?? 0) > 1;
-  const t = data?.totals;
+  const byIssue = useAnalytics({ ...params, group_by: 'service_item' });
+  const t: Partial<Totals> = data?.totals ?? {};
+  const p: Partial<Totals> = data?.previous ?? {};
+  const when = periodBefore(period);
+  const pct = (v: number | null | undefined) => (v == null ? '—' : `${Math.round(v)}%`);
 
   const stats: (StatCardProps & { id: string })[] = [
-    { id: 'assigned', label: 'Jobs assigned', value: t?.total ?? 0, detail: 'Raised this period, and yours', icon: ClipboardList, tone: 'blue' },
+    { id: 'resolved', label: 'Resolved', value: t.settled ?? 0, detail: before(p.settled, when), icon: Check, tone: 'green' },
+    { id: 'on-time', label: 'On time', value: pct(t.resolution_sla_pct), detail: before(pct(p.resolution_sla_pct), when), icon: Check, tone: 'green' },
     {
-      id: 'active', label: 'Active now', value: t?.open_backlog ?? 0, alert: Boolean(t?.overdue), icon: Wrench, tone: 'amber',
-      detail: t?.overdue ? `Live jobs on your bench · ${t.overdue} late` : 'Live jobs on your bench',
-    },
-    { id: 'finished', label: 'Jobs finished', value: t?.settled ?? 0, detail: 'Resolved or closed', icon: CheckCircle2, tone: 'green' },
-    { id: 'time', label: 'Time to resolve', value: formatSeconds(t?.resolution_seconds_avg ?? null), detail: 'Holds left out', icon: Hourglass, tone: 'violet' },
-    {
-      id: 'on-time', label: 'Resolved on time', value: t?.resolution_sla_pct == null ? '—' : `${t.resolution_sla_pct}%`, icon: ShieldCheck, tone: 'green',
-      detail: t ? `${t.missed} missed a deadline` : 'Finished by the deadline',
+      id: 'time', label: 'Time to resolve', value: formatSeconds(t.resolution_seconds_avg ?? null), icon: Clock, tone: 'violet',
+      detail: before(p.resolution_seconds_avg == null ? null : formatSeconds(p.resolution_seconds_avg), when),
     },
     {
-      id: 'rating', label: 'My rating', value: t?.rating_avg == null ? '—' : `${t.rating_avg.toFixed(1)} ★`, icon: Star, tone: 'gold',
-      detail: `${t?.rating_count ?? 0} rating${t?.rating_count === 1 ? '' : 's'}`,
+      id: 'rating', label: 'Rating', value: t.rating_avg == null ? '—' : `${t.rating_avg.toFixed(1)} ★`, icon: Star, tone: 'gold',
+      detail: `${t.rating_count ?? 0} rating${t.rating_count === 1 ? '' : 's'}`,
     },
   ];
 
   return (
     <div className="flex flex-col gap-3.5 px-5 py-4">
       <StatCardRow cards={stats} loading={loading} />
-      <div data-testid="report-charts" className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Panel title="Jobs raised and finished">
-          <DayBars loading={loading} bars={data?.trend.map((p, i) => ({
-            label: params.bucket === 'week' ? `Week ${i + 1}` : new Date(p.bucket).toLocaleDateString('en-US', params.bucket === 'month' ? { month: 'short' } : { month: 'short', day: 'numeric' }),
-            raised: p.total, resolved: p.settled,
+      <div data-testid="report-charts" className="grid items-start gap-3.5 lg:grid-cols-2">
+        <Panel title={params.bucket === 'day' ? 'Assigned and resolved, day by day' : params.bucket === 'month' ? 'Assigned and resolved, month by month' : 'Assigned and resolved, week by week'}>
+          <DayBars size="short" raised="Assigned to you" loading={loading} bars={data?.trend.map((point, i) => ({
+            label: bucketLabel(point.bucket, params.bucket, i),
+            raised: point.total, resolved: point.settled,
           })) ?? null} />
         </Panel>
-        <div className="flex flex-col gap-3.5">
-          <Panel title="Where my jobs stand">
-            <FigureTable label="Where my jobs stand" columns={COUNT} rows={byStatus.data?.breakdown ?? null} rowKey={(r) => r.key}
-              empty={{ title: 'No jobs this period', body: 'Jobs assigned to you show here by status.' }} />
-          </Panel>
-          {severalTrades && (
-            <Panel title="By trade">
-              <FigureTable label="By trade" columns={[{ ...COUNT[0], header: 'Trade' }, COUNT[1]]} rows={byTrade.data?.breakdown ?? null} rowKey={(r) => r.key}
-                empty={{ title: 'No jobs this period', body: 'Jobs assigned to you show here by trade.' }} />
-            </Panel>
-          )}
-        </div>
+        <Panel title="By issue">
+          <FigureTable label="By issue" columns={BY_ISSUE} rows={byIssue.data?.breakdown ?? null} rowKey={(r) => r.key}
+            empty={{ title: 'No jobs this period', body: 'Jobs assigned to you show here by issue.' }} />
+        </Panel>
       </div>
     </div>
   );
+}
+
+/** My Reports' line under its title: "Plumbing · Nairobi · This month, against the month before". */
+export function TechnicianReportsLine() {
+  const user = useAuthStore((s) => s.user);
+  const { trades } = useTicketFilterOptions();
+  const { period } = useReportFilters();
+  return <>{[trades.map((t) => t.name).join(', '), user?.home_campus_name, `${periodLabel(period)}, against ${periodBefore(period)}`].filter(Boolean).join(' · ')}</>;
 }
 
 /** My Reports' header controls: the period and the two downloads. */

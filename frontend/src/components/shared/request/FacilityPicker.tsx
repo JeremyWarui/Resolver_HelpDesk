@@ -6,7 +6,7 @@ import { ChevronDown, MapPin, Search } from 'lucide-react';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { FACILITY_TILES, FACILITY_TYPE_CODES } from '@/constants/catalogue';
-import { FIELD } from '@/components/shared/request/IssueRow';
+import { FIELD } from '@/components/shared/forms/field';
 import type { Facility } from '@/types';
 
 /** How many recent facilities lead the list. */

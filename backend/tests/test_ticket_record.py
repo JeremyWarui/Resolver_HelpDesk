@@ -83,13 +83,8 @@ def test_a_list_row_says_where_in_the_facility(api, nrb_hos, nrb_electrical_tick
 
 
 def _assign(api, hos, ticket, technician, note):
-    api.force_authenticate(hos)
-    response = api.post(
-        reverse("ticket-assign", args=[ticket.pk]),
-        {"assigned_to": technician.pk, "note": note},
-        format="json",
-    )
-    assert response.status_code == 200, response.json()
+    response = factories.assign(api, hos, ticket, technician, note=note)
+    assert response.json()["jobs"][0]["ok"] is True, response.json()
 
 
 def _row(api, user, **params):

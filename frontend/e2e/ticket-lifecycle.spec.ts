@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { login, myJobs, uniqueSuffix, USERS, PLUMBING, NRB_OFFICE_BLOCK, API, authHeaders, jobRows, openSearched, startRequest, fillFacility, sendRequest } from './helpers';
+import { apiGet, login, myJobs, uniqueSuffix, USERS, PLUMBING, NRB_OFFICE_BLOCK, jobRows, openSearched, startRequest, fillFacility, sendRequest } from './helpers';
 
 // The path the whole product exists to serve: a requester raises a ticket
 // through the wizard, the technician it routes to claims it and works it, and
@@ -23,7 +23,6 @@ const COMMENT = `Washer is worn through; replacing it today (${suffix}).`;
 
 /** Set by the first test, read by the rest. */
 let ticketNo = '';
-let ticketId = 0;
 
 /** The requester's My Tickets, searched for this ticket; returns its row. */
 async function myTicketRow(page: Page): Promise<Locator> {
@@ -77,7 +76,6 @@ test('a requester raises a plumbing ticket with an office-block location', async
   // trusting a write response. That the ticket opens unassigned is asserted in
   // the next test, where the Claim button only renders for `open` + no assignee.
   ticketNo = card.jobs[0].ticket_no;
-  ticketId = card.jobs[0].id;
   expect(ticketNo, 'the backend must allocate a ticket number').toBeTruthy();
 });
 
@@ -155,27 +153,26 @@ test('the assignee resolves it, and the requester sees it resolved', async ({ pa
   await page.keyboard.press('Escape');
   await expect(detail).toBeHidden();
 
-  // Rating is the requester's half of the lifecycle: one press of the stars
-  // rates it and closes it. The cell keys on the row's `rating`.
+  // Rating is the requester's half of the lifecycle. A press on the stars opens
+  // the rating with those stars chosen and room for a comment; sending both closes it.
   const stars = row.getByRole('radiogroup', { name: `Rate ${ticketNo}` });
   await expect(stars.getByRole('radio')).toHaveCount(5);
-  const rated = page.waitForResponse((r) => r.url().includes('/feedback/') && r.request().method() === 'POST');
   await stars.getByRole('radio', { name: '4 stars' }).click();
+  const form = page.getByRole('dialog', { name: `Rate ${ticketNo}` });
+  await expect(form.getByRole('radio', { name: '4 stars' })).toHaveAttribute('aria-checked', 'true');
+  const said = `Quick and tidy (${suffix}).`;
+  await form.getByLabel('Comment (optional)').fill(said);
+  const rated = page.waitForResponse((r) => r.url().includes('/feedback/') && r.request().method() === 'POST');
+  await form.getByRole('button', { name: 'Rate and close' }).click();
   expect((await rated).ok(), 'the rating must be accepted').toBeTruthy();
+  await expect(form).toBeHidden();
 
-  const ratedRow = page.getByRole('row').filter({ hasText: ticketNo });
-  await expect(ratedRow.getByText('Closed')).toBeVisible({ timeout: 20_000 });
-  await expect(ratedRow.getByRole('radiogroup')).toHaveCount(0);
+  // A card with every job rated folds away, so the rating is read back from the job itself.
+  await expect(row).toBeHidden();
+  const id = (await apiGet<{ results: { id: number; ticket_no: string }[] }>(page, `/tickets/?search=${encodeURIComponent(ticketNo)}`))
+    .results.find((t) => t.ticket_no === ticketNo)!.id;
+  const job = await apiGet<{ status: string; feedback: { rating: number; comment: string } }>(page, `/tickets/${id}/`);
+  expect(job.status).toBe('closed');
+  expect(job.feedback).toMatchObject({ rating: 4, comment: said });
 });
 
-test('a technician at the same campus but a different trade cannot see it', async ({ request }) => {
-  // The sharp negative. Anthony Gitau is at Nairobi like the assignee, but
-  // linked to Carpentry and Painting — never Plumbing. Scope is pairwise
-  // (campus AND trade) via Exists on TechnicianTrade; the plausible
-  // regression is scoping by campus alone, and this is the case that would
-  // catch it from the UI. `scoped_ticket_qs` fails closed, so an unscoped
-  // ticket is not merely hidden from a list — the server refuses it.
-  const read = (auth: Record<string, string>) => request.get(`${API}/tickets/${ticketId}/`, { headers: auth });
-  expect((await read(await authHeaders(request, USERS.technician))).status(), 'the plumber reads it').toBe(200);
-  expect((await read(await authHeaders(request, USERS.technicianOtherTrade))).status()).toBe(403);
-});

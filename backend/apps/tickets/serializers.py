@@ -10,6 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
+from apps.accounts.identity import display_name
 from apps.tickets.lifecycle import can_take
 from apps.org.models import ServiceItem
 from apps.tickets.phone import (
@@ -195,9 +196,10 @@ def raise_ticket(user, job, *, contact_phone, job_card=None, ticket_no=None):
 
     `job` is validated input: `service_item`, `location` and `description`.
     Campus, trade and priority are derived: the requester's home campus, the
-    service item's trade, and the lowest priority until the HOS sets one.
+    service item's trade, and the item's default priority, or the lowest, until
+    the HOS sets one.
     """
-    priority = Priority.default()
+    priority = job["service_item"].default_priority or Priority.default()
     location = job["location"]
 
     # The clock starts at creation: time spent unassigned is what the SLA measures.
@@ -352,32 +354,6 @@ class TicketStatusUpdateSerializer(serializers.Serializer):
     )
 
 
-class TicketAssignSerializer(serializers.Serializer):
-    """Assignment is where priority is decided.
-
-    A ticket opens at the default (lowest) priority and the HOS sets the real one
-    as they hand it out. Omitting it leaves whatever the ticket already carries.
-    """
-
-    assigned_to = serializers.PrimaryKeyRelatedField(queryset=User.objects.all())
-    priority = serializers.PrimaryKeyRelatedField(
-        queryset=Priority.objects.all(), required=False
-    )
-    # Lands on the `assigned` log row's `reason`, not on the Ticket.
-    note = serializers.CharField(required=False, allow_blank=True, trim_whitespace=True)
-
-    def validate(self, attrs):
-        """Refuse an assignee who does not work this ticket's (campus, trade) pair."""
-        if not can_take(attrs["assigned_to"], self.context["ticket"]):
-            raise serializers.ValidationError(
-                {
-                    "assigned_to": "User is not a technician for this ticket's "
-                    "campus and trade."
-                }
-            )
-        return attrs
-
-
 class SeenJobSerializer(serializers.Serializer):
     """A job as the table showed it: which one, and who held it then."""
 
@@ -441,6 +417,8 @@ class TicketFeedbackRowSerializer(serializers.ModelSerializer):
     campus = serializers.CharField(source="requester_campus.name", read_only=True)
     trade = serializers.CharField(source="trade.name", read_only=True)
     assigned_to = UserMinSerializer(read_only=True, allow_null=True)
+    requester = serializers.SerializerMethodField()
+    facility = serializers.CharField(source="facility.name", read_only=True, default="")
     comment = serializers.CharField(source="rating_comment", read_only=True)
     created_at = serializers.DateTimeField(source="rated_at", read_only=True)
 
@@ -453,12 +431,18 @@ class TicketFeedbackRowSerializer(serializers.ModelSerializer):
             "campus",
             "trade",
             "assigned_to",
+            "requester",
+            "facility",
             "resolved_at",
             "rating",
             "comment",
             "created_at",
         ]
         read_only_fields = fields
+
+    def get_requester(self, obj):
+        """Who gave the rating, by name."""
+        return display_name(obj.raised_by)
 
 
 class TicketAttachmentSerializer(serializers.ModelSerializer):

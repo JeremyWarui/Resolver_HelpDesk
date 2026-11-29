@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import { SearchBox } from '@/components/shared/data/SearchBox';
 import { Button } from '@/components/ui/button';
 import { FilterPills } from '@/components/shared/data/FilterPills';
 import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
@@ -7,7 +8,7 @@ import { useSetupEdit } from '@/hooks/useSetupEdit';
 
 export interface SetupChip<T> {
   key: string;
-  label: string;
+  label: ReactNode;
   /** Which rows the chip keeps; the first chip, keeping all, has none. */
   match?: (row: T) => boolean;
 }
@@ -36,7 +37,9 @@ export function SetupPage<T>({ label, rows, rowKey, chips, search, columns, empt
   /** The side form for a record, or for a new one when `row` is null; none for a role that only reads. */
   form?: (row: T | null, close: () => void) => ReactNode;
 }) {
-  const [chip, setChip] = useState(chips[0]?.key ?? 'all');
+  const [picked, setChip] = useState<string | null>(null);
+  // Chips built from loaded data arrive after the first render, so until one is picked the first leads.
+  const chip = picked != null && chips.some((c) => c.key === picked) ? picked : chips[0]?.key ?? 'all';
   const [q, setQ] = useState('');
   const { editing, open, close } = useSetupEdit();
 
@@ -54,11 +57,7 @@ export function SetupPage<T>({ label, rows, rowKey, chips, search, columns, empt
           onChange={setChip}
         />
         <span className="flex-1" />
-        <label className="relative w-65">
-          <Search className="pointer-events-none absolute top-2.5 left-2.5 size-3.75 text-text-muted" aria-hidden />
-          <input type="search" aria-label={search.label} placeholder={search.placeholder} value={q} onChange={(e) => setQ(e.target.value)}
-            className="h-9 w-full rounded-lg border border-control-border bg-card pr-3 pl-8 text-ui outline-none placeholder:text-text-muted focus:border-ring focus:ring-3 focus:ring-ring/50" />
-        </label>
+        <SearchBox label={search.label} placeholder={search.placeholder} value={q} onChange={setQ} />
       </div>
       <div className="overflow-hidden rounded-lg border border-card-border bg-card shadow-card">
         <FigureTable label={label} columns={columns} rows={shown} rowKey={rowKey} empty={empty}

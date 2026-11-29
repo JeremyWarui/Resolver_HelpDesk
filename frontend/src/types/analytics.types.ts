@@ -79,6 +79,8 @@ export type PeriodBefore = Pick<Totals, 'total' | 'settled' | 'resolution_sla_pc
 
 export interface AnalyticsEnvelope {
   totals: Totals;
+  /** The same figures over the period before, as long and ending where this one starts. */
+  previous: Totals;
   breakdown: BreakdownRow[];
   trend: TrendPoint[];
 }

@@ -7,15 +7,18 @@ import { SidePanel } from '@/components/layout/SidePanel';
 /**
  * A setup record's form in the side panel: its title, the fields, and Cancel
  * and the save button at the foot. `aside` sits at the foot's left, such as
- * Delete; `lead` before the title, such as a person's initials.
+ * Delete; `lead` before the title, such as a person's initials. `cancel` puts
+ * an action of its own in Cancel's place; with no `submitLabel` the record is
+ * read only and the foot offers Close.
  */
-export function SideForm({ title, subtitle, lead, saving, submitLabel, aside, onSubmit, onClose, children }: {
+export function SideForm({ title, subtitle, lead, saving, submitLabel, aside, cancel, onSubmit, onClose, children }: {
   title: string;
   subtitle?: string;
   lead?: ReactNode;
   saving: boolean;
-  submitLabel: string;
+  submitLabel?: string;
   aside?: ReactNode;
+  cancel?: { label: string; onClick: () => void };
   onSubmit: () => void;
   onClose: () => void;
   children: ReactNode;
@@ -37,8 +40,10 @@ export function SideForm({ title, subtitle, lead, saving, submitLabel, aside, on
         <div className="flex items-center gap-2 border-t border-divider px-4.5 py-3">
           {aside}
           <span className="flex-1" />
-          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={saving}>{saving ? 'Saving…' : submitLabel}</Button>
+          <Button type="button" variant="ghost" disabled={saving && !!cancel} onClick={cancel?.onClick ?? onClose}>
+            {cancel?.label ?? (submitLabel ? 'Cancel' : 'Close')}
+          </Button>
+          {submitLabel && <Button type="submit" disabled={saving}>{saving ? 'Saving…' : submitLabel}</Button>}
         </div>
       </form>
     </SidePanel>

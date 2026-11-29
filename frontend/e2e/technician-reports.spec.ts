@@ -11,33 +11,30 @@ test('My Reports covers the technician’s own jobs', async ({ page }) => {
     (r) => r.url().includes('/api/v1/analytics/') && !r.url().includes('group_by') && r.ok(),
   );
   await page.getByRole('link', { name: 'My Reports' }).click();
-  const { totals } = await (await report).json();
+  const { totals, previous } = await (await report).json();
 
   await expect(page.locator('header h1')).toHaveText('My Reports');
-  await expect(page.getByText('Jobs assigned to you')).toBeVisible();
-  // Figures about their own work.
-  for (const card of ['Jobs assigned', 'Active now', 'Jobs finished', 'Time to resolve', 'Resolved on time', 'My rating']) {
+  await expect(page.getByText(/This month, against the month before/)).toBeVisible();
+  // Figures about their own work, each against the period before.
+  for (const card of ['Resolved', 'On time', 'Time to resolve', 'Rating']) {
     await expect(page.getByText(card, { exact: true }).first()).toBeVisible();
   }
   // Not about assigning work, which is the HOS's, and no comparison of colleagues.
   for (const absent of ['Avg Response', 'Response SLA', 'Awaiting assignment', 'Technician Performance']) {
     await expect(page.getByText(absent)).toHaveCount(0);
   }
-  await expect(page.getByText('Jobs raised and finished')).toBeVisible();
-  await expect(page.getByText('Where my jobs stand')).toBeVisible();
+  await expect(page.getByText('Assigned and resolved, week by week')).toBeVisible();
+  await expect(page.getByRole('table', { name: 'By issue' })).toBeVisible();
 
-  // Each card shows the figure it names, not a neighbour's.
-  // A card reads its label, its figure, then its detail; the figure is the digits right after the label.
+  // Each card shows the figure it names, not a neighbour's: its label, its figure, then the period before.
   const card = (title: string) => page.getByRole('group', { name: title, exact: true });
-  await expect(card('Jobs assigned')).toHaveText(new RegExp(`^Jobs assigned${totals.total}\\D`));
-  await expect(card('Active now')).toHaveText(new RegExp(`^Active now${totals.open_backlog}\\D`));
-  await expect(card('Jobs finished')).toHaveText(new RegExp(`^Jobs finished${totals.settled}\\D`));
+  await expect(card('Resolved')).toHaveText(`Resolved${totals.settled}${previous.settled} the month before`);
 
-  // On a wide screen the trend and the jobs by status share a row.
+  // On a wide screen the trend and the jobs by issue share a row.
   const charts = page.getByTestId('report-charts').locator(':scope > *');
-  const [trend, pie] = [await charts.nth(0).boundingBox(), await charts.nth(1).boundingBox()];
-  expect(trend!.y).toBe(pie!.y);
-  expect(pie!.x).toBeGreaterThan(trend!.x + trend!.width);
+  const [trend, byIssue] = [await charts.nth(0).boundingBox(), await charts.nth(1).boundingBox()];
+  expect(trend!.y).toBe(byIssue!.y);
+  expect(byIssue!.x).toBeGreaterThan(trend!.x + trend!.width);
 });
 
 test('My Feedback lists only ratings on jobs assigned to the technician', async ({ page }) => {
@@ -53,9 +50,16 @@ test('My Feedback lists only ratings on jobs assigned to the technician', async 
   expect(rows.every((r) => r.assigned_to?.id === me.id)).toBe(true);
 
   await page.getByRole('link', { name: 'My Feedback' }).click();
-  await expect(page.locator('header h1')).toHaveText('Ratings');
-  await expect(page.getByText('Your jobs · last 90 days')).toBeVisible();
-  // The figures are theirs, so there is no row per technician.
-  await expect(page.getByRole('region', { name: 'Latest comments' })).toBeVisible();
+  await expect(page.locator('header h1')).toHaveText('My Feedback');
+  await expect(page.getByText('What requesters said about your work · this month')).toBeVisible();
+  // The figures are theirs, set against their trade's, so there is no row per technician.
+  await expect(page.getByRole('region', { name: 'Your rating' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Ratings and comments' })).toBeVisible();
   await expect(page.getByRole('table', { name: 'Technician ratings' })).toHaveCount(0);
+
+  // With comments asks the server for exactly that.
+  const commented = page.waitForResponse((r) => r.url().includes('/tickets/feedback/?') && r.url().includes('commented=1'));
+  await page.getByRole('button', { name: /^With comments/ }).click();
+  const said = (await (await commented).json()).results as { comment: string }[];
+  expect(said.every((r) => r.comment.trim() !== '')).toBe(true);
 });

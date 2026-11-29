@@ -135,6 +135,14 @@
   --text-tag--line-height: normal;
   --text-lead: 15px;
   --text-lead--line-height: normal;
+  --text-brand: 22px;
+  --text-brand--line-height: normal;
+  --text-hero: 34px;
+  --text-hero--line-height: 1.15;
+  --text-hero--letter-spacing: -0.02em;
+  --text-score: 40px;
+  --text-score--line-height: 1;
+  --text-score--letter-spacing: -0.02em;
   --text-phone-title: 19px;
   --text-phone-title--line-height: normal;
   --text-phone-title--letter-spacing: -0.02em;

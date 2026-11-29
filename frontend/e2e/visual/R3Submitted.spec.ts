@@ -32,7 +32,7 @@ test('R3: a sent request says which section takes which jobs', async ({ page }) 
   await fillFacility(page, await kind('Painting'), 0, 'Administration Block', [[1, 'Peeling paint', 'Office 3']]);
 
   await sheet.getByRole('button', { name: 'Review and submit' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Send request' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Send \d+ jobs?$/ }).click();
 
   const sent = page.getByRole('dialog', { name: 'Request sent' });
   await expect(sent).toContainText('Job card JC-NRB-00042 has 12 jobs.');

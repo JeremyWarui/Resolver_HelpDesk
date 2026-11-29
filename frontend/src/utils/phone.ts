@@ -8,5 +8,5 @@ export function formatPhoneLocal(e164: string | null | undefined): string {
   const match = /^\+254(\d{9})$/.exec(e164.trim());
   if (!match) return e164;              // landline, or something we didn't write
   const [, national] = match;
-  return `0${national.slice(0, 2)} ${national.slice(2, 5)} ${national.slice(5)}`;
+  return `0${national.slice(0, 3)} ${national.slice(3, 6)} ${national.slice(6)}`;
 }

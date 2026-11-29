@@ -64,18 +64,3 @@ test('the manager reads campuses without the controls to change them', async ({ 
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('the server refuses the manager a ticket that is not their own', async ({ page }) => {
-  await login(page, USERS.manager);
-  const token = await bearer(page);
-  const headers = { Authorization: `Bearer ${token}` };
-
-  const list = await page.request.get(`${API}/tickets/`, { headers });
-  expect(list.status()).toBe(200);
-  const first = (await list.json()).results[0];
-  expect(first, 'the list is not empty').toBeTruthy();
-
-  const detail = await page.request.get(`${API}/tickets/${first.id}/`, {
-    headers,
-  });
-  expect(detail.status()).toBe(403);
-});

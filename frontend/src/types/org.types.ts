@@ -55,12 +55,17 @@ export interface Trade {
   items?: ServiceItem[];
 }
 
-/** One fault a requester can report. Carries no priority: a leaking tap in a
- *  store room and one over a server rack are the same entry and nowhere near
- *  the same urgency, so the HOS sets it per ticket. */
+/** One fault a requester can report, as the admin's catalogue reads it. A new
+ *  job on it opens at `default_priority` (the lowest when null), and the HOS
+ *  sets each job's own when assigning it. */
 export interface ServiceItem {
   id: number;
   trade: number;
   name: string;
   is_active: boolean;
+  /** Shown to a requester picking it. */
+  hint: string;
+  default_priority: number | null;
+  jobs_this_year: number;
+  jobs_total: number;
 }

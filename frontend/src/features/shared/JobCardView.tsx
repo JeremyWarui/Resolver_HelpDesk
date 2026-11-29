@@ -3,6 +3,7 @@
 // while nobody has it yet.
 
 import { useRef, useState } from 'react';
+import { plural } from '@/utils/format';
 import { Camera, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,8 +12,9 @@ import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyStat
 import { Pill } from '@/components/shared/ticket/Pill';
 import { Stars } from '@/components/shared/ticket/Stars';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
+import { RateJobs } from '@/components/shared/ticket/RateJobs';
+import { cardStatus, isDone as done, kept, toRate } from '@/components/shared/data/groups';
 import { useCardJobs } from '@/hooks/tickets/useCardTotals';
-import { useRating } from '@/hooks/tickets/useRating';
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
 import { cancelJob, uploadAttachments } from '@/lib/api/tickets';
 import { shortDateTime } from '@/utils/date';
@@ -22,23 +24,8 @@ import type { Ticket } from '@/types';
 
 const ROW = 'grid grid-cols-[70px_minmax(0,1.3fr)_minmax(0,1.3fr)_110px_140px_150px] items-center gap-3 px-3.5';
 
-const done = (t: Ticket) => t.status === 'resolved' || t.status === 'closed';
-/** The jobs still on the card: a cancelled one says nothing about where it stands. */
-const kept = (jobs: Ticket[]) => jobs.filter((t) => t.status !== 'cancelled');
-const toRate = (t: Ticket) => t.status === 'resolved' && t.rating == null;
 /** Withdrawn by its requester only while nobody has it. */
 const cancellable = (t: Ticket) => t.status === 'open' && !t.assigned_to;
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-/** The whole card in one word: Open until work starts, then In Progress until every job is done. */
-function cardStatus(all: Ticket[]): Ticket['status'] {
-  const jobs = kept(all);
-  if (!jobs.length) return 'cancelled';
-  if (jobs.every((t) => t.status === 'closed')) return 'closed';
-  if (jobs.every(done)) return 'resolved';
-  return jobs.some((t) => t.status !== 'open') ? 'in_progress' : 'open';
-}
-
 /** Where a collapsed section stands, in a word. */
 function sectionState(all: Ticket[]): string {
   const jobs = kept(all);
@@ -101,7 +88,7 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
           </span>
         </div>
         <Button variant="outline" onClick={onAddJobs}><Plus />Add jobs</Button>
-        {rateable.length > 0 && <RateMany jobs={rateable} primary label={`Rate all ${rateable.length} resolved`} />}
+        {rateable.length > 0 && <RateJobs jobs={rateable} primary label={`Rate all ${rateable.length} resolved`} />}
       </div>
 
       {shown.map(({ trade, jobs: list }) => {
@@ -114,7 +101,7 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
               <button type="button" className="text-sm font-semibold" onClick={() => setOpened({ ...opened, [trade.name]: false })}>{trade.name}</button>
               <span className="text-xs text-text-muted">{resolved} of {kept(list).length} resolved</span>
               <span className="flex-1" />
-              {waiting.length > 0 && <RateMany jobs={waiting} label={`Rate ${waiting.length} resolved`} />}
+              {waiting.length > 0 && <RateJobs jobs={waiting} label={`Rate ${waiting.length} resolved`} />}
             </div>
             <div role="table" aria-label={`${trade.name} jobs`}>
               {list.map((t) => <JobRow key={t.id} job={t} others={jobs.length - 1} onOpen={() => onTicketSelect?.(t.id)} />)}
@@ -144,11 +131,10 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
 }
 
 function JobRow({ job, others, onOpen }: { job: Ticket; others: number; onOpen: () => void }) {
-  const { rate, busy } = useRating();
   const n = job.job_card_no ? job.ticket_no.slice(job.job_card_no.length) : job.ticket_no;
   const where = [job.facility, job.location_detail].filter(Boolean).join(' · ');
   let right;
-  if (toRate(job)) right = <Stars label={job.ticket_no} disabled={busy} onRate={(stars) => rate([job], stars)} />;
+  if (toRate(job)) right = <RateJobs jobs={[job]} stars="md" />;
   else if (job.rating != null) right = <span className="inline-flex items-center gap-1.5"><Stars value={job.rating} size="sm" /><span className="text-micro text-text-muted">rated</span></span>;
   else if (cancellable(job)) right = <RowMenu job={job} n={n} others={others} />;
   else right = <span className="text-text-muted">—</span>;
@@ -225,24 +211,6 @@ function RowMenu({ job, n, others }: { job: Ticket; n: string; others: number })
             <Button variant="destructive" className="h-7.5" disabled={busy} onClick={withdraw}>Cancel job</Button>
           </div>
         </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-/** Rates several resolved jobs alike, in one choice of stars. */
-function RateMany({ jobs, label, primary = false }: { jobs: Ticket[]; label: string; primary?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const { rate, busy } = useRating();
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant={primary ? 'default' : 'outline'} className={primary ? undefined : 'h-7.5'}>{label}</Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="flex w-auto flex-col items-start gap-2 p-3">
-        <span className="text-ui font-semibold">How was the work on {plural(jobs.length, 'job')}?</span>
-        <span className="text-detail text-text-muted">Rating them closes them.</span>
-        <Stars label={`${jobs.length} jobs`} disabled={busy} onRate={async (stars) => { await rate(jobs, stars); setOpen(false); }} />
       </PopoverContent>
     </Popover>
   );

@@ -40,13 +40,8 @@ def test_hos_sets_priority_when_assigning(
     nrb_electrical_ticket,
     critical_priority,
 ):
-    api.force_authenticate(nrb_hos)
-    response = api.post(
-        reverse("ticket-assign", args=[nrb_electrical_ticket.pk]),
-        {"assigned_to": nrb_electrician.pk, "priority": critical_priority.pk},
-        format="json",
-    )
-    assert response.status_code == 200
+    response = factories.assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, priority=critical_priority.pk)
+    assert response.json()["jobs"][0]["ok"] is True
     nrb_electrical_ticket.refresh_from_db()
     assert nrb_electrical_ticket.priority_id == critical_priority.pk
 
@@ -58,12 +53,7 @@ def test_priority_change_is_logged(
     nrb_electrical_ticket,
     critical_priority,
 ):
-    api.force_authenticate(nrb_hos)
-    api.post(
-        reverse("ticket-assign", args=[nrb_electrical_ticket.pk]),
-        {"assigned_to": nrb_electrician.pk, "priority": critical_priority.pk},
-        format="json",
-    )
+    factories.assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, priority=critical_priority.pk)
     log = TicketLog.objects.get(
         ticket=nrb_electrical_ticket, event_type="priority_changed"
     )
@@ -83,12 +73,7 @@ def test_raising_priority_tightens_the_sla_from_the_clock_start(
     the assignment time would hand back the hours the ticket already waited."""
     factories.age_ticket(nrb_electrical_ticket, hours=1)
     started = nrb_electrical_ticket.clock_started_at
-    api.force_authenticate(nrb_hos)
-    api.post(
-        reverse("ticket-assign", args=[nrb_electrical_ticket.pk]),
-        {"assigned_to": nrb_electrician.pk, "priority": critical_priority.pk},
-        format="json",
-    )
+    factories.assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, priority=critical_priority.pk)
     nrb_electrical_ticket.refresh_from_db()
     expected = started + timedelta(minutes=critical_priority.resolution_minutes)
     assert nrb_electrical_ticket.resolution_due_at == expected

@@ -7,7 +7,7 @@ import { apiGet, login, USERS, PLUMBING, NRB_HOSTEL, NRB_OFFICE_BLOCK, startRequ
 
 test.use({ viewport: { width: 1366, height: 650 } });
 
-test('a long request scrolls, and the footer stays on a short screen', async ({ page }) => {
+test('a long request scrolls, every section whole, and the footer stays on a short screen', async ({ page }) => {
   await login(page, USERS.requester);
   const plumbing = await startRequest(page, PLUMBING.trade);
   for (let i = 0; i < 4; i += 1) {
@@ -20,6 +20,20 @@ test('a long request scrolls, and the footer stays on a short screen', async ({ 
   await expect(sheet.getByRole('button', { name: 'Review and submit' })).toBeInViewport();
   const box = await sheet.boundingBox();
   expect(box!.y + box!.height, 'the sheet fits the screen').toBeLessThanOrEqual(650);
+
+  // The body scrolls; no section squeezes to fit and hides its own rows.
+  const whole = async (step: string) => {
+    const section = page.getByRole('dialog', { name: step }).getByRole('region', { name: PLUMBING.trade });
+    expect(await section.evaluate((el) => el.scrollHeight - el.clientHeight), 'the section shows all it holds').toBeLessThanOrEqual(1);
+    const rows = section.getByText(PLUMBING.item);
+    for (const row of [rows.first(), rows.last()]) {
+      await row.scrollIntoViewIfNeeded();
+      await expect(row).toBeInViewport();
+    }
+  };
+  await whole('New request');
+  await sheet.getByRole('button', { name: 'Review and submit' }).click();
+  await whole('Review and submit');
 });
 
 test('the location field follows the facility type: hostel rooms split, a tenant starts as the requester', async ({ page }) => {

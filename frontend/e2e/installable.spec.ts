@@ -73,7 +73,7 @@ test('the service worker never caches an API response or an uploaded file', asyn
   // and the attachment as an <img> twice — from this origin via the preview
   // proxy, and from the backend's own origin as the API hands it out.
   await page.evaluate(async ([sameOrigin, crossOrigin]) => {
-    await fetch('/api/v1/auth/campuses/');
+    await fetch('/api/v1/auth/me/');
     const load = (src: string) =>
       new Promise<void>((resolve) => {
         const img = new Image();

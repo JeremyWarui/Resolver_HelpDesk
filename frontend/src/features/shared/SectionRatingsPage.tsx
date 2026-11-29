@@ -12,7 +12,7 @@ import { getSectionRatings, type LowTechnician } from '@/lib/api/tickets';
 import { useReportFilters } from '@/hooks/useReportFilters';
 import { cn } from '@/lib/utils';
 import { periodFromKey, periodKey, periodLabel, periodParams } from '@/constants/analytics';
-import { PERSON } from '@/constants/colors';
+import { personColour } from '@/constants/colors';
 
 /** The bands a section's average falls in: the cell's colours, and the key under the grid. */
 const BANDS = [
@@ -46,7 +46,7 @@ export default function SectionRatingsPage() {
     {
       header: 'Technician', track: 'minmax(0,1.4fr)', cell: (t) => (
         <span className="flex min-w-0 items-center gap-2.5">
-          <Initials name={t.full_name} className={cn('size-7.5 text-xs font-bold text-white', PERSON[t.id % PERSON.length])} />
+          <Initials name={t.full_name} className={cn('size-7.5 text-xs font-bold text-white', personColour(t.id))} />
           <span className="flex min-w-0 flex-col"><span className="truncate font-semibold">{t.full_name}</span><span className="truncate text-xs text-text-muted">{t.trade} · {t.campus}</span></span>
         </span>
       ),

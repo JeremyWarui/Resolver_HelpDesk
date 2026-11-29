@@ -9,15 +9,13 @@ import PeriodPicker from '@/components/shared/data/PeriodPicker';
 import { EmptyState } from '@/components/shared/feedback/EmptyState';
 import { useDashboard } from '@/hooks/useAnalytics';
 import { cn } from '@/lib/utils';
-import { formatSeconds } from '@/utils/date';
+import { bucketLabel, formatSeconds } from '@/utils/date';
 import { belowTarget, formatPct as pct } from '@/utils/format';
 import type { DashboardEnvelope, DashboardPeriod, OverviewCampus } from '@/types';
 
 const PERIODS = [7, 30, 90] as const;
 const PERIOD_LABEL: Record<DashboardPeriod, string> = { 7: 'This week', 30: 'This month', 90: 'This quarter' };
 
-/** "Nov 19", read in the viewer's own timezone. */
-const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 /**
  * The dashboard of the admin, the manager, the HOD and the HOS (A1): the
@@ -49,7 +47,7 @@ export default function Dashboard() {
           )}
         >
           <DayBars loading={loading}
-            bars={trend?.rows.map((r, i) => ({ label: trend.bucket === 'week' ? `Week ${i + 1}` : day(r.start), raised: r.raised, resolved: r.resolved })) ?? null} />
+            bars={trend?.rows.map((r, i) => ({ label: bucketLabel(r.start, trend.bucket, i), raised: r.raised, resolved: r.resolved })) ?? null} />
         </Panel>
         <Panel title={`Open work by ${byCampus ? 'campus' : 'trade'}`}>
           <OpenWorkBars rows={data?.open_work ?? null} />

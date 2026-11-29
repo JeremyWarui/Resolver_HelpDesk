@@ -41,7 +41,6 @@ from apps.tickets.serializers import (
     TicketReadSerializer,
     TicketDetailReadSerializer,
     TicketStatusUpdateSerializer,
-    TicketAssignSerializer,
     TicketCommentSerializer,
     TicketFeedbackSerializer,
     TicketFeedbackRowSerializer,
@@ -172,53 +171,6 @@ class TicketStatusView(APIView):
             return Response({"detail": str(e)}, status=400)
         return Response(
             {"ticket_no": ticket.ticket_no, "status": ticket.status}, status=200
-        )
-
-
-class TicketAssignView(APIView):
-    """POST /tickets/{pk}/assign/ — hand a ticket to a technician, and set its priority.
-
-    Supervisors only: who holds a job and how urgent it is are the HOS's calls.
-    """
-
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request, pk):
-        """Assign or reassign, optionally with the real priority."""
-        with transaction.atomic():
-            return self._assign(request, pk)
-
-    def _assign(self, request, pk):
-        ticket = get_ticket_for_request_or_403(
-            request,
-            pk,
-            allow_requester=False,
-            supervisor_only=True,
-            qs=Ticket.objects.select_related("service_item", "assigned_to", "priority"),
-            lock=True,
-        )
-        serializer = TicketAssignSerializer(
-            data=request.data, context={"ticket": ticket}
-        )
-        serializer.is_valid(raise_exception=True)
-        assignee = serializer.validated_data["assigned_to"]
-        new_priority = serializer.validated_data.get("priority")
-        note = serializer.validated_data.get("note", "")
-
-        try:
-            assign_ticket(
-                ticket, assignee, request.user, priority=new_priority, note=note
-            )
-        except TransitionError as e:
-            return Response({"detail": str(e)}, status=400)
-
-        return Response(
-            {
-                "assigned_to": assignee.pk,
-                "status": ticket.status,
-                "priority": ticket.priority_id,
-            },
-            status=200,
         )
 
 
@@ -494,7 +446,7 @@ class TicketListView(generics.ListAPIView):
 
     permission_classes = [IsAuthenticated]
     filter_backends = [SearchFilter, TicketOrdering]
-    search_fields = ["ticket_no", "service_item__name", "description"]
+    search_fields = ["ticket_no", "service_item__name", "description", "facility__name", "location_detail"]
     ordering_fields = ["ticket_no", "trade__name", "status", "created_at", "updated_at"]
     ordering = ["-updated_at"]
     serializer_class = TicketReadSerializer
@@ -760,7 +712,7 @@ def _stars(param):
 class TicketFeedbackListView(generics.ListAPIView):
     """GET /tickets/feedback/: the period's ratings, newest first, 20 a page.
 
-    `?rating=1,2` narrows to those stars.
+    `?rating=1,2` narrows to those stars, and `?commented=1` to those with a comment.
     """
 
     permission_classes = [IsAuthenticated]
@@ -772,14 +724,20 @@ class TicketFeedbackListView(generics.ListAPIView):
         stars = _stars(self.request.query_params.get("rating"))
         if stars:
             qs = qs.filter(rating__in=stars)
-        return qs.order_by("-rated_at", "-id")
+        if self.request.query_params.get("commented") == "1":
+            qs = qs.exclude(rating_comment="")
+        return qs.select_related(
+            "service_item", "requester_campus", "trade", "assigned_to", "raised_by", "facility"
+        ).order_by("-rated_at", "-id")
 
 
 class TicketFeedbackSummaryView(APIView):
     """GET /tickets/feedback/summary/: the period's figures, over every rating in it.
 
     With them, the share of the period's resolved jobs rated, the jobs waiting
-    for a rating now, and for anyone but a technician a row per technician.
+    for a rating now, and for anyone but a technician a row per technician. A
+    technician gets instead each of their trades' average over the period,
+    across everyone in it, to set their own against.
     `?rating` is ignored: the figures are always the whole period's.
     """
 
@@ -794,7 +752,10 @@ class TicketFeedbackSummaryView(APIView):
             "rated_pct": metrics.rated_share(qs, window),
             "waiting": {"count": waiting["count"], "oldest_days": waiting["oldest_days"]},
         }
-        if role != "technician":
+        if role == "technician":
+            section = metrics.rated_in(listed_ticket_qs(request.user, role), window)
+            data["trades"] = metrics.trade_averages(section)
+        else:
             rows = metrics.technician_ratings(rated)
             labels = sections.technician_labels([r["id"] for r in rows])
             data["technicians"] = [{**r, "trade": labels.get(r["id"], ("", ""))[0]} for r in rows]

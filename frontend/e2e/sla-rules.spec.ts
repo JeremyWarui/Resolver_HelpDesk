@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loginAsAdmin } from './helpers';
 
-// SLA Rules: a row per priority, its four durations edited in minutes in the
+// SLA Rules: a row per priority, its four times edited in minutes in the
 // side form. Self-cleaning: every value changed here is put back.
 
 const row = (page: Page, name: string) => page.getByRole('table', { name: 'Priorities' }).locator('[role="row"]').filter({ hasText: name });
@@ -15,7 +15,7 @@ test('a priority target is edited in the side form, and put back', async ({ page
   const before = (await low.textContent())!.trim();
   await low.click();
   const form = page.getByRole('dialog', { name: 'Low' });
-  const input = form.getByLabel('Response');
+  const input = form.getByLabel('Assign within');
   const original = await input.inputValue();
   await input.fill(String(Number(original) + 1));
   await form.getByRole('button', { name: 'Save changes' }).click();
@@ -23,7 +23,7 @@ test('a priority target is edited in the side form, and put back', async ({ page
   await expect(low).not.toHaveText(before);
 
   await low.click();
-  await page.getByRole('dialog', { name: 'Low' }).getByLabel('Response').fill(original);
+  await page.getByRole('dialog', { name: 'Low' }).getByLabel('Assign within').fill(original);
   await page.getByRole('dialog', { name: 'Low' }).getByRole('button', { name: 'Save changes' }).click();
   await expect(low).toHaveText(before);
 });
@@ -35,7 +35,7 @@ test('a target the server refuses keeps the form open with the reason', async ({
   // A response target longer than the resolution target is out of order.
   await row(page, 'Critical').click();
   const form = page.getByRole('dialog', { name: 'Critical' });
-  await form.getByLabel('Response').fill('999999');
+  await form.getByLabel('Assign within').fill('999999');
   await form.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText(/Must be at least/).first()).toBeVisible();
   await expect(form).toBeVisible();

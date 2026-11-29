@@ -26,13 +26,8 @@ def test_assigning_tells_the_technician_and_the_requester(
     nrb_electrical_ticket,
     requester,
 ):
-    api.force_authenticate(nrb_hos)
-    response = api.post(
-        reverse("ticket-assign", args=[nrb_electrical_ticket.pk]),
-        {"assigned_to": nrb_electrician.pk},
-        format="json",
-    )
-    assert response.status_code == 200, response.json()
+    response = factories.assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
+    assert response.json()["jobs"][0]["ok"] is True, response.json()
 
     assert _for(nrb_electrician, "ticket_assigned").exists()
     assert _for(requester, "ticket_assigned").exists()
@@ -520,8 +515,7 @@ def test_a_single_job_on_a_card_says_its_card_and_where_it_moved(api, requester,
 
 
 def test_a_ticket_raised_alone_carries_no_card(api, requester, nrb_hos, nrb_electrician, nrb_electrical_ticket):
-    api.force_authenticate(nrb_hos)
-    api.post(reverse("ticket-assign", args=[nrb_electrical_ticket.pk]), {"assigned_to": nrb_electrician.pk}, format="json")
+    factories.assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
 
     (message,) = _feed(api, requester)
 

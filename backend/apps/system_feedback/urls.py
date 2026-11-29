@@ -2,9 +2,10 @@
 
 from django.urls import path
 
+from apps.system_feedback.screenshots import screenshot_file
 from apps.system_feedback.views import (
+    SystemFeedbackAnswerView,
     SystemFeedbackListCreateView,
-    SystemFeedbackReviewView,
 )
 
 urlpatterns = [
@@ -15,7 +16,13 @@ urlpatterns = [
     ),
     path(
         "system-feedback/<int:pk>/",
-        SystemFeedbackReviewView.as_view(),
+        SystemFeedbackAnswerView.as_view(),
         name="system-feedback-review",
+    ),
+    # Signed per viewer, so it needs no login: see apps/system_feedback/screenshots.py.
+    path(
+        "system-feedback/screenshots/<str:token>/",
+        screenshot_file,
+        name="system-feedback-screenshot",
     ),
 ]

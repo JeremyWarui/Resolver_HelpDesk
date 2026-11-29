@@ -40,6 +40,8 @@ class CustomUser(AbstractUser):
         blank=True,
         related_name="users",
     )
+    # E.164, from `tickets/phone.py`. It fills in the contact on the requests they raise.
+    phone = models.CharField(max_length=16, blank=True)
 
     class Meta:
         app_label = "accounts"

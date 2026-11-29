@@ -2,7 +2,7 @@
 export interface Priority {
   id: number;
   name: string;
-  /** 1 is lowest, and what every ticket opens at. */
+  /** 1 is lowest, and what a job opens at when its issue sets no default. */
   rank: number;
   response_minutes: number;
   resolution_minutes: number;
@@ -249,6 +249,10 @@ export interface CardTotals {
   jobs: number;
   facilities: number;
   done: number;
+  /** How many carry the requester's stars. */
+  rated: number;
+  /** When its first job was raised. */
+  raised: string;
   /** The trades on the card, by name. */
   trades: string[];
 }

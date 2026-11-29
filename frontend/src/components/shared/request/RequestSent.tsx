@@ -14,7 +14,7 @@ export interface SectionLine {
 }
 
 /** Each kind of work on a request, as the section that takes it. */
-export function SectionLines({ lines }: { lines: SectionLine[] }) {
+function SectionLines({ lines }: { lines: SectionLine[] }) {
   return (
     <ul aria-label="Sections">
       {lines.map((l) => (

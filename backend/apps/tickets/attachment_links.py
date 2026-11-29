@@ -41,16 +41,19 @@ def attachment_file(request, token):
     if attachment is None:
         raise Http404("This attachment no longer exists.")
 
-    try:
-        with attachment.file.open("rb") as f:
-            data = f.read()
-    except FileNotFoundError:
-        raise Http404("This attachment's file is missing.")
+    return serve_stored(attachment.file, attachment.mime_type, attachment.original_name)
 
-    response = HttpResponse(data, content_type=attachment.mime_type)
-    response["Content-Disposition"] = content_disposition_header(
-        as_attachment=False, filename=attachment.original_name
-    )
+
+def serve_stored(file, content_type, filename):
+    """A stored file's bytes for whoever holds its signed link: shown inline, cached only by their browser."""
+    try:
+        with file.open("rb") as f:
+            data = f.read()
+    except (FileNotFoundError, ValueError):
+        raise Http404("This file is missing.")
+
+    response = HttpResponse(data, content_type=content_type)
+    response["Content-Disposition"] = content_disposition_header(as_attachment=False, filename=filename)
     # The browser may reuse it while the link is valid; shared caches may not.
     response["Cache-Control"] = f"private, max-age={settings.ATTACHMENT_LINK_MAX_AGE}"
     response["X-Content-Type-Options"] = "nosniff"

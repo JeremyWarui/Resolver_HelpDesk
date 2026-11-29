@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { login, USERS, API, PLUMBING, authHeaders, jobRows, raiseCard, settled, uniqueSuffix } from './helpers';
+import { login, USERS, API, PLUMBING, assignJob, authHeaders, jobRows, raiseCard, settled, uniqueSuffix } from './helpers';
 
 // My Jobs lists only what is assigned to the technician, which is narrower
 // than their server scope: a technician's `scoped_ticket_qs` returns their
@@ -66,10 +66,7 @@ test('ticking an assigned job and pressing Start in the bar moves it on', async 
   const hosAuth = await authHeaders(request, USERS.hos);
   const [job] = (await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`])).jobs;
   const me = await (await request.get(`${API}/auth/me/`, { headers: techAuth })).json();
-  const assigned = await request.post(`${API}/tickets/${job.id}/assign/`, {
-    headers: hosAuth, data: { assigned_to: me.id },
-  });
-  expect(assigned.ok()).toBeTruthy();
+  expect((await assignJob(request, hosAuth, job, me.id)).ok).toBeTruthy();
 
   await login(page, USERS.technician);
   await page.goto(`/tech?search=${encodeURIComponent(job.ticket_no)}`);
@@ -89,7 +86,7 @@ test('the technician escalates a job they are working, saying why, and it climbs
   const hosAuth = await authHeaders(request, USERS.hos);
   const [job] = (await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`])).jobs;
   const me = await (await request.get(`${API}/auth/me/`, { headers: techAuth })).json();
-  expect((await request.post(`${API}/tickets/${job.id}/assign/`, { headers: hosAuth, data: { assigned_to: me.id } })).ok()).toBeTruthy();
+  expect((await assignJob(request, hosAuth, job, me.id)).ok).toBeTruthy();
   expect((await request.post(`${API}/tickets/${job.id}/status/`, { headers: techAuth, data: { status: 'in_progress', reason: 'Started work' } })).ok()).toBeTruthy();
 
   await login(page, USERS.technician);

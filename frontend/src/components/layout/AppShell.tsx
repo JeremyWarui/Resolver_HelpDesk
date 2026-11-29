@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, Monitor, Search, X } from 'lucide-react';
+import { Bell, ChevronLeft, Monitor, Search, X } from 'lucide-react';
 import { AppSidebar, MobileNav } from './AppSidebar';
 import { PageHeader } from './PageHeader';
 import { cn } from '@/lib/utils';
@@ -11,14 +11,15 @@ import { useUIStore } from '@/stores/uiStore';
 import { useRole } from '@/lib/auth/permissions';
 import { useNotifications } from '@/hooks/useNotifications';
 import { DESK_ROLES, ROLE_BASE } from '@/constants/roles';
-import { ROLE_NAV, sectionFromPath, sectionHref, sectionTitle } from '@/constants/roleNav';
+import { ROLE_NAV, sectionFromPath, sectionHref, sectionTitle, sidebarSection } from '@/constants/roleNav';
 import type { UserRole } from '@/types';
 
 /**
  * The frame every signed-in page renders in: the sidebar, the top bar, the page
  * header and the page.
  *
- * The crumb is the sidebar section on screen; the title defaults to it.
+ * The crumb is the sidebar section on screen; the title defaults to it. A
+ * section reached from another (a job card from My Tickets) has a link back to it.
  */
 export function AppShell({ title, subtitle, actions, children }: { title?: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   const role = useRole() ?? 'user';
@@ -28,22 +29,44 @@ export function AppShell({ title, subtitle, actions, children }: { title?: strin
   const shown = (Object.keys(ROLE_BASE) as UserRole[]).find((r) => pathname === ROLE_BASE[r] || pathname.startsWith(`${ROLE_BASE[r]}/`));
   const section = shown ? sectionFromPath(ROLE_NAV[shown], pathname) : null;
   const crumb = shown && section ? sectionTitle(ROLE_NAV[shown], section) : 'My Profile';
+  const parent = shown && section ? sidebarSection(ROLE_NAV[shown], section) : null;
+  const back = shown && parent && parent !== section ? backTo(shown, parent) : null;
 
   return (
     <div className="flex h-dvh bg-page">
       <AppSidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <TopBar crumb={crumb} title={title ?? crumb} name={user?.full_name ?? ''} />
+        <TopBar crumb={crumb} title={title ?? crumb} name={user?.full_name ?? ''} back={back?.phone ?? null} />
         {DESK_ROLES.includes(role) && section !== 'myRequests' && user && <DeskNotice userId={user.id} />}
-        <PageHeader title={title ?? crumb} subtitle={subtitle} actions={actions} />
+        <PageHeader title={title ?? crumb} subtitle={subtitle} actions={actions} back={back?.computer} />
         <main className="min-w-0 flex-1 overflow-y-auto">{children}</main>
       </div>
     </div>
   );
 }
 
-/** The crumb on a computer; on a phone, where the page header is hidden, the page's title. */
-function TopBar({ crumb, title, name }: { crumb: string; title: string; name: string }) {
+/** The way back to `parent`. A phone, whose menu leaves out a desktop-only section, goes back to the role's first one instead. */
+function backTo(role: UserRole, parent: string) {
+  const nav = ROLE_NAV[role];
+  const onPhone = nav.items.find((i) => i.id === parent)?.desktopOnly ? nav.items[0].id : parent;
+  return {
+    computer: <BackLink to={sectionHref(role, parent)} label={sectionTitle(nav, parent)} />,
+    phone: <BackLink to={sectionHref(role, onPhone)} label={sectionTitle(nav, onPhone)} />,
+  };
+}
+
+/** The way back to the section a page was reached from. */
+function BackLink({ to, label }: { to: string; label: string }) {
+  return (
+    <Link to={to} aria-label={`Back to ${label}`}
+      className="-ml-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-text-body hover:bg-subtle">
+      <ChevronLeft className="size-5" />
+    </Link>
+  );
+}
+
+/** The crumb on a computer; on a phone, where the page header is hidden, the page's title and the way back. */
+function TopBar({ crumb, title, name, back }: { crumb: string; title: string; name: string; back: ReactNode }) {
   const role = useRole() ?? 'user';
   const { unreadCount } = useNotifications();
   return (
@@ -53,6 +76,7 @@ function TopBar({ crumb, title, name }: { crumb: string; title: string; name: st
         Resolver<span className="mx-1.5 text-text-faint">/</span>
         <span className="text-text">{crumb}</span>
       </span>
+      {back && <span className="contents sm:hidden">{back}</span>}
       <span className="flex-1 truncate text-phone-title font-extrabold text-text sm:hidden">{title}</span>
       <TicketSearch />
       <span className="flex-1 max-sm:hidden" />

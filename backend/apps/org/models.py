@@ -54,6 +54,16 @@ class ServiceItem(models.Model):
     )
     name = models.CharField(max_length=200)
     is_active = models.BooleanField(default=True)
+    # The priority a new job on it opens at; the HOS can change a job's own. Empty is the lowest.
+    default_priority = models.ForeignKey(
+        "sla.Priority",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    # A line the requester sees when picking it.
+    hint = models.CharField(max_length=200, blank=True)
 
     class Meta:
         app_label = "org"

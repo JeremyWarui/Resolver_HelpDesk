@@ -8,14 +8,15 @@ about other people.
 
 _SUPERVISOR = ("trade", "facility", "technician")
 
-# role -> the dimensions it may ask for. A requester's own tickets go by status.
+# role -> the dimensions it may ask for. The admin reads on-time work by
+# priority on SLA Rules; a technician reads their own work by issue.
 ROLE_GROUP_BY = {
-    "admin": _SUPERVISOR,
+    "admin": _SUPERVISOR + ("priority",),
     "manager": _SUPERVISOR,
     "hod": _SUPERVISOR,
     "hos": _SUPERVISOR,
-    "technician": ("status", "trade"),
-    "user": ("status",),
+    "technician": ("service_item",),
+    "user": (),
 }
 
 

@@ -12,6 +12,7 @@ class Notification(models.Model):
         ("ticket_escalated", "Ticket Escalated"),
         ("ticket_resolved", "Ticket Resolved"),
         ("comment_added", "Comment Added"),
+        ("feedback_replied", "Feedback Replied"),
     ]
 
     user = models.ForeignKey(

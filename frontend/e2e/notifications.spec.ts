@@ -1,5 +1,5 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
-import { login, USERS, API, PLUMBING, apiGet, authHeaders, raiseCard, uniqueSuffix } from './helpers';
+import { login, USERS, API, PLUMBING, apiGet, assignJob, authHeaders, raiseCard, uniqueSuffix } from './helpers';
 
 /** The Notifications page's messages, one card each, under their day. */
 const messages = (page: Page) => page.getByRole('main').locator('section > ul > li');
@@ -23,10 +23,8 @@ test('an assignment reaches the requester, unread, and opens its ticket', async 
 
   // Start from nothing unread, so the one assignment is all the page shows.
   await request.post(`${API}/notifications/read-all/`, { headers: requesterAuth });
-  const assigned = await request.post(`${API}/tickets/${plumbing.id}/assign/`, {
-    headers: hosAuth, data: { assigned_to: technician.id },
-  });
-  expect(assigned.ok(), 'the HOS assigns the ticket').toBeTruthy();
+  const assigned = await assignJob(request, hosAuth, plumbing, technician.id, { messages: true });
+  expect(assigned.ok, 'the HOS assigns the ticket').toBeTruthy();
 
   await login(page, USERS.requester);
 
@@ -96,10 +94,8 @@ test('the HOS handover note reaches the technician as a message', async ({ page,
   const { hosAuth, plumbing, technician } = await plumbingTicketToAssign(request);
 
   const handover = `Shut the mains valve first (${Date.now().toString(36)})`;
-  const assigned = await request.post(`${API}/tickets/${plumbing.id}/assign/`, {
-    headers: hosAuth, data: { assigned_to: technician.id, note: handover },
-  });
-  expect(assigned.ok(), 'the HOS assigns with a handover note').toBeTruthy();
+  const assigned = await assignJob(request, hosAuth, plumbing, technician.id, { note: handover, messages: true });
+  expect(assigned.ok, 'the HOS assigns with a handover note').toBeTruthy();
 
   await login(page, USERS.technician);
   await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /Notifications/ }).click();

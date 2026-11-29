@@ -23,8 +23,7 @@ import { ActivityList, Avatar } from '@/components/shared/ticket/ActivityList';
 import { CommentList } from '@/components/shared/ticket/CommentList';
 import { Photo } from '@/components/shared/ticket/Photo';
 import { UpdateTab } from '@/components/shared/ticket/UpdateTab';
-import { Stars } from '@/components/shared/ticket/Stars';
-import { useRating } from '@/hooks/tickets/useRating';
+import { RateJobs } from '@/components/shared/ticket/RateJobs';
 import {
   useTicketAttachments, useTicketComments, useTicketDetail, useTicketInvalidate, useTicketTimeline,
 } from '@/hooks/tickets/useTicketDetail';
@@ -56,7 +55,7 @@ export function JobPanel({ ticketId, initial, onOpen, onClose }: {
   const { ticket, loading, error } = useTicketDetail(ticketId);
 
   return (
-    <SidePanel labelledBy={titleId} width="job" onClose={onClose}>
+    <SidePanel labelledBy={titleId} width="job" onClose={onClose} closeOnOutsideClick>
       {loading ? (
         <div className="flex flex-col gap-3 p-4.5" aria-busy>
           <span id={titleId} className="sr-only">Loading job</span>
@@ -122,7 +121,7 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
 
   return (
     <>
-      <header className="flex flex-col gap-2.5 px-4.5 py-3.5">
+      <header className="flex flex-col gap-3 px-4.5 pt-4.5 pb-4">
         <div className="flex items-center gap-1.5">
           <span className="font-mono text-xs text-text-body">{ticket.ticket_no}</span>
           {at >= 0 && siblings.length > 1 && (
@@ -136,7 +135,7 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
           <Button variant="ghost" size="icon" className="size-8" aria-label="Next job" disabled={!nextSibling} onClick={() => nextSibling && onOpen(nextSibling.id)}><ChevronRight /></Button>
           <Button variant="ghost" size="icon" className="size-8" aria-label="Close" onClick={onClose}><X /></Button>
         </div>
-        <h2 id={titleId} className="text-xl leading-natural font-extrabold tracking-[-0.02em]">
+        <h2 id={titleId} className="mt-1 text-xl leading-natural font-extrabold tracking-[-0.02em]">
           {ticket.service_item?.name ?? ticket.description}
         </h2>
         <div className="flex flex-wrap items-center gap-2">
@@ -147,12 +146,12 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
         </div>
       </header>
 
-      <div className="flex flex-col gap-3 px-4.5 pt-1.5">
+      <div className="flex flex-col gap-3 px-4.5 pt-2">
         <ProgressSteps ticket={ticket} events={events} />
         <TargetLine ticket={ticket} />
       </div>
 
-      <dl className="mx-4.5 mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-divider pt-3.5">
+      <dl className="mx-4.5 mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-divider pt-3.5 pb-2">
         <Fact label="Where" value={where || ticket.requester_campus?.name || '—'} />
         {PANEL[viewer].fact === 'requester' ? (
           <Fact label="Requester" value={<>
@@ -165,7 +164,7 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
       </dl>
 
       <TabBar
-        className="mt-3.5"
+        className="mt-6"
         label="Job"
         panelId="job-panel-tab"
         active={tab}
@@ -213,7 +212,6 @@ function HeaderActions({ ticket, viewer, canAssign, canReopen }: {
   const role = useRole();
   const navigate = useNavigate();
   const jobs = useJobActions();
-  const { rate: giveRating, busy: rating } = useRating();
   const [reopening, setReopening] = useState(false);
   const [busy, setBusy] = useState(false);
   const invalidate = useTicketInvalidate();
@@ -248,7 +246,7 @@ function HeaderActions({ ticket, viewer, canAssign, canReopen }: {
           {jobs.busy.has(ticket.id) ? 'Claiming…' : 'Claim'}
         </Button>
       )}
-      {rate && <Stars label={ticket.ticket_no} disabled={rating} onRate={(stars) => giveRating([ticket], stars)} />}
+      {rate && <RateJobs jobs={[ticket]} stars="md" />}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="size-8" aria-label="More actions"><MoreHorizontal /></Button>

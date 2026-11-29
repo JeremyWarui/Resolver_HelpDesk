@@ -203,22 +203,23 @@ RATING_COMMENTS = {
 }
 
 # What people say about Resolver itself, from the sidebar's Send feedback:
-# (first, last, category, message, page, reviewed).
+# (first, last, category, message, page, device, status, the admin's reply).
 SYSTEM_FEEDBACK = [
     ("Caroline", "Wafula", "praise",
-     "Raising a fault from my phone took a minute. Much easier than calling.", "/user", True),
+     "Raising a fault from my phone took a minute. Much easier than calling.", "/user", "phone", "closed", ""),
     ("Esther", "Wairimu", "idea",
-     "Let me attach a photo when I resolve a job, to show it is done.", "/tech", False),
+     "Let me attach a photo when I resolve a job, to show it is done.", "/tech", "phone", "new", ""),
     ("Peter", "Kimani", "problem",
-     "The escalated list does not say how long a job has been with me.", "/hos/escalated", False),
-    ("Dennis", "Kimutai", "other",
-     "Could the location list include the new lecture block?", "/user", True),
+     "The escalated list does not say how long a job has been with me.", "/hos/escalated", "computer", "new", ""),
+    ("Dennis", "Kimutai", "question",
+     "Could the location list include the new lecture block?", "/user", "computer", "answered",
+     "It is in the list now, under Buildings."),
     ("Grace", "Achieng", "idea",
-     "A weekly summary email of what is still open would help.", "/hos", False),
+     "A weekly summary email of what is still open would help.", "/hos", "computer", "new", ""),
     ("Wanjiku", "Kamau", "praise",
-     "The campus comparison answers most of what the board asks me.", "/director/reports", True),
+     "The campus comparison answers most of what the board asks me.", "/director/reports", "computer", "closed", ""),
     ("Anthony", "Gitau", "problem",
-     "When holding a job I could not say the occupant needs to clear the room first.", "/tech", False),
+     "When holding a job I could not say the occupant needs to clear the room first.", "/tech", "phone", "new", ""),
 ]
 
 # Messages older than this have been seen by their recipients.
@@ -404,7 +405,10 @@ SUPERVISORS = {
     "BAR": (("Cherop", "Kiptoo"), ("Mercy", "Jepkosgei")),
 }
 
-DEMO_TICKET_COUNT = 50
+# How many demo tickets, repeat faults included, unless `--tickets` says otherwise.
+DEMO_TICKET_COUNT = 60
+# The repeat faults come first and number at most this, so a demo is never smaller.
+MIN_DEMO_TICKETS = 20
 # How many jobs a demo job card carries, drawn from this list: mostly one.
 CARD_SIZES = (1, 1, 1, 1, 2, 2, 3, 4, 5)
 DEMO_WINDOW_DAYS = 90
@@ -482,6 +486,12 @@ class Command(BaseCommand):
             action="store_true",
             help="Seed structure and accounts only — no demo tickets.",
         )
+        parser.add_argument(
+            "--tickets",
+            type=int,
+            default=DEMO_TICKET_COUNT,
+            help=f"How many demo tickets to raise, every one on a job card (default {DEMO_TICKET_COUNT}).",
+        )
 
     def handle(self, *args, **options):
         password = os.getenv("SEED_DEFAULT_PASSWORD")
@@ -491,6 +501,8 @@ class Command(BaseCommand):
                 "with a password from source control."
             )
 
+        if options["tickets"] < MIN_DEMO_TICKETS:
+            raise CommandError(f"--tickets must be at least {MIN_DEMO_TICKETS}: the repeat faults alone take that many.")
         self._check_demo_tables()
         # Every demo account shares the one password, so it is hashed once.
         password_hash = make_password(password)
@@ -514,7 +526,7 @@ class Command(BaseCommand):
                 self.stdout.write("  Demo tickets: skipped (--no-demo)")
             else:
                 self._seed_demo_tickets(
-                    campuses, trades, requesters, priorities, posts
+                    campuses, trades, requesters, priorities, posts, options["tickets"]
                 )
                 self._run_escalations()
                 self._mark_old_notifications_read()
@@ -660,11 +672,12 @@ class Command(BaseCommand):
         self.stdout.write(f"  Notifications: {read} read, {unread} unread")
 
     def _seed_system_feedback(self):
-        """A few things people have said about Resolver, some already reviewed."""
+        """A few things people have said about Resolver, some answered or closed."""
         if SystemFeedback.objects.exists():
             return
         now = timezone.now()
-        for n, (first, last, category, message, page, reviewed) in enumerate(
+        admin = User.objects.filter(role_assignment__role="admin").first()
+        for n, (first, last, category, message, page, device, status, reply) in enumerate(
             SYSTEM_FEEDBACK, start=1
         ):
             author = User.objects.get(email=f"{first}.{last}@ksg.ac.ke".lower())
@@ -674,10 +687,14 @@ class Command(BaseCommand):
                 category=category,
                 message=message,
                 page=page,
-                reviewed=reviewed,
+                device=device,
+                status=status,
+                reply=reply,
+                replied_by=admin if reply else None,
             )
+            sent = now - timedelta(days=n * 3, hours=n)
             SystemFeedback.objects.filter(pk=entry.pk).update(
-                created_at=now - timedelta(days=n * 3, hours=n)
+                created_at=sent, replied_at=sent + timedelta(hours=5) if reply else None
             )
         self.stdout.write(f"  System feedback: {len(SYSTEM_FEEDBACK)}")
 
@@ -699,7 +716,7 @@ class Command(BaseCommand):
                     "escalate_to_hod_minutes": hod_minutes,
                 },
             )[0]
-        self.stdout.write(f"  Priority: {len(priorities)} (tickets open at Low)")
+        self.stdout.write(f"  Priority: {len(priorities)} (a job opens at its issue's default, else Low)")
         return priorities
 
     def _seed_campuses(self):
@@ -895,7 +912,8 @@ class Command(BaseCommand):
         return requesters
 
 
-    def _seed_demo_tickets(self, campuses, trades, requesters, priorities, posts):
+    def _seed_demo_tickets(self, campuses, trades, requesters, priorities, posts, total=DEMO_TICKET_COUNT):
+        """Exactly `total` demo tickets: the repeat faults first, then job cards until the count is reached."""
         if Ticket.objects.exists():
             self.stdout.write("  Demo tickets: skipped (tickets already exist)")
             return
@@ -941,9 +959,12 @@ class Command(BaseCommand):
         for user in requesters:
             requesters_by_campus[user.campus.code].append(user)
 
-        created = 0
+        created = self._seed_chronic_faults(
+            campuses, trades, requesters_by_campus, priorities, technicians,
+            facilities_by_campus, items_by_trade, rng, now, posts,
+        )
         index = 0
-        while created < DEMO_TICKET_COUNT:
+        while created < total:
             # Every third card is from the last few days, so a small demo still has live work.
             age_minutes = recent_age_minutes(rng) if index % 3 == 0 else demo_age_minutes(rng)
             # Every twelfth recent card lands in an unstaffed trade, so the
@@ -963,7 +984,7 @@ class Command(BaseCommand):
             created_at = now - timedelta(minutes=age_minutes)
             card = self._create_card(requester, created_at)
             # Each job on the card is its own trade's, and moves on its own.
-            jobs = min(rng.choice(CARD_SIZES), DEMO_TICKET_COUNT - created)
+            jobs = min(rng.choice(CARD_SIZES), total - created)
             trade_codes = [trade for code, trade in pool if code == campus_code]
             facility = self._pick_facility(facilities_by_campus[campus_code], rng)
             for n in range(1, jobs + 1):
@@ -994,10 +1015,6 @@ class Command(BaseCommand):
                 created += 1
             index += 1
 
-        created += self._seed_chronic_faults(
-            campuses, trades, requesters_by_campus, priorities, technicians,
-            facilities_by_campus, items_by_trade, rng, now, posts,
-        )
         self._seed_attachments(rng)
         self.stdout.write(
             f"  Demo tickets: {created} over the last {DEMO_WINDOW_DAYS} days"

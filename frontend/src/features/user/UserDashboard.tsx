@@ -1,234 +1,200 @@
 import { useState } from 'react';
-import { ArrowRight, MapPin, PauseCircle, Plus, Star, UserRound } from 'lucide-react';
+import { ChevronRight, Plus, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Panel } from '@/components/shared/data/Panel';
+import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { Pill } from '@/components/shared/ticket/Pill';
-import { EmptyState } from '@/components/shared/feedback/EmptyState';
+import { RateJobs } from '@/components/shared/ticket/RateJobs';
+import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import type { RequestStart } from '@/components/shared/request/NewRequestSheet';
-import QuickActions from './QuickActions';
-import { Stars } from '@/components/shared/ticket/Stars';
-import { useRating } from '@/hooks/tickets/useRating';
-import { useAuthStore } from '@/stores/authStore';
+import { cardStatus, isDone, kept, toRate } from '@/components/shared/data/groups';
+import { useCatalog } from '@/hooks/useCatalogue';
+import { useCards } from '@/hooks/tickets/useCardTotals';
+import { useNotifications } from '@/hooks/useNotifications';
 import { useTickets } from '@/hooks/tickets/useTickets';
-import { timeAgo } from '@/utils/date';
+import { tradeLook } from '@/constants/catalogue';
+import { TONE } from '@/constants/colors';
+import { notificationLook } from '@/constants/notifications';
+import { clockTime, dayMonth } from '@/utils/date';
 import type { Ticket } from '@/types';
 
-interface UserDashboardProps {
-  /** The shell owns the request sheet, so this page opens it by navigating, with the
-   *  chosen service along. */
-  onNavigate?: (
-    section: 'dashboard' | 'userTickets' | 'submitTicket',
-    quickStart?: RequestStart,
-  ) => void;
-  onTicketSelect?: (id: number) => void;
-}
+/** Requests shown at first, and how many each Show more adds. */
+const STEP = 5;
+/** Updates shown; the rest are on the Notifications page. */
+const UPDATES = 3;
 
-/** Every request still in flight, for anyone but a very heavy reporter. */
-const ACTIVE_LIMIT = 100;
-/** Resolved requests waiting on a rating; rating one closes it. */
-const AWAITING_LIMIT = 50;
-/** Cards shown at first, and how many each Show more adds. */
-const ACTIVE_STEP = 6;
+const where = (t: Ticket) => [t.facility, t.location_detail].filter(Boolean).join(' · ');
 
-const titleOf = (t: Ticket) => t.service_item?.name ?? t.trade?.name ?? 'Request';
+/** One line of Your requests: a job card, or a ticket raised alone, with every job it holds. */
+interface Request { no: string; jobs: Ticket[] }
 
 /**
- * The requester's landing page: report something, see what is in flight, and
- * rate what was fixed. The full list is My Tickets.
- *
- * Wide screens put the rating column beside the other two; narrow ones stack
- * it between them, so a fix waiting for a rating is seen before the list.
- * A resolved ticket is always unrated, because rating it closes it.
+ * The requester's landing page (U1): report a fault by kind of work, follow
+ * each request by job card, rate what was fixed, and read the latest updates.
+ * A request stays here while any job on it is live or waiting for a rating.
  */
-const UserDashboard = ({ onNavigate, onTicketSelect }: UserDashboardProps) => {
-  const userData = useAuthStore((s) => s.user);
-  const inFlight = useTickets({ mine: 1, status: 'active', page_size: ACTIVE_LIMIT });
-  const resolved = useTickets({ mine: 1, status: 'resolved', page_size: AWAITING_LIMIT });
-  const { rate } = useRating();
-  const [shown, setShown] = useState(ACTIVE_STEP);
-
-  const loading = inFlight.loading || resolved.loading;
-  // Rating a resolved request closes it, so every resolved one is unrated.
-  const awaiting = resolved.tickets;
-  const awaitingTotal = resolved.totalTickets;
-  const active = inFlight.tickets;
-  const activeTotal = inFlight.totalTickets;
-  const firstName = userData?.first_name || userData?.username || 'there';
+export default function UserDashboard({ onNavigate, onTicketSelect, onCardOpen }: {
+  onNavigate: (section: string, start?: RequestStart) => void;
+  onTicketSelect: (id: number) => void;
+  onCardOpen: (cardNo: string) => void;
+}) {
+  const live = useTickets({ mine: 1, status: 'active', page_size: 100 });
+  const resolved = useTickets({ mine: 1, status: 'resolved', page_size: 50 });
+  const rows = [...live.tickets, ...resolved.tickets];
+  const cardNos = [...new Set(rows.map((t) => t.job_card_no).filter((n): n is string => !!n))];
+  const cards = useCards(cardNos, true);
+  const requests: Request[] = [
+    ...cardNos.map((no) => ({ no, jobs: cards.get(no) ?? rows.filter((t) => t.job_card_no === no) })),
+    ...rows.filter((t) => !t.job_card_no).map((t) => ({ no: t.ticket_no, jobs: [t] })),
+  ];
+  const [shown, setShown] = useState(STEP);
+  const loading = live.loading || resolved.loading;
 
   return (
-    <div className="p-4 sm:p-6 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-gray-900">Hello, {firstName}</h2>
-          <p className="text-sm text-gray-500">What needs fixing today?</p>
+    <div className="flex flex-col gap-3.5 px-5 py-4">
+      <TradeTiles onPick={(tradeCode) => onNavigate('submitTicket', { tradeCode })} />
+
+      <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        <Panel title="Your requests" right={(
+          <button type="button" onClick={() => onNavigate('userTickets')}
+            className="hidden items-center gap-1 text-ui font-semibold text-link sm:inline-flex">
+            All my requests<ChevronRight className="size-3.5" aria-hidden />
+          </button>
+        )}>
+          {loading ? <SkeletonRows label="Loading your requests…" className="px-4.5 pb-4" />
+            : requests.length === 0 ? <EmptyState kind="empty" title="No requests in flight" body="Anything you report is followed here until it is fixed." />
+            : requests.slice(0, shown).map((r) => (
+              <RequestRow key={r.no} request={r} onOpen={() => (r.jobs[0]?.job_card_no ? onCardOpen(r.no) : onTicketSelect(r.jobs[0].id))} />
+            ))}
+          {requests.length > shown && (
+            <div className="border-t border-divider px-4.5 py-2.5">
+              <Button variant="outline" className="w-full" onClick={() => setShown((n) => n + STEP)}>
+                Show {Math.min(STEP, requests.length - shown)} more · {requests.length - shown} left
+              </Button>
+            </div>
+          )}
+        </Panel>
+
+        <div className="flex flex-col gap-3.5">
+          <RateYourFixes jobs={resolved.tickets.filter(toRate)} total={resolved.totalTickets} loading={resolved.loading} />
+          <LatestUpdates onSeeAll={() => onNavigate('notifications')} />
         </div>
-        <Button className="gap-1.5" onClick={() => onNavigate?.('submitTicket')}>
-          <Plus className="h-4 w-4" />
-          New Ticket
-        </Button>
-      </div>
-
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px] items-start">
-        <section aria-labelledby="services-heading" className="min-w-0">
-          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-            <h3 id="services-heading" className="text-sm font-semibold text-gray-700">Report a fault</h3>
-            <span className="text-xs text-gray-400">Pick the closest match</span>
-          </div>
-          <QuickActions onServiceSelect={(quick) => onNavigate?.('submitTicket', quick)} />
-        </section>
-
-        <section
-          aria-labelledby="rate-heading"
-          className="xl:col-start-2 xl:row-start-1 xl:row-span-2 xl:sticky xl:top-4"
-        >
-          <Card className="overflow-hidden">
-            <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-100">
-              <Star className="h-4 w-4 text-amber-500" aria-hidden />
-              <h3 id="rate-heading" className="text-sm font-semibold text-gray-700">Rate your fixes</h3>
-              {awaitingTotal > 0 && (
-                <span className="ml-auto rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 tabular-nums">
-                  {awaitingTotal}
-                </span>
-              )}
-            </div>
-            {loading ? (
-              <div className="p-4 space-y-3">
-                {[1, 2].map((i) => <Skeleton key={i} className="h-14 rounded-lg" />)}
-              </div>
-            ) : awaiting.length === 0 ? (
-              <EmptyState kind="empty" icon={Star} title="Nothing to rate" body="Resolved jobs wait here for your stars." />
-            ) : (
-              <>
-                <ul className="divide-y divide-gray-100 max-h-[34rem] overflow-y-auto">
-                  {awaiting.map((t) => (
-                    <RateRow
-                      key={t.id}
-                      ticket={t}
-                      onOpen={() => onTicketSelect?.(t.id)}
-                      onRate={(stars) => rate([t], stars)}
-                    />
-                  ))}
-                </ul>
-                <p className="px-4 py-2.5 text-[11px] text-gray-400 border-t border-gray-100">
-                  Rating a fix closes its ticket.
-                </p>
-              </>
-            )}
-          </Card>
-        </section>
-
-        <section aria-labelledby="active-heading" className="min-w-0 xl:col-start-1 xl:row-start-2">
-          <div className="flex items-center justify-between mb-3">
-            <h3 id="active-heading" className="text-sm font-semibold text-gray-700">
-              Your active requests
-              {activeTotal > 0 && <span className="ml-1.5 font-normal text-gray-400">{activeTotal}</span>}
-            </h3>
-            {/* My Tickets is a table, kept for a computer; a phone pages through the cards. */}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="hidden sm:inline-flex gap-1 h-7 text-xs text-gray-500 hover:text-gray-900"
-              onClick={() => onNavigate?.('userTickets')}
-            >
-              All my tickets
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-          {loading ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {[1, 2].map((i) => <Skeleton key={i} className="h-32 rounded-xl" />)}
-            </div>
-          ) : active.length === 0 ? (
-            <Card className="px-5 py-8 text-center">
-              <p className="text-sm font-medium text-gray-600">No active requests</p>
-              <p className="text-xs text-gray-400 mt-1">Anything you report will be followed here until it is fixed.</p>
-            </Card>
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {active.slice(0, shown).map((t) => (
-                <ActiveRequestCard key={t.id} ticket={t} onOpen={() => onTicketSelect?.(t.id)} />
-              ))}
-            </div>
-          )}
-          {active.length > shown && (
-            <Button
-              variant="outline"
-              className="mt-3 w-full"
-              onClick={() => setShown((n) => n + ACTIVE_STEP)}
-            >
-              Show {Math.min(ACTIVE_STEP, active.length - shown)} more · {active.length - shown} left
-            </Button>
-          )}
-          {shown >= active.length && activeTotal > active.length && (
-            <p className="mt-2 text-xs text-gray-500">
-              These are the {active.length} most recently updated; all {activeTotal} are in My
-              Tickets on a computer.
-            </p>
-          )}
-        </section>
       </div>
     </div>
   );
-};
-
-/** A finished job waiting on the requester. Picking a star rates it, which closes it. */
-function RateRow({ ticket, onOpen, onRate }: {
-  ticket: Ticket;
-  onOpen: () => void;
-  onRate: (stars: number) => void;
-}) {
-  return (
-    <li className="px-4 py-3" aria-label={`${titleOf(ticket)}, ${ticket.ticket_no}`}>
-      <button type="button" onClick={onOpen} className="block w-full text-left">
-        <p className="text-sm font-medium text-gray-900 truncate">{titleOf(ticket)}</p>
-        <p className="text-xs text-gray-500 truncate">
-          {ticket.assigned_to?.full_name ? `Fixed by ${ticket.assigned_to.full_name}` : ticket.ticket_no}
-          {ticket.resolved_at && ` · ${timeAgo(ticket.resolved_at)}`}
-        </p>
-      </button>
-      <Stars className="mt-2" label={ticket.ticket_no} onRate={onRate} />
-    </li>
-  );
 }
 
-/** One request still in flight: what, where, who has it, and how it stands. */
-function ActiveRequestCard({ ticket, onOpen }: { ticket: Ticket; onOpen: () => void }) {
-  const onHold = ticket.status === 'pending';
+/** A tile per kind of work, each opening the request sheet with it picked. */
+function TradeTiles({ onPick }: { onPick: (tradeCode: string) => void }) {
+  const { data: trades = [], isLoading } = useCatalog();
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={`${titleOf(ticket)}, ${ticket.ticket_no}`}
-      className="text-left rounded-xl border border-gray-200 bg-white p-4 hover:border-gray-300 hover:shadow-sm transition-all"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[11px] text-gray-400">{ticket.ticket_no}</span>
-        <Pill tone={ticket.status} />
-      </div>
-      <p className="mt-2 text-sm font-semibold text-gray-900 truncate">{titleOf(ticket)}</p>
-      {ticket.facility && (
-        <p className="mt-0.5 flex items-center gap-1 text-xs text-gray-500 truncate">
-          <MapPin className="h-3 w-3 shrink-0" aria-hidden />
-          {ticket.facility}
-        </p>
+    <section aria-labelledby="report-heading" className="flex flex-col gap-2.5">
+      <h2 id="report-heading" className="text-ui font-bold text-text-label">Report a fault: pick the kind of work</h2>
+      {isLoading ? <SkeletonRows label="Loading the kinds of work…" /> : (
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+          {trades.map((t) => (
+            <button key={t.id} type="button" onClick={() => onPick(t.code)}
+              className="flex items-center gap-3 rounded-lg border border-card-border bg-card px-4 py-3.5 text-left hover:bg-row-group">
+              <TradeBadge code={t.code} size="lg" />
+              <span className="flex-1 truncate text-sm font-semibold">{t.name}</span>
+              <Plus className="size-3.75 text-text-quiet" aria-hidden />
+            </button>
+          ))}
+        </div>
       )}
-      <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between gap-2 text-xs">
-        {onHold ? (
-          <span className="flex items-center gap-1 text-purple-700 truncate">
-            <PauseCircle className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            {ticket.pending_reason_display ?? 'On hold'}
-          </span>
-        ) : (
-          <span className="flex items-center gap-1 text-gray-600 truncate">
-            <UserRound className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            {ticket.assigned_to?.full_name ?? 'Waiting for a technician'}
-          </span>
-        )}
-        <span className="shrink-0 text-gray-400">{timeAgo(ticket.updated_at)}</span>
-      </div>
-    </button>
+    </section>
   );
 }
 
-export default UserDashboard;
+/** A request's number, state and age, its places, how far it has got, and each kind of work on it. */
+function RequestRow({ request, onOpen }: { request: Request; onOpen: () => void }) {
+  const { no, jobs } = request;
+  const counted = kept(jobs);
+  const done = counted.filter(isDone).length;
+  const raised = jobs.reduce((first, t) => (t.created_at < first ? t.created_at : first), jobs[0].created_at);
+  const places = jobs.length === 1 ? where(jobs[0]) : [...new Set(jobs.map((t) => t.facility).filter(Boolean))].join(', ');
+  const trades = [...new Map(jobs.map((t) => [t.trade.code, t.trade])).values()];
+  const rateable = jobs.filter(toRate);
+
+  return (
+    <div role="group" aria-label={no} onClick={onOpen}
+      className="flex cursor-pointer flex-col gap-2.5 border-t border-divider px-4.5 py-4 hover:bg-row-group">
+      <div className="flex items-center gap-2.5">
+        <span className="font-mono text-xs text-text-body">{no}</span>
+        <Pill tone={jobs.length === 1 ? jobs[0].status : cardStatus(jobs)} />
+        <span className="text-detail text-text-muted">Raised {dayMonth(raised)}</span>
+        <span className="flex-1" />
+        {rateable.length > 0 && (
+          <span onClick={(e) => e.stopPropagation()}><RateJobs jobs={rateable} label={`Rate ${rateable.length}`} /></span>
+        )}
+        <ChevronRight className="size-4 text-text-quiet" aria-hidden />
+      </div>
+      <span className="truncate text-ui text-text-body">{places}</span>
+      <div className="flex items-center gap-3">
+        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-divider">
+          <span className="block h-full bg-tone-green" style={{ width: `${counted.length ? (done / counted.length) * 100 : 0}%` }} />
+        </span>
+        <span className="text-detail font-semibold tabular-nums">{done} of {counted.length} done</span>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {trades.map((trade) => {
+          const mine = kept(jobs.filter((t) => t.trade.code === trade.code));
+          const { icon: Icon, tone } = tradeLook(trade.code);
+          return (
+            <span key={trade.code} className="inline-flex h-6.5 items-center gap-1.5 rounded-full bg-subtle px-2.5 text-xs font-semibold">
+              <Icon className={`size-3.25 ${TONE[tone].ink}`} aria-hidden />{trade.name}
+              <span className="tabular-nums text-text-muted">{mine.filter(isDone).length}/{mine.length}</span>
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Resolved jobs waiting for stars; a press opens the rating, with room for a comment. */
+function RateYourFixes({ jobs, total, loading }: { jobs: Ticket[]; total: number; loading: boolean }) {
+  return (
+    <Panel title="Rate your fixes" lead={<Star className="size-4.25 text-tone-gold" aria-hidden />}
+      right={total > 0 && <span className="rounded-full bg-pill-progress-bg px-2.25 py-0.5 text-xs font-bold tabular-nums text-pill-progress">{total}</span>}>
+      {loading ? <SkeletonRows label="Loading fixes to rate…" className="px-4 pb-4" />
+        : jobs.length === 0 ? <p className="border-t border-divider px-4 py-3.5 text-detail text-text-muted">Nothing to rate. Resolved jobs wait here for your stars.</p>
+        : jobs.map((t) => (
+          <div key={t.id} className="flex flex-col gap-1.5 border-t border-divider px-4 py-3">
+            <div className="flex items-center gap-2">
+              <span className="flex-1 truncate text-ui font-semibold">{t.service_item?.name ?? t.description}</span>
+              <span className="font-mono text-xs text-text-body">{t.ticket_no}</span>
+            </div>
+            <span className="truncate text-detail text-text-muted">{[where(t), t.assigned_to?.full_name].filter(Boolean).join(' · ')}</span>
+            <div className="flex items-center gap-2.5">
+              <RateJobs jobs={[t]} stars="lg" />
+              <span className="text-xs text-text-muted">Tap to rate</span>
+            </div>
+          </div>
+        ))}
+    </Panel>
+  );
+}
+
+/** The newest few notifications, from the same feed as the sidebar's badge. */
+function LatestUpdates({ onSeeAll }: { onSeeAll: () => void }) {
+  const { notifications, loading } = useNotifications();
+  return (
+    <Panel title="Latest updates" right={<button type="button" onClick={onSeeAll} className="text-ui font-semibold text-link">See all</button>}>
+      {loading ? <SkeletonRows label="Loading updates…" className="px-4 pb-4" />
+        : notifications.length === 0 ? <p className="border-t border-divider px-4 py-3.5 text-detail text-text-muted">No updates yet.</p>
+        : notifications.slice(0, UPDATES).map((n) => {
+          const { icon: Icon, tone } = notificationLook(n);
+          return (
+            <div key={n.id} className="flex items-start gap-3 border-t border-divider px-4 py-3">
+              <span className={`inline-flex size-7.5 shrink-0 items-center justify-center rounded-[9px] ${TONE[tone].tile}`}>
+                <Icon className="size-3.75" aria-hidden />
+              </span>
+              <span className="flex-1 text-ui leading-[1.45] font-semibold">{n.title}</span>
+              <span className="whitespace-nowrap text-xs text-text-muted">{clockTime(n.created_at)}</span>
+            </div>
+          );
+        })}
+    </Panel>
+  );
+}

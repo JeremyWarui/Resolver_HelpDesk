@@ -34,7 +34,7 @@ async function openMenu(page: Page) {
 }
 
 /** A page titled other than its menu item; `role:label` first, then the label alone. */
-const TITLE: Record<string, string> = { 'manager:Feedback': 'Ratings by section', Feedback: 'Ratings', 'My Feedback': 'Ratings' };
+const TITLE: Record<string, string | RegExp> = { 'manager:Feedback': 'Ratings by section', Feedback: 'Ratings', 'requester:Dashboard': /^Hello, / };
 
 for (const [role, menu] of Object.entries(MENU)) {
   test(`${role}: every section is reachable from the phone menu and fits the screen`, async ({ page }) => {
@@ -108,7 +108,7 @@ const NOTICE = 'laid out for a computer';
 async function signIn(page: Page, role: keyof typeof USERS | 'admin') {
   if (role === 'admin') await loginAsAdmin(page);
   else await login(page, USERS[role]);
-  await expect(page.locator('header h1')).toBeVisible();
+  await expect(page.locator('header h1')).toBeAttached();
 }
 
 for (const role of ['hos', 'hod', 'manager', 'admin'] as const) {
@@ -124,7 +124,7 @@ test('the note stays dismissed for that account only', async ({ page }) => {
   await notice.getByRole('button', { name: 'Dismiss' }).click();
   await expect(notice).toBeHidden();
   await page.reload();
-  await expect(page.locator('header h1')).toBeVisible();
+  await expect(page.locator('header h1')).toBeAttached();
   await expect(notice).toHaveCount(0);
 
   // Someone else signing in on the same phone still sees it.
@@ -146,26 +146,29 @@ test('the note leaves My Requests alone, and a technician or requester never see
   }
 });
 
-test('a requester pages through every active request on the dashboard', async ({ page }) => {
+test('a requester pages through every request in flight on the dashboard', async ({ page }) => {
   await signIn(page, 'requester');
-  const total = await (await apiGet(page, `/tickets/?mine=1&status=active&page_size=1`)).count;
-  const section = page.locator('main section[aria-labelledby="active-heading"]');
-  const cards = section.locator('button[aria-label*="TKT-"], button[aria-label*="JC-"]');
+  // A request is a job card, or a ticket raised alone, with a job live or waiting for a rating.
+  const rows = [
+    ...(await apiGet(page, `/tickets/?mine=1&status=active&page_size=100`)).results,
+    ...(await apiGet(page, `/tickets/?mine=1&status=resolved&page_size=50`)).results,
+  ] as { ticket_no: string; job_card_no: string | null }[];
+  const total = new Set(rows.map((t) => t.job_card_no ?? t.ticket_no)).size;
+
+  const section = page.getByRole('region', { name: 'Your requests' });
+  const requests = section.getByRole('group', { name: /^(JC|TKT)-/ });
   const more = section.getByRole('button', { name: /^Show \d+ more/ });
-  await expect(section.getByRole('button', { name: 'All my tickets' })).toBeHidden();
+  // My Tickets is a table, kept for a computer.
+  await expect(section.getByRole('button', { name: 'All my requests' })).toBeHidden();
 
   if (total === 0) {
-    await expect(section.getByText('No active requests')).toBeVisible();
+    await expect(section.getByText('No requests in flight')).toBeVisible();
     return;
   }
-  await expect(cards).toHaveCount(Math.min(total, 6));
-  const loaded = Math.min(total, 100);
-  if (loaded > 6) {
-    await expect(more).toHaveText(`Show ${Math.min(6, loaded - 6)} more · ${loaded - 6} left`);
-  }
+  await expect(requests).toHaveCount(Math.min(total, 5));
   while (await more.count()) await more.click();
-  await expect(cards).toHaveCount(loaded);
-  await expect(section.getByText(/most recently updated/)).toHaveCount(total > 100 ? 1 : 0);
+  await expect(requests).toHaveCount(total);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
 test.describe('on a computer', () => {

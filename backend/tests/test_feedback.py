@@ -274,3 +274,71 @@ def test_the_period_is_named_by_its_months(db):
     window = {"from": datetime(2026, 7, 1, tzinfo=tz), "to": datetime(2026, 9, 30, 23, tzinfo=tz)}
     assert period_label(window) == "July to September"
     assert period_label({"from": window["from"], "to": datetime(2026, 7, 20, tzinfo=tz)}) == "July"
+
+
+# ─── A technician's own ratings ─────────────────────────────────────────────
+
+
+def test_with_comments_narrows_the_list_to_ratings_that_say_something(api, manager, requester, nrb, electrical, priorities):
+    said = _rated(requester, nrb, electrical, 4, comment="Quick and tidy")
+    _rated(requester, nrb, electrical, 5)
+    api.force_authenticate(manager)
+
+    rows = api.get(reverse(LIST), {"days": 30, "commented": "1"}).json()["results"]
+
+    assert [r["ticket_no"] for r in rows] == [said.ticket_no]
+
+
+@pytest.mark.parametrize("value", ["0", "yes", ""])
+def test_commented_narrows_only_when_it_is_one(api, manager, requester, nrb, electrical, priorities, value):
+    _rated(requester, nrb, electrical, 4, comment="Quick and tidy")
+    _rated(requester, nrb, electrical, 5)
+    api.force_authenticate(manager)
+
+    assert api.get(reverse(LIST), {"days": 30, "commented": value}).json()["count"] == 2
+
+
+def test_a_technician_sets_their_rating_against_their_trades_average(
+    api, requester, nrb, msa, electrical, nrb_electrician, priorities
+):
+    """The average is everyone's in their (campus, trade): theirs and a colleague's, never another campus's."""
+    from tests import factories as f
+
+    colleague = f.make_technician("nrb_electrician_two", nrb, [electrical])
+    _rated(requester, nrb, electrical, 5, assigned_to=nrb_electrician)
+    _rated(requester, nrb, electrical, 3, assigned_to=colleague)
+    _rated(requester, msa, electrical, 1)
+    api.force_authenticate(nrb_electrician)
+
+    body = api.get(reverse(SUMMARY), {"days": 30}).json()
+
+    assert body["average"] == 5
+    assert body["trades"] == [{"trade": electrical.name, "average": 4.0, "count": 2}]
+
+
+def test_only_a_technician_is_given_their_trades_average(api, manager, requester, nrb, electrical, priorities):
+    _rated(requester, nrb, electrical, 5)
+    api.force_authenticate(manager)
+
+    assert "trades" not in api.get(reverse(SUMMARY), {"days": 30}).json()
+
+
+def test_a_rating_says_who_gave_it_and_where_the_job_was(api, manager, requester, nrb, electrical, priorities):
+    ticket = _rated(requester, nrb, electrical, 5, comment="Spotless")
+    api.force_authenticate(manager)
+
+    [row] = api.get(reverse(LIST), {"days": 30}).json()["results"]
+
+    from apps.accounts.identity import display_name
+
+    assert row["requester"] == display_name(requester)
+    assert row["facility"] == (ticket.facility.name if ticket.facility else "")
+
+
+def test_the_ratings_list_reads_in_a_fixed_number_of_queries(api, manager, requester, nrb, electrical, priorities, django_assert_max_num_queries):
+    for stars in (5, 4, 3, 2, 1):
+        _rated(requester, nrb, electrical, stars, comment="Said something")
+    api.force_authenticate(manager)
+
+    with django_assert_max_num_queries(12):
+        assert api.get(reverse(LIST), {"days": 30}).json()["count"] == 5

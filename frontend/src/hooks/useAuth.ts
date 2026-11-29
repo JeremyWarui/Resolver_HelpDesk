@@ -8,15 +8,14 @@ import { toast } from 'sonner';
 import { useAuthStore } from '@/stores/authStore';
 import {
   login as apiLogin,
-  register as apiRegister,
   logout as apiLogout,
   getProfile,
 } from '@/lib/api/auth';
-import type { LoginCredentials, RegisterPayload } from '@/lib/api/auth';
+import type { LoginCredentials } from '@/lib/api/auth';
 import { reconcileRole } from '@/lib/api/client';
 import type { User } from '@/types';
 
-/** The three session mutations, and whether one is in flight. */
+/** The two session mutations, and whether one is in flight. */
 export const useAuth = () => {
   const [isLoading, setIsLoading] = useState(false);
 
@@ -32,7 +31,6 @@ export const useAuth = () => {
   return {
     isLoading,
     login: (credentials: LoginCredentials): Promise<User> => run(() => apiLogin(credentials)),
-    register: (payload: RegisterPayload): Promise<void> => run(() => apiRegister(payload)),
     logout: (): Promise<void> => run(apiLogout),
   };
 };

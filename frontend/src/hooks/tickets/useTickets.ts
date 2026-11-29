@@ -44,11 +44,11 @@ export const useTickets = (params?: TicketsParams, skip = false): UseTicketsResu
   };
 };
 
-/** The window's newest ratings, one page of them; `stars` narrows to those stars. Scope comes from the server. */
-export const useLatestRatings = (window: FeedbackWindow, stars: number[] | null) => {
+/** The window's newest ratings, one page of them; `stars` narrows to those stars, `commented` to those with a comment. Scope comes from the server. */
+export const useLatestRatings = (window: FeedbackWindow, stars: number[] | null, commented = false) => {
   const { data, isLoading, error } = useQuery({
-    queryKey: ['tickets', 'feedback', window.date_from, window.date_to, stars?.join(',') ?? ''],
-    queryFn: () => getFeedback(window, stars),
+    queryKey: ['tickets', 'feedback', window.date_from, window.date_to, stars?.join(',') ?? '', commented],
+    queryFn: () => getFeedback(window, stars, commented),
     staleTime: 60 * 1000,
   });
   return { ratings: (data?.results ?? []) as TicketFeedbackRow[], loading: isLoading, error: error as Error | null };

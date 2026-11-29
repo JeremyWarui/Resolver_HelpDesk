@@ -1,76 +1,101 @@
-import { Info } from 'lucide-react';
-import { initials } from '@/utils/identity';
-import { useAuthStore } from '@/stores/authStore';
-import { Card } from '@/components/ui/card';
+import { useState, type FormEvent } from 'react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { AppShell } from '@/components/layout/AppShell';
-import { ROLE_BADGE_STYLES, ROLE_LABELS } from '@/constants/roles';
-import { cn } from '@/lib/utils';
+import { Initials } from '@/components/shared/data/Initials';
+import { SideField } from '@/components/shared/forms/SideForm';
+import { FIELD } from '@/components/shared/forms/field';
+import { changePassword, updatePhone } from '@/lib/api/auth';
+import { useAuthStore } from '@/stores/authStore';
+import { ROLE_SHORT } from '@/constants/roles';
+import { drfMessages } from '@/utils/handleDRFError';
+import { formatPhoneLocal } from '@/utils/phone';
 
-/** The signed-in account, read-only, inside the same shell as every other page.
- *  Two campuses: where they are based, and what their role covers. */
+const CARD = 'flex flex-col gap-3.5 rounded-lg border border-card-border bg-card p-4.5';
+const FIXED = `${FIELD} bg-row-group text-text-muted`;
+
+/** The signed-in account (N9): its phone, which fills in the contact on new requests, and its password. The rest is the administrator's. */
 export function ProfilePage() {
   const user = useAuthStore((s) => s.user);
+  const [phone, setPhone] = useState(() => formatPhoneLocal(user?.phone));
+  const [saving, setSaving] = useState(false);
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [changing, setChanging] = useState(false);
   if (!user) return null;
 
-  const fullName = user.full_name;
-  const letters = initials(fullName);
+  async function savePhone(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const saved = await updatePhone(phone.trim());
+      setPhone(formatPhoneLocal(saved.phone));
+      toast.success('Your phone is saved.');
+    } catch (error) {
+      toast.error(drfMessages(error).join(' ') || 'Your phone did not save.');
+    } finally {
+      setSaving(false);
+    }
+  }
 
-  const details: { label: string; value: string }[] = [
-    { label: 'First name', value: user.first_name || '—' },
-    { label: 'Last name', value: user.last_name || '—' },
-    { label: 'Email', value: user.email },
-    { label: 'Username', value: user.username },
-    { label: 'Role', value: ROLE_LABELS[user.role] },
-    { label: 'Based at', value: user.home_campus_name ?? '—' },
-  ];
-  if (user.primary_campus_name) {
-    details.push({ label: 'Role covers', value: user.primary_campus_name });
+  async function savePassword(e: FormEvent) {
+    e.preventDefault();
+    setChanging(true);
+    try {
+      await changePassword(current, next);
+      setCurrent('');
+      setNext('');
+      toast.success('Your password is changed. Other devices are signed out.');
+    } catch (error) {
+      toast.error(drfMessages(error).join(' ') || 'Your password did not change.');
+    } finally {
+      setChanging(false);
+    }
   }
 
   return (
-    <AppShell>
-      <div className="p-4 sm:p-6 bg-gray-50 min-h-full">
-        <div className="max-w-3xl space-y-4">
-          <Card className="p-5 sm:p-6 flex items-center gap-4 sm:gap-5">
-            <div
-              aria-hidden
-              className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 rounded-full bg-gray-100 border border-gray-200 flex items-center justify-center text-lg sm:text-xl font-semibold text-gray-700 uppercase"
-            >
-              {letters}
+    <AppShell subtitle="Your details and password">
+      <div className="grid max-w-260 items-start gap-3.5 px-5 py-4 md:grid-cols-2">
+        <form onSubmit={savePhone} aria-label="Your details" className={CARD}>
+          <div className="flex items-center gap-3.5">
+            <Initials name={user.full_name} className="size-13 bg-tone-pink text-lg font-bold text-white" />
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <h2 className="truncate text-lg leading-natural font-extrabold tracking-[-0.02em]">{user.full_name}</h2>
+              <span className="text-ui text-text-muted">{ROLE_SHORT[user.role]}{user.home_campus_name && ` · ${user.home_campus_name} campus`}</span>
             </div>
-            <div className="min-w-0">
-              <h2 className="text-lg sm:text-xl font-semibold text-gray-900 truncate">{fullName}</h2>
-              <p className="text-sm text-gray-500 truncate">{user.email}</p>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-medium', ROLE_BADGE_STYLES[user.role])}>
-                  {ROLE_LABELS[user.role]}
-                </span>
-                {user.home_campus_name && (
-                  <span className="text-xs text-gray-500">{user.home_campus_name} campus</span>
-                )}
-              </div>
-            </div>
-          </Card>
+          </div>
+          <SideField label="Full name" htmlFor="profile-name"><Input id="profile-name" value={user.full_name} readOnly className={FIXED} /></SideField>
+          <div className="flex flex-col gap-1.5">
+            <SideField label="Phone" htmlFor="profile-phone">
+              <Input id="profile-phone" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0712 345 678" className={FIELD} />
+            </SideField>
+            <span className="text-xs text-text-muted">Filled in as the contact on your new requests.</span>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <SideField label="Email" htmlFor="profile-email"><Input id="profile-email" value={user.email} readOnly className={FIXED} /></SideField>
+            <SideField label="Campus" htmlFor="profile-campus"><Input id="profile-campus" value={user.home_campus_name ?? '—'} readOnly className={FIXED} /></SideField>
+          </div>
+          <span className="text-xs text-text-muted">Name, email and campus are set by the administrator.</span>
+          <div className="flex justify-end"><Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Button></div>
+        </form>
 
-          <Card className="overflow-hidden">
-            <div className="px-5 sm:px-6 pt-5 pb-3">
-              <p className="text-sm font-semibold text-gray-700">Account details</p>
-            </div>
-            <dl className="grid sm:grid-cols-2 border-t border-gray-100">
-              {details.map(({ label, value }) => (
-                <div key={label} className="px-5 sm:px-6 py-3.5 border-b border-gray-100 sm:odd:border-r">
-                  <dt className="text-xs text-gray-500">{label}</dt>
-                  <dd className="mt-0.5 text-sm font-medium text-gray-900 break-words">{value}</dd>
-                </div>
-              ))}
-            </dl>
-            <p className="flex items-start gap-2 px-5 sm:px-6 py-4 text-xs text-gray-500">
-              <Info className="h-4 w-4 shrink-0 text-gray-400" aria-hidden />
-              Your name and username come from your email address. To change any of them, or your
-              role or campus, ask an administrator.
-            </p>
-          </Card>
-        </div>
+        <form onSubmit={savePassword} aria-label="Password" className={CARD}>
+          <h2 className="text-sm font-bold">Password</h2>
+          <SideField label="Current password" htmlFor="profile-current">
+            <PasswordInput id="profile-current" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={FIELD} />
+          </SideField>
+          <div className="flex flex-col gap-1.5">
+            <SideField label="New password" htmlFor="profile-new">
+              <PasswordInput id="profile-new" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className={FIELD} />
+            </SideField>
+            <span className="text-xs text-text-muted">At least 10 characters.</span>
+          </div>
+          <div className="flex justify-end">
+            <Button type="submit" variant="outline" disabled={changing}>{changing ? 'Changing…' : 'Change password'}</Button>
+          </div>
+        </form>
       </div>
     </AppShell>
   );

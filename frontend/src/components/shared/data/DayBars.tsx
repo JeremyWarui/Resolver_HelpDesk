@@ -11,8 +11,8 @@ export interface DayBar {
 /** The chart's height without its labels, and the labels' size: the dashboard's tall, a report beside other panels short. */
 const SIZE = { tall: { height: 'h-50', label: 'text-ui' }, short: { height: 'h-26', label: 'text-micro' } } as const;
 
-/** Raised beside resolved, a pair of bars per day or week, over five grid lines. */
-export function DayBars({ bars, loading, size = 'tall' }: { bars: DayBar[] | null; loading?: boolean; size?: keyof typeof SIZE }) {
+/** Raised beside resolved, a pair of bars per day or week, over five grid lines. `raised` names the first of the pair where it counts something else, such as jobs assigned. */
+export function DayBars({ bars, loading, size = 'tall', raised = 'Raised' }: { bars: DayBar[] | null; loading?: boolean; size?: keyof typeof SIZE; raised?: string }) {
   const { height, label } = SIZE[size];
   if (loading || !bars) return <Skeleton className={cn('mx-4 mb-4', height)} />;
   const most = Math.max(1, ...bars.flatMap((b) => [b.raised, b.resolved]));
@@ -37,7 +37,7 @@ export function DayBars({ bars, loading, size = 'tall' }: { bars: DayBar[] | nul
         </div>
       </div>
       <div className="flex gap-3.5 text-xs text-text-muted">
-        <Key className="bg-action">Raised</Key>
+        <Key className="bg-action">{raised}</Key>
         <Key className="bg-tone-green">Resolved</Key>
       </div>
     </div>

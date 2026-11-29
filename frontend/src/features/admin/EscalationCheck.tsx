@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DialogActions } from '@/components/shared/forms/DialogActions';
@@ -10,7 +9,7 @@ import { useEscalationStatus, useRunEscalations } from '@/hooks/useEscalations';
 import { previewEscalations } from '@/lib/api/tickets';
 import { ESCALATION_LEVEL, ESCALATION_SCHEDULE } from '@/constants/roles';
 import type { EscalationRun, EscalationStatus } from '@/types';
-import { formatDateTime, timeAgo } from '@/utils/date';
+import { age, formatDateTime } from '@/utils/date';
 import { cn } from '@/lib/utils';
 
 
@@ -23,12 +22,13 @@ const OUTCOME = {
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
-/** Whether the scheduled escalation check is alive, what it would move now,
- *  and the way to run it by hand. Every figure comes from `/escalations/`. */
+/** Whether the scheduled escalation check is alive, in one line, with a preview of what it would move and the way to run it by hand.
+ *  Its recent runs open on demand; how to schedule it shows while nothing runs it. Every figure comes from `/escalations/`. */
 export default function EscalationCheck() {
   const { status, loading, error } = useEscalationStatus();
   const run = useRunEscalations();
   const [previewing, setPreviewing] = useState(false);
+  const [showRuns, setShowRuns] = useState(false);
 
   const runNow = () =>
     run.mutate(undefined, {
@@ -41,95 +41,47 @@ export default function EscalationCheck() {
       onError: () => toast.error('The escalation check failed. The run is recorded with its error.'),
     });
 
-  if (error) {
-    return <Card className="p-6 text-sm text-destructive">The escalation check could not be loaded.</Card>;
-  }
-  if (loading || !status) return <Skeleton className="h-48 w-full rounded-xl" />;
+  if (error) return <p className="text-detail text-tone-red">The escalation check could not be loaded.</p>;
+  if (loading || !status) return <Skeleton className="h-14 w-full rounded-lg" />;
 
   const look = ESCALATION_SCHEDULE[status.state];
+  const last = status.last_run?.finished_at;
   return (
-    <Card aria-label="Escalation check" className={cn('space-y-4 p-6', look.alert ? 'border-red-200' : 'border-emerald-200')}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-3xl space-y-1">
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-base font-semibold">Escalation check</h2>
-            <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-semibold', look.alert ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-800')}>{look.label}</span>
-          </div>
-          <p className="text-sm text-muted-foreground">{summary(status)}</p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setPreviewing(true)}>Preview</Button>
-          <Button onClick={runNow} disabled={run.isPending}>{run.isPending ? 'Running…' : 'Run now'}</Button>
-        </div>
+    <section aria-label="Escalation check" className="flex flex-col gap-3 rounded-lg border border-card-border bg-card px-4 py-3">
+      <div className="flex flex-wrap items-center gap-3 text-detail text-text-muted">
+        <h2 className="text-sm font-bold text-text">Escalation check</h2>
+        <span className={cn('inline-flex h-5.5 items-center rounded-full px-2.25 text-xs font-semibold', look.alert ? 'bg-pill-overdue-bg text-pill-overdue' : 'bg-pill-resolved-bg text-pill-resolved')}>{look.label}</span>
+        <span>Every {status.interval_minutes} minutes</span>
+        <span>{last ? `Last run ${clock(last)}, ${age(last)} ago` : status.state === 'running' ? 'First run in progress' : 'No run has finished'}</span>
+        <span>Due now: <span>{status.due.hos || status.due.hod ? `${status.due.hos} to the HOS · ${status.due.hod} to the HOD` : 'None'}</span></span>
+        <span className="flex-1" />
+        {status.runs.length > 0 && (
+          <Button variant="ghost" className="h-8" aria-expanded={showRuns} onClick={() => setShowRuns(!showRuns)}>Recent runs</Button>
+        )}
+        <Button variant="outline" className="h-8" onClick={() => setPreviewing(true)}>Preview</Button>
+        <Button variant="outline" className="h-8" onClick={runNow} disabled={run.isPending}>{run.isPending ? 'Running…' : 'Run now'}</Button>
       </div>
 
-      <dl className="grid grid-cols-2 overflow-hidden rounded-lg border lg:grid-cols-4">
-        <Fact label="Last scheduled run" tone={status.state === 'running' ? undefined : 'bad'}>
-          {status.last_run?.finished_at
-            ? `${clock(status.last_run.finished_at)} · ${timeAgo(status.last_run.finished_at)}`
-            : status.state === 'running' ? 'In progress'
-              : status.state === 'never' ? 'Never' : 'None finished'}
-        </Fact>
-        <Fact label="Due to climb now">
-          {status.due.hos || status.due.hod ? `${status.due.hos} to the HOS · ${status.due.hod} to the HOD` : 'None'}
-        </Fact>
-        <Fact label="Should run">Every {status.interval_minutes} minutes</Fact>
-        <Fact label="Next run" muted={status.state !== 'running'}>{nextRun(status)}</Fact>
-      </dl>
-
+      {look.alert && <p className="text-detail text-pill-overdue">{problem(status)}</p>}
       {(status.state === 'never' || status.state === 'stale') && (
-        <div className="space-y-1.5 rounded-lg border bg-muted/40 p-3 text-sm">
-          <p className="font-medium">To schedule it on the Windows server</p>
-          <p className="text-muted-foreground">
-            Run <code className="rounded border bg-background px-1.5 py-0.5 font-mono text-xs">scripts\windows\register-escalation-task.ps1</code> once,
-            in an elevated PowerShell. Task Scheduler then runs{' '}
-            <code className="rounded border bg-background px-1.5 py-0.5 font-mono text-xs">manage.py process_auto_escalations</code>{' '}
-            every {status.interval_minutes} minutes, and this card turns green on its first run.
-          </p>
-        </div>
+        <p className="rounded-lg bg-row-group px-3 py-2.5 text-detail text-text-body">
+          To schedule it on the Windows server, run <code className="font-mono text-xs">scripts\windows\register-escalation-task.ps1</code> once
+          in an elevated PowerShell. Task Scheduler then runs <code className="font-mono text-xs">manage.py process_auto_escalations</code> every{' '}
+          {status.interval_minutes} minutes, and this line turns green on its first run.
+        </p>
       )}
-
-      {status.runs.length > 0 && <RecentRuns runs={status.runs} staleAfter={status.stale_after_minutes} />}
+      {showRuns && <RecentRuns runs={status.runs} staleAfter={status.stale_after_minutes} />}
 
       <PreviewDialog open={previewing} onClose={() => setPreviewing(false)} onRun={runNow} running={run.isPending} />
-    </Card>
+    </section>
   );
 }
 
-function summary(status: EscalationStatus): string {
-  const what = "Compares every open ticket with its priority's To HOS and To HOD times below, and moves it up.";
-  if (status.state === 'never') return `${what} Nothing runs it yet, so no ticket has climbed on its own.`;
-  if (status.state === 'failing') {
-    return `${what} The schedule runs, but its runs are failing or not finishing: see Recent runs.`;
-  }
-  if (status.state === 'stale') {
-    return `${what} No run has started in the last ${status.stale_after_minutes} minutes, so the schedule has stopped.`;
-  }
-  return what;
-}
-
-function nextRun(status: EscalationStatus): string {
-  if (status.state === 'never') return 'Not scheduled';
-  if (status.state === 'stale') return 'Overdue';
-  if (!status.last_run?.finished_at) return '—';
-  const next = new Date(new Date(status.last_run.finished_at).getTime() + status.interval_minutes * 60_000);
-  return `About ${clock(next.toISOString())}`;
-}
-
-function Fact({ label, children, tone, muted }: {
-  label: string;
-  children: React.ReactNode;
-  tone?: 'bad';
-  muted?: boolean;
-}) {
-  return (
-    <div className="border-b border-r px-3.5 py-2.5 last:border-r-0 lg:border-b-0">
-      <dt className="text-[11px] text-muted-foreground">{label}</dt>
-      <dd className={cn('mt-0.5 text-sm font-medium', tone === 'bad' && 'text-red-700', muted && 'font-normal text-muted-foreground')}>
-        {children}
-      </dd>
-    </div>
-  );
+/** What is wrong with the schedule, when something is. */
+function problem(status: EscalationStatus): string {
+  if (status.state === 'never') return 'Nothing runs it yet, so no ticket climbs to the HOS or the HOD on its own.';
+  if (status.state === 'stale') return `No run has started in the last ${status.stale_after_minutes} minutes, so the schedule has stopped.`;
+  return 'The schedule runs, but its runs are failing or not finishing: see Recent runs.';
 }
 
 function RecentRuns({ runs, staleAfter }: { runs: EscalationRun[]; staleAfter: number }) {

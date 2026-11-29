@@ -26,7 +26,7 @@ export function TabBar<K extends string>({ tabs, active, onSelect, panelId, labe
     <div
       role="tablist"
       aria-label={label}
-      className={cn('flex shrink-0 gap-5 overflow-x-auto border-b border-divider px-4.5 text-ui font-semibold [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', className)}
+      className={cn('flex shrink-0 gap-5 overflow-x-auto border-b border-divider px-4.5 text-ui font-bold [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', className)}
     >
       {tabs.map(({ key, label: text, count }) => {
         const selected = active === key;

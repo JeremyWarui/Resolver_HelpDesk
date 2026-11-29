@@ -32,6 +32,8 @@ export interface User {
   last_login?: string | null;
   /** Admin user list and technician roster only: a technician's trades, by name. */
   trade_names?: string[];
+  /** The signed-in account's own object only: its phone, E.164, empty when none. */
+  phone?: string;
 }
 
 /** Something wrong with an account that can still sign in, from `accounts/health.py`. */

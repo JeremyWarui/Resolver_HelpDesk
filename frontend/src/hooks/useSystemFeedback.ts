@@ -2,16 +2,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getSystemFeedback,
   sendSystemFeedback,
-  setSystemFeedbackReviewed,
+  answerSystemFeedback,
 } from '@/lib/api/systemFeedback';
 
 const KEY = ['system-feedback'] as const;
 
-/** The newest 100 entries a status covers; the admin's System Feedback page. */
-export function useSystemFeedbackList(status: 'new' | 'reviewed' | undefined) {
+/** The newest 100 entries; the admin's System Feedback page. */
+export function useSystemFeedbackList() {
   const query = useQuery({
-    queryKey: [...KEY, 'list', status ?? 'all'],
-    queryFn: () => getSystemFeedback({ status, page_size: 100 }),
+    queryKey: [...KEY, 'list'],
+    queryFn: () => getSystemFeedback({ page_size: 100 }),
   });
   return {
     entries: query.data?.results ?? [],
@@ -20,7 +20,7 @@ export function useSystemFeedbackList(status: 'new' | 'reviewed' | undefined) {
   };
 }
 
-/** How many entries nobody has reviewed: the admin's sidebar badge. */
+/** How many entries nobody has answered or closed: the admin's sidebar badge. */
 export function useNewSystemFeedbackCount(enabled: boolean): number {
   const query = useQuery({
     queryKey: [...KEY, 'new-count'],
@@ -31,11 +31,11 @@ export function useNewSystemFeedbackCount(enabled: boolean): number {
   return query.data?.count ?? 0;
 }
 
-export function useMarkSystemFeedbackReviewed() {
+export function useAnswerSystemFeedback() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, reviewed }: { id: number; reviewed: boolean }) =>
-      setSystemFeedbackReviewed(id, reviewed),
+    mutationFn: ({ id, answer }: { id: number; answer: { reply: string } | { status: 'closed' } }) =>
+      answerSystemFeedback(id, answer),
     onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
   });
 }

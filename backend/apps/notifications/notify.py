@@ -416,3 +416,18 @@ def emit_ticket_escalated(ticket, holder=None, actor=None, note="") -> None:
             actor=actor,
             note=note,
         )
+
+
+@_never_fails
+def emit_feedback_replied(feedback, actor) -> None:
+    """The admin's answer to what someone said about Resolver, sent to them with what they said."""
+    if feedback.author_id is None:
+        return
+    _notify_users(
+        [feedback.author_id],
+        "feedback_replied",
+        "Your feedback has a reply",
+        f"You said: “{feedback.message}”",
+        actor=actor,
+        note=feedback.reply,
+    )

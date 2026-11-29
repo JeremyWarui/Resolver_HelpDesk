@@ -66,3 +66,24 @@ test('My Tickets lists a card’s jobs under the card, without naming the reques
   await expect(header).not.toContainText('Caroline');
   for (const job of card.jobs) await expect(jobRows(page).filter({ hasText: job.ticket_no })).toBeVisible();
 });
+
+// A phone goes back to the dashboard: its menu leaves out the My Tickets table.
+for (const [viewport, list, path] of [
+  [{ width: 1280, height: 800 }, 'My Tickets', '/user/tickets'],
+  [{ width: 390, height: 844 }, 'Dashboard', '/user'],
+] as const) {
+  test(`a card page leads back to where cards are listed, ${viewport.width}px wide`, async ({ page, request }) => {
+    const card = await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`]);
+    await page.setViewportSize(viewport);
+    await login(page, USERS.requester);
+    await page.goto(`/user/cards/${card.card_no}`);
+    await expect(page.getByText('0 of 1 done')).toBeVisible();
+
+    const back = page.getByRole('link', { name: `Back to ${list}` }).filter({ visible: true });
+    await expect(back).toHaveCount(1);
+    await back.click();
+    await expect(page).toHaveURL((url) => url.pathname === path);
+    // A section of its own has no way back: it is where the way back leads.
+    await expect(page.getByRole('link', { name: /^Back to/ }).filter({ visible: true })).toHaveCount(0);
+  });
+}

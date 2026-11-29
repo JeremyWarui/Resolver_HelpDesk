@@ -10,6 +10,7 @@ import pytest
 from django.urls import reverse
 
 from apps.notifications.models import Notification
+from tests import factories
 
 pytestmark = pytest.mark.django_db
 
@@ -19,13 +20,8 @@ def _inbox(user):
 
 
 def _assign(api, hos, ticket, technician, note=""):
-    api.force_authenticate(hos)
-    response = api.post(
-        reverse("ticket-assign", args=[ticket.pk]),
-        {"assigned_to": technician.pk, "note": note},
-        format="json",
-    )
-    assert response.status_code == 200, response.json()
+    response = factories.assign(api, hos, ticket, technician, note=note)
+    assert response.json()["jobs"][0]["ok"] is True, response.json()
 
 
 def _move(api, actor, ticket, status, **extra):
@@ -197,8 +193,6 @@ def test_the_feed_carries_the_sender_and_their_words(
 def test_on_reassignment_the_note_goes_to_the_new_technician_only(
     api, nrb, electrical, nrb_hos, nrb_electrician, nrb_electrical_ticket, requester
 ):
-    from tests import factories
-
     second = factories.make_technician("nrb_electrician_two", nrb, [electrical])
     _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
     Notification.objects.all().delete()
@@ -231,8 +225,6 @@ def test_handing_the_job_to_the_technician_who_has_it_sends_only_a_note(
 def test_a_technician_assigned_their_own_request_hears_once(
     api, nrb, electrical, nrb_hos, nrb_electrician, priorities
 ):
-    from tests import factories
-
     own = factories.make_ticket(nrb_electrician, nrb, electrical)
     _assign(api, nrb_hos, own, nrb_electrician, note="Your own fault, fix it")
 
@@ -243,8 +235,6 @@ def test_a_technician_assigned_their_own_request_hears_once(
 def test_a_technician_who_raises_and_claims_a_job_hears_nothing(
     api, nrb, electrical, nrb_electrician, priorities
 ):
-    from tests import factories
-
     own = factories.make_ticket(nrb_electrician, nrb, electrical)
     api.force_authenticate(nrb_electrician)
     assert api.post(reverse("ticket-claim", args=[own.pk])).status_code == 200
@@ -255,8 +245,6 @@ def test_a_technician_who_raises_and_claims_a_job_hears_nothing(
 def test_a_hos_who_raised_the_ticket_hears_of_its_hold_once(
     api, nrb, electrical, nrb_hos, nrb_electrician, priorities
 ):
-    from tests import factories
-
     own = factories.make_ticket(nrb_hos, nrb, electrical)
     _assign(api, nrb_hos, own, nrb_electrician)
     _move(api, nrb_electrician, own, "in_progress", reason="On it")

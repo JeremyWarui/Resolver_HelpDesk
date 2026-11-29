@@ -21,7 +21,7 @@ from apps.tickets.models import Ticket
 from apps.tickets.scope import reporting_ticket_qs
 
 from . import cover, dashboard, export, overview
-from .metrics import group, resolve_window, totals, trend
+from .metrics import group, previous_window, resolve_window, totals, trend
 from .role_config import resolve_group_by
 
 
@@ -110,23 +110,19 @@ class PdfExportView(_ExportView):
 
 
 class AnalyticsView(ReportingView):
-    """GET /analytics/: the period's totals, its trend, and a breakdown when `group_by` asks for one.
+    """GET /analytics/: the period's totals and the period before's, its trend, and a breakdown when `group_by` asks for one.
 
-    `?mine=1` reads the tickets the caller raised, as a requester would, for
-    any role's My Requests. `resolve_group_by` checks `group_by` against the
-    role's list before it reaches the engine.
+    `resolve_group_by` checks `group_by` against the role's list before it reaches the engine.
     """
 
     def get(self, request):
-        if request.query_params.get("mine") == "1":
-            role, qs = "user", Ticket.objects.filter(raised_by=request.user)
-        else:
-            role, qs = scoped_for(request)
+        role, qs = scoped_for(request)
         window = resolve_window(request.query_params)
         dimensions = resolve_group_by(role, request.query_params.get("group_by"))
         return Response(
             {
                 "totals": totals(qs, window),
+                "previous": totals(qs, previous_window(window)),
                 "breakdown": group(qs, window, dimensions) if dimensions else [],
                 "trend": trend(qs, window, window["bucket"]),
             }

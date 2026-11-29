@@ -3,7 +3,6 @@ import { Suspense, lazy } from "react";
 import { Toaster } from "./components/ui/sonner";
 import { HomeRedirect, ProtectedRoute } from "./app/auth/ProtectedRoute";
 import { LoginForm } from "./app/auth/LoginForm";
-import { RegisterForm } from "./app/auth/RegisterForm";
 import { ForgotPasswordForm } from "./app/auth/ForgotPasswordForm";
 import { ResetPasswordForm } from "./app/auth/ResetPasswordForm";
 import { DashboardShell } from "./app/dashboard/DashboardShell";
@@ -32,7 +31,6 @@ const App = () => {
         <Routes>
           {/* Public Authentication Routes */}
           <Route path="/login" element={<LoginForm />} />
-          <Route path="/register" element={<RegisterForm />} />
           <Route path="/forgot-password" element={<ForgotPasswordForm />} />
           <Route path="/reset-password" element={<ResetPasswordForm />} />
 

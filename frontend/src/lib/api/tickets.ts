@@ -83,28 +83,6 @@ export async function addJobsToCard(cardNo: string, payload: CreateJobCardPayloa
 
 // ── Actions ───────────────────────────────────────────────────────────────────
 
-/**
- * Assign a ticket, setting its priority as it is handed over. Omit `priorityId`
- * to leave the priority as it is.
- *
- * `note` is the HOS's handover message, stored on the `assigned` log row. A
- * blank note is left out, never sent as "".
- */
-export async function assignTicket(
-  id: number,
-  technicianId: number,
-  priorityId?: number,
-  note?: string
-): Promise<Ticket> {
-  const trimmed = note?.trim();
-  const { data } = await apiClient.post<Ticket>(`/tickets/${id}/assign/`, {
-    assigned_to: technicianId,
-    ...(priorityId != null ? { priority: priorityId } : {}),
-    ...(trimmed ? { note: trimmed } : {}),
-  });
-  return data;
-}
-
 /** Several jobs to one technician; `holder` is who had each when the table showed it. */
 export async function bulkAssign(payload: {
   jobs: { id: number; holder: number | null }[];
@@ -289,6 +267,10 @@ export interface TicketFeedbackRow {
   campus: string;
   trade: string;
   assigned_to: AssignedUser | null;
+  /** Who gave the rating, by name. */
+  requester: string;
+  /** Where the job was; empty when it named no facility. */
+  facility: string;
   resolved_at: string | null;
   rating: number;
   comment: string;
@@ -306,10 +288,10 @@ export interface FeedbackWindow {
 export async function getFeedback(
   window: FeedbackWindow,
   stars: number[] | null,
-  page = 1,
+  commented = false,
 ): Promise<Page<TicketFeedbackRow>> {
   const { data } = await apiClient.get<Page<TicketFeedbackRow>>('/tickets/feedback/', {
-    params: { ...window, page, ...(stars?.length ? { rating: stars.join(',') } : {}) },
+    params: { ...window, ...(stars?.length ? { rating: stars.join(',') } : {}), ...(commented ? { commented: 1 } : {}) },
   });
   return data;
 }
@@ -340,6 +322,8 @@ export interface FeedbackSummary {
   waiting: { count: number; oldest_days: number | null };
   /** A row per technician in scope; absent for a technician, who reads only their own. */
   technicians?: TechnicianRating[];
+  /** A technician's only: each of their trades' average over everyone in it, to set their own against. */
+  trades?: { trade: string; average: number; count: number }[];
 }
 
 export async function getFeedbackSummary(window: FeedbackWindow): Promise<FeedbackSummary> {

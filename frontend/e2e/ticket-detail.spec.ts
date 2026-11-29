@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { apiGet, login, USERS, jobCell, jobRows } from './helpers';
+import { apiGet, login, USERS, PLUMBING, jobCell, jobRows, raiseCard, uniqueSuffix } from './helpers';
 
 // The job panel leads with what the job is and where it stands: a title, the
 // status, five steps whose current one matches it, and one line on its target.
@@ -12,6 +12,7 @@ const STATUS: Record<string, { pill: string; step: string }> = {
   pending: { pill: 'On Hold', step: 'On Hold' },
   resolved: { pill: 'Resolved', step: 'Resolved' },
   closed: { pill: 'Closed', step: 'Closed' },
+  cancelled: { pill: 'Cancelled', step: 'Raised' },
 };
 /** Who an escalated ticket has reached, as its pill's title says it. */
 const LEVEL_NAME: Record<string, string> = { hos: 'the head of section', hod: 'the head of department' };
@@ -56,7 +57,7 @@ test('the panel matches the job at every status it is found in', async ({ page }
     // One line on the target: settled work says how long it took, held work that the clock is paused, live work when it is due.
     const target = ticket.status === 'resolved' || ticket.status === 'closed' ? /^Done in /
       : ticket.status === 'pending' ? /^Clock paused/ : /^(Due|Overdue by) /;
-    await expect(panel.getByText(target).first()).toBeVisible();
+    if (ticket.status !== 'cancelled') await expect(panel.getByText(target).first()).toBeVisible();
 
     // A settled job's trail says who resolved it.
     const trail = panel.getByRole('list', { name: 'Activity' });
@@ -88,5 +89,32 @@ test('a job has its own address, which opens its panel', async ({ page }) => {
   // Closing it takes it off the address.
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page).not.toHaveURL(/job=/);
+});
+
+test('another job switches the panel, and a click on the page beside it closes it', async ({ page, request }) => {
+  const suffix = uniqueSuffix();
+  const card = await raiseCard(request, PLUMBING, [`Room ${suffix}-1`, `Room ${suffix}-2`]);
+  const [first, second] = card.jobs;
+  await login(page, USERS.requester);
+  await page.goto(`/user/cards/${card.card_no}`);
+
+  const rows = page.getByRole('table', { name: `${PLUMBING.trade} jobs` }).getByRole('row');
+  const panel = page.getByRole('dialog');
+  // Each row is clicked at its left end, clear of the panel over the right of the page.
+  await rows.nth(0).click({ position: { x: 30, y: 20 } });
+  await expect(panel.getByText(first.ticket_no, { exact: true })).toBeVisible();
+
+  await rows.nth(1).click({ position: { x: 30, y: 20 } });
+  await expect(page).toHaveURL((url) => url.searchParams.get('job') === String(second.id));
+  await expect(panel.getByText(second.ticket_no, { exact: true })).toBeVisible();
+
+  // A control on the page does its own thing and leaves the panel open: here, folding the section away.
+  await page.getByRole('button', { name: PLUMBING.trade, exact: true }).click();
+  await expect(rows).toHaveCount(0);
+  await expect(panel.getByText(second.ticket_no, { exact: true })).toBeVisible();
+
+  await page.locator('main').click({ position: { x: 10, y: 5 } });
+  await expect(panel).toBeHidden();
   await expect(page).not.toHaveURL(/job=/);
 });

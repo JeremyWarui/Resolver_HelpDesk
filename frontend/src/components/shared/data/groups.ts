@@ -28,3 +28,19 @@ export function groupByCard(tickets: Ticket[], grouped: boolean): Group[] {
   if (singles.length) groups.push({ key: 'single', card: null, header: true, jobs: singles });
   return groups;
 }
+
+/** Resolved or closed: the work is done, rated or not. */
+export const isDone = (t: Ticket) => t.status === 'resolved' || t.status === 'closed';
+/** The jobs still on a card: a cancelled one says nothing about where it stands. */
+export const kept = (jobs: Ticket[]) => jobs.filter((t) => t.status !== 'cancelled');
+/** Resolved and waiting for its requester's stars, which close it. */
+export const toRate = (t: Ticket) => t.status === 'resolved' && t.rating == null;
+
+/** A whole card in one word: Open until work starts, then In Progress until every job is done. */
+export function cardStatus(all: Ticket[]): Ticket['status'] {
+  const jobs = kept(all);
+  if (!jobs.length) return 'cancelled';
+  if (jobs.every((t) => t.status === 'closed')) return 'closed';
+  if (jobs.every(isDone)) return 'resolved';
+  return jobs.some((t) => t.status !== 'open') ? 'in_progress' : 'open';
+}

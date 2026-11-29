@@ -19,26 +19,33 @@ export function useCardJobs(cardNo: string | null | undefined, mine = false) {
   return { jobs, loading: isLoading };
 }
 
-/**
- * Each job card's totals across every trade on it, for the table's group headers;
- * with `mine`, across the jobs the caller raised. One request per card on screen.
- */
-export function useCardTotals(cardNos: string[], mine = false): Map<string, CardTotals> {
+/** Every job on each card, keyed by card number; with `mine`, the ones the caller raised. One request per card. */
+export function useCards(cardNos: string[], mine = false): Map<string, Ticket[]> {
   const results = useQueries({
     queries: cardNos.map((cardNo) => cardQuery(cardNo, mine)),
   });
-  const totals = new Map<string, CardTotals>();
+  const cards = new Map<string, Ticket[]>();
   cardNos.forEach((cardNo, i) => {
-    const jobs = (results[i].data?.results ?? []).filter((t) => t.job_card_no === cardNo);
-    if (jobs.length === 0) return;
+    const jobs = (results[i].data?.results ?? []).filter((t) => t.job_card_no === cardNo).sort((a, b) => jobIndex(a) - jobIndex(b));
+    if (jobs.length) cards.set(cardNo, jobs);
+  });
+  return cards;
+}
+
+/** Each job card's totals across every trade on it, for the table's group headers; with `mine`, across the jobs the caller raised. */
+export function useCardTotals(cardNos: string[], mine = false): Map<string, CardTotals> {
+  const totals = new Map<string, CardTotals>();
+  for (const [cardNo, jobs] of useCards(cardNos, mine)) {
     totals.set(cardNo, {
       card_no: cardNo,
       requester: jobs[0].raised_by?.full_name ?? '',
       jobs: jobs.length,
       facilities: new Set(jobs.map((t) => t.facility).filter(Boolean)).size,
       done: jobs.filter((t) => t.status === 'resolved' || t.status === 'closed').length,
+      rated: jobs.filter((t) => t.rating != null).length,
+      raised: jobs.reduce((first, t) => (t.created_at < first ? t.created_at : first), jobs[0].created_at),
       trades: [...new Set(jobs.map((t) => t.trade?.name).filter((n): n is string => !!n))],
     });
-  });
+  }
   return totals;
 }

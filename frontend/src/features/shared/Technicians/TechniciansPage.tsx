@@ -5,7 +5,7 @@ import { UserForm } from '@/features/shared/users/UserForm';
 import { useTechnicians } from '@/hooks/useTechnicians';
 import { useAnalytics, useCover } from '@/hooks/useAnalytics';
 import { cn } from '@/lib/utils';
-import { PERSON } from '@/constants/colors';
+import { personColour } from '@/constants/colors';
 import type { CoverEnvelope, Technician } from '@/types';
 
 /** A technician, or a campus and trade with nobody to send: the gap the No cover chip lists. */
@@ -13,13 +13,12 @@ type Row =
   | { kind: 'tech'; id: number; tech: Technician; open?: number }
   | { kind: 'gap'; id: number; campus: CoverEnvelope['campuses'][number]; trade: CoverEnvelope['trades'][number]; open: number };
 
-const colourOf = (id: number) => PERSON[id % PERSON.length];
 
 const COLUMNS: FigureColumn<Row>[] = [
   {
     header: 'Technician', track: 'minmax(0,1.5fr)', cell: (r) => (r.kind === 'gap' ? <span className="text-text-muted">Nobody</span> : (
       <span className="flex min-w-0 items-center gap-2.5">
-        <Initials name={r.tech.full_name} className={cn('size-7.5 text-xs font-bold text-white', colourOf(r.tech.id))} />
+        <Initials name={r.tech.full_name} className={cn('size-7.5 text-xs font-bold text-white', personColour(r.tech.id))} />
         <span className="flex min-w-0 flex-col">
           <span className="truncate font-semibold">{r.tech.full_name}</span>
           <span className="truncate text-xs text-text-muted">{r.tech.email}</span>
@@ -82,7 +81,7 @@ export default function TechniciansPage({ manage = true }: { manage?: boolean })
           user={row?.kind === 'tech' ? row.tech : null}
           lockRole="technician"
           preset={row?.kind === 'gap' ? { campusId: row.campus.id, tradeId: row.trade.id } : undefined}
-          colour={row?.kind === 'tech' ? colourOf(row.tech.id) : undefined}
+          colour={row?.kind === 'tech' ? personColour(row.tech.id) : undefined}
           onClose={close}
         />
       ) : undefined}

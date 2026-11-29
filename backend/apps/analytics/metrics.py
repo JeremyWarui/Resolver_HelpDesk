@@ -243,6 +243,18 @@ def ratings(qs) -> dict:
     }
 
 
+def trade_averages(qs) -> list:
+    """The average rating in each trade over a set of rated tickets, by trade name."""
+    rows = (
+        qs.filter(rating__isnull=False)
+        .order_by()
+        .values("trade__name")
+        .annotate(average=Avg("rating"), count=Count("id"))
+        .order_by("trade__name")
+    )
+    return [{"trade": r["trade__name"], "average": round(r["average"], 2), "count": r["count"]} for r in rows]
+
+
 # One or two stars is a low rating.
 LOW_STARS = 2
 

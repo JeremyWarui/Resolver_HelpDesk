@@ -1,4 +1,4 @@
-import { ArrowUpCircle, Check, MessageSquare, Pause, RefreshCw, Ticket, Users, Wrench, type LucideIcon } from 'lucide-react';
+import { ArrowUpCircle, Check, MessageSquare, MessagesSquare, Pause, RefreshCw, Ticket, Users, Wrench, type LucideIcon } from 'lucide-react';
 import type { Tone } from '@/constants/colors';
 import type { AppNotification, NotificationEventType } from '@/types';
 
@@ -12,6 +12,7 @@ const BY_EVENT: Record<NotificationEventType, { icon: LucideIcon; tone: Tone }> 
   ticket_assigned:       { icon: Users,         tone: 'teal' },
   ticket_status_changed: { icon: RefreshCw,     tone: 'grey' },
   comment_added:         { icon: MessageSquare, tone: 'slate' },
+  feedback_replied:      { icon: MessagesSquare, tone: 'blue' },
   ticket_resolved:       { icon: Check,         tone: 'green' },
   ticket_escalated:      { icon: ArrowUpCircle, tone: 'red' },
 };
@@ -33,5 +34,5 @@ export const NOTIFICATION_FILTERS: { key: string; label: string; unread?: boolea
   { key: 'all', label: 'All' },
   { key: 'unread', label: 'Unread', unread: true },
   { key: 'rate', label: 'To rate', eventTypes: ['ticket_resolved'] },
-  { key: 'updates', label: 'Updates', eventTypes: ['ticket_created', 'ticket_assigned', 'ticket_status_changed', 'comment_added', 'ticket_escalated'] },
+  { key: 'updates', label: 'Updates', eventTypes: ['ticket_created', 'ticket_assigned', 'ticket_status_changed', 'comment_added', 'ticket_escalated', 'feedback_replied'] },
 ];

@@ -280,7 +280,7 @@ export async function open(page: Page, path: string) {
 
 const CATALOG = ([
   [4, 'Plumbing', 'PLUMB', ['Leaking tap or pipe', 'Blocked toilet, sink or drain', 'Burst pipe', 'No water supply']],
-  [5, 'Electrical', 'ELEC', ['Lighting fault', 'Power outage in room', 'Faulty appliance']],
+  [5, 'Electrical', 'ELEC', ['Lighting fault', 'Power outage in room', 'Faulty appliance', 'Socket not working']],
   [1, 'Carpentry', 'CARP', ['Broken door handle', 'Loose window hinge']],
   [2, 'Masonry', 'MAS', ['Plaster repair', 'Cracked floor tile']],
   [3, 'Painting', 'PAINT', ['Peeling paint']],
@@ -312,6 +312,8 @@ const requesterShell: Handler = (path) => {
 };
 
 export const S5: Handler[] = [shell(CAROLINE, 4), requesterShell];
+/** N1: the same, with the phone on her profile filling the card's contact. */
+export const N1: Handler[] = [shell({ ...CAROLINE, phone: '+254712345678' }, 4), requesterShell];
 
 /** One job on Caroline's card, as her job card lists it. */
 const cardJob = (n: number, issue: string, trade: typeof PLUMBING, facility: string, detail: string, status: Ticket['status'], who: User | null, extra: Partial<Ticket> = {}) =>
@@ -553,3 +555,164 @@ const R2_SECTIONS = {
 };
 export const R2: Handler[] = [shell(JEREMY, 3), A3[1], (path) => (path === '/tickets/feedback/sections/' ? R2_SECTIONS : undefined)];
 
+
+// ── Caroline's dashboard (U1): her card under way, a ticket raised alone, two fixes to rate ──
+
+const ADMIN_BLOCK = 'Administration Block';
+const U1_CARD = [
+  cardJob(1, 'Leaking tap or pipe', PLUMBING, 'Mekatilili', 'Room 12', 'resolved', ESTHER, { created_at: at('08:45') }),
+  cardJob(2, 'Leaking tap or pipe', PLUMBING, 'Mekatilili', 'Room 14', 'resolved', ESTHER, { created_at: at('08:45') }),
+  cardJob(3, 'Blocked toilet, sink or drain', PLUMBING, ADMIN_BLOCK, 'GF washroom', 'in_progress', ESTHER, { created_at: at('08:45') }),
+  cardJob(4, 'Burst pipe', PLUMBING, 'Main Kitchen', 'Under the sink', 'closed', ESTHER, { created_at: at('08:45'), rating: 5 }),
+  cardJob(5, 'Lighting fault', ELECTRICAL, 'Mekatilili', 'Room 14', 'closed', KEVIN, { created_at: at('08:45'), rating: 4 }),
+  cardJob(6, 'Power outage in room', ELECTRICAL, ADMIN_BLOCK, 'Office 3', 'in_progress', KEVIN, { created_at: at('08:45') }),
+  cardJob(7, 'Faulty appliance', ELECTRICAL, 'Main Kitchen', 'Cooking area', 'assigned', KEVIN, { created_at: at('08:45') }),
+  cardJob(8, 'Broken door handle', CARPENTRY, 'Wamalwa', 'Room 4', 'closed', KEVIN, { created_at: at('08:45'), rating: 5 }),
+  cardJob(9, 'Loose window hinge', CARPENTRY, 'Wamalwa', 'Room 6', 'assigned', KEVIN, { created_at: at('08:45') }),
+  cardJob(10, 'Plaster repair', MASONRY, 'Main Kitchen', 'Store', 'open', null, { created_at: at('08:45') }),
+  cardJob(11, 'Cracked floor tile', MASONRY, 'Main Kitchen', 'Store', 'open', null, { created_at: at('08:45') }),
+  cardJob(12, 'Peeling paint', PAINTING, ADMIN_BLOCK, 'Office 3', 'open', null, { created_at: at('08:45') }),
+];
+const U1_SINGLE = job('TKT-NRB-00187', 'Socket sparks', 'Lower Staff Estate', 'House 7', {
+  trade: ELECTRICAL, status: 'assigned', assigned_to: KEVIN, created_at: new Date('2026-11-22T10:00:00+03:00').toISOString(),
+});
+const U1_FEED = [
+  note(13, 0, 'ticket_resolved', '2 plumbing jobs resolved on JC-NRB-00042', '', { created_at: at('11:25'), read: false }),
+  note(12, 0, 'ticket_status_changed', 'Kevin Barasa started 1 electrical job', '', { created_at: at('10:52'), to_status: 'in_progress' }),
+  note(11, 0, 'ticket_assigned', 'Technicians assigned to 5 jobs on JC-NRB-00042', '', { created_at: at('09:05') }),
+];
+export const U1: Handler[] = [shell(CAROLINE, 4, U1_FEED), requesterShell, (path, q) => {
+  if (path !== '/tickets/') return undefined;
+  if (q.get('search') === 'JC-NRB-00042') return paged(U1_CARD);
+  if (q.get('status') === 'active') return paged([...U1_CARD.filter((t) => ['open', 'assigned', 'in_progress', 'pending'].includes(t.status)), U1_SINGLE]);
+  if (q.get('status') === 'resolved') return paged(U1_CARD.filter((t) => t.status === 'resolved'));
+  return undefined;
+}];
+
+// ── Caroline's My Tickets (N2): two cards and two tickets raised alone ──
+
+// /5 back in progress and /9 done in its place, so the card still reads 5 of 12.
+const N2_CARD_42 = U1_CARD.map((t, i) => (i === 4 ? { ...t, status: 'in_progress', rating: null } as Ticket : i === 8 ? { ...t, status: 'closed', rating: 5 } as Ticket : t));
+const NOV_2 = new Date('2026-11-02T10:00:00+03:00').toISOString();
+const N2_CARD_31 = [1, 2, 3, 4].map((n) => job(`JC-NRB-00031/${n}`, 'Fault', 'Wamalwa', 'Room 2', {
+  status: 'closed', rating: 5, assigned_to: KEVIN, created_at: NOV_2,
+} as Partial<Ticket>));
+const N2_ROWS = [
+  N2_CARD_42[0], N2_CARD_42[4], N2_CARD_42[9], ...N2_CARD_31, U1_SINGLE,
+  job('TKT-NRB-00142', 'Door lock stuck', ADMIN_BLOCK, 'Office 12', { trade: CARPENTRY, status: 'closed', rating: 4, assigned_to: KEVIN }),
+];
+const N2_COUNTS: Record<string, number> = { all: 19, active: 8, resolved: 2, closed: 9, cancelled: 1 };
+export const N2: Handler[] = [shell(CAROLINE, 4), requesterShell, (path, q) => {
+  if (path !== '/tickets/') return undefined;
+  if (q.get('search') === 'JC-NRB-00042') return paged(N2_CARD_42);
+  if (q.get('search') === 'JC-NRB-00031') return paged(N2_CARD_31);
+  if (q.get('page_size') === '1') return paged([], N2_COUNTS[q.get('status') ?? 'all'] ?? 0);
+  return paged(N2_ROWS, 19);
+}];
+
+// ── Caroline's profile (N9) ──
+export const N9: Handler[] = [shell({ ...CAROLINE, phone: '+254712345678' }, 4)];
+
+// ── Caroline sends feedback from her dashboard (N7) ──
+export const N7 = U1;
+
+// ── Jeremy's System Feedback inbox, Caroline's message open (N8) ──
+
+const said = (id: number, who: [string, string, User['role'], string], category: string, message: string, minutes: number, extra: Record<string, unknown> = {}) => ({
+  id, category, message, page: '/user', device: 'computer', screenshot_url: null, status: 'new', reply: '', replied_at: null,
+  created_at: ago(minutes), author_name: `${who[0]} ${who[1]}`, author_role: who[2], author_campus: who[3], ...extra,
+});
+const N8_FEEDBACK = [
+  said(1, ['Caroline', 'Wafula', 'user', 'Nairobi'], 'problem', 'The Rate all button does nothing on my phone.', 10, {
+    page: '/user/tickets', device: 'phone', screenshot_url: photo('#a1a1aa', '#d4d4d8'),
+  }),
+  said(2, ['Esther', 'Wairimu', 'technician', 'Nairobi'], 'idea', 'Let me add a second photo after resolving.', 120),
+  said(3, ['Peter', 'Kimani', 'hos', 'Nairobi'], 'question', 'Can I move a job to another section?', 60 * 24),
+  said(4, ['Ann', 'Njeri', 'hod', 'Embu'], 'praise', 'Bulk assign saved my morning.', 60 * 24 * 3),
+  ...Array.from({ length: 36 }, (_, i) => said(10 + i, ['Brian', 'Ochieng', 'user', 'Nairobi'], 'idea', 'An older note.', 60 * 24 * (5 + i), {
+    status: i < 5 ? 'answered' : 'closed',
+  })),
+];
+export const N8: Handler[] = [shell(JEREMY, 3), (path, q) => {
+  if (path !== '/system-feedback/') return undefined;
+  if (q.get('status') === 'new') return { count: 4, next: null, previous: null, results: [] };
+  return { count: N8_FEEDBACK.length, next: null, previous: null, results: N8_FEEDBACK };
+}];
+
+// ── Jeremy's SLA Rules (N4): the four targets, the share on time, and the check running ──
+
+const N4_PRIORITIES = ([
+  ['Low', 1, 1440, 4320, 5760, 7200], ['Medium', 2, 240, 1440, 2160, 2880],
+  ['High', 3, 60, 480, 600, 720], ['Critical', 4, 30, 240, 300, 360],
+] as const).map(([name, rank, response_minutes, resolution_minutes, escalate_to_hos_minutes, escalate_to_hod_minutes]) => ({
+  id: rank, name, rank, response_minutes, resolution_minutes, escalate_to_hos_minutes, escalate_to_hod_minutes,
+}));
+const N4_ON_TIME = [[1, 'Low', 83], [2, 'Medium', 74], [3, 'High', 68], [4, 'Critical', 61]].map(([key, label, pct]) => ({ key, label, resolution_sla_pct: pct }));
+const N4_RUN = { id: 1, started_at: at('08:44'), finished_at: at('08:45'), scheduled: true, started_by: null, to_hos: 0, to_hod: 0, seconds: 0.4, error: '', outcome: 'finished' };
+export const N4: Handler[] = [shell(JEREMY, 3), A3[1], (path) => {
+  if (path === '/priorities/') return N4_PRIORITIES;
+  if (path === '/analytics/') return { totals: {}, previous: {}, breakdown: N4_ON_TIME, trend: [] };
+  if (path === '/escalations/') return { state: 'running', interval_minutes: 15, stale_after_minutes: 45, last_run: N4_RUN, due: { hos: 0, hod: 0 }, runs: [N4_RUN] };
+  return undefined;
+}];
+
+// ── Jeremy's Service Catalogue (N3), Leaking tap or pipe open ──
+
+const issue = (id: number, trade: number, name: string, priorityName: string | null, used: number, is_active = true, hint = '') => ({
+  id, trade, name, is_active, hint, default_priority: priorityName ? N4_PRIORITIES.find((p) => p.name === priorityName)!.id : null,
+  jobs_this_year: used, jobs_total: used,
+});
+const N3_PLUMBING = [
+  issue(501, 4, 'Leaking tap or pipe', 'Medium', 96, true, 'Dripping, running or leaking taps and pipes'),
+  issue(502, 4, 'Blocked toilet, sink or drain', 'High', 71), issue(503, 4, 'Burst pipe', 'Critical', 12),
+  issue(504, 4, 'No water supply', 'Critical', 18), issue(505, 4, 'Low water pressure', null, 22),
+  issue(506, 4, 'Water heater not working', 'Medium', 30), issue(507, 4, 'Broken cistern or flush', 'Medium', 41),
+  issue(508, 4, 'Overflowing tank', 'High', 6, false),
+];
+const N3_TRADES = TRADES.map((t, i) => ({
+  ...t, is_active: true,
+  items: t.id === 4 ? N3_PLUMBING : Array.from({ length: [0, 11, 9, 7, 4][i] }, (_, n) => issue(600 + i * 20 + n, t.id, `${t.name} issue ${n + 1}`, null, 3)),
+}));
+export const N3: Handler[] = [shell(JEREMY, 3), (path) => {
+  if (path === '/trades/') return N3_TRADES;
+  if (path === '/priorities/') return N4_PRIORITIES;
+  return undefined;
+}, A3[1]];
+
+// ── Esther's My Reports this month (N5) ──
+
+const figures = (settled: number, sla: number, secs: number, rating: number | null, rated: number) =>
+  ({ total: settled + 4, settled, open_backlog: 4, overdue: 0, resolution_sla_pct: sla, resolution_seconds_avg: secs, rating_avg: rating, rating_count: rated });
+const byIssue = (key: number, label: string, settled: number, sla: number, secs: number, rating: number) =>
+  ({ key, label, total: settled, settled, open: 0, resolution_sla_pct: sla, resolution_seconds_avg: secs, rating_avg: rating });
+export const N5: Handler[] = [shell(ESTHER, 2), (path, q) => {
+  if (path === '/tickets/filter-options/') return { trades: [{ id: PLUMBING.id, name: PLUMBING.name }], pending_reasons: [] };
+  if (path !== '/analytics/') return undefined;
+  if (q.get('group_by') === 'service_item') {
+    return { totals: {}, previous: {}, trend: [], breakdown: [
+      byIssue(1, 'Leaking tap or pipe', 14, 93, hm(4, 5), 4.8), byIssue(2, 'Blocked toilet, sink or drain', 11, 82, hm(5, 30), 4.6),
+      byIssue(3, 'Burst pipe', 4, 75, hm(3, 10), 4.9), byIssue(4, 'No water supply', 5, 60, hm(9, 40), 4.4),
+      byIssue(5, 'Water heater not working', 4, 75, hm(12, 5), 4.5),
+    ] };
+  }
+  return {
+    totals: figures(38, 84, hm(6, 12), 4.7, 29), previous: figures(31, 76, hm(8, 40), 4.6, 22), breakdown: [],
+    trend: ([[9, 8], [11, 10], [10, 9], [12, 11]] as const).map(([total, settled], i) => ({ bucket: `2026-11-0${1 + i * 7}T00:00:00+03:00`, total, settled })),
+  };
+}];
+
+// ── Esther's My Feedback this month (N6) ──
+
+const N6_ROWS = [
+  { id: 1, ticket_no: 'JC-NRB-00042/4', service_item: 'Burst pipe', rating: 5, comment: 'Came within the hour and cleaned up after.', requester: 'Caroline Wafula', facility: 'Main Kitchen', created_at: ago(120) },
+  { id: 2, ticket_no: 'TKT-NRB-00179', service_item: 'Leaking tap or pipe', rating: 5, comment: '', requester: 'Peter Kimani', facility: 'Wamalwa', created_at: ago(60 * 24) },
+  { id: 3, ticket_no: 'TKT-NRB-00171', service_item: 'No water supply', rating: 3, comment: 'Fixed, but it took two visits.', requester: 'Ann Njeri', facility: 'Hostel B', created_at: ago(60 * 24 * 3) },
+  { id: 4, ticket_no: 'TKT-NRB-00166', service_item: 'Broken cistern or flush', rating: 5, comment: 'Very polite.', requester: 'John Otieno', facility: 'Lower Staff Estate', created_at: ago(60 * 24 * 5) },
+].map((r) => ({ ...r, campus: 'Nairobi', trade: 'Plumbing', assigned_to: ESTHER, resolved_at: r.created_at }));
+export const N6: Handler[] = [shell(ESTHER, 2), (path) => {
+  if (path === '/tickets/feedback/summary/') {
+    return { count: 29, average: 4.7, commented: 11, stars: stars([22, 5, 1, 1, 0]), rated_pct: null, waiting: { count: 0, oldest_days: null }, trades: [{ trade: 'Plumbing', average: 4.4, count: 64 }] };
+  }
+  if (path === '/tickets/feedback/') return paged(N6_ROWS as unknown as Ticket[], 29);
+  return undefined;
+}];

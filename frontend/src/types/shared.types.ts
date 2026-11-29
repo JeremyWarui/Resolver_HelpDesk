@@ -26,7 +26,10 @@ export interface FilterPill {
 }
 
 /** Mirrors `SystemFeedback.CATEGORIES`. */
-export type SystemFeedbackCategory = 'problem' | 'idea' | 'praise' | 'other';
+export type SystemFeedbackCategory = 'idea' | 'problem' | 'praise' | 'question';
+
+/** Mirrors `SystemFeedback.STATUSES`: new until answered, or closed without a reply. */
+export type SystemFeedbackStatus = 'new' | 'answered' | 'closed';
 
 /** Mirrors SystemFeedbackSerializer. The author fields are the admin's read. */
 export interface SystemFeedbackEntry {
@@ -34,7 +37,12 @@ export interface SystemFeedbackEntry {
   category: SystemFeedbackCategory;
   message: string;
   page: string;
-  reviewed: boolean;
+  device: 'phone' | 'computer' | '';
+  /** A signed link to the screenshot sent with it, or null. */
+  screenshot_url: string | null;
+  status: SystemFeedbackStatus;
+  reply: string;
+  replied_at: string | null;
   created_at: string;
   author_name: string;
   author_role: string;
@@ -47,6 +55,7 @@ export type NotificationEventType =
   | 'ticket_assigned'
   | 'ticket_status_changed'
   | 'comment_added'
+  | 'feedback_replied'
   | 'ticket_resolved'
   | 'ticket_escalated';
 

@@ -7,7 +7,7 @@ import { getUsers } from '@/lib/api/users';
 import { USERS_KEY } from '@/hooks/useRefreshPeople';
 import { useCampuses } from '@/hooks/useOrganizations';
 import { cn } from '@/lib/utils';
-import { PERSON } from '@/constants/colors';
+import { personColour } from '@/constants/colors';
 import { EVERY_CAMPUS_ROLES, ROLE_BADGE_STYLES, ROLE_SHORT } from '@/constants/roles';
 import type { User } from '@/types';
 
@@ -24,13 +24,12 @@ const CHIPS: SetupChip<User>[] = [
 ];
 
 /** Their initials' colour, by their id, so a person keeps theirs whatever the list shows. */
-const colourOf = (u: User) => PERSON[u.id % PERSON.length];
 
 const COLUMNS: FigureColumn<User>[] = [
   {
     header: 'Person', track: 'minmax(0,1.5fr)', cell: (u) => (
       <span className="flex min-w-0 items-center gap-2.5">
-        <Initials name={u.full_name} className={cn('size-7.5 text-xs font-bold text-white', colourOf(u))} />
+        <Initials name={u.full_name} className={cn('size-7.5 text-xs font-bold text-white', personColour(u.id))} />
         <span className="flex min-w-0 flex-col">
           <span className="truncate font-semibold">{u.full_name}</span>
           <span className="truncate text-xs text-text-muted">{u.email}</span>
@@ -64,7 +63,7 @@ export default function UsersPage() {
       search={{ label: 'Search users', placeholder: 'Search name or email', text: (u) => `${u.full_name} ${u.email}` }}
       columns={COLUMNS}
       empty={{ title: 'Nobody here', body: 'Accounts show here as they are made.' }}
-      form={(user, close) => <UserForm user={user} colour={user ? colourOf(user) : undefined} onClose={close} />}
+      form={(user, close) => <UserForm user={user} colour={user ? personColour(user.id) : undefined} onClose={close} />}
     />
   );
 }

@@ -9,6 +9,7 @@ import logging
 
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
+from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Count, Prefetch, Q
 from django.shortcuts import get_object_or_404
@@ -23,7 +24,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.accounts.identity import display_name
 from apps.accounts.models import RoleAssignment, TechnicianTrade
-from apps.accounts.password_reset import ResetRefused, normalise, reset_password, send_reset_link
+from apps.accounts.password_reset import ResetRefused, normalise, reset_password, send_reset_link, set_password_everywhere
 from apps.accounts.scope import visible_campuses
 from apps.accounts.serializers import (
     CampusRosterSerializer,
@@ -35,6 +36,7 @@ from apps.accounts.serializers import (
 )
 from apps.common.roles import IsAdminGroup, IsAdminOrManagerReadOnly, resolve_role
 from apps.org.models import Campus
+from apps.tickets.phone import InvalidPhoneNumber, normalise_phone
 
 _logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -57,8 +59,9 @@ def build_tokens(user):
 
 
 def serialize_auth_user(user):
-    """The signed-in user in the shape `/users/` renders, plus their role."""
+    """The signed-in user in the shape `/users/` renders, plus their role and their own phone."""
     data = UserAdminSerializer(user).data
+    data["phone"] = user.phone
     data["active_role"] = RoleAssignmentSerializer(user.assignment).data if user.assignment else None
     return data
 
@@ -125,16 +128,6 @@ def jwt_login(request):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
-def jwt_register(request):
-    """POST /auth/register/ — create an account. Signing in is a separate step."""
-    serializer = UserCreateSerializer(data=request.data)
-    serializer.is_valid(raise_exception=True)
-    user = serializer.save()
-    return Response(serialize_auth_user(user), status=status.HTTP_201_CREATED)
-
-
-@api_view(["POST"])
-@permission_classes([AllowAny])
 def jwt_refresh(request):
     """POST /auth/refresh/ — a new token pair built from the current assignment."""
     raw_refresh = request.COOKIES.get(REFRESH_COOKIE)
@@ -191,13 +184,56 @@ def jwt_logout(request):
 
 
 class MeView(APIView):
-    """GET /auth/me/ — the signed-in user and their current role."""
+    """GET /auth/me/ — the signed-in user and their current role. PATCH sets their phone, the one thing they change."""
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
         # Re-read, not from the token's claims: a role change lands on this call.
         return Response(serialize_auth_user(request.user))
+
+    def patch(self, request):
+        if set(request.data) - {"phone"}:
+            return Response(
+                {"detail": "Only your phone can be changed here. Your name, email and campus are set by the administrator."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            request.user.phone = normalise_phone(request.data.get("phone", ""))
+        except InvalidPhoneNumber as error:
+            return Response({"phone": [str(error)]}, status=status.HTTP_400_BAD_REQUEST)
+        request.user.save(update_fields=["phone"])
+        return Response(serialize_auth_user(request.user))
+
+
+class PasswordChangeThrottle(SimpleRateThrottle):
+    """Guesses at the current password, per account."""
+
+    scope = "password_change"
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {"scope": self.scope, "ident": request.user.pk}
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@throttle_classes([PasswordChangeThrottle])
+def password_change(request):
+    """POST /auth/password/ — a new password, given the current one.
+
+    Every session ends, this one included, so the answer is a new session for this device.
+    """
+    user = request.user
+    if not user.check_password(request.data.get("current_password", "")):
+        return Response({"current_password": ["That is not your current password."]}, status=status.HTTP_400_BAD_REQUEST)
+    new = request.data.get("new_password", "")
+    try:
+        validate_password(new, user)
+    except DjangoValidationError as error:
+        return Response({"new_password": list(error.messages)}, status=status.HTTP_400_BAD_REQUEST)
+    set_password_everywhere(user, new)
+    _logger.info("Password changed by user %s", user.pk)
+    return _session_response(user)
 
 
 class CampusRosterView(generics.ListAPIView):
@@ -233,14 +269,6 @@ class CampusRosterView(generics.ListAPIView):
                 )
             ).order_by("name")
         )
-
-
-@api_view(["GET"])
-@permission_classes([AllowAny])
-def public_campus_list(request):
-    """GET /auth/campuses/ — the campus list."""
-    # Public, unlike /api/v1/campuses/: a registrant picks a campus with no token.
-    return Response(list(Campus.objects.order_by("name").values("id", "name", "code")))
 
 
 class UserRoleAssignmentView(APIView):

@@ -52,6 +52,18 @@ def test_search_matches_the_service_item_and_the_description(
     assert {r["id"] for r in _page(api, nrb_hos, search="burning smell")["results"]} == {smell.id}
 
 
+def test_search_matches_where_the_job_is(api, nrb_hos, requester, nrb, electrical, priorities, facility_types):
+    """My Tickets searches by place too: the facility, or where in it."""
+    from apps.facilities.models import Facility
+
+    hostel = Facility.objects.create(campus=nrb, facility_type=facility_types["hostel"], name="Mekatilili")
+    in_hostel = factories.make_ticket(requester, nrb, electrical, facility=hostel, location_detail="Room 12")
+    factories.make_ticket(requester, nrb, electrical, location_detail="Store")
+
+    assert {r["id"] for r in _page(api, nrb_hos, search="mekatilili")["results"]} == {in_hostel.id}
+    assert {r["id"] for r in _page(api, nrb_hos, search="room 12")["results"]} == {in_hostel.id}
+
+
 def test_search_cannot_reach_a_ticket_outside_scope(
     api, nrb_hos, nrb_electrical_ticket, msa_electrical_ticket
 ):

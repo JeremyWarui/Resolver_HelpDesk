@@ -139,23 +139,6 @@ def test_a_manager_cannot_change_a_ticket_status(
     assert nrb_electrical_ticket.status == "assigned"
 
 
-def test_a_manager_cannot_assign_a_ticket(
-    api,
-    manager,
-    nrb_electrical_ticket,
-    nrb_electrician,
-):
-    api.force_authenticate(manager)
-    response = api.post(
-        reverse("ticket-assign", args=[nrb_electrical_ticket.pk]),
-        {"assigned_to": nrb_electrician.pk},
-        format="json",
-    )
-    assert response.status_code == 403
-    nrb_electrical_ticket.refresh_from_db()
-    assert nrb_electrical_ticket.assigned_to_id is None
-
-
 def test_a_manager_cannot_claim_a_ticket(api, manager, nrb_electrical_ticket):
     api.force_authenticate(manager)
     response = api.post(reverse("ticket-claim", args=[nrb_electrical_ticket.pk]))

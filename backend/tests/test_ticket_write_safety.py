@@ -67,14 +67,9 @@ def test_a_status_change_locks_the_row(api, assigned_ticket, nrb_electrician, lo
 def test_an_assignment_locks_the_row(
     api, nrb_hos, nrb_electrician, nrb_electrical_ticket, locks
 ):
-    api.force_authenticate(nrb_hos)
-    response = api.post(
-        reverse("ticket-assign", args=[nrb_electrical_ticket.pk]),
-        {"assigned_to": nrb_electrician.pk},
-        format="json",
-    )
+    response = factories.assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
 
-    assert response.status_code == 200, response.json()
+    assert response.json()["jobs"][0]["ok"] is True, response.json()
     assert locks == [("self",)]
 
 

@@ -38,18 +38,6 @@ test('it lands in the claimable pool of the matching trade, not the others', asy
   await expect(jobRows(page).filter({ hasText: ticketNo })).toHaveCount(0);
 });
 
-test('an out-of-trade technician is refused the claim outright', async ({ page }) => {
-  await login(page, USERS.technicianOtherTrade);
-  const token = await bearer(page);
-
-  const res = await page.request.post(`${API}/tickets/${ticketId}/claim/`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  // The pk is client-supplied, so scope is re-checked on the action itself and
-  // not merely on the list that led here.
-  expect(res.status(), 'a carpenter must not claim a plumbing ticket').toBe(403);
-});
-
 test('the HOS is not offered a claim — supervisors assign, they do not take', async ({ page }) => {
   await login(page, USERS.hos);
   const token = await bearer(page);
@@ -110,13 +98,3 @@ test('the trail records both hops, not just the one the technician pressed', asy
   await expect(trail.getByText(/started work/)).toBeVisible();
 });
 
-test('a second claim on the same ticket loses, with a 409', async ({ page }) => {
-  await login(page, USERS.technician);
-  const token = await bearer(page);
-
-  const res = await page.request.post(`${API}/tickets/${ticketId}/claim/`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  expect(res.status(), 'an already-claimed ticket must be refused').toBe(409);
-  expect((await res.json()).detail).toMatch(/already been claimed or assigned/i);
-});

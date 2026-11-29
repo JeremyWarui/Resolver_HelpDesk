@@ -5,6 +5,8 @@ Everything else — which trade handles it, which campus — is
 derived server-side from that one choice plus the requester's own campus.
 """
 
+from datetime import timedelta
+
 import pytest
 from django.urls import reverse
 
@@ -117,3 +119,95 @@ def test_an_unused_service_item_deletes(api, admin_user, electrical):
     api.force_authenticate(admin_user)
 
     assert api.delete(reverse("serviceitem-detail", args=[unused.pk])).status_code == 204
+
+
+# ─── An issue's default priority, hint and use ──────────────────────────────
+
+
+def test_a_new_job_opens_at_its_issues_default_priority(api, requester, socket, somewhere, critical_priority):
+    socket.default_priority = critical_priority
+    socket.save()
+    api.force_authenticate(requester)
+
+    assert factories.raise_job(api, socket, somewhere).status_code == 201
+
+    ticket = Ticket.objects.get()
+    assert ticket.priority == critical_priority
+    assert ticket.resolution_due_at == ticket.clock_started_at + timedelta(minutes=critical_priority.resolution_minutes)
+
+
+def test_an_issue_with_no_default_opens_at_the_lowest(api, requester, socket, somewhere, low_priority):
+    api.force_authenticate(requester)
+
+    factories.raise_job(api, socket, somewhere)
+
+    assert Ticket.objects.get().priority == low_priority
+
+
+def test_the_admin_sets_an_issues_default_priority_and_hint(api, admin_user, socket, critical_priority):
+    api.force_authenticate(admin_user)
+
+    response = api.patch(
+        reverse("serviceitem-detail", args=[socket.pk]),
+        {"default_priority": critical_priority.pk, "hint": "Sparks, scorch marks or no power"},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    socket.refresh_from_db()
+    assert (socket.default_priority, socket.hint) == (critical_priority, "Sparks, scorch marks or no power")
+
+
+def test_only_the_admin_sets_a_default_priority(api, nrb_hos, socket, critical_priority):
+    api.force_authenticate(nrb_hos)
+
+    response = api.patch(reverse("serviceitem-detail", args=[socket.pk]), {"default_priority": critical_priority.pk}, format="json")
+
+    assert response.status_code == 403
+    socket.refresh_from_db()
+    assert socket.default_priority is None
+
+
+def test_the_admin_reads_how_many_jobs_used_each_issue_this_year_and_ever(
+    api, admin_user, requester, nrb, electrical, socket, priorities
+):
+    from apps.analytics.metrics import fy_bounds, fy_of
+    from django.utils import timezone
+
+    this_year = factories.make_ticket(requester, nrb, electrical, service_item=socket)
+    last_year = factories.make_ticket(requester, nrb, electrical, service_item=socket)
+    start, _ = fy_bounds(fy_of(timezone.now()))
+    Ticket.objects.filter(pk=last_year.pk).update(created_at=start - timedelta(days=1))
+    Ticket.objects.filter(pk=this_year.pk).update(created_at=start + timedelta(minutes=1))
+    api.force_authenticate(admin_user)
+
+    [trade] = [t for t in api.get(reverse("trade-list")).json() if t["id"] == electrical.pk]
+    [item] = [i for i in trade["items"] if i["id"] == socket.pk]
+
+    assert (item["jobs_this_year"], item["jobs_total"]) == (1, 2)
+
+
+def test_a_requester_reads_the_hint_but_not_the_default_priority_or_use(api, requester, socket, critical_priority):
+    socket.default_priority, socket.hint = critical_priority, "Sparks, scorch marks or no power"
+    socket.save()
+    api.force_authenticate(requester)
+
+    body = api.get(reverse("catalog-tree")).json()
+    items = [i for t in (body["results"] if isinstance(body, dict) else body) for i in t["items"]]
+    [item] = [i for i in items if i["id"] == socket.pk]
+
+    assert item["hint"] == "Sparks, scorch marks or no power"
+    assert not {"default_priority", "jobs_this_year", "jobs_total"} & set(item)
+
+
+def test_a_retired_default_priority_leaves_the_issue_at_the_lowest(api, requester, socket, somewhere, critical_priority, low_priority):
+    socket.default_priority = critical_priority
+    socket.save()
+    critical_priority.delete()
+    socket.refresh_from_db()
+    api.force_authenticate(requester)
+
+    factories.raise_job(api, socket, somewhere)
+
+    assert socket.default_priority is None
+    assert Ticket.objects.get().priority == low_priority

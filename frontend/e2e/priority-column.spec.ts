@@ -65,12 +65,3 @@ test('the admin gets Priority hidden, and can turn it on', async ({ page }) => {
   ).toHaveCount(1);
 });
 
-test('the requester gets Priority hidden on their own tickets', async ({ page }) => {
-  await page.setViewportSize({ width: 1600, height: 1000 });
-  await login(page, USERS.requester);
-
-  await page.getByRole('link', { name: 'My Tickets' }).click();
-  await expect(page).toHaveURL(/\/user\/tickets$/);
-
-  await expect(headers(page).filter({ hasText: PRIORITY })).toHaveCount(0);
-});

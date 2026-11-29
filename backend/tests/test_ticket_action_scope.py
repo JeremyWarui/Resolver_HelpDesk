@@ -99,40 +99,13 @@ def test_out_of_scope_ticket_absent_from_list(api, request, actor_fixture, targe
     assert target.pk not in ids
 
 
-def test_hos_cannot_assign_a_ticket_to_the_wrong_trade(
-    api,
-    nrb_hos,
-    nrb_plumber,
-    target,
-):
-    """The dropdown and the scope check have to agree.
-
-    If a HOS could assign an Electrical ticket to a plumber, that plumber would
-    then get a 403 on a ticket sitting in their own queue — a dead end the UI
-    cannot explain.
-    """
-    api.force_authenticate(nrb_hos)
-    response = api.post(
-        reverse("ticket-assign", args=[target.pk]),
-        {"assigned_to": nrb_plumber.pk},
-        format="json",
-    )
-    assert response.status_code == 400
-    assert "assigned_to" in response.json()
-
-
 @pytest.mark.parametrize("supervisor", ["nrb_hos", "nrb_hod"])
 def test_a_supervisor_assigns_a_ticket_at_their_campus_to_the_right_trade(
     api, request, supervisor, nrb_electrician, target
 ):
     """Every other assign test drives it as an HOS; the HOD may assign too."""
-    api.force_authenticate(request.getfixturevalue(supervisor))
-    response = api.post(
-        reverse("ticket-assign", args=[target.pk]),
-        {"assigned_to": nrb_electrician.pk},
-        format="json",
-    )
-    assert response.status_code == 200
+    response = factories.assign(api, request.getfixturevalue(supervisor), target, nrb_electrician)
+    assert response.json()["jobs"][0]["ok"] is True
     target.refresh_from_db()
     assert target.assigned_to_id == nrb_electrician.pk
 
@@ -286,29 +259,4 @@ def test_escalated_filter_narrows_scope_and_never_widens_it(
     assert body["results"][0]["ticket_no"] == nrb_electrical_ticket.ticket_no
 
 
-def test_a_technician_may_not_assign_a_ticket(
-    api,
-    nrb_electrician,
-    nrb,
-    electrical,
-    target,
-):
-    """Working a ticket is not the same authority as handing one out.
-
-    The technician is squarely in scope for this ticket — it is their own
-    campus and their own trade — so this is a role refusal, not a scope one.
-    Assignment and priority are the HOS's calls.
-    """
-    mate = factories.make_technician("nrb_electrician_2", nrb, [electrical])
-
-    api.force_authenticate(nrb_electrician)
-    response = api.post(
-        reverse("ticket-assign", args=[target.pk]),
-        {"assigned_to": mate.pk},
-        format="json",
-    )
-
-    assert response.status_code == 403
-    target.refresh_from_db()
-    assert target.assigned_to_id is None
 

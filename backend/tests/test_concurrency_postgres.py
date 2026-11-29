@@ -135,7 +135,7 @@ def test_a_status_change_waits_for_an_escalation_and_keeps_its_level(
     escalation.join(10)
     change.join(10)
 
-    assert result["value"].status_code == 200, result
+    assert result["value"].json()["jobs"][0]["ok"] is True, result
     stored = Ticket.objects.get(pk=nrb_electrical_ticket.pk)
     assert stored.status == "in_progress"
     assert stored.current_level == "hos"
@@ -160,10 +160,11 @@ def test_an_assignment_after_a_claim_sees_the_claim(
 
     claiming, _ = in_thread(claim)
     locked.wait(10)
+    # The HOS saw it unassigned and hands it over anyway: forced, as the bulk bar's Assign anyway.
     assigning, result = in_thread(
         lambda: client_for(nrb_hos).post(
-            reverse("ticket-assign", args=[nrb_electrical_ticket.pk]),
-            {"assigned_to": other.pk},
+            reverse("ticket-bulk-assign"),
+            {"jobs": [{"id": nrb_electrical_ticket.pk, "holder": None}], "assigned_to": other.pk, "force": True},
             format="json",
         )
     )
@@ -262,8 +263,8 @@ def test_one_reset_link_used_twice_at_once_resets_once(requester):
     assert (len(successes), len(refused)) == (1, 1), results
 
 
-def test_a_registration_racing_another_for_one_address_is_a_400_not_a_500(nrb):
-    """The first sign-up has written the account but not committed it; the
+def test_an_account_racing_another_for_one_address_is_a_400_not_a_500(nrb, admin_user):
+    """The first creation has written the account but not committed it; the
     second passes validation, then waits on the unique slot and loses."""
     from apps.accounts.serializers import UserCreateSerializer
 
@@ -278,12 +279,13 @@ def test_a_registration_racing_another_for_one_address_is_a_400_not_a_500(nrb):
 
     def second():
         api = APIClient(raise_request_exception=False)
-        return api.post(reverse("auth-register"), body, format="json")
+        api.force_authenticate(admin_user)
+        return api.post(reverse("user-list"), body, format="json")
 
     holding, _ = in_thread(first)
     written.wait(10)
     racing, result = in_thread(second)
-    assert someone_waits_on_a_lock(), "the second sign-up never reached the unique slot"
+    assert someone_waits_on_a_lock(), "the second creation never reached the unique slot"
     release.set()
     holding.join(10)
     racing.join(10)
@@ -336,12 +338,13 @@ def test_a_cancel_and_an_assignment_at_once_leave_one_of_them(
     cancel, assign = at_once(
         lambda: client_for(requester).post(reverse("ticket-cancel", args=[pk]), {}, format="json").status_code,
         lambda: client_for(nrb_hos).post(
-            reverse("ticket-assign", args=[pk]), {"assigned_to": nrb_electrician.pk}, format="json"
-        ).status_code,
+            reverse("ticket-bulk-assign"), {"jobs": [{"id": pk, "holder": None}], "assigned_to": nrb_electrician.pk}, format="json"
+        ).json()["jobs"][0]["ok"],
     )
 
     ticket = Ticket.objects.get(pk=pk)
-    assert sorted([cancel["value"], assign["value"]]) in ([200, 400], [200, 409])
+    # Exactly one of them happened.
+    assert (cancel["value"] == 200) != assign["value"]
     assert (ticket.status, ticket.assigned_to_id) in (("cancelled", None), ("assigned", nrb_electrician.pk))
 
 

@@ -110,10 +110,14 @@ export function samePeriod(a: ReportPeriod, b: ReportPeriod): boolean {
 /** The roles that download both report files. Mirrors `REPORT_ROLES` in `analytics/export.py`. */
 export const REPORT_ROLES: UserRole[] = ['admin', 'manager', 'hod', 'hos', 'technician'];
 
-/** What each role's Ratings page shows besides its figures and comments: a row per technician, and the jobs waiting for a rating. */
-export const RATINGS_PAGE: Partial<Record<UserRole, { technicians: boolean; waiting: boolean }>> = {
-  hos: { technicians: true, waiting: true },
-  hod: { technicians: true, waiting: true },
-  // Their own jobs only: the figures are about them, and the waiting list is not theirs to chase.
-  technician: { technicians: false, waiting: false },
+/**
+ * Which Ratings page a role reads: `team`, a section head's, with a row per
+ * technician and the jobs waiting for a rating (R1); or `own`, a
+ * technician's, their own rating against their trade's with every rating
+ * and comment (N6).
+ */
+export const RATINGS_PAGE: Partial<Record<UserRole, 'team' | 'own'>> = {
+  hos: 'team',
+  hod: 'team',
+  technician: 'own',
 };

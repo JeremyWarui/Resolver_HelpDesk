@@ -120,11 +120,18 @@ def reset_password(uid, token, password):
             raise ResetRefused
 
         validate_password(password, user)
-        user.set_password(password)
-        user.save(update_fields=["password"])
-        # Access tokens die with the old password hash (CHECK_REVOKE_TOKEN); refresh
-        # tokens are blacklisted, so no session outlives the reset.
-        for outstanding in OutstandingToken.objects.filter(user=user):
-            BlacklistedToken.objects.get_or_create(token=outstanding)
+        set_password_everywhere(user, password)
     logger.info("Password reset for user %s", user.pk)
     return user
+
+
+def set_password_everywhere(user, password):
+    """Set `password` and end every session the account has.
+
+    Access tokens die with the old password hash (CHECK_REVOKE_TOKEN); refresh
+    tokens are blacklisted, so no session outlives the change.
+    """
+    user.set_password(password)
+    user.save(update_fields=["password"])
+    for outstanding in OutstandingToken.objects.filter(user=user):
+        BlacklistedToken.objects.get_or_create(token=outstanding)

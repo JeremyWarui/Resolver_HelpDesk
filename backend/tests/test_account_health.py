@@ -161,13 +161,11 @@ def test_a_deactivated_person_cannot_refresh_a_session(api, requester):
 
 def test_a_deactivated_technician_cannot_be_assigned(api, admin_user, nrb_hos, nrb_electrician, nrb_electrical_ticket):
     _deactivate(api, admin_user, nrb_electrician)
-    api.force_authenticate(nrb_hos)
 
-    response = api.post(
-        reverse("ticket-assign", args=[nrb_electrical_ticket.pk]), {"assigned_to": nrb_electrician.pk}, format="json"
-    )
+    response = factories.assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
 
     assert response.status_code == 400
+    assert "assigned_to" in response.json()
     nrb_electrical_ticket.refresh_from_db()
     assert nrb_electrical_ticket.assigned_to_id is None
 

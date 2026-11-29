@@ -43,7 +43,7 @@ def test_every_demo_ticket_is_raised_on_a_card_and_some_cards_carry_several(seed
     from apps.common.management.commands.seed import DEMO_TICKET_COUNT
 
     tickets = Ticket.objects.all()
-    assert tickets.count() >= DEMO_TICKET_COUNT
+    assert tickets.count() == DEMO_TICKET_COUNT
     assert not tickets.filter(job_card__isnull=True).exists()
     sizes = Counter(tickets.values_list("job_card", flat=True))
     assert any(n > 1 for n in sizes.values())

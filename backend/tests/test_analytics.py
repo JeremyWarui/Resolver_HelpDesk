@@ -122,7 +122,15 @@ def test_a_bad_query_param_falls_back_rather_than_breaking(
         ("technician", "technician", []),
         # A requester has nothing to be compared against.
         ("user", "trade", []),
-        ("user", "status", ["status"]),
+        ("user", "status", []),
+        # A technician reads their own work by issue, and by nothing else.
+        ("technician", "service_item", ["service_item"]),
+        ("technician", "trade", []),
+        ("technician", "status", []),
+        # On-time work by priority is the admin's, for SLA Rules.
+        ("admin", "priority", ["priority"]),
+        ("hos", "priority", []),
+        ("manager", "priority", []),
         # Fail closed: an unknown role gets nothing.
         ("director_of_everything", "status", []),
         # An allowed dimension is honoured, and so is an allowed pair.
@@ -548,26 +556,57 @@ def test_the_envelope_carries_every_reported_section(
     api.force_authenticate(nrb_hos)
     body = api.get(reverse("analytics:analytics")).json()
 
-    assert set(body) == {"totals", "breakdown", "trend"}
+    assert set(body) == {"totals", "previous", "breakdown", "trend"}
     assert body["breakdown"] == []
 
 
-def test_mine_reads_the_tickets_the_caller_raised_whatever_their_role(
-    api, nrb_hos, nrb, electrical, requester, nrb_electrical_ticket, priorities
+def test_mine_is_not_a_param_the_figures_read(
+    api, nrb_hos, nrb, electrical, nrb_electrical_ticket, priorities
 ):
-    """My Requests: the HOS's own raised ticket, not the campus they run."""
+    """No screen asks for its own raised tickets' figures, so `?mine=1` changes nothing."""
     factories.make_ticket(nrb_hos, nrb, electrical)
     api.force_authenticate(nrb_hos)
 
-    scoped = api.get(reverse("analytics:analytics")).json()["totals"]["total"]
-    mine = api.get(reverse("analytics:analytics"), {"mine": "1", "group_by": "status"}).json()
+    scoped = api.get(reverse("analytics:analytics")).json()["totals"]
+    mine = api.get(reverse("analytics:analytics"), {"mine": "1"}).json()["totals"]
 
-    assert scoped == 2
-    assert mine["totals"]["total"] == 1
-    assert [(r["key"], r["total"]) for r in mine["breakdown"]] == [("open", 1)]
+    assert mine == scoped
 
 
-def test_mine_cannot_reach_past_the_callers_own_tickets(api, requester, msa_electrical_ticket, nrb_electrical_ticket):
-    """`mine` only narrows: a requester asking for it still reads nothing of anyone else's."""
-    api.force_authenticate(requester)
-    assert api.get(reverse("analytics:analytics"), {"mine": "1"}).json()["totals"]["total"] == 1
+def test_the_period_before_is_the_same_length_and_ends_where_this_one_starts(
+    api, nrb_electrician, requester, nrb, electrical, priorities
+):
+    """My Reports sets each figure against the period before, read over the same scope."""
+    now_job = factories.make_ticket(requester, nrb, electrical, assigned_to=nrb_electrician)
+    before_job = factories.make_ticket(requester, nrb, electrical, assigned_to=nrb_electrician)
+    factories.make_ticket(requester, nrb, electrical, assigned_to=nrb_electrician)
+    Ticket.objects.filter(pk=before_job.pk).update(created_at=timezone.now() - timedelta(days=40))
+    Ticket.objects.filter(pk__gt=now_job.pk).exclude(pk=before_job.pk).update(created_at=timezone.now() - timedelta(days=90))
+    api.force_authenticate(nrb_electrician)
+
+    body = api.get(reverse("analytics:analytics"), {"days": 30}).json()
+
+    assert (body["totals"]["total"], body["previous"]["total"]) == (1, 1)
+
+
+def test_a_technician_reads_their_own_work_by_issue(api, nrb_electrician, requester, nrb, electrical, priorities):
+    socket = factories.make_service_item(electrical, "Faulty socket")
+    light = factories.make_service_item(electrical, "Lighting fault")
+    factories.make_ticket(requester, nrb, electrical, service_item=socket, assigned_to=nrb_electrician)
+    factories.make_ticket(requester, nrb, electrical, service_item=socket, assigned_to=nrb_electrician)
+    factories.make_ticket(requester, nrb, electrical, service_item=light)
+    api.force_authenticate(nrb_electrician)
+
+    rows = api.get(reverse("analytics:analytics"), {"days": 30, "group_by": "service_item"}).json()["breakdown"]
+
+    assert [(r["label"], r["total"]) for r in rows] == [("Faulty socket", 2)]
+
+
+def test_the_admin_reads_on_time_work_by_priority(api, admin_user, requester, nrb, electrical, priorities, critical_priority):
+    factories.make_ticket(requester, nrb, electrical, priority=critical_priority)
+    factories.make_ticket(requester, nrb, electrical)
+    api.force_authenticate(admin_user)
+
+    rows = api.get(reverse("analytics:analytics"), {"days": 90, "group_by": "priority"}).json()["breakdown"]
+
+    assert sorted((r["label"], r["total"]) for r in rows) == [("Critical", 1), ("Low", 1)]

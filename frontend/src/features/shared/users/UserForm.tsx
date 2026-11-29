@@ -111,7 +111,7 @@ export function UserForm({ user, lockRole, preset, colour, onClose }: {
           ))}
           <SideField label="Full name" htmlFor="user-name"><Input id="user-name" value={name} readOnly className="h-9" /></SideField>
           <SideField label="Email" htmlFor="user-email"><Input id="user-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="first.last@ksg.ac.ke" className="h-9" /></SideField>
-          {!user && <SideField label="Password" htmlFor="user-password"><PasswordInput id="user-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" /></SideField>}
+          {!user && <SideField label="Password" htmlFor="user-password"><PasswordInput id="user-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 10 characters" /></SideField>}
           <div className="grid grid-cols-2 gap-3">
             <SideField label="Role" htmlFor="user-role">
               <Select value={role} onValueChange={(v) => { setRole(v as UserRole); setTradeIds([]); }} disabled={!!lockRole}>

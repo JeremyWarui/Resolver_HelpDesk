@@ -5,16 +5,18 @@ import { SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { JobPanel } from '@/components/shared/ticket/JobPanel';
 import type { UpdateAction } from '@/constants/tickets';
 import { NewRequestSheet, type RequestStart } from '@/components/shared/request/NewRequestSheet';
+import { NewRequestButton } from '@/components/shared/request/NewRequestButton';
 import { useAuthStore } from '@/stores/authStore';
 import { DataTable } from '@/components/shared/data/DataTable';
 import { ROLE_NAV, sectionFromPath, sectionHref } from '@/constants/roleNav';
-import { EVERY_CAMPUS_ROLES, ROLE_BASE, SCOPE_SUBTITLE } from '@/constants/roles';
+import { EVERY_CAMPUS_ROLES, ROLE_BASE } from '@/constants/roles';
 import Dashboard from '@/features/shared/Dashboard';
 import UsersPage, { UsersLine } from '@/features/admin/UsersPage';
+import CataloguePage, { CatalogueLine } from '@/features/admin/Catalogue/CataloguePage';
 import { SetupAdd } from '@/components/shared/data/SetupPage';
 import ReportsPage, { ReportsActions, ReportsLine } from '@/features/shared/ReportsPage';
 import SectionRatingsPage, { SectionRatingsLine } from '@/features/shared/SectionRatingsPage';
-import TechnicianReportsPage, { TechnicianReportsActions } from '@/features/technician/TechnicianReportsPage';
+import TechnicianReportsPage, { TechnicianReportsActions, TechnicianReportsLine } from '@/features/technician/TechnicianReportsPage';
 import { MyJobsLine } from '@/features/technician/MyJobsLine';
 import UserDashboard from '@/features/user/UserDashboard';
 import MyTicketsPage from '@/features/user/MyTicketsPage';
@@ -26,7 +28,6 @@ const RoleTicketsPage = lazy(() => import('@/features/shared/RoleTicketsPage'));
 const TechniciansPage = lazy(() => import('@/features/shared/Technicians/TechniciansPage'));
 const FacilitiesPage = lazy(() => import('@/features/shared/Facilities/FacilitiesPage'));
 const CampusesPage = lazy(() => import('@/features/admin/CampusesPage'));
-const CataloguePage = lazy(() => import('@/features/admin/Catalogue/CataloguePage'));
 const SLARulesPage = lazy(() => import('@/features/admin/SLARulesPage'));
 const SystemFeedbackPage = lazy(() => import('@/features/admin/SystemFeedbackPage'));
 const PendingWorkView = lazy(() => import('@/features/shared/PendingWorkView'));
@@ -49,6 +50,10 @@ interface SectionCtx {
   userId?: number;
   /** The job card the address names, under `cards/`. */
   cardNo: string;
+  /** Opens one of the account's job cards. */
+  onCardOpen: (cardNo: string) => void;
+  /** What the account is called to its face. */
+  firstName: string;
 }
 
 /** A page with a header of its own: a line under the title, or a title other than its section's name. */
@@ -72,6 +77,16 @@ const sectionRatings = (): OwnHeader => ({ page: <SectionRatingsPage />, title: 
 /** The Ratings page under a role's Feedback item, saying what it covers. */
 const ratings = (covers: string): OwnHeader => ({ page: <RatingsPage />, title: 'Ratings', subtitle: `${covers} · last 90 days` });
 
+/** What the account raised itself, by job card: the requester's My Tickets, and every staff role's My Requests. */
+function myRequests({ onTicketSelect, onNavigate, onCardOpen }: SectionCtx): OwnHeader {
+  const raise = () => onNavigate('submitTicket');
+  return {
+    page: <MyTicketsPage onRaise={raise} onTicketSelect={onTicketSelect} onCardOpen={onCardOpen} />,
+    subtitle: 'Every request you have raised, newest first',
+    actions: <NewRequestButton onClick={raise} />,
+  };
+}
+
 /** One job card the account sent, under the list it was reached from. */
 function cardPage({ cardNo, onTicketSelect, onNavigate }: SectionCtx, under: string): OwnHeader {
   return {
@@ -84,7 +99,7 @@ function cardPage({ cardNo, onTicketSelect, onNavigate }: SectionCtx, under: str
 /** What each role's sections render, keyed by the ids in `ROLE_NAV`. `scripts/check-nav.mjs` holds the two together. */
 const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> = {
   admin: (ctx) => {
-    const { onTicketSelect, onNavigate, scope } = ctx;
+    const { onTicketSelect, scope } = ctx;
     return {
     dashboard: dashboardPage('Every campus'),
     tickets: { page: <RoleTicketsPage onTicketSelect={onTicketSelect} />, subtitle: scope },
@@ -93,19 +108,19 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     technicians: { page: <TechniciansPage />, actions: <SetupAdd label="Add technician" /> },
     facilities: { page: <FacilitiesPage />, actions: <SetupAdd label="Add facility" /> },
     campuses: { page: <CampusesPage />, actions: <SetupAdd label="Add campus" /> },
-    inventory: { page: <CataloguePage />, actions: <span className="flex gap-2"><SetupAdd label="Add trade" kind="trade" quiet /><SetupAdd label="Add item" /></span> },
+    inventory: { page: <CataloguePage />, subtitle: <CatalogueLine />, actions: <span className="flex gap-2"><SetupAdd label="Add kind of work" kind="trade" quiet /><SetupAdd label="Add issue" /></span> },
     users: { page: <UsersPage />, subtitle: <UsersLine />, actions: <SetupAdd label="Add user" /> },
-    'sla-rules': <SLARulesPage />,
-    'system-feedback': <SystemFeedbackPage />,
+    'sla-rules': { page: <SLARulesPage />, subtitle: 'How fast each priority must be assigned and resolved' },
+    'system-feedback': { page: <SystemFeedbackPage />, subtitle: 'What people say about Resolver itself' },
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
-    myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
+    myRequests: myRequests(ctx),
     card: cardPage(ctx, 'My Requests'),
   };
   },
   // Read-only across every campus. The manager opens no ticket, so only
   // Notifications and My Requests, both about tickets they raised, get `onTicketSelect`.
   manager: (ctx) => {
-    const { onTicketSelect, onNavigate, scope } = ctx;
+    const { onTicketSelect, scope } = ctx;
     return {
     dashboard: dashboardPage(ctx.where),
     tickets: { page: <RoleTicketsPage view="campusTickets" />, subtitle: scope },
@@ -115,14 +130,14 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     campuses: <CampusesPage manage={false} />,
     feedback: sectionRatings(),
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
-    myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
+    myRequests: myRequests(ctx),
     card: cardPage(ctx, 'My Requests'),
   };
   },
   hos: (ctx) => supervisor('hos', ctx),
   hod: (ctx) => supervisor('hod', ctx),
   technician: (ctx) => {
-    const { onTicketSelect, onNavigate, userId } = ctx;
+    const { onTicketSelect, userId } = ctx;
     return {
     dashboard: {
       page: (
@@ -143,10 +158,10 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
       ),
       subtitle: 'Everything in your trades at your campus, whoever has it',
     },
-    reports: { page: <TechnicianReportsPage />, subtitle: SCOPE_SUBTITLE.technician, actions: <TechnicianReportsActions /> },
-    feedback: ratings('Your jobs'),
+    reports: { page: <TechnicianReportsPage />, subtitle: <TechnicianReportsLine />, actions: <TechnicianReportsActions /> },
+    feedback: { page: <RatingsPage />, subtitle: 'What requesters said about your work · this month' },
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
-    myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
+    myRequests: myRequests(ctx),
     card: cardPage(ctx, 'My Requests'),
     ...(import.meta.env.DEV
       ? { states: { page: <StatesPage />, title: 'Empty, loading and error states', subtitle: 'One look across the app' } }
@@ -156,8 +171,13 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
   user: (ctx) => {
     const { onTicketSelect, onNavigate } = ctx;
     return {
-    dashboard: <UserDashboard onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
-    userTickets: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
+    dashboard: {
+      page: <UserDashboard onNavigate={onNavigate} onTicketSelect={onTicketSelect} onCardOpen={ctx.onCardOpen} />,
+      title: `Hello, ${ctx.firstName}`,
+      subtitle: 'What needs fixing today?',
+      actions: <NewRequestButton onClick={() => onNavigate('submitTicket')} />,
+    },
+    userTickets: myRequests(ctx),
     card: cardPage(ctx, 'My Tickets'),
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
   };
@@ -166,7 +186,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
 
 /** The HOS and the HOD read the same sections; the server scopes each to their own. */
 function supervisor(role: SupervisorRole, ctx: SectionCtx): Record<string, Section> {
-  const { onTicketSelect, onNavigate, scope } = ctx;
+  const { onTicketSelect, scope } = ctx;
   return {
     dashboard: dashboardPage(ctx.where),
     tickets: { page: <RoleTicketsPage onTicketSelect={onTicketSelect} />, subtitle: scope },
@@ -177,7 +197,7 @@ function supervisor(role: SupervisorRole, ctx: SectionCtx): Record<string, Secti
     reports: reportsPage(ctx.where),
     feedback: ratings(ctx.where),
     notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
-    myRequests: <MyTicketsPage onNavigate={onNavigate} onTicketSelect={onTicketSelect} />,
+    myRequests: myRequests(ctx),
     card: cardPage(ctx, 'My Requests'),
     ...(import.meta.env.DEV
       ? { bulkResult: { page: <BulkResultPage />, subtitle: 'Nairobi campus · Plumbing' } }
@@ -248,7 +268,9 @@ export function RoleSections({ role }: { role: UserRole }) {
     navigate(sectionHref(role, sectionId));
   };
 
-  const sections = SECTIONS[role]({ onTicketSelect: selectJob, onNavigate: handleNavigate, userId, scope, where, cardNo });
+  const onCardOpen = (no: string) => navigate(`${ROLE_BASE[role]}/cards/${encodeURIComponent(no)}`);
+  const firstName = user?.first_name || 'there';
+  const sections = SECTIONS[role]({ onTicketSelect: selectJob, onNavigate: handleNavigate, userId, scope, where, cardNo, onCardOpen, firstName });
   const section = sections[active] ?? sections[nav.items[0].id];
   const own = hasOwnHeader(section) ? section : null;
 

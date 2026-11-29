@@ -84,6 +84,7 @@ REST_FRAMEWORK = {
         "password_reset_email": "3/hour",
         "password_reset_ip": "20/hour",
         "password_reset_confirm": "20/hour",
+        "password_change": "10/hour",
     },
 }
 
@@ -139,6 +140,7 @@ AUTH_PASSWORD_VALIDATORS = [
     },
     {
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 10},
     },
     {
         "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",

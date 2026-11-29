@@ -22,8 +22,8 @@ export function OpenWorkBars({ rows }: { rows: OpenWorkRow[] | null }) {
   if (!rows) return <Skeleton className="mx-4 mb-4 h-40" />;
   const most = Math.max(1, ...rows.map((r) => r.open_now));
   return (
-    <div className="flex flex-col pb-3.5">
-      <ul>
+    <div className="flex flex-1 flex-col pb-3.5">
+      <ul className="flex flex-1 flex-col justify-evenly">
         {rows.map((row) => (
           <li key={row.key} className="grid grid-cols-[80px_minmax(0,1fr)_28px] items-center gap-2.5 px-4 py-1.75 text-ui">
             <span className="truncate">{row.label}</span>

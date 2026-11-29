@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Plus, X } from 'lucide-react';
+import { ChevronLeft, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -13,8 +13,10 @@ import { cn } from '@/lib/utils';
 import { FilterPills } from '@/components/shared/data/FilterPills';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import { TradeSection } from '@/components/shared/request/TradeSection';
-import { FIELD } from '@/components/shared/request/IssueRow';
-import { RequestSent, SectionLines, type SectionLine } from '@/components/shared/request/RequestSent';
+import { FIELD } from '@/components/shared/forms/field';
+import { RequestSent, type SectionLine } from '@/components/shared/request/RequestSent';
+import { ReviewJobs } from '@/components/shared/request/ReviewJobs';
+import { formatPhoneLocal } from '@/utils/phone';
 import { missing, newTrade, tally, toJobs, type TradeDraft } from '@/components/shared/request/draft';
 import { useCatalog, useCampusFacilities } from '@/hooks/useCatalogue';
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
@@ -61,7 +63,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
       setOnPhone(null);
       setWaitingFor(start?.tradeCode ?? null);
       setStep('build');
-      setContact('');
+      setContact(formatPhoneLocal(user?.phone));
       setProblem(null);
       setSent(null);
     }
@@ -134,7 +136,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
         aria-describedby={undefined}
         className={cn('flex max-w-none flex-col gap-0 overflow-hidden border-0 p-0 shadow-dialog',
           'max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:translate-x-0 max-sm:translate-y-0',
-          step === 'sent' ? 'bg-card sm:w-154 sm:rounded-panel' : 'bg-sheet sm:h-[min(840px,calc(100dvh-2rem))] sm:w-250 sm:rounded-panel')}
+          step === 'sent' ? 'bg-card sm:w-154 sm:rounded-panel' : cn('bg-sheet sm:w-250 sm:rounded-panel', step === 'build' ? 'sm:h-[min(840px,calc(100dvh-2rem))]' : 'sm:max-h-[min(840px,calc(100dvh-2rem))]'))}
       >
         {step === 'sent' && sent ? (
           <RequestSent
@@ -150,14 +152,14 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
             <header className="flex items-center gap-3 border-b border-divider bg-card px-3 sm:px-6 max-sm:h-14 sm:py-4.5">
               <Button variant="ghost" size="icon" className="size-8 sm:order-last" aria-label="Close" onClick={() => onOpenChange(false)}><X className="size-4.5" /></Button>
               <div className="flex flex-1 flex-col gap-1">
-                <DialogTitle className="text-lg leading-natural font-extrabold tracking-[-0.02em] sm:text-xl">{step === 'review' ? 'Check your request' : title}</DialogTitle>
+                <DialogTitle className="text-lg leading-natural font-extrabold tracking-[-0.02em] sm:text-xl">{step === 'review' ? 'Review and submit' : title}</DialogTitle>
                 <DialogDescription className="hidden text-ui text-text-muted sm:block">
                   {step === 'review'
-                    ? 'Each kind of work goes to its own section, which assigns a technician.'
+                    ? 'Check each job before it goes. Each section gets only its own jobs.'
                     : 'Pick a kind of work, then its facilities and issues. Each kind of work goes to its own section.'}
                 </DialogDescription>
               </div>
-              <span className="text-detail text-text-muted sm:hidden">Step {step === 'review' ? 2 : 1} of 2</span>
+              <span className={cn('text-detail text-text-muted', step === 'build' && 'sm:hidden')}>Step {step === 'review' ? 2 : 1} of 2</span>
             </header>
 
             {step === 'build' ? (
@@ -178,7 +180,8 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
                   />
                 </div>
 
-                <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 py-2 sm:px-6 sm:py-4">
+                {/* Each section clips its corners, so without shrink-0 it would squeeze to fit and hide its rows instead of the body scrolling. */}
+                <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto *:shrink-0 px-3.5 py-2 sm:px-6 sm:py-4">
                   {trades.map((t) => {
                     const trade = tradeOf(t.tradeId);
                     return trade && (
@@ -203,17 +206,22 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
               </>
             ) : (
               <>
-                <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-card px-4 py-4 sm:px-6">
-                  <SectionLines lines={lines} />
-                  <label className="flex flex-col gap-1.5 text-detail font-semibold sm:hidden">
-                    Contact number (optional)
-                    <Input value={contact} onChange={(e) => setContact(e.target.value)} className={cn(FIELD, 'px-2.5 font-normal')} />
-                  </label>
+                <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto *:shrink-0 px-3.5 py-4 sm:px-6">
+                  <ReviewJobs trades={trades} catalog={catalog} facilities={facilities} campus={user?.home_campus_name ?? ''} onEdit={() => setStep('build')} />
                 </div>
-                <footer className="flex items-center gap-3 border-t border-divider bg-card px-3.5 pt-3 pb-5 sm:px-6 sm:py-3.5">
-                  <span className="flex-1 text-ui"><b className="font-bold">{jobs} job{jobs === 1 ? '' : 's'}</b> <span className="text-text-muted">· {places} facilit{places === 1 ? 'y' : 'ies'}</span></span>
-                  <Button variant="ghost" onClick={() => setStep('build')} disabled={busy}>Back</Button>
-                  <Button onClick={submit} disabled={busy}>{busy ? 'Sending…' : start?.cardNo ? 'Add to the card' : 'Send request'}</Button>
+                <footer className="flex flex-wrap items-center gap-3 border-t border-divider bg-card px-3.5 pt-3 pb-5 sm:flex-nowrap sm:px-6 sm:py-3.5">
+                  <div className="flex flex-1 flex-col gap-0.5">
+                    <span className="text-ui"><b className="font-bold">{jobs} job{jobs === 1 ? '' : 's'}</b> <span className="text-text-muted">· {trades.length} section{trades.length === 1 ? '' : 's'} · {places} facilit{places === 1 ? 'y' : 'ies'}</span></span>
+                    <span className="text-xs text-text-muted">You get one update per job card when work moves.</span>
+                  </div>
+                  <label className="relative w-full sm:w-55">
+                    <span className="pointer-events-none absolute top-2.25 left-2.75 text-xs font-semibold text-text-quiet">Contact</span>
+                    <Input aria-label="Contact number" value={contact} onChange={(e) => setContact(e.target.value)} className={cn(FIELD, 'pl-17.5')} />
+                  </label>
+                  <Button variant="outline" onClick={() => setStep('build')} disabled={busy}><ChevronLeft />Back</Button>
+                  <Button onClick={submit} disabled={busy}>
+                    {busy ? 'Sending…' : start?.cardNo ? `Add ${jobs} job${jobs === 1 ? '' : 's'} to the card` : `Send ${jobs} job${jobs === 1 ? '' : 's'}`}
+                  </Button>
                 </footer>
               </>
             )}

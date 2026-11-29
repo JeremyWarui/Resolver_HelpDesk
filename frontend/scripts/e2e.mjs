@@ -3,12 +3,13 @@
 //
 //   E2E_PASSWORD=... node scripts/e2e.mjs [playwright args]
 //
-// E2E_SHARDS sets how many (2 unless set). Each stack's output is prefixed
+// E2E_SHARDS sets how many (1 unless set). Each stack's output is prefixed
 // with its number, and the run fails if any stack fails.
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 
-const shards = Number(process.env.E2E_SHARDS ?? 2);
+// Each stack is a Django and a Vite; two can run a laptop out of memory.
+const shards = Number(process.env.E2E_SHARDS ?? 1);
 const args = process.argv.slice(2);
 const started = Date.now();
 
