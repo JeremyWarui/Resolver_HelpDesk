@@ -58,7 +58,7 @@ const S1_ROWS = [
   job('JC-NRB-00042/4', 'Burst pipe', 'Main Kitchen', 'Under the sink', { pri: 'High' }),
   job('JC-NRB-00051/1', 'Leaking tap or pipe', 'Wamalwa', 'Room 3', { minutes: 20, by: BRIAN, pri: 'Low' }),
   job('JC-NRB-00051/2', 'No water supply', 'Staff Quarters B', 'Block C', { minutes: 20, by: BRIAN, pri: 'Low' }),
-  job('TKT-NRB-00611', 'Water heater fault', 'Wamalwa', 'Room 9', { minutes: 120, by: BRIAN, pri: 'Low', is_breaching: true }),
+  job('TKT-NRB-00611', 'Water heater fault', 'Wamalwa', 'Room 9', { minutes: 120, by: BRIAN, pri: 'Low', is_breaching: true, resolution_due_at: ago(120) }),
 ];
 
 /** Every job on JC-NRB-00042: twelve across trades and four facilities, one done. */
@@ -452,8 +452,8 @@ const A4_ROWS = [
   at4('JC-NRB-00042/5', 'Lighting fault', TRADES[1], 'NRB', 'Mekatilili', 'Room 14', 'in_progress', KEVIN, 1440),
   at4('JC-NRB-00042/10', 'Plaster repair', TRADES[3], 'NRB', 'Main Kitchen', 'Store', 'open', null, 1440),
   at4('JC-EMB-00017/1', 'Broken door handle', TRADES[2], 'EMB', 'Hostel A', 'Room 7', 'assigned', person(31, 'John', 'Mutiso', 'technician'), 180, { raised_by: JOSEPH } as Partial<Ticket>),
-  at4('JC-EMB-00017/2', 'No water supply', PLUMBING, 'EMB', 'Hostel A', 'Block B', 'open', null, 180, { raised_by: JOSEPH, is_breaching: true } as Partial<Ticket>),
-  at4('TKT-BAR-00211', 'Ceiling board repair', TRADES[3], 'BAR', 'Staff Quarters', 'Unit 4', 'open', null, 60 * 24 * 4, { is_breaching: true }),
+  at4('JC-EMB-00017/2', 'No water supply', PLUMBING, 'EMB', 'Hostel A', 'Block B', 'open', null, 180, { raised_by: JOSEPH, is_breaching: true, resolution_due_at: ago(60) } as Partial<Ticket>),
+  at4('TKT-BAR-00211', 'Ceiling board repair', TRADES[3], 'BAR', 'Staff Quarters', 'Unit 4', 'open', null, 60 * 24 * 4, { is_breaching: true, resolution_due_at: ago(60 * 24 * 3) }),
   at4('TKT-MSA-00098', 'Socket sparks', TRADES[1], 'MSA', 'Library', 'Ground floor', 'in_progress', person(32, 'Samuel', 'Njoroge', 'technician'), 360),
 ];
 /** The whole of each card, for its done count: twelve on Caroline's with five done, three on Joseph's. */

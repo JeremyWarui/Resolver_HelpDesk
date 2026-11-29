@@ -104,5 +104,5 @@ test('the chips narrow the list and count what each would show', async ({ page }
   await settled(page);
   const shown = await jobRows(page).count();
   expect(shown).toBeLessThanOrEqual(Math.min(count, 20));
-  for (const row of await jobRows(page).all()) await expect(row).toContainText(/Open|Overdue/);
+  for (const row of await jobRows(page).all()) await expect(row).toContainText('Open');
 });

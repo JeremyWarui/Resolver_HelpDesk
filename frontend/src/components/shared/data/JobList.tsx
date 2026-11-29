@@ -1,9 +1,8 @@
 import { MapPin } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Pill } from '@/components/shared/ticket/Pill';
+import { JobStatus } from '@/components/shared/ticket/JobStatus';
 import { cardNote, type Group } from '@/components/shared/data/groups';
 import { cn } from '@/lib/utils';
-import { dueLabel } from '@/utils/date';
 import type { CardTotals, Ticket } from '@/types';
 
 /**
@@ -39,7 +38,7 @@ export function JobList({ groups, totals, note, selected, onTick, onOpen }: {
         <span className="block truncate text-sm leading-natural font-medium">{t.service_item?.name ?? t.description}</span>
         <span className="block truncate text-xs leading-natural text-text-muted">{sub}</span>
       </span>
-      <State ticket={t} />
+      <JobStatus ticket={t} />
     </div>
   );
 
@@ -84,12 +83,4 @@ export function JobList({ groups, totals, note, selected, onTick, onOpen }: {
       })}
     </div>
   );
-}
-
-/** Late live work says how late; anything else its status. */
-function State({ ticket }: { ticket: Ticket }) {
-  const due = dueLabel(ticket);
-  return due.late
-    ? <span className="shrink-0 text-xs leading-natural font-semibold text-pill-critical">{due.text}</span>
-    : <Pill tone={ticket.status} />;
 }

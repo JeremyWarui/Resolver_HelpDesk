@@ -24,8 +24,8 @@ test('the panel matches the job at every status it is found in', async ({ page }
   const rows = jobRows(page);
   await expect(rows.first()).toBeVisible({ timeout: 20_000 });
 
-  // The row shows Overdue in place of a late job's status and no level, so both come from the API.
-  const mine = await apiGet<{ results: { ticket_no: string; status: string; current_level: string }[] }>(page, '/tickets/?mine=1&page_size=100');
+  // The row shows no level, so it comes from the API, as does whether the job is late.
+  const mine = await apiGet<{ results: { ticket_no: string; status: string; current_level: string; is_breaching: boolean }[] }>(page, '/tickets/?mine=1&page_size=100');
   const truth = new Map(mine.results.map((t) => [t.ticket_no, t]));
 
   // One row per status the table shows, so every mapping is exercised that the data allows.
@@ -40,6 +40,13 @@ test('the panel matches the job at every status it is found in', async ({ page }
     const wanted = !seen.has(ticket.status) || (level && !escalatedChecked);
     if (!wanted) continue;
     seen.add(ticket.status);
+
+    // The row says the same status as the panel, late or not; a late live job also says how late.
+    const statusCell = row.getByRole('cell').filter({ has: page.getByText(pill, { exact: true }) });
+    await expect(statusCell).toHaveCount(1);
+    const late = ticket.is_breaching && !['pending', 'resolved', 'closed', 'cancelled'].includes(ticket.status);
+    if (late) await expect(statusCell).toContainText(/Overdue \d+[mhd]$/);
+    else await expect(statusCell).not.toContainText('Overdue');
 
     await row.click();
     const panel = page.getByRole('dialog');

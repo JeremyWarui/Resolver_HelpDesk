@@ -5,6 +5,7 @@ import type { ColumnDef, RowData } from '@tanstack/react-table';
 import { Play, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Pill } from '@/components/shared/ticket/Pill';
+import { JobStatus } from '@/components/shared/ticket/JobStatus';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import { Stars } from '@/components/shared/ticket/Stars';
 import { RateJobs } from '@/components/shared/ticket/RateJobs';
@@ -34,9 +35,6 @@ declare module '@tanstack/react-table' {
 export type ColumnId =
   | 'job' | 'issue' | 'trade' | 'where' | 'priority' | 'status' | 'technician' | 'age'
   | 'raisedBy' | 'reason' | 'heldFor' | 'resume' | 'rate' | 'due' | 'menu' | 'campus';
-
-/** Live work past its target reads Overdue in place of its status. */
-const isOverdue = (t: Ticket) => !!t.is_breaching && t.status !== 'pending' && t.status !== 'resolved' && t.status !== 'closed';
 
 const muted = (text: string) => <span className="text-text-muted">{text}</span>;
 
@@ -74,8 +72,9 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
     cell: ({ row }) => <Pill priority={row.original.priority} />,
   },
   status: {
-    id: 'status', header: 'Status', sortField: 'status', track: '110px',
-    cell: ({ row }) => <Pill tone={isOverdue(row.original) ? 'overdue' : row.original.status} />,
+    id: 'status', header: 'Status', sortField: 'status', track: '170px',
+    // A view with a Due column says the lateness there.
+    cell: ({ row, table }) => <JobStatus ticket={row.original} late={!table.getAllLeafColumns().some((c) => c.id === 'due')} />,
   },
   technician: {
     id: 'technician', header: 'Technician', track: '150px',
