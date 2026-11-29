@@ -1,5 +1,5 @@
 // The confirmation every irreversible action goes through: delete a campus, a
-// user, a trade, a service item.
+// user, a trade, a service item, or throw away a request being written.
 //
 // `description` is a ReactNode so a caller can format the entity's name inside
 // the sentence.
@@ -23,6 +23,7 @@ interface ConfirmDialogProps {
   title: ReactNode;
   description?: ReactNode;
   confirmLabel?: string;
+  cancelLabel?: string;
   variant?: 'default' | 'destructive';
   loading?: boolean;
   onConfirm: () => void | Promise<void>;
@@ -34,6 +35,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
   variant = 'default',
   loading = false,
   onConfirm,
@@ -53,7 +55,7 @@ export function ConfirmDialog({
           )}
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={loading}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={loading}>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction
             onClick={handleConfirm}
             disabled={loading}

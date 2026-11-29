@@ -17,7 +17,8 @@ import { FIELD } from '@/components/shared/forms/field';
 import { RequestSent, type SectionLine } from '@/components/shared/request/RequestSent';
 import { ReviewJobs } from '@/components/shared/request/ReviewJobs';
 import { formatPhoneLocal } from '@/utils/phone';
-import { missing, newTrade, tally, toJobs, type TradeDraft } from '@/components/shared/request/draft';
+import { isBlank, missing, newTrade, tally, toJobs, type TradeDraft } from '@/components/shared/request/draft';
+import { ConfirmDialog } from '@/components/shared/feedback/ConfirmDialog';
 import { useCatalog, useCampusFacilities } from '@/hooks/useCatalogue';
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
 import { addJobsToCard, createJobCard, uploadAttachments } from '@/lib/api/tickets';
@@ -52,6 +53,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<{ card: CreatedJobCard; jobs: number; lines: SectionLine[] } | null>(null);
+  const [discarding, setDiscarding] = useState(false);
 
   // Opening starts afresh. The kind of work it was opened for is added once the catalogue has it.
   const [wasOpen, setWasOpen] = useState(false);
@@ -66,6 +68,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
       setContact(formatPhoneLocal(user?.phone));
       setProblem(null);
       setSent(null);
+      setDiscarding(false);
     }
   }
   const startTrade = waitingFor ? catalog.find((t) => t.code === waitingFor) : undefined;
@@ -95,6 +98,9 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
     const names = t.facilities.map((f) => facilities.find((x) => x.id === f.facilityId)?.name).filter((n): n is string => !!n);
     return { code: trade?.code ?? '', name: trade?.name ?? '', jobs: tally([t]).jobs, facilities: [...new Set(names)] };
   });
+
+  /** Every way out of the sheet: a request with anything in it asks first. */
+  const close = () => (step !== 'sent' && !isBlank(trades) ? setDiscarding(true) : onOpenChange(false));
 
   function review() {
     const why = missing(trades);
@@ -130,7 +136,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
   const title = start?.cardNo ? `Add jobs to ${start.cardNo}` : 'New request';
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(true) : close())}>
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
@@ -150,7 +156,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
         ) : (
           <>
             <header className="flex items-center gap-3 border-b border-divider bg-card px-3 sm:px-6 max-sm:h-14 sm:py-4.5">
-              <Button variant="ghost" size="icon" className="size-8 sm:order-last" aria-label="Close" onClick={() => onOpenChange(false)}><X className="size-4.5" /></Button>
+              <Button variant="ghost" size="icon" className="size-8 sm:order-last" aria-label="Close" onClick={close}><X className="size-4.5" /></Button>
               <div className="flex flex-1 flex-col gap-1">
                 <DialogTitle className="text-lg leading-natural font-extrabold tracking-[-0.02em] sm:text-xl">{step === 'review' ? 'Review and submit' : title}</DialogTitle>
                 <DialogDescription className="hidden text-ui text-text-muted sm:block">
@@ -198,7 +204,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
                   </span>
                   <Input aria-label="Contact number" placeholder="Contact number (optional)" value={contact} onChange={(e) => setContact(e.target.value)}
                     className={cn(FIELD, 'hidden w-55 px-2.5 sm:block')} />
-                  <Button variant="ghost" className="hidden sm:inline-flex" onClick={() => onOpenChange(false)}>Cancel</Button>
+                  <Button variant="ghost" className="hidden sm:inline-flex" onClick={close}>Cancel</Button>
                   <Button className="h-11 px-5.5 sm:h-9 sm:px-3" disabled={trades.length === 0} onClick={review}>
                     <span className="sm:hidden">Review</span><span className="hidden sm:inline">Review and submit</span>
                   </Button>
@@ -228,6 +234,16 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
           </>
         )}
       </DialogContent>
+      <ConfirmDialog
+        open={discarding}
+        onOpenChange={setDiscarding}
+        title="Discard this ticket?"
+        description={jobs ? `Your ${jobs} job${jobs === 1 ? '' : 's'} will be lost.` : 'What you have filled in will be lost.'}
+        confirmLabel="Discard"
+        cancelLabel="Keep editing"
+        variant="destructive"
+        onConfirm={() => { setDiscarding(false); onOpenChange(false); }}
+      />
     </Dialog>
   );
 }

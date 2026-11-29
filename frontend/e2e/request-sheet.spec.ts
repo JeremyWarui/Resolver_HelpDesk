@@ -57,3 +57,34 @@ test('the location field follows the facility type: hostel rooms split, a tenant
   await expect(plumbing.getByRole('textbox', { name: 'Tenant for row 3' })).toHaveValue(me.full_name);
 });
 
+
+test('closing a request asks before throwing its jobs away; an empty one closes at once', async ({ page }) => {
+  await login(page, USERS.requester);
+  await startRequest(page, PLUMBING.trade);
+  const sheet = page.getByRole('dialog', { name: 'New request' });
+  const ask = page.getByRole('alertdialog', { name: 'Discard this ticket?' });
+
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(ask).toHaveCount(0);
+
+  const plumbing = await startRequest(page, PLUMBING.trade);
+  await fillFacility(page, plumbing, 0, NRB_HOSTEL, [[1, PLUMBING.item, '12, 14']]);
+
+  // Close, Escape and Cancel each ask, and Keep editing leaves every job in place.
+  for (const leave of [
+    () => sheet.getByRole('button', { name: 'Close' }).click(),
+    () => page.keyboard.press('Escape'),
+    () => sheet.getByRole('button', { name: 'Cancel' }).click(),
+  ]) {
+    await leave();
+    await expect(ask).toContainText('Your 2 jobs will be lost.');
+    await ask.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(ask).toBeHidden();
+    await expect(sheet.locator('footer')).toContainText('2 jobs · 1 facility');
+  }
+
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await ask.getByRole('button', { name: 'Discard' }).click();
+  await expect(sheet).toBeHidden();
+});

@@ -63,6 +63,10 @@ export function tally(trades: TradeDraft[]) {
   };
 }
 
+/** Whether nothing has been filled in: no facility picked, and no issue, place, description or photo. */
+export const isBlank = (trades: TradeDraft[]) => trades.every((t) => t.facilities.every((f) =>
+  f.facilityId == null && f.issues.every((i) => i.itemId == null && !i.where.trim() && !i.description.trim() && i.files.length === 0)));
+
 /** What still stops the request going, in the order it is written; null when nothing does. */
 export function missing(trades: TradeDraft[]): string | null {
   if (trades.length === 0) return 'Pick a kind of work.';
