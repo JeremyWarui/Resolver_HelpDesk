@@ -23,7 +23,7 @@ const OUTCOME = {
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
 /** Whether the scheduled escalation check is alive, in one line, with a preview of what it would move and the way to run it by hand.
- *  Its recent runs open on demand; how to schedule it shows while nothing runs it. Every figure comes from `/escalations/`. */
+ *  Its recent runs open on demand; how to schedule it again shows once a schedule has stopped. Every figure comes from `/escalations/`. */
 export default function EscalationCheck() {
   const { status, loading, error } = useEscalationStatus();
   const run = useRunEscalations();
@@ -63,7 +63,7 @@ export default function EscalationCheck() {
       </div>
 
       {look.alert && <p className="text-detail text-pill-overdue">{problem(status)}</p>}
-      {(status.state === 'never' || status.state === 'stale') && (
+      {status.state === 'stale' && (
         <p className="rounded-lg bg-row-group px-3 py-2.5 text-detail text-text-body">
           To schedule it on the Windows server, run <code className="font-mono text-xs">scripts\windows\register-escalation-task.ps1</code> once
           in an elevated PowerShell. Task Scheduler then runs <code className="font-mono text-xs">manage.py process_auto_escalations</code> every{' '}
@@ -79,7 +79,7 @@ export default function EscalationCheck() {
 
 /** What is wrong with the schedule, when something is. */
 function problem(status: EscalationStatus): string {
-  if (status.state === 'never') return 'Nothing runs it yet, so no ticket climbs to the HOS or the HOD on its own.';
+  if (status.state === 'never') return 'Not scheduled on this server. Use Run now to test, or schedule it at go-live.';
   if (status.state === 'stale') return `No run has started in the last ${status.stale_after_minutes} minutes, so the schedule has stopped.`;
   return 'The schedule runs, but its runs are failing or not finishing: see Recent runs.';
 }

@@ -31,6 +31,10 @@ test('the line says what the server says, and opens its recent runs on demand', 
   await expect(card.getByText(`Every ${data.interval_minutes} minutes`, { exact: true })).toBeVisible();
   const due = data.due.hos || data.due.hod ? `${data.due.hos} to the HOS · ${data.due.hod} to the HOD` : 'None';
   await expect(card.getByText(due, { exact: true })).toBeVisible();
+  if (data.state === 'never') {
+    await expect(card.getByText('Not scheduled on this server. Use Run now to test, or schedule it at go-live.', { exact: true })).toBeVisible();
+    await expect(card.getByText(/Task Scheduler/)).toHaveCount(0);
+  }
 
   const runs = card.getByRole('button', { name: 'Recent runs' });
   if (await runs.count()) {
