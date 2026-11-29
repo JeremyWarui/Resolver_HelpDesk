@@ -163,6 +163,13 @@
   --color-text-muted: var(--text-muted);
   --color-text-faint: var(--text-faint);
   --color-action: var(--action);
+
+  /* The top bar's slide while a page loads */
+  --animate-top-progress: top-progress 1.1s ease-in-out infinite;
+  @keyframes top-progress {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(300%); }
+  }
   --color-link: var(--link);
   --color-text-quiet: var(--text-quiet);
   --color-green-ink: var(--green-ink);

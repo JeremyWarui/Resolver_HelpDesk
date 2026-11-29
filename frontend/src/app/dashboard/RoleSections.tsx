@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
+import { lazyPage } from '@/lib/lazyPage';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { SkeletonRows } from '@/components/shared/feedback/EmptyState';
@@ -24,15 +25,17 @@ import NotificationsPage from '@/features/shared/NotificationsPage';
 import JobCardView from '@/features/shared/JobCardView';
 import type { UserRole } from '@/types';
 
-const RoleTicketsPage = lazy(() => import('@/features/shared/RoleTicketsPage'));
-const TechniciansPage = lazy(() => import('@/features/shared/Technicians/TechniciansPage'));
-const FacilitiesPage = lazy(() => import('@/features/shared/Facilities/FacilitiesPage'));
-const CampusesPage = lazy(() => import('@/features/admin/CampusesPage'));
-const SLARulesPage = lazy(() => import('@/features/admin/SLARulesPage'));
-const SystemFeedbackPage = lazy(() => import('@/features/admin/SystemFeedbackPage'));
-const PendingWorkView = lazy(() => import('@/features/shared/PendingWorkView'));
-const EscalatedWorkView = lazy(() => import('@/features/shared/EscalatedWorkView'));
-const RatingsPage = lazy(() => import('@/features/shared/RatingsPage'));
+const RoleTicketsPage = lazyPage(() => import('@/features/shared/RoleTicketsPage'));
+const TechniciansPage = lazyPage(() => import('@/features/shared/Technicians/TechniciansPage'));
+const FacilitiesPage = lazyPage(() => import('@/features/shared/Facilities/FacilitiesPage'));
+const CampusesPage = lazyPage(() => import('@/features/admin/CampusesPage'));
+const SLARulesPage = lazyPage(() => import('@/features/admin/SLARulesPage'));
+const SystemFeedbackPage = lazyPage(() => import('@/features/admin/SystemFeedbackPage'));
+const PendingWorkView = lazyPage(() => import('@/features/shared/PendingWorkView'));
+const EscalatedWorkView = lazyPage(() => import('@/features/shared/EscalatedWorkView'));
+const RatingsPage = lazyPage(() => import('@/features/shared/RatingsPage'));
+/** Fetched once the signed-in page is idle, so opening a menu item never waits on its code. */
+const PAGES = [RoleTicketsPage, TechniciansPage, FacilitiesPage, CampusesPage, SLARulesPage, SystemFeedbackPage, PendingWorkView, EscalatedWorkView, RatingsPage];
 // Development only, so the production build never contains it.
 const StatesPage = import.meta.env.DEV ? lazy(() => import('@/app/dev/StatesPage')) : () => null;
 const BulkResultPage = import.meta.env.DEV ? lazy(() => import('@/app/dev/BulkResultPage')) : () => null;
@@ -248,6 +251,16 @@ export function RoleSections({ role }: { role: UserRole }) {
     setPrevPathname(location.pathname);
     if (opensSheet) setSheetOpen(true);
   }
+
+  useEffect(() => {
+    const preload = () => PAGES.forEach((page) => void page.preload());
+    if (typeof requestIdleCallback === 'function') {
+      const id = requestIdleCallback(preload);
+      return () => cancelIdleCallback(id);
+    }
+    const timer = setTimeout(preload, 1000);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     if (linked) navigate(`${sectionHref(role, nav.items[0].id)}?job=${linked}`, { replace: true });

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, ChevronLeft, Monitor, Search, X } from 'lucide-react';
 import { AppSidebar, MobileNav } from './AppSidebar';
 import { PageHeader } from './PageHeader';
+import { TopProgress } from './TopProgress';
 import { cn } from '@/lib/utils';
 import { AVATAR } from '@/constants/colors';
 import { Initials } from '@/components/shared/data/Initials';
@@ -34,6 +35,7 @@ export function AppShell({ title, subtitle, actions, children }: { title?: strin
 
   return (
     <div className="flex h-dvh bg-page">
+      <TopProgress />
       <AppSidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopBar crumb={crumb} title={title ?? crumb} name={user?.full_name ?? ''} back={back?.phone ?? null} />

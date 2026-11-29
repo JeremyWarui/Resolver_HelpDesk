@@ -49,3 +49,25 @@ test('My Requests is a section of its own, lit while open, and any sidebar item 
   await page.goto('/dashboard/my-requests');
   await expect(headerTitle(page)).toHaveText('My Requests');
 });
+
+test('a menu page’s code is fetched ahead, and the top bar runs while the page loads', async ({ page }) => {
+  const code: string[] = [];
+  page.on('request', (r) => { if (r.resourceType() === 'script') code.push(r.url()); });
+  await loginAsAdmin(page);
+  await expect.poll(() => code.some((url) => url.includes('SLARulesPage')), { timeout: 15_000 }).toBe(true);
+  const fetched = code.length;
+
+  // The page's first data is slow to come, as on a cold server.
+  await page.route('**/api/v1/escalations/', async (route) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await route.continue();
+  });
+  const bar = page.getByRole('progressbar', { name: 'Loading the page' });
+  await page.getByRole('link', { name: 'SLA Rules', exact: true }).click();
+
+  await expect(headerTitle(page)).toHaveText('SLA Rules');
+  await expect(bar).toBeVisible();
+  await expect(page.getByLabel('Escalation check', { exact: true }).getByText('Every', { exact: false })).toBeVisible();
+  await expect(bar).toBeHidden();
+  expect(code.slice(fetched).filter((url) => url.includes('SLARulesPage')), 'the page’s code came ahead of the click').toEqual([]);
+});
