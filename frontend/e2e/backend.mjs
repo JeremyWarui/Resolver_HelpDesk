@@ -1,5 +1,6 @@
-// The e2e suite's own Django: a migrated, seeded SQLite file of its own,
-// served on this stack's API port. The developer's database is never touched.
+// One e2e worker's Django: a migrated, seeded SQLite file of its own, served
+// on the API port of the slot in E2E_SLOT. The developer's database is never
+// touched.
 //
 // Migrating and seeding takes a while, so the seeded file is kept as a
 // template and copied for each run while the migrations, the seed command,
@@ -10,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { PORTS } from './ports.mjs';
+import { slotPorts } from './ports.mjs';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) {
@@ -18,12 +19,13 @@ if (!password) {
   process.exit(1);
 }
 
+const PORTS = slotPorts(Number(process.env.E2E_SLOT ?? 0));
 const backend = resolve(import.meta.dirname, '../../backend');
 const python = resolve(backend, process.platform === 'win32' ? '../venv/Scripts/python.exe' : '../venv/bin/python');
 const file = join(tmpdir(), `resolver-e2e-${PORTS.api}.sqlite3`);
 // Each email is written here as a file; helpers.ts reads the same folder.
 const MAIL_DIR = join(tmpdir(), `resolver-e2e-mail-${PORTS.api}`);
-const origins = [PORTS.dev, PORTS.preview].flatMap((p) => [`http://localhost:${p}`, `http://127.0.0.1:${p}`]).join(',');
+const origins = [PORTS.preview].flatMap((p) => [`http://localhost:${p}`, `http://127.0.0.1:${p}`]).join(',');
 
 const env = {
   ...process.env,
@@ -34,8 +36,6 @@ const env = {
   EMAIL_BACKEND: 'django.core.mail.backends.filebased.EmailBackend',
   EMAIL_FILE_PATH: MAIL_DIR,
   FRONTEND_URL: `http://localhost:${PORTS.preview}`,
-  // Blank, not absent: `backend/.env` may set it, and the env var wins over the file.
-  EMAIL_SEND_ONLY_TO: '',
 };
 
 /** Everything the seeded file depends on, as one short hash. */
@@ -65,7 +65,7 @@ if (existsSync(template)) {
 } else {
   manage('migrate', '--no-input');
   manage('seed');
-  // Written aside and renamed, so a stack starting alongside never copies half a file.
+  // Written aside and renamed, so a slot starting alongside never copies half a file.
   const partial = `${template}.${process.pid}`;
   copyFileSync(file, partial);
   renameSync(partial, template);
