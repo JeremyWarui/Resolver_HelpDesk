@@ -33,7 +33,7 @@ const env = {
   CSRF_TRUSTED_ORIGINS: origins,
   EMAIL_BACKEND: 'django.core.mail.backends.filebased.EmailBackend',
   EMAIL_FILE_PATH: MAIL_DIR,
-  FRONTEND_URL: `http://localhost:${PORTS.dev}`,
+  FRONTEND_URL: `http://localhost:${PORTS.preview}`,
   // Blank, not absent: `backend/.env` may set it, and the env var wins over the file.
   EMAIL_SEND_ONLY_TO: '',
 };

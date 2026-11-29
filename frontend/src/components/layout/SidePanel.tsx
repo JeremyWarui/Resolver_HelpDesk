@@ -4,6 +4,9 @@ import { cn } from '@/lib/utils';
 /** Controls, and layers opened over the page, that a click may land on without closing the panel. */
 const ACTS = 'a,button,input,select,textarea,label,[tabindex],[role="row"],[role="button"],[role="option"],[role="menuitem"],[role="tab"],[role="dialog"],[role="alertdialog"],[data-radix-popper-content-wrapper],[data-sonner-toaster]';
 
+/** A list, menu or dialog open over the page. */
+const OVER = '[role="listbox"],[role="menu"],[data-radix-popper-content-wrapper],[role="alertdialog"],[role="dialog"][data-state="open"]';
+
 /** Whether a click landed on something that acts: a control, or anything that shows the pointing hand. */
 const acts = (target: Element) => !!target.closest(ACTS) || getComputedStyle(target).cursor === 'pointer';
 
@@ -41,14 +44,26 @@ export function SidePanel({ labelledBy, width, onClose, closeOnOutsideClick = fa
 
   useEffect(() => {
     if (!closeOnOutsideClick) return;
+    // A click is judged by where its press began: a press on a select inside the panel opens a
+    // list over it, and the click then lands on the page itself. A press made while a list,
+    // menu or dialog is open over the page only closes that.
+    let fromOutside = false;
+    const onPress = (e: PointerEvent) => {
+      const target = e.target as Element | null;
+      fromOutside = !!target && !panel.current?.contains(target) && !acts(target) && !document.querySelector(OVER);
+    };
     const onClick = (e: MouseEvent) => {
       const target = e.target as Element | null;
-      if (!target?.isConnected || panel.current?.contains(target)) return;
-      if (acts(target) || window.getSelection()?.toString()) return;
-      onClose();
+      const close = fromOutside && !!target?.isConnected && !panel.current?.contains(target) && !acts(target) && !window.getSelection()?.toString();
+      fromOutside = false;
+      if (close) onClose();
     };
+    document.addEventListener('pointerdown', onPress, true);
     document.addEventListener('click', onClick);
-    return () => document.removeEventListener('click', onClick);
+    return () => {
+      document.removeEventListener('pointerdown', onPress, true);
+      document.removeEventListener('click', onClick);
+    };
   }, [closeOnOutsideClick, onClose]);
 
   return (

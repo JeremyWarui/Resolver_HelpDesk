@@ -62,6 +62,15 @@ for (const [role, menu] of Object.entries(MENU)) {
   });
 }
 
+test('a page keeps its own buttons on a phone, where the top bar carries its title', async ({ page }) => {
+  await loginAsAdmin(page);
+  await page.goto('/dashboard/users');
+  const add = page.getByRole('button', { name: 'Add user' });
+  await expect(add).toBeInViewport();
+  await add.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+
 test('a requester raises a ticket on a phone, and the wizard fits the screen', async ({ page }) => {
   await login(page, USERS.requester);
   await raiseTicket(page, {

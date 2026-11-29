@@ -1,34 +1,16 @@
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { test, expect } from '@playwright/test';
 import { USERS, API, authHeaders } from './helpers';
 import { PORTS } from './ports.mjs';
 
 // The production build is an installable app: Chrome reports no installability
 // errors, the service worker takes control, and the installed app starts at `/`.
-// Runs against `vite preview`, which serves the built bundle. Only this spec
-// needs the build, so it builds and serves it itself.
+// Runs on the bundle every functional spec runs on (playwright.config.ts), with
+// the service worker those specs block.
 
 const PREVIEW = `http://localhost:${PORTS.preview}`;
-let preview: ChildProcess | undefined;
 
-test.beforeAll(async () => {
-  test.setTimeout(240_000);
-  const built = spawnSync('npm run build', { shell: true, stdio: 'inherit' });
-  expect(built.status, 'the production build must succeed').toBe(0);
-  preview = spawn(`npm run preview -- --port ${PORTS.preview} --strictPort`, {
-    shell: true,
-    stdio: 'inherit',
-    env: { ...process.env, PREVIEW_API: `http://localhost:${PORTS.api}`, PREVIEW_ORIGIN: PREVIEW },
-  });
-  await expect.poll(() => fetch(PREVIEW).then((r) => r.ok, () => false), { timeout: 60_000 }).toBe(true);
-});
+test.use({ serviceWorkers: 'allow' });
 
-test.afterAll(() => {
-  if (!preview?.pid) return;
-  // The shell's child is the server; on Windows only taskkill takes the tree.
-  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(preview.pid), '/T', '/F']);
-  else preview.kill();
-});
 test('the built app is installable', async ({ page }) => {
   await page.goto(`${PREVIEW}/login`);
   await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {

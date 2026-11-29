@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { loginAsAdmin } from './helpers';
+import { loginAsAdmin, settled } from './helpers';
 
 // SLA Rules: a row per priority, its four times edited in minutes in the
 // side form. Self-cleaning: every value changed here is put back.
@@ -11,6 +11,8 @@ test('a priority target is edited in the side form, and put back', async ({ page
   await page.goto('/dashboard/sla-rules');
   await expect(page.getByRole('table', { name: 'Priorities' }).locator('[role="row"]').filter({ has: page.getByRole('cell') })).toHaveCount(4, { timeout: 20_000 });
 
+  // The row's figures load after its targets; read it once both are in.
+  await settled(page);
   const low = row(page, 'Low');
   const before = (await low.textContent())!.trim();
   await low.click();

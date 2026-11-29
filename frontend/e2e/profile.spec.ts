@@ -12,7 +12,7 @@ test('the profile opens inside the shell, and My Requests leaves it for the work
   await expect(page.locator('header h1')).toHaveText('My Profile');
   await expect(page.getByRole('navigation', { name: 'Sections' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'System Administrator' })).toBeVisible();
-  await expect(page.getByText(USERS.admin).first()).toBeVisible();
+  await expect(page.getByLabel('Email')).toHaveValue(USERS.admin);
 
   await page.getByRole('link', { name: 'My Requests' }).click();
   await expect(page).toHaveURL(/\/dashboard\/my-requests$/);
@@ -25,6 +25,6 @@ test('a requester\'s profile names their campus', async ({ page }) => {
 
   await expect(page.locator('header h1')).toHaveText('My Profile');
   await expect(page.getByRole('heading', { name: 'Caroline Wafula' })).toBeVisible();
-  await expect(page.getByText('Based at')).toBeVisible();
-  await expect(page.getByText('Nairobi', { exact: true })).toBeVisible();
+  await expect(page.getByText('Requester · Nairobi campus')).toBeVisible();
+  await expect(page.getByLabel('Campus')).toHaveValue('Nairobi');
 });

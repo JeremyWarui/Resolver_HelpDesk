@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import {
-  API, CARPENTRY, PLUMBING, USERS, assignJob, assignTicked, authHeaders, jobRows, login, openSearched, raiseCard, uniqueSuffix,
+  API, CARPENTRY, PLUMBING, USERS, assignJob, assignTicked, authHeaders, jobRows, login, openSearched, raiseCard, settled, uniqueSuffix,
 } from './helpers';
 
 // The bulk bar is the one place to act on many jobs: tick a job card's header
@@ -100,6 +100,8 @@ test('the chips narrow the list and count what each would show', async ({ page }
   }
   // Every row is open, and no more rows than the chip counted.
   await expect(jobRows(page).first()).toBeVisible({ timeout: 20_000 });
+  // The narrowed page replaces the full one; count once it has landed.
+  await settled(page);
   const shown = await jobRows(page).count();
   expect(shown).toBeLessThanOrEqual(Math.min(count, 20));
   for (const row of await jobRows(page).all()) await expect(row).toContainText(/Open|Overdue/);
