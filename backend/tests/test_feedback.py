@@ -244,14 +244,29 @@ def test_ratings_by_section_average_each_trade_at_each_campus(
 
     assert [c["name"] for c in data["campuses"]] == ["Mombasa", "Nairobi"]
     rows = {r["trade"]["name"]: r for r in data["rows"]}
-    assert rows["Electrical"]["cells"] == [2.0, 4.5]
-    assert rows["Electrical"]["average"] == round(11 / 3, 2)
-    assert rows["Plumbing"]["cells"] == [None, 5.0]
+    assert rows["Electrical"]["cells"] == [{"average": 2.0, "count": 1}, {"average": 4.5, "count": 2}]
+    assert (rows["Electrical"]["average"], rows["Electrical"]["count"]) == (round(11 / 3, 2), 3)
+    assert rows["Plumbing"]["cells"] == [None, {"average": 5.0, "count": 1}]
     assert (data["count"], data["average"]) == (4, 4.0)
-    assert data["best"] == {"trade": "Plumbing", "average": 5.0}
-    assert data["worst"] == {"trade": "Electrical", "campus": "Mombasa", "average": 2.0, "count": 1}
+    # Too few ratings to name a best section or one that needs attention.
+    assert (data["best"], data["worst"], data["enough"]) == (None, None, 5)
     assert data["waiting"] == {"count": 1, "campuses": 1}
     assert data["low_technicians"] == []
+
+
+def test_best_and_needs_attention_rest_on_enough_ratings(
+    api, manager, requester, msa_requester, nrb, msa, electrical, plumbing, priorities
+):
+    for stars in (4, 4, 4, 4, 3):
+        _rated(requester, nrb, electrical, stars)
+    _rated(msa_requester, msa, electrical, 1)  # one rating: lowest, but not enough to name
+    _rated(requester, nrb, plumbing, 5)  # one rating: highest, but not enough to name
+    api.force_authenticate(manager)
+
+    data = api.get(reverse(SECTIONS), {"days": 30}).json()
+
+    assert data["best"] == {"trade": "Electrical", "average": round(20 / 6, 2)}
+    assert data["worst"] == {"trade": "Electrical", "campus": "Nairobi", "average": 3.8, "count": 5}
 
 
 def test_a_technician_under_the_line_is_named(api, manager, requester, nrb, electrical, nrb_electrician, priorities):

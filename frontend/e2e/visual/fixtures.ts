@@ -544,10 +544,18 @@ const R2_SECTIONS = {
   waiting: { count: 61, campuses: 5 },
   campuses: ['Nairobi', 'Embu', 'Mombasa', 'Matuga', 'Baringo'].map((name, i) => ({ id: i + 1, name })),
   rows: ([
-    [PLUMBING, [4.7, 4.4, 4.1, 4.5, 4.3], 4.4], [TRADES[1], [4.5, 4.6, 3.8, 4.2, 4.4], 4.3], [TRADES[2], [4.2, 4.0, 4.3, 3.9, 4.1], 4.1],
-    [TRADES[3], [3.9, 4.2, 3.6, 4.0, null], 3.9], [TRADES[4], [4.1, 4.3, 4.0, 4.4, 4.2], 4.2],
-  ] as const).map(([trade, cells, average]) => ({ trade, cells, average })),
+    [PLUMBING, [[4.7, 96], [4.4, 41], [4.1, 38], [4.5, 22], [4.3, 19]]], [TRADES[1], [[4.5, 88], [4.6, 37], [3.8, 30], [4.2, 17], [4.4, 15]]],
+    [TRADES[2], [[4.2, 64], [4.0, 26], [4.3, 21], [3.9, 12], [4.1, 9]]],
+    [TRADES[3], [[3.9, 41], [4.2, 14], [3.6, 18], [2.0, 1], null]], [TRADES[4], [[4.1, 52], [4.3, 22], [4.0, 19], [4.4, 11], [4.2, 3]]],
+  ] as const).map(([trade, cells]) => {
+    // The row's average weights each campus by how many rated, as the server's does.
+    const rated = cells.map((c) => (c ? { average: c[0], count: c[1] } : null)).filter((c) => c);
+    const count = rated.reduce((n, c) => n + c!.count, 0);
+    const average = Math.round((rated.reduce((n, c) => n + c!.average * c!.count, 0) / count) * 100) / 100;
+    return { trade, cells: cells.map((c) => (c ? { average: c[0], count: c[1] } : null)), average, count };
+  }),
   below: 3.8,
+  enough: 5,
   low_technicians: [
     { id: 53, full_name: 'Peter Wekesa', trade: 'Masonry', campus: 'Mombasa', average: 3.4, count: 15, low: 4 },
     { id: 50, full_name: 'Samuel Njoroge', trade: 'Electrical', campus: 'Mombasa', average: 3.7, count: 22, low: 3 },

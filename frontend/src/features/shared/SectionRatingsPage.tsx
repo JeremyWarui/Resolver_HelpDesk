@@ -79,9 +79,10 @@ export default function SectionRatingsPage() {
             {data.rows.map((r) => (
               <div key={r.trade.id} role="row" style={grid} className="grid items-center gap-2 px-4 py-1">
                 <span role="rowheader"><TradeBadge code={r.trade.code} name={r.trade.name} /></span>
-                {r.cells.map((v, i) => (
-                  <span key={data.campuses[i].id} role="cell" className={cn('flex h-10 items-center justify-center rounded-lg text-sm font-bold tabular-nums', v == null ? 'text-xs font-normal text-text-muted' : band(v).cell)}>
-                    {v == null ? 'No jobs' : v.toFixed(1)}
+                {r.cells.map((c, i) => (
+                  <span key={data.campuses[i].id} role="cell" className={cn('flex h-10 items-center justify-center gap-1.5 rounded-lg text-sm font-bold tabular-nums',
+                    c == null ? 'text-xs font-normal text-text-muted' : c.count < data.enough ? 'bg-row-group text-text-muted' : band(c.average).cell)}>
+                    {c == null ? 'No jobs' : <>{c.average.toFixed(1)}<span className="text-xs font-normal opacity-75">· {c.count}</span></>}
                   </span>
                 ))}
                 <span role="cell" className="flex justify-center">{r.average == null ? '—' : <Average value={r.average} />}</span>
@@ -89,8 +90,9 @@ export default function SectionRatingsPage() {
             ))}
             <div className="flex flex-wrap items-center gap-3.5 px-4 pt-3 pb-3.5 text-xs text-text-muted">
               {BANDS.map((b) => <span key={b.label} className="inline-flex items-center gap-1.5"><span className={cn('size-3 rounded-[3px]', b.cell.split(' ')[0])} aria-hidden />{b.label}</span>)}
+              <span className="inline-flex items-center gap-1.5"><span className="size-3 rounded-[3px] bg-row-group" aria-hidden />fewer than {data.enough} ratings</span>
               <span className="flex-1" />
-              Average stars from requesters · each job on a job card is rated on its own
+              Average stars and how many rated · each job on a job card is rated on its own
             </div>
           </div>
         )}

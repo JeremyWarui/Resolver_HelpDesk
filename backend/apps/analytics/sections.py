@@ -16,6 +16,9 @@ from . import metrics
 
 # A technician averaging under this is listed by name.
 BELOW = 3.8
+# A section's average is coloured, and can be named best or needing attention,
+# only once it rests on this many ratings.
+ENOUGH = 5
 
 
 def period_label(window) -> str:
@@ -58,15 +61,18 @@ def build(qs, window) -> dict:
         here = [cells.get((trade.pk, c.pk)) for c in campuses]
         rows.append({
             "trade": {"id": trade.pk, "name": trade.name, "code": trade.code},
-            "cells": [round(cell[0], 2) if cell else None for cell in here],
+            "cells": [{"average": round(cell[0], 2), "count": cell[1]} if cell else None for cell in here],
             "average": _weighted([cell for cell in here if cell]),
+            "count": sum(cell[1] for cell in here if cell),
         })
 
     named = {c.pk: c.name for c in campuses}
     by_name = {t.pk: t.name for t in trades}
-    graded = [r for r in rows if r["average"] is not None]
+    graded = [r for r in rows if r["count"] >= ENOUGH]
     best = max(graded, key=lambda r: r["average"], default=None)
-    worst = min(cells.items(), key=lambda item: item[1][0], default=None)
+    worst = min(
+        ((key, cell) for key, cell in cells.items() if cell[1] >= ENOUGH), key=lambda item: item[1][0], default=None
+    )
 
     technicians = [t for t in metrics.technician_ratings(rated) if t["average"] < BELOW]
     labels = technician_labels([t["id"] for t in technicians])
@@ -92,5 +98,6 @@ def build(qs, window) -> dict:
         "campuses": [{"id": c.pk, "name": c.name} for c in campuses],
         "rows": rows,
         "below": BELOW,
+        "enough": ENOUGH,
         "low_technicians": low,
     }

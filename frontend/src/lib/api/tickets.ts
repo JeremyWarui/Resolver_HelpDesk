@@ -360,15 +360,18 @@ export interface SectionRatings {
   period_label: string;
   average: number | null;
   count: number;
+  /** The highest trade across campuses, of those with `enough` ratings. */
   best: { trade: string; average: number } | null;
-  /** The lowest section at one campus. */
+  /** The lowest section at one campus, of those with `enough` ratings. */
   worst: { trade: string; campus: string; average: number; count: number } | null;
   waiting: { count: number; campuses: number };
   campuses: { id: number; name: string }[];
-  /** A row per trade: its average at each campus, in `campuses` order, null with no rated job there. */
-  rows: { trade: { id: number; name: string; code: string }; cells: (number | null)[]; average: number | null }[];
+  /** A row per trade: its average and count at each campus, in `campuses` order, null with no rated job there. */
+  rows: { trade: { id: number; name: string; code: string }; cells: ({ average: number; count: number } | null)[]; average: number | null; count: number }[];
   /** Technicians averaging under `below`, lowest first. */
   below: number;
+  /** The ratings a section needs before its average is coloured or named. */
+  enough: number;
   low_technicians: LowTechnician[];
 }
 

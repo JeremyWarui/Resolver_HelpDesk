@@ -57,10 +57,23 @@ for (const role of ['manager', 'admin'] as const) test(`the ${role} reads rating
   await expect(page.locator('header h1')).toHaveText('Ratings by section');
 
   // The page opens on the last 30 days, as Reports does.
-  const data = await apiGet<{ average: number | null; count: number; rows: unknown[]; campuses: unknown[] }>(page, '/tickets/feedback/sections/?days=30');
+  type Cell = { average: number; count: number } | null;
+  const data = await apiGet<{
+    average: number | null; count: number; enough: number; campuses: unknown[];
+    rows: { trade: { name: string }; cells: Cell[]; count: number }[];
+    best: { trade: string } | null; worst: { trade: string; count: number } | null;
+  }>(page, '/tickets/feedback/sections/?days=30');
   expect(data.count, 'the seed rates fixes on every campus').toBeGreaterThan(0);
   await expect(card(page, 'Across KSG')).toContainText(`${data.average!.toFixed(1)} ★`);
   const grid = page.getByRole('table', { name: 'Average rating by section and campus' });
   await expect(grid.getByRole('rowheader')).toHaveCount(data.rows.length);
   await expect(grid.getByRole('columnheader')).toHaveCount(data.campuses.length + 2);
+
+  // Each cell says how many rated it, and a named section rests on enough of them.
+  for (const [r, row] of data.rows.entries()) {
+    const cells = grid.getByRole('row').nth(r + 1).getByRole('cell');
+    for (const [i, cell] of row.cells.entries()) await expect(cells.nth(i)).toHaveText(cell ? `${cell.average.toFixed(1)}· ${cell.count}` : 'No jobs');
+  }
+  if (data.worst) expect(data.worst.count).toBeGreaterThanOrEqual(data.enough);
+  if (data.best) expect(data.rows.find((r) => r.trade.name === data.best!.trade)!.count).toBeGreaterThanOrEqual(data.enough);
 });
