@@ -2,8 +2,6 @@
 // A page names its view; `DataTable` reads the rest from here.
 
 import type { ColumnDef, RowData } from '@tanstack/react-table';
-import { Play, RefreshCw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Pill } from '@/components/shared/ticket/Pill';
 import { JobStatus } from '@/components/shared/ticket/JobStatus';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
@@ -16,9 +14,6 @@ import type { Ticket, TicketsParams, UserRole } from '@/types';
 
 /** What a row's buttons do, handed to the table by the page that owns them. */
 export interface TicketActions {
-  /** Rates a resolved job, which closes it. */
-  onResume?: (ticket: Ticket) => void;
-  onChangeReason?: (ticket: Ticket) => void;
   /** Opens the job's panel with an update chosen, from the row's menu. */
   onUpdate?: (ticket: Ticket, action: UpdateAction) => void;
 }
@@ -34,7 +29,7 @@ declare module '@tanstack/react-table' {
 
 export type ColumnId =
   | 'job' | 'issue' | 'trade' | 'where' | 'priority' | 'status' | 'technician' | 'age'
-  | 'raisedBy' | 'reason' | 'heldFor' | 'resume' | 'rate' | 'due' | 'menu' | 'campus';
+  | 'raisedBy' | 'reason' | 'heldFor' | 'rate' | 'due' | 'menu' | 'campus';
 
 const muted = (text: string) => <span className="text-text-muted">{text}</span>;
 
@@ -124,23 +119,6 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
       // The colour deepens with age and always sits beside the number.
       const tone = days >= 30 ? 'text-pill-overdue' : days >= 7 ? 'text-pill-progress' : 'text-text';
       return <span className={`font-medium tabular-nums ${tone}`}>{days === 0 ? 'Today' : days === 1 ? '1 day' : `${days} days`}</span>;
-    },
-  },
-  resume: {
-    id: 'resume', header: () => <span className="sr-only">Actions</span>, track: '160px',
-    cell: ({ row, table }) => {
-      const { onResume, onChangeReason } = table.options.meta?.actions ?? {};
-      return (
-        <span className="flex items-center gap-1.5">
-          <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); onResume?.(row.original); }}>
-            <Play />Resume
-          </Button>
-          <Button variant="ghost" size="sm" title="Still blocked, but for a different reason" aria-label="Change the reason"
-            onClick={(e) => { e.stopPropagation(); onChangeReason?.(row.original); }}>
-            <RefreshCw />
-          </Button>
-        </span>
-      );
     },
   },
   rate: {
@@ -255,7 +233,7 @@ export const VIEWS: Record<TicketView, ViewConfig> = {
   },
   // Everything on hold says the same status, so the reason and how long take its place.
   pending: {
-    columns: ['job', 'issue', 'trade', 'where', 'reason', 'heldFor', 'technician', 'resume'],
+    columns: ['job', 'issue', 'trade', 'where', 'reason', 'heldFor', 'technician'],
     chips: [],
     params: { status: 'pending' },
     tint: (t) => ((Date.now() - new Date(t.paused_at ?? Date.now()).getTime()) / 86_400_000 >= 30 ? 'bg-pill-overdue-bg/40' : undefined),

@@ -1,6 +1,6 @@
 /**
- * Pending Work: what is stopped, why, and for how long. Every row can be
- * resumed or re-coded from here. Rows come from `/tickets/?status=pending`,
+ * Pending Work: what is stopped, why, and for how long; a row opens the job.
+ * Rows come from `/tickets/?status=pending`,
  * scoped by the server; how long a job has been held is worked out from `paused_at`.
  */
 import { useMemo } from 'react';
@@ -9,15 +9,14 @@ import { useTickets } from '@/hooks/tickets/useTickets';
 import { DataTable } from '@/components/shared/data/DataTable';
 import { Panel } from '@/components/shared/data/Panel';
 import { StatCard } from '@/components/shared/data/StatCard';
-import type { UpdateAction } from '@/constants/tickets';
 import type { Ticket } from '@/types';
 
 type PendingWorkRole = 'hod' | 'hos';
 
 interface Props {
   role: PendingWorkRole;
-  /** Opens a job in the side panel, on its Update tab with `action` chosen when given. */
-  onTicketSelect?: (id: number, action?: UpdateAction) => void;
+  /** Opens a job in the side panel. */
+  onTicketSelect?: (id: number) => void;
 }
 
 /** The page is called the same thing for everyone; only what it covers differs. */
@@ -78,10 +77,6 @@ export default function PendingWorkView({ role, onTicketSelect }: Props) {
       <DataTable
         view="pending"
         onOpen={(t) => onTicketSelect?.(t.id)}
-        actions={{
-          onResume: (t) => onTicketSelect?.(t.id, 'resume'),
-          onChangeReason: (t) => onTicketSelect?.(t.id, 'reason'),
-        }}
         empty={{
           title: 'Nothing is on hold',
           body: 'Every job in your scope is either being worked on or finished.',

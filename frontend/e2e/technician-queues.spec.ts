@@ -150,12 +150,11 @@ test('the Update tab opens on Resolve, and Resolve & next goes to the next job o
 
 test('with no other active job there is no Resolve & next, only Resolve', async ({ page, request }) => {
   const [job] = (await startedCard(request, [`Room ${uniqueSuffix()}`])).jobs;
-  // The technician's active list, cut down to this one job whatever else the seed dealt them.
-  await page.route(/\/tickets\/\?.*status=active/, async (route) => {
-    const res = await route.fetch();
-    const body = await res.json();
-    await route.fulfill({ response: res, json: { ...body, count: 1, results: body.results.filter((t: { id: number }) => t.id === job.id) } });
-  });
+  const techAuth = await authHeaders(request, USERS.technician);
+  const { results } = await (await request.get(`${API}/tickets/?search=${encodeURIComponent(job.ticket_no)}`, { headers: techAuth })).json();
+  // The technician's active list is this one job, whatever else the seed dealt them.
+  const alone = { count: 1, next: null, previous: null, results: results.filter((t: { id: number }) => t.id === job.id) };
+  await page.route(/\/tickets\/\?.*status=active/, (route) => route.fulfill({ json: alone }));
   await login(page, USERS.technician);
   await page.goto(`/tech?job=${job.id}`);
   const panel = page.getByRole('dialog');

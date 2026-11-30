@@ -12,8 +12,6 @@ import type { Ticket } from './ticket.types';
  */
 export interface PermissionMap {
   canAssignTicket: boolean;
-  canUpdateTicketStatus: boolean;
-  canCloseTicket: boolean;
   canReopenTicket: boolean;
 }
     // A technician's trades at their campus — who has each, and when it is due

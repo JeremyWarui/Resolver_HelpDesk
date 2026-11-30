@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { login, USERS, apiGet } from './helpers';
+import { login, USERS, API, PLUMBING, apiGet, assignJob, authHeaders, raiseCard, uniqueSuffix } from './helpers';
 
 // The HOS and the HOD share one dashboard and one Reports page, built from the
 // manager's pieces. The server decides the scope: their campus, and open work
@@ -56,3 +56,40 @@ for (const role of ['hos', 'hod'] as const) {
     await expect(page.getByRole('combobox', { name: 'Campus' })).toHaveCount(0);
   });
 }
+
+test('the HOS watches a job someone else holds: no Update tab, but Reassign and the menu', async ({ page, request }) => {
+  const hosAuth = await authHeaders(request, USERS.hos);
+  const techAuth = await authHeaders(request, USERS.technician);
+  const [job] = (await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`])).jobs;
+  const technician = await (await request.get(`${API}/auth/me/`, { headers: techAuth })).json();
+  expect((await assignJob(request, hosAuth, job, technician.id)).ok).toBeTruthy();
+
+  await login(page, USERS.hos);
+  await page.goto(`/hos/tickets?job=${job.id}`);
+  const panel = page.getByRole('dialog');
+  await expect(panel.getByText(job.ticket_no, { exact: true })).toBeVisible();
+  // Starting, holding and resolving are the assignee's.
+  await expect(panel.getByRole('tab')).toHaveText(['Activity', /^Comments/, /^Photos/]);
+  await expect(panel.getByRole('button', { name: 'Start work' })).toHaveCount(0);
+  await expect(panel.getByRole('radiogroup', { name: 'What to do' })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Reassign' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'More actions' })).toBeVisible();
+  await expect(panel.getByText('Technician', { exact: true })).toBeVisible();
+});
+
+test('an HOS who holds a job works it in the technician panel', async ({ page, request }) => {
+  const [job] = (await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`])).jobs;
+  const hosAuth = await authHeaders(request, USERS.hos);
+  const me = await (await request.get(`${API}/auth/me/`, { headers: hosAuth })).json();
+  const detail = await (await request.get(`${API}/tickets/${job.id}/`, { headers: hosAuth })).json();
+  // Assignment only reaches technicians, so the job is served as the HOS's own.
+  const held = { ...detail, status: 'assigned', assigned_to: { id: me.id, full_name: me.full_name } };
+  await page.route(new RegExp(`/tickets/${job.id}/$`), (route) => route.fulfill({ json: held }));
+  await login(page, USERS.hos);
+  await page.goto(`/hos/tickets?job=${job.id}`);
+  const panel = page.getByRole('dialog');
+  await expect(panel.getByRole('tab')).toHaveText(['Update', 'Activity', /^Comments/, /^Photos/]);
+  await expect(panel.getByRole('button', { name: 'Start work' })).toBeVisible();
+  await expect(panel.getByText('Requester', { exact: true })).toBeVisible();
+  await expect(panel.getByRole('button', { name: /^(Re)?assign$/ })).toHaveCount(0);
+});

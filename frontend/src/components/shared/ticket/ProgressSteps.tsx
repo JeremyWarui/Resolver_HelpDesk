@@ -55,7 +55,7 @@ export function ProgressSteps({ ticket, events }: { ticket: Ticket; events: Tick
                 : now && held ? <Pause className="size-2.5" strokeWidth={3} />
                 : now ? <span className="size-1.5 rounded-full bg-tone-green" /> : null}
             </span>
-            <span className={cn('text-xs font-semibold', todo ? 'text-text-quiet' : 'text-text')}>
+            <span className={cn('text-xs leading-[normal] font-semibold', todo ? 'text-text-quiet' : 'text-text')}>
               {now && held ? 'On Hold' : label}
               {done && <span className="sr-only"> (done)</span>}
             </span>

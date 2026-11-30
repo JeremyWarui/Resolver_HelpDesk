@@ -84,15 +84,16 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
 }) {
   const me = useAuthStore((s) => s.user);
   const role = useRole();
-  const { canAssignTicket, canUpdateTicketStatus, canReopenTicket } = usePermissions();
+  const { canAssignTicket, canReopenTicket } = usePermissions();
   const invalidate = useTicketInvalidate();
 
   // Staff who raised a job in their own scope still work it as staff; the server says which.
   const asRequester = ticket.viewer_is_requester ?? ticket.raised_by?.id === me?.id;
-  const viewer: PanelViewer = asRequester ? 'requester' : role === 'technician' ? 'technician' : 'supervisor';
-  const mine = ticket.assigned_to?.id === me?.id;
+  const mine = me != null && ticket.assigned_to?.id === me.id;
+  // Whoever holds the job works it, whatever their role; a supervisor watches and reassigns.
+  const viewer: PanelViewer = asRequester ? 'requester' : mine || role === 'technician' ? 'technician' : 'supervisor';
   const live = HELD_STATUSES.includes(ticket.status);
-  const canMove = live && (viewer === 'technician' ? mine : viewer === 'supervisor' && canUpdateTicketStatus);
+  const canMove = live && viewer === 'technician' && mine;
   // Comments open once someone holds the job and close with it; among technicians only the assignee posts.
   const canComment = viewer !== 'requester' && ticket.assigned_to != null && ticket.status !== 'closed'
     && (viewer !== 'technician' || mine);
@@ -126,7 +127,7 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
 
   return (
     <>
-      <header className="flex flex-col gap-3 px-4.5 pt-4.5 pb-4">
+      <header className="flex flex-col gap-2.5 px-4.5 py-3.5">
         <div className="flex items-center gap-1.5">
           <span className="font-mono text-xs text-text-body">{ticket.ticket_no}</span>
           {at >= 0 && siblings.length > 1 && (
@@ -140,23 +141,25 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
           <Button variant="ghost" size="icon" className="size-8" aria-label="Next job" disabled={!nextSibling} onClick={() => nextSibling && onOpen(nextSibling.id)}><ChevronRight /></Button>
           <Button variant="ghost" size="icon" className="size-8" aria-label="Close" onClick={onClose}><X /></Button>
         </div>
-        <h2 id={titleId} className="mt-1 text-xl leading-natural font-extrabold tracking-[-0.02em]">
-          {ticket.service_item?.name ?? ticket.description}
-        </h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <Pill tone={ticket.status} />
-          <Pill priority={ticket.priority} />
-          <TradeBadge code={ticket.trade?.code} name={ticket.trade?.name} />
-          <Pill level={ticket.current_level} />
+        <div className="flex flex-col gap-2">
+          <h2 id={titleId} className="text-xl leading-natural font-extrabold tracking-[-0.02em]">
+            {ticket.service_item?.name ?? ticket.description}
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <Pill tone={ticket.status} />
+            <Pill priority={ticket.priority} />
+            <TradeBadge code={ticket.trade?.code} name={ticket.trade?.name} />
+            <Pill level={ticket.current_level} />
+          </div>
         </div>
       </header>
 
-      <div className="flex flex-col gap-3 px-4.5 pt-2">
+      <div className="flex flex-col gap-3 px-4.5 pt-1.5">
         <ProgressSteps ticket={ticket} events={events} />
         <TargetLine ticket={ticket} />
       </div>
 
-      <dl className="mx-4.5 mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-divider pt-3.5 pb-2">
+      <dl className="mx-4.5 mt-4 mb-1 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-divider pt-3.5">
         <Fact label="Where" value={where || ticket.requester_campus?.name || '—'} />
         {PANEL[viewer].fact === 'requester' ? (
           <Fact label="Requester" value={<>
@@ -169,7 +172,7 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
       </dl>
 
       <TabBar
-        className="mt-6"
+        className="mt-3.5"
         label="Job"
         panelId="job-panel-tab"
         active={tab}
