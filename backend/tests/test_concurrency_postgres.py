@@ -33,20 +33,22 @@ pytestmark = [
     ),
 ]
 
-def someone_waits_on_a_lock(timeout=10):
-    """Whether another connection is blocked on a lock, polling until `timeout`.
+def someone_waits_on_a_lock(timeout=10, count=1):
+    """Whether `count` other connections are blocked on a lock, polling until `timeout`.
 
     Read from PostgreSQL itself, so a writer that is merely slow to start is
-    never mistaken for one waiting on the row.
+    never mistaken for one waiting on the row. The statistics are re-read on
+    each poll, since a transaction otherwise keeps its first view of them.
     """
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_stat_clear_snapshot()")
             cursor.execute(
                 "SELECT count(*) FROM pg_stat_activity"
                 " WHERE wait_event_type = 'Lock' AND datname = current_database()"
             )
-            if cursor.fetchone()[0]:
+            if cursor.fetchone()[0] >= count:
                 return True
         time.sleep(0.05)
     return False
@@ -135,7 +137,7 @@ def test_a_status_change_waits_for_an_escalation_and_keeps_its_level(
     escalation.join(10)
     change.join(10)
 
-    assert result["value"].json()["jobs"][0]["ok"] is True, result
+    assert result["value"].status_code == 200, result["value"].json()
     stored = Ticket.objects.get(pk=nrb_electrical_ticket.pk)
     assert stored.status == "in_progress"
     assert stored.current_level == "hos"
@@ -363,3 +365,65 @@ def test_two_additions_to_one_card_at_once_take_different_numbers(
 
     numbers = {first["value"]["jobs"][0]["ticket_no"], second["value"]["jobs"][0]["ticket_no"]}
     assert numbers == {f"{card_no}/2", f"{card_no}/3"}
+
+
+def test_a_job_added_while_its_cards_message_is_being_written_still_lands_in_it(
+    api, requester, nrb_hos, electrical, somewhere, priorities
+):
+    """Two writes to one card's message take turns, so neither drops the other's job."""
+    from apps.notifications.models import Notification
+
+    item = factories.make_service_item(electrical)
+    job = {"service_item": item.pk, "location": somewhere}
+    api.force_authenticate(requester)
+    card_no = api.post(reverse("job-card-create"), {"jobs": [job, job]}, format="json").json()["card_no"]
+    message = Notification.objects.get(user=nrb_hos, job_card__card_no=card_no)
+
+    with transaction.atomic():
+        locked = Notification.objects.select_for_update().get(pk=message.pk)
+        thread, out = in_thread(lambda: client_for(requester).post(
+            reverse("job-card-jobs", args=[card_no]), {"jobs": [job]}, format="json").status_code)
+        assert someone_waits_on_a_lock()
+        # The other writer's job, landing while the addition waits.
+        Notification.objects.filter(pk=locked.pk).update(jobs=locked.jobs + [{**locked.jobs[0], "id": -1}])
+    thread.join(10)
+
+    assert out == {"value": 201}
+    message.refresh_from_db()
+    assert len(message.jobs) == 4 and -1 in [j["id"] for j in message.jobs]
+
+
+def test_a_held_email_waits_for_an_undo_already_under_way(
+    api, nrb_hos, nrb_electrician, nrb_electrical_ticket, monkeypatch
+):
+    """The undo locks the held messages before it reads its deadline; the email
+    that comes due while it waits on a job finds them gone."""
+    from django.core import mail as outbox
+    from django.utils import timezone
+
+    from apps.notifications import mailing
+    from apps.notifications.models import Notification
+
+    monkeypatch.setattr("apps.notifications.mailing.queue", lambda *args, **kwargs: None)
+    token = client_for(nrb_hos).post(
+        reverse("ticket-bulk-assign"),
+        {"jobs": [{"id": nrb_electrical_ticket.pk, "holder": None}], "assigned_to": nrb_electrician.pk}, format="json",
+    ).json()["undo_token"]
+    held = list(Notification.objects.filter(batch=token).values_list("pk", flat=True))
+    assert held
+    Notification.objects.filter(pk__in=held).update(held_until=timezone.now())
+
+    with transaction.atomic():
+        Ticket.objects.select_for_update().get(pk=nrb_electrical_ticket.pk)
+        undo, undone = in_thread(lambda: client_for(nrb_hos).post(
+            reverse("ticket-bulk-undo"), {"token": token}, format="json").status_code)
+        assert someone_waits_on_a_lock()
+        email, emailed = in_thread(lambda: mailing.send_due(held))
+        assert someone_waits_on_a_lock(count=2), "the email waits on the undo's lock"
+    undo.join(10)
+    email.join(10)
+
+    assert undone == {"value": 200}
+    assert "error" not in emailed
+    assert outbox.outbox == []
+    assert not Notification.objects.filter(pk__in=held).exists()

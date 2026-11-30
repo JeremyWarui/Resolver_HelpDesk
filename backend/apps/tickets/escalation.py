@@ -18,6 +18,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from apps.accounts.scope import post_holder
+from apps.notifications import mailing
 from apps.notifications.notify import emit_ticket_escalated
 from apps.tickets.constants import ACTIVE_STATUSES, LEVEL_ORDER, LEVELS, TERMINAL_STATUSES
 from apps.tickets.lifecycle import TransitionError
@@ -198,10 +199,11 @@ def record_run(started_by=None, scheduled=False):
         run.save(update_fields=["error"])
 
     try:
-        for _ in _escalate_candidates(
-            _candidates(), timezone.now(), on_move=lambda level: _tally(run.pk, level), on_error=note
-        ):
-            pass
+        with mailing.together():
+            for _ in _escalate_candidates(
+                _candidates(), timezone.now(), on_move=lambda level: _tally(run.pk, level), on_error=note
+            ):
+                pass
     except Exception as exc:
         note(f"{type(exc).__name__}: {exc}")
         raise

@@ -15,6 +15,15 @@ from rest_framework.test import APIClient
 from tests import factories
 
 
+@pytest.fixture(autouse=True)
+def _send_inline(monkeypatch, request):
+    # Email goes out on another thread; most tests read the outbox straight after.
+    # A held message's email would then wait out its undo window in the test's own thread.
+    if "real_thread" not in request.keywords:
+        monkeypatch.setattr("apps.common.mail.in_background", lambda fn, *args, **kwargs: fn(*args))
+        monkeypatch.setattr("apps.notifications.mailing._wait", lambda seconds: None)
+
+
 @pytest.fixture
 def api():
     return APIClient()

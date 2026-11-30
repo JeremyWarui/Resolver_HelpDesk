@@ -160,20 +160,15 @@ TIME_ZONE = "UTC"
 # page reads it to say when a run is overdue.
 ESCALATION_INTERVAL_MINUTES = int(os.environ.get("ESCALATION_INTERVAL_MINUTES", "15"))
 
-# Mail goes out over SMTP once EMAIL_HOST is set; until then each message is
-# printed to the console, and the admin's dashboard says email is not set up.
+# Mail goes out over SMTP once EMAIL_HOST is set. Without a host, development
+# prints each message; production sends nothing, so a reset link never lands
+# in a server log.
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
-# Without a host, development prints each message; production sends nothing,
-# so a reset link never lands in a server log.
-EMAIL_DELIVERY_BACKEND = os.environ.get("EMAIL_BACKEND") or (
+EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND") or (
     "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST
     else "django.core.mail.backends.console.EmailBackend" if DEBUG
     else "django.core.mail.backends.dummy.EmailBackend"
 )
-# Set to one address and every email goes there instead of to the people it
-# names, so a test system holding real-looking addresses mails nobody else.
-EMAIL_SEND_ONLY_TO = os.environ.get("EMAIL_SEND_ONLY_TO", "")
-EMAIL_BACKEND = "apps.common.mail.SendOnlyToBackend" if EMAIL_SEND_ONLY_TO else EMAIL_DELIVERY_BACKEND
 # Where the file backend writes each message, when EMAIL_BACKEND names it.
 EMAIL_FILE_PATH = os.environ.get("EMAIL_FILE_PATH", str(BASE_DIR / "sent_mail"))
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))

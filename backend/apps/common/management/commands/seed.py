@@ -24,6 +24,7 @@ from apps.accounts.models import TechnicianTrade
 from apps.accounts.posts import assign_role
 from apps.facilities.models import FACILITY_TYPES, Facility, FacilityType
 from apps.notifications.models import Notification
+from apps.notifications import mailing
 from apps.notifications.notify import (
     emit_comment_added,
     emit_ticket_assigned,
@@ -507,7 +508,8 @@ class Command(BaseCommand):
         # Every demo account shares the one password, so it is hashed once.
         password_hash = make_password(password)
 
-        with transaction.atomic():
+        # The demo's history is made up: its messages are written, never emailed.
+        with transaction.atomic(), mailing.muted():
             self._seed_facility_types()
             priorities = self._seed_priorities()
 

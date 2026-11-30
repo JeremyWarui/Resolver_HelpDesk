@@ -79,6 +79,7 @@ from apps.analytics import metrics, sections
 from apps.analytics.overview import EVERY_CAMPUS_ROLES
 from apps.common.pagination import AppendOnlyFeedPagination
 from apps.common.roles import IsAdminGroup, TICKET_SUPERVISOR_ROLES, resolve_role
+from apps.notifications import mailing
 from apps.notifications.notify import emit_ticket_created, emit_comment_added
 from apps.accounts.identity import display_name
 
@@ -491,8 +492,9 @@ class TicketListView(generics.ListAPIView):
 
 def _announce_jobs(card, tickets):
     """Tell the supervisors of each new job, and answer with the card and its new jobs' numbers."""
-    for ticket in tickets:
-        emit_ticket_created(ticket)
+    with mailing.together():
+        for ticket in tickets:
+            emit_ticket_created(ticket)
     return Response(
         {
             "id": card.id,

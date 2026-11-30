@@ -56,6 +56,12 @@ class Notification(models.Model):
     # until this passes; undoing the action deletes every row in its batch.
     held_until = models.DateTimeField(null=True, blank=True)
     batch = models.UUIDField(null=True, blank=True, db_index=True)
+    # When its email copy was claimed for sending, and whether it is done with:
+    # sent, or never to be. A claim left undone past `mailing.CLAIM_FOR` is
+    # taken again. A job joining a card's message clears both, so the reader is
+    # emailed the card as it stands.
+    emailed_at = models.DateTimeField(null=True, blank=True)
+    emailed = models.BooleanField(default=False, db_default=False)
     read = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -65,6 +71,8 @@ class Notification(models.Model):
             models.Index(fields=["user", "read"]),
             # The feed: one person's rows, newest first.
             models.Index(fields=["user", "-created_at", "-id"]),
+            # What `mailing.send_unsent` looks for.
+            models.Index(fields=["emailed", "created_at"]),
         ]
 
     def __str__(self):

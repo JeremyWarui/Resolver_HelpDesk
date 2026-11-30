@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ subject }}</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#18181b;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;">
+  <tr><td align="center" style="padding:24px 12px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e7e7e9;border-radius:8px;">
+      <tr><td style="padding:20px 28px;border-bottom:1px solid #e7e7e9;">
+        <div style="font-size:15px;font-weight:bold;color:#18181b;">Resolver</div>
+        <div style="font-size:12px;color:#71717b;">Kenya School of Government · Maintenance Helpdesk</div>
+      </td></tr>
+      <tr><td style="padding:24px 28px;font-size:14px;line-height:21px;color:#3f3f46;">
+        <p style="margin:0 0 16px;">Hello {{ name }},</p>
+        {% block content %}{% endblock %}
+        {% if button_url %}
+        <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 8px;"><tr>
+          <td style="background:#2b7fff;border-radius:6px;">
+            <a href="{{ button_url }}" style="display:inline-block;padding:10px 18px;font-size:14px;font-weight:bold;color:#ffffff;text-decoration:none;">{{ button_label }}</a>
+          </td>
+        </tr></table>
+        <p style="margin:8px 0 0;font-size:12px;color:#71717b;">Or open this link: <a href="{{ button_url }}" style="color:#2b7fff;word-break:break-all;">{{ button_url }}</a></p>
+        {% endif %}
+      </td></tr>
+      <tr><td style="padding:16px 28px;border-top:1px solid #e7e7e9;font-size:12px;line-height:18px;color:#71717b;">
+        {% block footer %}This email was sent by Resolver, the Maintenance helpdesk of the Kenya School of Government.{% endblock %}
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
+</body>
+</html>

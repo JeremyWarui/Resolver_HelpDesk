@@ -8,6 +8,7 @@ so a card's jobs arrive as one message, not one each.
 
 Every emitter is wrapped in `@_never_fails`: these rows are the courtesy, the
 ticket is the work. The frontend polls `/notifications/`; nothing is pushed.
+Each message written is also handed to `mailing`, which emails it.
 """
 
 import contextvars
@@ -20,6 +21,7 @@ from django.utils import timezone
 
 from apps.accounts.identity import display_name
 from apps.accounts.scope import post_holder
+from apps.notifications import mailing
 from apps.notifications.models import Notification
 from apps.tickets.constants import CANCELLED, REQUESTER_COMMENT_STATUSES
 
@@ -94,6 +96,11 @@ def held(batch, until):
         _HOLD.reset(token)
 
 
+def lock_held(batch) -> None:
+    """Lock an action's held messages, so their email waits until an undo in this transaction decides."""
+    list(Notification.objects.select_for_update().filter(batch=batch).values_list("pk", flat=True))
+
+
 def discard_held(batch) -> None:
     """Delete the messages an undone action held back; nobody has seen them."""
     Notification.objects.filter(batch=batch).delete()
@@ -132,24 +139,26 @@ def _card_text(event_type, to_status, jobs, card, to_requester) -> tuple[str, st
     return f"Work started on {n} jobs", f"{by} · {no}"
 
 
-def _merge_into(uid, event_type, to_status, ticket, actor, note) -> bool:
-    """Add this job to the reader's unread message for its card and update, if there is one."""
+def _merge_into(uid, event_type, to_status, ticket, actor, note):
+    """Add this job to the reader's unread message for its card and update, if there is one, and return its id."""
     card = ticket.job_card
     hold = _HOLD.get()
     open_rows = Notification.objects.filter(
         user_id=uid, read=False, job_card=card, event_type=event_type, to_status=to_status
     )
     open_rows = open_rows.filter(batch=hold[0]) if hold else open_rows.filter(batch__isnull=True)
-    existing = open_rows.order_by("-created_at", "-pk").first()
-    if existing is None:
-        return False
-    jobs = [j for j in existing.jobs if j["id"] != ticket.pk] + [_job_line(ticket, actor, note)]
-    title, body = _card_text(event_type, to_status, jobs, card, uid == card.raised_by_id)
-    Notification.objects.filter(pk=existing.pk).update(
-        jobs=jobs, title=_clip(title, 128), body=_clip(body, 256), note="",
-        actor=actor, created_at=timezone.now(),
-    )
-    return True
+    # Locked, so two jobs on one card moving at once both land in the message.
+    with transaction.atomic():
+        existing = open_rows.select_for_update().order_by("-created_at", "-pk").first()
+        if existing is None:
+            return None
+        jobs = [j for j in existing.jobs if j["id"] != ticket.pk] + [_job_line(ticket, actor, note)]
+        title, body = _card_text(event_type, to_status, jobs, card, uid == card.raised_by_id)
+        Notification.objects.filter(pk=existing.pk).update(
+            jobs=jobs, title=_clip(title, 128), body=_clip(body, 256), note="",
+            actor=actor, created_at=timezone.now(), emailed_at=None, emailed=False,
+        )
+    return existing.pk
 
 
 def _notify_users(
@@ -173,10 +182,13 @@ def _notify_users(
     recipients = {uid for uid in user_ids if uid and uid != actor_id}
     card = ticket.job_card if ticket is not None and ticket.job_card_id else None
     hold = _HOLD.get()
+    written = []
     for uid in recipients:
-        if card and merge and _merge_into(uid, event_type, to_status, ticket, actor, note):
+        merged = card and merge and _merge_into(uid, event_type, to_status, ticket, actor, note)
+        if merged:
+            written.append(merged)
             continue
-        Notification.objects.create(
+        row = Notification.objects.create(
             user_id=uid,
             event_type=event_type,
             title=_clip(title, 128),
@@ -190,6 +202,8 @@ def _notify_users(
             batch=hold[0] if hold else None,
             held_until=hold[1] if hold else None,
         )
+        written.append(row.pk)
+    mailing.queue(written, until=hold[1] if hold else None, card=card is not None)
 
 
 @_never_fails

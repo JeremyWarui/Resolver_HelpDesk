@@ -1,0 +1,5 @@
+{% extends "email/base.html" %}
+{% block content %}
+<p style="margin:0 0 12px;">An account has been made for you on Resolver, where you report anything at {{ campus }} that needs fixing and follow it until it is done. You sign in with this address, {{ email }}.</p>
+<p style="margin:0 0 12px;">Choose your password to start. The link works for {{ minutes }} minutes; after that, open <a href="{{ setup_url }}" style="color:#2b7fff;">Set up your password</a> on the sign-in page for a new one.</p>
+{% endblock %}

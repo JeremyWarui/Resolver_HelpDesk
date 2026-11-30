@@ -27,13 +27,6 @@ def _fresh_throttles():
     cache.clear()
 
 
-@pytest.fixture(autouse=True)
-def _send_inline(monkeypatch, request):
-    # Sending happens on another thread; most tests read the outbox straight after.
-    if "real_thread" not in request.keywords:
-        monkeypatch.setattr("apps.accounts.password_reset.in_background", lambda fn, *args: fn(*args))
-
-
 def _ask(api, email):
     return api.post(REQUEST, {"email": email}, format="json")
 
@@ -104,7 +97,7 @@ def test_a_failed_send_still_gets_the_same_answer(api, requester, monkeypatch):
     def broken(*args, **kwargs):
         raise ConnectionRefusedError("no mail server")
 
-    monkeypatch.setattr("apps.accounts.password_reset.get_connection", broken)
+    monkeypatch.setattr("apps.common.mail.get_connection", broken)
 
     response = _ask(api, requester.email)
 
@@ -205,48 +198,6 @@ def test_guessing_at_links_is_limited(api, requester):
     assert answers[20] == 429
 
 
-# ─── A test system mails one address only ───────────────────────────────────
-
-
-@override_settings(
-    EMAIL_BACKEND="apps.common.mail.SendOnlyToBackend",
-    EMAIL_DELIVERY_BACKEND="django.core.mail.backends.locmem.EmailBackend",
-    EMAIL_SEND_ONLY_TO="owner@example.test",
-)
-def test_with_send_only_to_set_the_email_goes_there_and_not_to_the_account(api, requester):
-    _ask(api, requester.email)
-
-    assert [m.to for m in mail.outbox] == [["owner@example.test"]]
-    assert mail.outbox[0].cc == [] and mail.outbox[0].bcc == []
-    assert f"meant for {requester.email}" in mail.outbox[0].body
-    assert "/reset-password?uid=" in mail.outbox[0].body
-
-
-@override_settings(
-    EMAIL_BACKEND="apps.common.mail.SendOnlyToBackend",
-    EMAIL_DELIVERY_BACKEND="django.core.mail.backends.locmem.EmailBackend",
-    EMAIL_SEND_ONLY_TO="owner@example.test",
-)
-def test_send_only_to_leaves_no_other_address_on_the_message():
-    from django.core.mail import EmailMultiAlternatives
-
-    original = EmailMultiAlternatives(
-        "Hi", "Body", to=["a@example.test"], cc=["b@example.test"], bcc=["c@example.test"],
-        reply_to=["d@example.test"], headers={"To": "e@example.test", "Cc": "f@example.test"},
-    )
-    original.attach_alternative("<p>Body</p>", "text/html")
-
-    original.send()
-
-    sent = mail.outbox[0]
-    assert sent.recipients() == ["owner@example.test"]
-    headers = {k: v for k, v in sent.message().items()}
-    assert headers["To"] == "owner@example.test"
-    assert not {"Cc", "Bcc", "Reply-To"} & set(headers)
-    assert sent.alternatives
-    assert original.to == ["a@example.test"], "the caller's message is left as it was"
-
-
 # ─── Odd input, the rate limits, and old sessions ───────────────────────────
 
 
@@ -337,12 +288,14 @@ def test_the_email_is_sent_after_the_answer_not_before_it(api, requester, monkey
 
     sent = threading.Event()
 
-    class Slow:
+    from django.core.mail.backends.base import BaseEmailBackend
+
+    class Slow(BaseEmailBackend):
         def send_messages(self, messages):
             time.sleep(0.5)
             sent.set()
 
-    monkeypatch.setattr("apps.accounts.password_reset.get_connection", lambda: Slow())
+    monkeypatch.setattr("apps.common.mail.get_connection", lambda: Slow())
 
     started = time.monotonic()
     response = _ask(api, requester.email)

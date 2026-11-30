@@ -1,0 +1,636 @@
+"""Email: who gets one, when, and what it says.
+
+Emails go out after the transaction commits, so every test here runs the
+commit callbacks (`django_capture_on_commit_callbacks`). A held message's
+email does not wait out its window here (conftest); the tests move the clock.
+"""
+
+import io
+import re
+from datetime import timedelta
+
+import pytest
+from django.core import mail
+from django.urls import reverse
+from django.utils import timezone
+
+from apps.notifications import mailing
+from apps.notifications.models import Notification
+from apps.notifications.notify import emit_ticket_created
+from apps.tickets.models import Ticket
+from tests import factories
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def commits(django_capture_on_commit_callbacks):
+    """Run what waits on a commit, as production does once the request's transaction ends."""
+    def run(fn, *args, **kwargs):
+        with django_capture_on_commit_callbacks(execute=True):
+            return fn(*args, **kwargs)
+    return run
+
+
+def _to(user):
+    return [m for m in mail.outbox if m.to == [user.email]]
+
+
+def _html(message):
+    return message.alternatives[0][0]
+
+
+def _move(api, actor, ticket, status, **extra):
+    api.force_authenticate(actor)
+    response = api.post(reverse("ticket-status", args=[ticket.pk]), {"status": status, **extra}, format="json")
+    assert response.status_code == 200, response.json()
+
+
+def _assign(api, hos, ticket, technician, note=""):
+    response = factories.assign(api, hos, ticket, technician, note=note)
+    assert response.json()["jobs"][0]["ok"] is True, response.json()
+
+
+# ─── Accounts ───────────────────────────────────────────────────────────────
+
+
+def test_a_new_account_is_emailed_a_link_that_sets_its_first_password(api, admin_user, nrb, commits):
+    api.force_authenticate(admin_user)
+    response = commits(api.post, reverse("user-list"),
+                       {"email": "brian.ochieng@ksg.ac.ke", "password": "admin-typed-1234", "campus_id": nrb.pk},
+                       format="json")
+    assert response.status_code == 201, response.json()
+
+    [welcome] = mail.outbox
+    assert welcome.to == ["brian.ochieng@ksg.ac.ke"]
+    assert welcome.subject == "Your Resolver account is ready"
+    assert "Hello Brian," in welcome.body and nrb.name in welcome.body
+    assert "/forgot-password?first=1" in welcome.body
+    uid, token = re.search(r"/reset-password\?uid=([\w-]+)&token=([\w-]+)", welcome.body).groups()
+
+    api.force_authenticate(None)
+    chosen = api.post(reverse("auth-password-reset-confirm"),
+                      {"uid": uid, "token": token, "password": "brians-own-pass-77"}, format="json")
+    assert chosen.status_code == 200, chosen.json()
+
+
+def test_a_refused_account_is_emailed_nothing(api, admin_user, nrb, requester, commits):
+    api.force_authenticate(admin_user)
+    response = commits(api.post, reverse("user-list"),
+                       {"email": requester.email, "password": "admin-typed-1234", "campus_id": nrb.pk}, format="json")
+
+    assert response.status_code == 400
+    assert mail.outbox == []
+
+
+def test_changing_a_password_tells_its_owner(api, requester, commits):
+    requester.set_password("the-current-one-1")
+    requester.save()
+    api.force_authenticate(requester)
+
+    response = commits(api.post, reverse("auth-password-change"),
+                       {"current_password": "the-current-one-1", "new_password": "a-sturdy-new-passphrase-42"},
+                       format="json")
+
+    assert response.status_code == 200
+    [notice] = mail.outbox
+    assert notice.to == [requester.email]
+    assert notice.subject == "Your Resolver password was changed"
+    assert "Kenyan time" in notice.body and "/forgot-password" in notice.body
+
+
+def test_a_wrong_current_password_sends_no_notice(api, requester, commits):
+    api.force_authenticate(requester)
+    response = commits(api.post, reverse("auth-password-change"),
+                       {"current_password": "not-it", "new_password": "a-sturdy-new-passphrase-42"}, format="json")
+
+    assert response.status_code == 400
+    assert mail.outbox == []
+
+
+def test_every_email_carries_an_html_copy_of_the_same_link(api, requester, commits):
+    commits(api.post, reverse("auth-password-reset"), {"email": requester.email}, format="json")
+
+    [message] = mail.outbox
+    link = re.search(r"https?://\S+/reset-password\?uid=[\w-]+&token=[\w-]+", message.body).group()
+    assert link.replace("&", "&amp;") in _html(message)
+
+
+# ─── Notifications ──────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def card_jobs(nrb, plumbing, facility_types):
+    tap = factories.make_service_item(plumbing, "Leaking tap or pipe")
+    hostel = factories.make_facility(nrb, "Mekatilili", facility_types["hostel"])
+    return [{"service_item": tap.pk, "location": {"facility": hostel.pk, "detail": room}, "description": "Drips"}
+            for room in ("Room 12", "Room 14", "Room 16")]
+
+
+def test_a_new_card_is_one_email_to_each_supervisor_listing_every_job(
+    api, requester, nrb_hos, nrb_hod, card_jobs, priorities, commits
+):
+    api.force_authenticate(requester)
+    response = commits(api.post, reverse("job-card-create"), {"jobs": card_jobs}, format="json")
+    assert response.status_code == 201, response.json()
+
+    for supervisor in (nrb_hos, nrb_hod):
+        [email] = _to(supervisor)
+        assert email.subject == f"3 new jobs on {response.json()['card_no']}"
+        for room in ("Room 12", "Room 14", "Room 16"):
+            assert room in email.body
+    assert _to(requester) == [], "nobody is emailed about their own action"
+
+
+def test_the_technician_gets_the_handover_and_the_requester_does_not(
+    api, nrb_hos, nrb_electrician, requester, nrb_electrical_ticket, commits
+):
+    commits(_assign, api, nrb_hos, nrb_electrical_ticket, nrb_electrician, note="Bring a ladder")
+
+    [to_tech] = _to(nrb_electrician)
+    [to_requester] = _to(requester)
+    assert "Bring a ladder" in to_tech.body and "Bring a ladder" in _html(to_tech)
+    assert "Bring a ladder" not in to_requester.body
+
+
+def test_a_hold_emails_the_requester_and_the_hos_its_reason(
+    api, nrb_hos, nrb_electrician, requester, nrb_electrical_ticket, commits
+):
+    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
+    _move(api, nrb_electrician, nrb_electrical_ticket, "in_progress", reason="On site")
+
+    commits(_move, api, nrb_electrician, nrb_electrical_ticket, "pending",
+            pending_reason="material_not_in_store", pending_reason_note="Stores expect it Tuesday")
+
+    for person in (requester, nrb_hos):
+        [email] = _to(person)
+        assert "on hold" in email.subject
+        assert "Stores expect it Tuesday" in email.body
+
+
+def test_work_starting_is_left_to_the_feed(api, nrb_hos, nrb_electrician, requester, nrb_electrical_ticket, commits):
+    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
+
+    commits(_move, api, nrb_electrician, nrb_electrical_ticket, "in_progress", reason="On site")
+
+    assert Notification.objects.filter(user=requester, to_status="in_progress").exists()
+    assert mail.outbox == []
+
+
+def test_a_bulk_assignment_emails_only_once_its_undo_window_has_passed(
+    api, nrb_hos, nrb_electrician, requester, nrb, electrical, priorities, django_capture_on_commit_callbacks
+):
+    jobs = [factories.make_ticket(requester, nrb, electrical) for _ in range(2)]
+    api.force_authenticate(nrb_hos)
+    with django_capture_on_commit_callbacks() as waiting:
+        response = api.post(reverse("ticket-bulk-assign"),
+                            {"jobs": [{"id": t.pk, "holder": None} for t in jobs], "assigned_to": nrb_electrician.pk},
+                            format="json")
+    held = Notification.objects.filter(batch=response.json()["undo_token"])
+
+    mailing.send_due(list(held.values_list("pk", flat=True)))
+    assert mail.outbox == [], "still inside the undo window"
+
+    held.update(held_until=timezone.now() - timedelta(seconds=1))
+    for callback in waiting:
+        callback()
+    assert len(_to(nrb_electrician)) == 2
+    assert held.filter(emailed=False).count() == 0
+
+
+def test_an_undone_bulk_assignment_emails_nobody(
+    api, nrb_hos, nrb_electrician, requester, nrb, electrical, priorities, django_capture_on_commit_callbacks
+):
+    job = factories.make_ticket(requester, nrb, electrical)
+    api.force_authenticate(nrb_hos)
+    with django_capture_on_commit_callbacks() as waiting:
+        token = api.post(reverse("ticket-bulk-assign"),
+                         {"jobs": [{"id": job.pk, "holder": None}], "assigned_to": nrb_electrician.pk},
+                         format="json").json()["undo_token"]
+        assert api.post(reverse("ticket-bulk-undo"), {"token": token}, format="json").status_code == 200
+
+    for callback in waiting:
+        callback()
+    assert mail.outbox == []
+
+
+def test_a_message_is_emailed_once_however_often_it_is_sent(requester, nrb_hos, nrb_electrical_ticket, commits):
+    commits(emit_ticket_created, nrb_electrical_ticket)
+    row = Notification.objects.get(user=nrb_hos)
+
+    mailing.send_due([row.pk])
+    mailing.send_due([row.pk])
+
+    assert len(_to(nrb_hos)) == 1
+
+
+def test_a_job_added_to_a_card_emails_the_card_as_it_now_stands(
+    api, requester, nrb_hos, card_jobs, priorities, commits
+):
+    api.force_authenticate(requester)
+    card_no = commits(api.post, reverse("job-card-create"), {"jobs": card_jobs[:2]}, format="json").json()["card_no"]
+    commits(api.post, reverse("job-card-jobs", args=[card_no]), {"jobs": card_jobs[2:]}, format="json")
+
+    first, second = _to(nrb_hos)
+    assert first.subject.startswith("2 new jobs") and second.subject.startswith("3 new jobs")
+    assert "Room 16" in second.body
+
+
+def test_a_deactivated_account_is_not_emailed(requester, nrb_hos, nrb_electrical_ticket, commits):
+    nrb_hos.is_active = False
+    nrb_hos.save(update_fields=["is_active"])
+    row = Notification.objects.create(user=nrb_hos, event_type="ticket_created", title="t", body="b")
+
+    mailing.send_due([row.pk])
+
+    assert mail.outbox == []
+
+
+def test_a_mail_server_that_fails_never_fails_the_ticket_update(
+    api, nrb_hos, nrb_electrician, requester, nrb_electrical_ticket, commits, monkeypatch
+):
+    def broken(*args, **kwargs):
+        raise ConnectionRefusedError("no mail server")
+
+    monkeypatch.setattr("apps.common.mail.get_connection", broken)
+    monkeypatch.setattr("apps.notifications.mailing.mail.compose", broken)
+
+    commits(_assign, api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
+
+    nrb_electrical_ticket.refresh_from_db()
+    assert nrb_electrical_ticket.assigned_to == nrb_electrician
+
+
+def test_messages_written_while_muted_are_never_emailed(requester, nrb_hos, nrb_electrical_ticket, commits):
+    with mailing.muted():
+        commits(emit_ticket_created, nrb_electrical_ticket)
+
+    assert Notification.objects.filter(user=nrb_hos).exists()
+    assert mail.outbox == []
+
+
+# ─── Failures ───────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def broken_templates(monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("template missing")
+    monkeypatch.setattr("apps.common.mail.render_to_string", broken)
+
+
+def test_a_broken_template_never_fails_a_password_or_account_request(
+    api, admin_user, requester, nrb, commits, broken_templates
+):
+    requester.set_password("the-current-one-1")
+    requester.save()
+
+    reset = commits(api.post, reverse("auth-password-reset"), {"email": requester.email}, format="json")
+    api.force_authenticate(requester)
+    changed = commits(api.post, reverse("auth-password-change"),
+                      {"current_password": "the-current-one-1", "new_password": "a-sturdy-new-passphrase-42"},
+                      format="json")
+    api.force_authenticate(admin_user)
+    created = commits(api.post, reverse("user-list"),
+                      {"email": "brian.ochieng@ksg.ac.ke", "password": "admin-typed-1234", "campus_id": nrb.pk},
+                      format="json")
+
+    assert (reset.status_code, changed.status_code, created.status_code) == (200, 200, 201)
+    assert mail.outbox == []
+
+
+def test_one_email_that_cannot_be_sent_stops_no_other(requester, nrb_hos, nrb_hod, nrb_electrical_ticket, commits,
+                                                       monkeypatch):
+    from django.core.mail.backends.locmem import EmailBackend
+
+    sent = EmailBackend.send_messages
+
+    def refuses_the_hos(self, messages):
+        if messages[0].to == [nrb_hos.email]:
+            raise ConnectionResetError("dropped")
+        return sent(self, messages)
+
+    monkeypatch.setattr(EmailBackend, "send_messages", refuses_the_hos)
+    commits(emit_ticket_created, nrb_electrical_ticket)
+
+    assert [m.to for m in mail.outbox] == [[nrb_hod.email]]
+    assert Notification.objects.get(user=nrb_hos).emailed is False, "left for the retry"
+    assert Notification.objects.get(user=nrb_hod).emailed is True
+
+
+def _send_fails(monkeypatch):
+    def broken(*args, **kwargs):
+        raise ConnectionRefusedError("no mail server")
+    monkeypatch.setattr("apps.common.mail.get_connection", broken)
+
+
+def _claim_lapses(row):
+    Notification.objects.filter(pk=row.pk).update(emailed_at=timezone.now() - mailing.CLAIM_FOR - timedelta(seconds=1))
+
+
+def test_what_a_failed_send_left_is_emailed_by_a_scheduled_check_once_its_claim_lapses(
+    requester, nrb_hos, nrb_electrical_ticket, commits, monkeypatch
+):
+    from django.core.management import call_command
+
+    with monkeypatch.context() as down:
+        _send_fails(down)
+        commits(emit_ticket_created, nrb_electrical_ticket)
+    row = Notification.objects.get(user=nrb_hos)
+
+    mailing.send_unsent()
+    assert mail.outbox == [], "the claim still stands"
+
+    _claim_lapses(row)
+    call_command("process_auto_escalations", "--scheduled", stdout=io.StringIO())
+    call_command("process_auto_escalations", "--scheduled", stdout=io.StringIO())
+
+    assert len(_to(nrb_hos)) == 1
+
+
+def test_a_claim_whose_sender_died_before_sending_is_taken_again(requester, nrb_hos, nrb_electrical_ticket, commits):
+    with mailing.muted():
+        commits(emit_ticket_created, nrb_electrical_ticket)
+    row = Notification.objects.get(user=nrb_hos)
+    Notification.objects.filter(pk=row.pk).update(emailed=False, emailed_at=timezone.now())
+    mailing.send_unsent()
+    assert mail.outbox == []
+
+    _claim_lapses(row)
+    mailing.send_unsent()
+
+    assert len(_to(nrb_hos)) == 1
+
+
+def test_a_failing_escalation_check_still_sends_what_was_left(
+    requester, nrb_hos, nrb_electrical_ticket, commits, monkeypatch
+):
+    from django.core.management import call_command
+
+    with monkeypatch.context() as down:
+        _send_fails(down)
+        commits(emit_ticket_created, nrb_electrical_ticket)
+    _claim_lapses(Notification.objects.get(user=nrb_hos))
+
+    def broken(**kwargs):
+        raise RuntimeError("escalation broke")
+    monkeypatch.setattr("apps.tickets.management.commands.process_auto_escalations.record_run", broken)
+
+    with pytest.raises(RuntimeError):
+        call_command("process_auto_escalations", "--scheduled", stdout=io.StringIO())
+    assert len(_to(nrb_hos)) == 1
+
+
+def test_the_retry_leaves_a_held_message_until_well_past_its_hold(requester, nrb_hos):
+    row = Notification.objects.create(user=nrb_hos, event_type="ticket_assigned", title="t", body="b",
+                                      held_until=timezone.now() - timedelta(seconds=30))
+
+    mailing.send_unsent()
+    assert mail.outbox == []
+
+    Notification.objects.filter(pk=row.pk).update(held_until=timezone.now() - mailing.HELD_MARGIN - timedelta(seconds=1))
+    mailing.send_unsent()
+    assert len(_to(nrb_hos)) == 1
+
+
+def test_the_retry_leaves_out_what_is_a_day_old_and_what_was_muted(
+    requester, nrb_hos, nrb_electrical_ticket, commits
+):
+    stale = Notification.objects.create(user=nrb_hos, event_type="ticket_created", title="t", body="b")
+    Notification.objects.filter(pk=stale.pk).update(created_at=timezone.now() - mailing.RETRY_FOR - timedelta(minutes=1))
+    with mailing.muted():
+        commits(emit_ticket_created, nrb_electrical_ticket)
+
+    mailing.send_unsent()
+
+    assert mail.outbox == []
+
+
+def test_an_escalation_check_sends_its_emails_as_one_batch(
+    requester, nrb, electrical, nrb_hos, priorities, monkeypatch, django_capture_on_commit_callbacks
+):
+    from apps.tickets.escalation import record_run
+
+    for _ in range(3):
+        ticket = factories.make_ticket(requester, nrb, electrical)
+        Ticket.objects.filter(pk=ticket.pk).update(clock_started_at=timezone.now() - timedelta(days=30))
+    batches = []
+    monkeypatch.setattr("apps.common.mail.in_background",
+                        lambda fn, *args, **kwargs: batches.append(args) or fn(*args))
+
+    with django_capture_on_commit_callbacks(execute=True):
+        run = record_run()
+
+    assert run.to_hos == 3
+    assert len(batches) == 1
+    assert len(_to(nrb_hos)) == 3
+
+
+def test_a_card_of_many_jobs_is_emailed_from_one_batch(
+    api, requester, nrb_hos, card_jobs, priorities, commits, monkeypatch
+):
+    batches = []
+    monkeypatch.setattr("apps.common.mail.in_background",
+                        lambda fn, *args, **kwargs: batches.append(args) or fn(*args))
+    api.force_authenticate(requester)
+
+    commits(api.post, reverse("job-card-create"), {"jobs": card_jobs}, format="json")
+
+    assert len(batches) == 1
+
+
+def test_a_dropped_mail_server_connection_is_reopened_for_the_next_message(monkeypatch):
+    from django.core.mail import EmailMessage
+    from django.core.mail.backends.locmem import EmailBackend
+
+    opened = []
+
+    class DropsOnce(EmailBackend):
+        def open(self):
+            opened.append(self)
+            self.dead = False
+
+        def send_messages(self, messages):
+            if self.dead or messages[0].to == ["first@example.test"]:
+                self.dead = True
+                raise ConnectionResetError("server went away")
+            return super().send_messages(messages)
+
+    monkeypatch.setattr("apps.common.mail.get_connection", DropsOnce)
+    from apps.common import mail as sending
+
+    failed = sending.deliver([EmailMessage("a", "b", to=[f"{who}@example.test"]) for who in ("first", "second", "third")],
+                             "test email(s)")
+
+    assert [m.to for m in failed] == [["first@example.test"]]
+    assert [m.to for m in mail.outbox] == [["second@example.test"], ["third@example.test"]]
+    assert len(opened) == 2
+
+
+@pytest.mark.parametrize("refusal", ["no such mailbox", "message too large", "a newline in the subject"])
+def test_an_email_that_can_never_go_is_dropped_not_retried(requester, nrb_hos, nrb_electrical_ticket, commits,
+                                                             monkeypatch, refusal):
+    from smtplib import SMTPDataError, SMTPRecipientsRefused
+
+    from django.core.mail.backends.locmem import EmailBackend
+
+    def refuses(self, messages):
+        if refusal == "no such mailbox":
+            raise SMTPRecipientsRefused({nrb_hos.email: (550, b"no such mailbox")})
+        if refusal == "a newline in the subject":
+            raise ValueError("Header values may not contain linefeed or carriage return characters")
+        raise SMTPDataError(552, b"message too large")
+
+    monkeypatch.setattr(EmailBackend, "send_messages", refuses)
+    commits(emit_ticket_created, nrb_electrical_ticket)
+
+    assert Notification.objects.get(user=nrb_hos).emailed is True
+
+
+def test_an_unreachable_mail_server_is_tried_once_per_batch(monkeypatch):
+    from django.core.mail import EmailMessage
+    from apps.common import mail as sending
+
+    tries = []
+
+    def unreachable(*args, **kwargs):
+        tries.append(1)
+        raise ConnectionRefusedError("no mail server")
+
+    monkeypatch.setattr("apps.common.mail.get_connection", unreachable)
+    failed = sending.deliver([EmailMessage("a", "b", to=[f"p{n}@example.test"]) for n in range(5)], "test email(s)")
+
+    assert len(failed) == 5 and len(tries) == 1
+
+
+def test_a_thread_that_cannot_start_fails_no_request(api, requester, nrb_hos, nrb_electrical_ticket, commits,
+                                                    monkeypatch):
+    def no_threads(*args, **kwargs):
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr("apps.common.mail.in_background", no_threads)
+
+    assert commits(api.post, reverse("auth-password-reset"), {"email": requester.email}, format="json").status_code == 200
+    commits(emit_ticket_created, nrb_electrical_ticket)
+    assert Notification.objects.filter(user=nrb_hos).exists()
+
+
+def test_a_bulk_assignment_emails_from_one_batch(
+    api, nrb_hos, nrb_electrician, requester, nrb, electrical, priorities, monkeypatch,
+    django_capture_on_commit_callbacks
+):
+    batches = []
+    monkeypatch.setattr("apps.common.mail.in_background",
+                        lambda fn, *args, **kwargs: batches.append(args))
+    jobs = [factories.make_ticket(requester, nrb, electrical) for _ in range(3)]
+    api.force_authenticate(nrb_hos)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        api.post(reverse("ticket-bulk-assign"),
+                 {"jobs": [{"id": t.pk, "holder": None} for t in jobs], "assigned_to": nrb_electrician.pk}, format="json")
+
+    assert len(batches) == 1
+
+
+def test_a_job_joining_a_message_while_it_is_emailed_leaves_that_version_to_its_own_email(
+    requester, nrb_hos, nrb_electrical_ticket, commits, monkeypatch
+):
+    with mailing.muted():
+        commits(emit_ticket_created, nrb_electrical_ticket)
+    row = Notification.objects.get(user=nrb_hos)
+    Notification.objects.filter(pk=row.pk).update(emailed=False)
+    built = mailing._compose
+
+    def merged_meanwhile(message_row):
+        Notification.objects.filter(pk=message_row.pk).update(emailed_at=None)
+        return built(message_row)
+
+    monkeypatch.setattr(mailing, "_compose", merged_meanwhile)
+    mailing.send_due([row.pk])
+
+    row.refresh_from_db()
+    assert row.emailed is False, "the merged version is still to be emailed"
+
+
+def test_jobs_on_a_card_resolved_one_request_after_another_reach_the_requester_as_one_email(
+    api, requester, nrb_hos, nrb_electrician, card_jobs, priorities, commits, monkeypatch
+):
+    from apps.notifications.notify import emit_ticket_resolved
+
+    api.force_authenticate(requester)
+    card_no = commits(api.post, reverse("job-card-create"), {"jobs": card_jobs}, format="json").json()["card_no"]
+    mail.outbox.clear()
+    # What would go at once goes at once; what waits runs once every job has moved.
+    waiting = []
+    monkeypatch.setattr("apps.common.mail.in_background", lambda fn, *args, **kwargs: (
+        waiting.append((fn, args)) if fn is mailing._send_when_due else fn(*args)))
+
+    for ticket in Ticket.objects.filter(job_card__card_no=card_no).order_by("pk"):
+        commits(emit_ticket_resolved, ticket, nrb_electrician)
+    for fn, args in waiting:
+        fn(*args)
+
+    [email] = _to(requester)
+    for room in ("Room 12", "Room 14", "Room 16"):
+        assert room in email.body
+
+
+@pytest.mark.parametrize("refusal", ["greylisted", "daily limit", "sender refused"])
+def test_a_refusal_that_may_pass_later_leaves_the_email_for_the_retry(
+    requester, nrb_hos, nrb_hod, nrb_electrical_ticket, commits, monkeypatch, refusal
+):
+    from smtplib import SMTPDataError, SMTPRecipientsRefused, SMTPSenderRefused
+
+    from django.core.mail.backends.locmem import EmailBackend
+
+    tries = []
+
+    def refuses(self, messages):
+        tries.append(messages[0].to)
+        if refusal == "greylisted":
+            raise SMTPRecipientsRefused({messages[0].to[0]: (451, b"try again later")})
+        if refusal == "daily limit":
+            raise SMTPDataError(550, b"5.4.5 Daily user sending limit exceeded")
+        raise SMTPSenderRefused(553, b"not allowed to send as this address", "resolver@example.test")
+
+    monkeypatch.setattr(EmailBackend, "send_messages", refuses)
+    commits(emit_ticket_created, nrb_electrical_ticket)
+
+    assert not Notification.objects.filter(emailed=True).exists()
+    if refusal != "greylisted":
+        assert len(tries) == 1, "the batch stops at the first refusal of the sender"
+
+
+def test_a_cards_message_waits_until_no_job_has_joined_it_for_a_while(
+    requester, nrb_hos, nrb_electrical_ticket, monkeypatch
+):
+    row = Notification.objects.create(user=nrb_hos, event_type="ticket_created", title="t", body="b")
+    waits = []
+
+    def time_passes(seconds):
+        waits.append(seconds)
+        if len(waits) == 1:
+            # A job joins while the first wait runs.
+            Notification.objects.filter(pk=row.pk).update(created_at=timezone.now())
+        else:
+            Notification.objects.filter(pk=row.pk).update(created_at=timezone.now() - mailing.CARD_SETTLE)
+
+    monkeypatch.setattr(mailing, "_wait", time_passes)
+    mailing._send_when_due([row.pk], timezone.now(), settle=True)
+
+    assert len(waits) == 2
+    assert len(_to(nrb_hos)) == 1
+
+
+def test_messages_from_before_email_existed_are_never_emailed(requester, nrb_hos):
+    from importlib import import_module
+
+    from django.apps import apps
+
+    old = Notification.objects.create(user=nrb_hos, event_type="ticket_created", title="t", body="b")
+    import_module("apps.notifications.migrations.0004_notification_emailed_at").mark_existing_as_done(apps, None)
+
+    mailing.send_unsent()
+
+    assert Notification.objects.get(pk=old.pk).emailed is True
+    assert mail.outbox == []

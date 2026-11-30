@@ -24,7 +24,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.accounts.identity import display_name
 from apps.accounts.models import RoleAssignment, TechnicianTrade
-from apps.accounts.password_reset import ResetRefused, normalise, reset_password, send_reset_link, set_password_everywhere
+from apps.accounts.password_reset import ResetRefused, normalise, reset_password, send_reset_link, send_welcome, set_password_everywhere
 from apps.accounts.scope import visible_campuses
 from apps.accounts.serializers import (
     CampusRosterSerializer,
@@ -320,13 +320,12 @@ class UserListCreateView(generics.ListCreateAPIView):
         return UserAdminSerializer
 
     def create(self, request, *args, **kwargs):
-        """Answer in the read shape, not the write shape that came in."""
+        """Create the account, email its owner the link to their first password, and answer in the read shape."""
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        return Response(
-            UserAdminSerializer(serializer.save()).data,
-            status=status.HTTP_201_CREATED,
-        )
+        user = serializer.save()
+        send_welcome(user)
+        return Response(UserAdminSerializer(user).data, status=status.HTTP_201_CREATED)
 
 
 class UserDetailView(APIView):

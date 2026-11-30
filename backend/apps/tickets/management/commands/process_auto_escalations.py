@@ -3,15 +3,21 @@
 Delegates to apps.tickets.escalation. The server's task runs it every
 ESCALATION_INTERVAL_MINUTES with --scheduled (on Windows,
 scripts/windows/register-escalation-task.ps1 sets that up); only those runs
-tell the SLA Rules page the schedule is alive:
+tell the SLA Rules page the schedule is alive, and those runs also email any
+notification a failed send or a restart left unsent:
     python manage.py process_auto_escalations --scheduled   # what the task runs
     python manage.py process_auto_escalations               # a run by hand
     python manage.py process_auto_escalations --dry-run     # report, write nothing
 """
 
+import logging
+
 from django.core.management.base import BaseCommand
 
+from apps.notifications import mailing
 from apps.tickets.escalation import preview, record_run
+
+logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
@@ -41,7 +47,14 @@ class Command(BaseCommand):
             )
             return
 
-        run = record_run(scheduled=options["scheduled"])
+        try:
+            run = record_run(scheduled=options["scheduled"])
+        finally:
+            if options["scheduled"]:
+                try:
+                    mailing.send_unsent()
+                except Exception:
+                    logger.exception("Sending unsent email failed")
         self.stdout.write(
             self.style.SUCCESS(
                 f"Escalated {run.to_hos + run.to_hod} ticket(s): "

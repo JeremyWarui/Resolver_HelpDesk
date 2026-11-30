@@ -19,7 +19,7 @@ from rest_framework.exceptions import PermissionDenied
 from django.utils.dateparse import parse_datetime
 
 from apps.accounts.identity import display_name
-from apps.notifications import notify
+from apps.notifications import mailing, notify
 from apps.tickets.lifecycle import TransitionError, assign_ticket, can_take
 from apps.tickets.models import BulkAssignment, TicketLog
 
@@ -75,7 +75,7 @@ def bulk_assign(fetch, jobs, assignee, actor, priority=None, note="", force=Fals
     token = uuid.uuid4()
     until = timezone.now() + timedelta(seconds=UNDO_SECONDS)
     results, before = [], []
-    with notify.held(token, until):
+    with notify.held(token, until), mailing.together():
         for seen in jobs:
             try:
                 result, was = _assign_one(fetch, seen, assignee, actor, priority, note, force)
@@ -124,6 +124,8 @@ def undo(record, fetch, actor) -> int:
     `fetch(pk)` returns the ticket locked and in the caller's scope. Returns
     how many jobs went back.
     """
+    # Locked before the deadline is read: an email that has not gone by then waits for this answer.
+    notify.lock_held(record.token)
     if record.undone_at is not None or timezone.now() > record.undo_until:
         raise TransitionError("It is too late to undo that.")
     jobs = [(fetch(before["ticket"]), before) for before in record.before]

@@ -8,7 +8,7 @@
 # with the same values as the Vercel project's environment variables:
 #   DATABASE_URL, SECRET_KEY, FRONTEND_URL
 #   EMAIL_HOST, EMAIL_PORT, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD,
-#   DEFAULT_FROM_EMAIL, EMAIL_SEND_ONLY_TO   (optional: without EMAIL_HOST no mail is sent)
+#   DEFAULT_FROM_EMAIL   (optional: without EMAIL_HOST no mail is sent)
 #
 # GitHub may start a scheduled run a few minutes late, and pauses schedules
 # in a repository with no commits for 60 days; re-enable it from the Actions tab.
@@ -40,7 +40,6 @@ jobs:
       EMAIL_HOST_USER: ${{ secrets.EMAIL_HOST_USER }}
       EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
       DEFAULT_FROM_EMAIL: ${{ secrets.DEFAULT_FROM_EMAIL }}
-      EMAIL_SEND_ONLY_TO: ${{ secrets.EMAIL_SEND_ONLY_TO }}
     steps:
       - uses: actions/checkout@v4
 
