@@ -11,9 +11,6 @@ import type { BulkResult } from '@/types';
 
 const SHOWN_SECONDS = 8;
 
-/** A job's number as its card's rows say it: "/3" on a card, the whole number alone. */
-const shortNo = (ticketNo: string) => (ticketNo.includes('/') ? ticketNo.slice(ticketNo.lastIndexOf('/')) : ticketNo);
-
 /**
  * What a bulk action did: how many jobs changed, Undo while its window is
  * open, and each job left alone, with why and a way to do it anyway.
@@ -74,7 +71,7 @@ export function ResultToast({ result, onResult, onDone }: {
         <div key={job.id} className="flex items-center gap-3 rounded-[10px] bg-dark-raised px-3 py-2.5">
           <Info className="size-4 shrink-0 text-dark-danger" aria-hidden />
           <span className="flex-1 text-dark-text">
-            {job.ticket_no ? <span className="font-mono text-xs">{shortNo(job.ticket_no)}</span> : 'A job'} was not changed. {job.reason}
+            {job.ticket_no ? <span className="font-mono text-xs">{job.ticket_no}</span> : 'A job'} was not changed. {job.reason}
           </span>
           {job.holder && (
             <button

@@ -68,7 +68,7 @@ def _supervisor_ids(ticket) -> list[int]:
 def _service(ticket) -> str:
     """What the ticket is about, as a reader names it."""
     item = getattr(ticket, "service_item", None)
-    return item.name if item else f"ticket #{ticket.ticket_no}"
+    return item.name if item else f"ticket {ticket.ticket_no}"
 
 
 def _name(user, fallback="Someone") -> str:
@@ -217,7 +217,7 @@ def emit_ticket_created(ticket, actor=None) -> None:
         f"New request: {_service(ticket)}",
         f"{_name(raiser)} reported it"
         + (f" at {facility}" if facility else "")
-        + f" · #{ticket.ticket_no}",
+        + f" · {ticket.ticket_no}",
         ticket,
         actor=raiser,
         merge=True,
@@ -236,7 +236,7 @@ def emit_ticket_assigned(ticket, actor, previous_assignee=None, note="", claimed
     assignee = ticket.assigned_to
     service = _service(ticket)
     assignee_name = _name(assignee, "a technician")
-    no = f"#{ticket.ticket_no}"
+    no = ticket.ticket_no
     same_hands = (
         previous_assignee is not None and assignee is not None
         and previous_assignee.pk == assignee.pk
@@ -290,7 +290,7 @@ def emit_ticket_status_changed(
     """
     service = _service(ticket)
     who = _name(actor)
-    no = f"#{ticket.ticket_no}"
+    no = ticket.ticket_no
     status = new_status or ticket.status
 
     if status == "in_progress":
@@ -351,7 +351,7 @@ def emit_ticket_cancelled(ticket, actor, note="") -> None:
         _supervisor_ids(ticket),
         "ticket_status_changed",
         f"{_name(actor)} cancelled {_service(ticket)}",
-        f"Nobody needs to go · #{ticket.ticket_no}",
+        f"Nobody needs to go · {ticket.ticket_no}",
         ticket,
         actor=actor,
         note=note,
@@ -363,7 +363,7 @@ def emit_ticket_cancelled(ticket, actor, note="") -> None:
 def emit_ticket_resolved(ticket, actor, note="") -> None:
     """The requester hears it is fixed and is asked to rate it; the HOS hears too."""
     title = f"{_name(actor)} resolved {_service(ticket)}"
-    no = f"#{ticket.ticket_no}"
+    no = ticket.ticket_no
     _notify_users(
         [ticket.raised_by_id], "ticket_resolved", title,
         f"Rate the fix to close it · {no}", ticket, actor=actor, note=note, merge=True,
@@ -388,7 +388,7 @@ def emit_comment_added(ticket, comment) -> None:
         recipients,
         "comment_added",
         f"{_name(comment.author)} commented on {_service(ticket)}",
-        f"#{ticket.ticket_no}",
+        ticket.ticket_no,
         ticket,
         actor=comment.author,
         note=comment.body or "",
@@ -413,7 +413,7 @@ def emit_ticket_escalated(ticket, holder=None, actor=None, note="") -> None:
             [holder.pk],
             "ticket_escalated",
             f"{_name(actor)} escalated {service} to you" if actor else f"{service} escalated to you",
-            f"It reached you as {level} · #{ticket.ticket_no}",
+            f"It reached you as {level} · {ticket.ticket_no}",
             ticket,
             actor=actor,
             note=note,
@@ -425,7 +425,7 @@ def emit_ticket_escalated(ticket, holder=None, actor=None, note="") -> None:
             [ticket.assigned_to_id],
             "ticket_escalated",
             f"Your job {service} was escalated",
-            f"It went to the {level} · #{ticket.ticket_no}",
+            f"It went to the {level} · {ticket.ticket_no}",
             ticket,
             actor=actor,
             note=note,

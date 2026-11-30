@@ -93,6 +93,8 @@ test('My Jobs fits a phone screen on every chip', async ({ page }) => {
     await chip.click();
     await settled(page);
     expect(await overflow(page), `${await chip.innerText()} is wider than the phone`).toBeLessThanOrEqual(0);
+    // Every job carries its whole number, on a card or alone.
+    for (const job of await page.getByRole('listitem').all()) await expect(job).toContainText(/(JC|TKT)-[A-Z]{3}-\d{5}/);
   }
 });
 

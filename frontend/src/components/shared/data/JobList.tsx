@@ -36,7 +36,7 @@ export function JobList({ groups, totals, note, selected, onTick, onOpen }: {
       {box(t)}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm leading-natural font-medium">{t.service_item?.name ?? t.description}</span>
-        <span className="block truncate text-xs leading-natural text-text-muted">{sub}</span>
+        <span className="block text-xs leading-natural text-text-muted">{sub}</span>
       </span>
       <JobStatus ticket={t} />
     </div>
@@ -55,7 +55,6 @@ export function JobList({ groups, totals, note, selected, onTick, onOpen }: {
         const sum = totals.get(g.card);
         const byFacility = new Map<string, Ticket[]>();
         for (const t of g.jobs) byFacility.set(t.facility ?? '', [...(byFacility.get(t.facility ?? '') ?? []), t]);
-        const shortNo = (t: Ticket) => t.ticket_no.slice(g.card!.length);
         return [(
           <div key={g.key} role="list" aria-label={g.card} className="overflow-hidden rounded-lg border border-card-border bg-card">
             <div className="flex flex-col gap-1.5 px-3.5 py-3">
@@ -75,7 +74,7 @@ export function JobList({ groups, totals, note, selected, onTick, onOpen }: {
                 <div className="flex items-center gap-1.5 border-t border-card-border bg-row-group px-3.5 py-2 text-xs leading-natural font-semibold text-text-body">
                   <MapPin className="size-3.25" aria-hidden />{facility || 'No facility'}
                 </div>
-                {jobs.map((t) => row(t, [t.location_detail, shortNo(t)].filter(Boolean).join(' · '), 'border-t border-divider'))}
+                {jobs.map((t) => row(t, [t.location_detail, t.ticket_no].filter(Boolean).join(' · '), 'border-t border-divider'))}
               </div>
             ))}
           </div>

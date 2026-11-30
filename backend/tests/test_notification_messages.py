@@ -339,3 +339,18 @@ def test_the_requesters_log_hides_the_handover_note_and_staff_see_it(
 
     assert assigned_reasons(requester) == [""]
     assert assigned_reasons(nrb_electrician) == ["Requester is difficult"]
+
+
+def test_every_message_writes_the_job_number_plainly(working, nrb_hos, nrb_electrician, requester):
+    from apps.notifications import notify
+
+    notify.emit_ticket_created(working, actor=requester)
+    notify.emit_ticket_assigned(working, nrb_hos, note="Bring a ladder")
+    notify.emit_ticket_status_changed(working, nrb_electrician, "in_progress", "pending", hold_reason="Waiting")
+    notify.emit_ticket_resolved(working, nrb_electrician)
+    notify.emit_ticket_cancelled(working, requester)
+    notify.emit_ticket_escalated(working, holder=nrb_hos)
+
+    texts = [f"{n.title} {n.body}" for n in Notification.objects.all()]
+    assert any(working.ticket_no in text for text in texts)
+    assert not [text for text in texts if "#" in text]

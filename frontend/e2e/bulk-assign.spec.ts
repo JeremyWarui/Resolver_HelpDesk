@@ -73,7 +73,7 @@ test('a job someone else took since the list loaded is left alone, and can be as
   expect((await assignTicked(page, /Anthony Gitau/)).sort(), 'the server leaves the taken job alone').toEqual([false, true]);
   const toast = page.getByRole('status').filter({ hasText: 'assigned to Anthony Gitau' });
   await expect(toast).toContainText('1 of 2 jobs assigned to Anthony Gitau');
-  await expect(toast).toContainText(`/2 was not changed. ${other.full_name} has it now.`);
+  await expect(toast).toContainText(`${second.ticket_no} was not changed. ${other.full_name} has it now.`);
 
   const anyway = page.waitForResponse((r) => r.url().endsWith('/tickets/bulk-assign/') && r.request().method() === 'POST');
   await toast.getByRole('button', { name: 'Assign to Anthony anyway' }).click();
