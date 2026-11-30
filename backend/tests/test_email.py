@@ -20,6 +20,8 @@ from apps.notifications.notify import emit_ticket_created
 from apps.tickets.models import Ticket
 from tests import factories
 
+CURRENT, NEW, TYPED = factories.a_password(), factories.a_password(), factories.a_password()
+
 pytestmark = pytest.mark.django_db
 
 
@@ -57,7 +59,7 @@ def _assign(api, hos, ticket, technician, note=""):
 def test_a_new_account_is_emailed_a_link_that_sets_its_first_password(api, admin_user, nrb, commits):
     api.force_authenticate(admin_user)
     response = commits(api.post, reverse("user-list"),
-                       {"email": "brian.ochieng@ksg.ac.ke", "password": "admin-typed-1234", "campus_id": nrb.pk},
+                       {"email": "brian.ochieng@ksg.ac.ke", "password": TYPED, "campus_id": nrb.pk},
                        format="json")
     assert response.status_code == 201, response.json()
 
@@ -70,26 +72,26 @@ def test_a_new_account_is_emailed_a_link_that_sets_its_first_password(api, admin
 
     api.force_authenticate(None)
     chosen = api.post(reverse("auth-password-reset-confirm"),
-                      {"uid": uid, "token": token, "password": "brians-own-pass-77"}, format="json")
+                      {"uid": uid, "token": token, "password": NEW}, format="json")
     assert chosen.status_code == 200, chosen.json()
 
 
 def test_a_refused_account_is_emailed_nothing(api, admin_user, nrb, requester, commits):
     api.force_authenticate(admin_user)
     response = commits(api.post, reverse("user-list"),
-                       {"email": requester.email, "password": "admin-typed-1234", "campus_id": nrb.pk}, format="json")
+                       {"email": requester.email, "password": TYPED, "campus_id": nrb.pk}, format="json")
 
     assert response.status_code == 400
     assert mail.outbox == []
 
 
 def test_changing_a_password_tells_its_owner(api, requester, commits):
-    requester.set_password("the-current-one-1")
+    requester.set_password(CURRENT)
     requester.save()
     api.force_authenticate(requester)
 
     response = commits(api.post, reverse("auth-password-change"),
-                       {"current_password": "the-current-one-1", "new_password": "a-sturdy-new-passphrase-42"},
+                       {"current_password": CURRENT, "new_password": NEW},
                        format="json")
 
     assert response.status_code == 200
@@ -102,7 +104,7 @@ def test_changing_a_password_tells_its_owner(api, requester, commits):
 def test_a_wrong_current_password_sends_no_notice(api, requester, commits):
     api.force_authenticate(requester)
     response = commits(api.post, reverse("auth-password-change"),
-                       {"current_password": "not-it", "new_password": "a-sturdy-new-passphrase-42"}, format="json")
+                       {"current_password": f"not-{CURRENT}", "new_password": NEW}, format="json")
 
     assert response.status_code == 400
     assert mail.outbox == []
@@ -282,17 +284,17 @@ def broken_templates(monkeypatch):
 def test_a_broken_template_never_fails_a_password_or_account_request(
     api, admin_user, requester, nrb, commits, broken_templates
 ):
-    requester.set_password("the-current-one-1")
+    requester.set_password(CURRENT)
     requester.save()
 
     reset = commits(api.post, reverse("auth-password-reset"), {"email": requester.email}, format="json")
     api.force_authenticate(requester)
     changed = commits(api.post, reverse("auth-password-change"),
-                      {"current_password": "the-current-one-1", "new_password": "a-sturdy-new-passphrase-42"},
+                      {"current_password": CURRENT, "new_password": NEW},
                       format="json")
     api.force_authenticate(admin_user)
     created = commits(api.post, reverse("user-list"),
-                      {"email": "brian.ochieng@ksg.ac.ke", "password": "admin-typed-1234", "campus_id": nrb.pk},
+                      {"email": "brian.ochieng@ksg.ac.ke", "password": TYPED, "campus_id": nrb.pk},
                       format="json")
 
     assert (reset.status_code, changed.status_code, created.status_code) == (200, 200, 201)

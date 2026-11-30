@@ -256,8 +256,8 @@ def test_one_reset_link_used_twice_at_once_resets_once(requester):
     uid, token = reset_link(requester).split("uid=")[1].split("&token=")
 
     results = at_once(
-        lambda: reset_password(uid, token, "first-sturdy-passphrase-1"),
-        lambda: reset_password(uid, token, "second-sturdy-passphrase-2"),
+        lambda: reset_password(uid, token, factories.a_password()),
+        lambda: reset_password(uid, token, factories.a_password()),
     )
 
     successes = [r for r in results if "value" in r]
@@ -270,7 +270,7 @@ def test_an_account_racing_another_for_one_address_is_a_400_not_a_500(nrb, admin
     second passes validation, then waits on the unique slot and loses."""
     from apps.accounts.serializers import UserCreateSerializer
 
-    body = {"email": "same.person@ksg.ac.ke", "password": "a-sturdy-passphrase-9", "campus_id": nrb.pk}
+    body = {"email": "same.person@ksg.ac.ke", "password": factories.a_password(), "campus_id": nrb.pk}
     written, release = threading.Event(), threading.Event()
 
     def first():

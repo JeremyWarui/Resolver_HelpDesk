@@ -86,7 +86,7 @@ def test_a_registration_that_loses_the_race_for_an_address_is_a_400(nrb, request
 
     with pytest.raises(serializers.ValidationError) as caught:
         serializer.create(
-            {"email": requester.email, "password": "a-sturdy-passphrase-9", "campus_id": nrb.pk}
+            {"email": requester.email, "password": factories.a_password(), "campus_id": nrb.pk}
         )
 
     assert "email" in caught.value.detail
@@ -106,7 +106,7 @@ def test_two_sign_ups_deriving_one_username_both_get_an_account(nrb, monkeypatch
     )
 
     user = UserCreateSerializer().create(
-        {"email": "jane.doe@other.test", "password": "a-sturdy-passphrase-9", "campus_id": nrb.pk}
+        {"email": "jane.doe@other.test", "password": factories.a_password(), "campus_id": nrb.pk}
     )
 
     assert user.username == "jane.doe1"
@@ -130,6 +130,6 @@ def test_a_reset_locks_the_account_row(requester, monkeypatch):
     link = reset_link(requester)
     uid, token = link.split("uid=")[1].split("&token=")
 
-    reset_password(uid, token, "a-sturdy-passphrase-9")
+    reset_password(uid, token, factories.a_password())
 
     assert locked == [CustomUser]

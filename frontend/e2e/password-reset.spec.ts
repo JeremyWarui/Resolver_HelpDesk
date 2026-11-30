@@ -1,11 +1,13 @@
 import { test, expect } from '@playwright/test';
+import { randomBytes } from 'node:crypto';
 import { latestResetLink } from './helpers';
 
 // Forgot password, end to end: ask on the sign-in page, open the emailed link,
 // set a new password, sign in with it. Loise is a seeded requester no other
 // spec signs in as, so her new password breaks nothing else.
 const EMAIL = 'loise.wanjala@ksg.ac.ke';
-const NEW = 'e2e-a-sturdy-new-passphrase-42';
+// A fresh one each run, so no password sits in the source.
+const NEW = `e2e-${randomBytes(12).toString('base64url')}`;
 
 test('a forgotten password is reset from the emailed link, which then stops working', async ({ page }) => {
   await page.goto('/login');

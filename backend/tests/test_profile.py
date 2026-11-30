@@ -4,11 +4,13 @@ import pytest
 from django.core.cache import cache
 from django.urls import reverse
 
+from tests import factories
+
 pytestmark = pytest.mark.django_db
 
 ME = reverse("auth-me")
 PASSWORD = reverse("auth-password-change")
-CURRENT = "the-old-passphrase-1"
+CURRENT, NEW = factories.a_password(), factories.a_password()
 
 
 @pytest.fixture(autouse=True)
@@ -79,11 +81,11 @@ def test_signing_out_of_nothing_cannot_patch_a_phone(api):
 
 
 def test_the_password_changes_given_the_current_one(api, signed_in):
-    response = api.post(PASSWORD, {"current_password": CURRENT, "new_password": "a-sturdy-new-passphrase-42"}, format="json")
+    response = api.post(PASSWORD, {"current_password": CURRENT, "new_password": NEW}, format="json")
 
     assert response.status_code == 200
     signed_in.refresh_from_db()
-    assert signed_in.check_password("a-sturdy-new-passphrase-42")
+    assert signed_in.check_password(NEW)
 
 
 def test_a_change_ends_every_other_session_and_this_device_gets_a_new_one(requester):
@@ -97,7 +99,7 @@ def test_a_change_ends_every_other_session_and_this_device_gets_a_new_one(reques
     here_access = here.post("/api/v1/auth/login/", login, format="json").data["accessToken"]
 
     here.credentials(HTTP_AUTHORIZATION=f"Bearer {here_access}")
-    changed = here.post(PASSWORD, {"current_password": CURRENT, "new_password": "a-sturdy-new-passphrase-42"}, format="json")
+    changed = here.post(PASSWORD, {"current_password": CURRENT, "new_password": NEW}, format="json")
     assert changed.status_code == 200
 
     # The old tokens and the other device's refresh are dead.
@@ -111,7 +113,7 @@ def test_a_change_ends_every_other_session_and_this_device_gets_a_new_one(reques
 
 
 def test_a_wrong_current_password_changes_nothing(api, signed_in):
-    response = api.post(PASSWORD, {"current_password": "not-it-at-all", "new_password": "a-sturdy-new-passphrase-42"}, format="json")
+    response = api.post(PASSWORD, {"current_password": f"not-{CURRENT}", "new_password": NEW}, format="json")
 
     assert response.status_code == 400
     assert "current_password" in response.data
@@ -120,7 +122,7 @@ def test_a_wrong_current_password_changes_nothing(api, signed_in):
 
 
 def test_a_new_password_under_ten_characters_is_refused(api, signed_in):
-    response = api.post(PASSWORD, {"current_password": CURRENT, "new_password": "short9xyz"}, format="json")
+    response = api.post(PASSWORD, {"current_password": CURRENT, "new_password": NEW[:9]}, format="json")
 
     assert response.status_code == 400
     assert "new_password" in response.data
@@ -130,7 +132,7 @@ def test_a_new_password_under_ten_characters_is_refused(api, signed_in):
 
 def test_guessing_at_the_current_password_is_throttled(api, signed_in):
     codes = [
-        api.post(PASSWORD, {"current_password": f"guess-{i}", "new_password": "a-sturdy-new-passphrase-42"}, format="json").status_code
+        api.post(PASSWORD, {"current_password": f"guess-{i}", "new_password": NEW}, format="json").status_code
         for i in range(11)
     ]
 

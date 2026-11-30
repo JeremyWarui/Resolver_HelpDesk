@@ -10,6 +10,9 @@ from django.test import override_settings
 from django.db.models import F
 
 from apps.tickets.models import Ticket
+from tests import factories
+
+SEED_PASSWORD = factories.a_password()
 
 pytestmark = pytest.mark.django_db
 
@@ -18,7 +21,7 @@ pytestmark = pytest.mark.django_db
 def seeded(django_db_setup, django_db_blocker, tmp_path_factory):
     """Seed once for the module; every test reads the same demo data, then it goes."""
     media = tmp_path_factory.mktemp("media")
-    seed_env = {"SEED_DEFAULT_PASSWORD": "seed-test-only"}
+    seed_env = {"SEED_DEFAULT_PASSWORD": SEED_PASSWORD}
     with django_db_blocker.unblock(), override_settings(MEDIA_ROOT=str(media)), \
             mock.patch.dict(os.environ, seed_env):
         call_command("seed", stdout=io.StringIO())
@@ -33,7 +36,7 @@ def test_every_seeded_account_signs_in_with_the_seed_password(seeded):
     users = get_user_model().objects.all()
     assert users.count() > 40
     for user in users:
-        assert user.check_password("seed-test-only"), user.email
+        assert user.check_password(SEED_PASSWORD), user.email
         assert not user.check_password("wrong-password"), user.email
 
 

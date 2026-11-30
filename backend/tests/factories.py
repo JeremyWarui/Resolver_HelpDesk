@@ -4,6 +4,7 @@ Plain functions. The org-level builders are get_or_create, so two tests
 asking for `campus("NRB")` get the same row.
 """
 
+import secrets
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -51,6 +52,11 @@ def make_facility(campus, name="Administration Block", facility_type=None):
         name=name,
         defaults={"facility_type": facility_type or make_facility_type()},
     )[0]
+
+
+def a_password() -> str:
+    """A fresh strong password, so no test writes one into the source."""
+    return f"pw-{secrets.token_urlsafe(12)}"
 
 
 def make_user(username, campus=None, role=None, trades=()):

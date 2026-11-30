@@ -9,6 +9,7 @@ from django.test import override_settings
 from django.urls import reverse
 
 from apps.accounts.models import CustomUser
+from tests import factories
 
 pytestmark = pytest.mark.django_db
 
@@ -16,7 +17,7 @@ REQUEST = reverse("auth-password-reset")
 CONFIRM = reverse("auth-password-reset-confirm")
 LOGIN = "/api/v1/auth/login/"
 REFRESH = "/api/v1/auth/refresh/"
-NEW = "a-sturdy-new-passphrase-42"
+NEW = factories.a_password()
 
 
 @pytest.fixture(autouse=True)
@@ -123,7 +124,7 @@ def test_a_link_works_once(api, requester):
     uid, token = _link(mail.outbox[0])
     _confirm(api, uid, token)
 
-    response = _confirm(api, uid, token, password="another-sturdy-passphrase-7")
+    response = _confirm(api, uid, token, password=factories.a_password())
 
     assert response.status_code == 400
     assert "expired or has already been used" in response.json()["token"][0]

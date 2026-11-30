@@ -10,10 +10,13 @@ from django.core.management.base import CommandError
 from django.test import override_settings
 
 from apps.tickets.models import Ticket
+from tests import factories
+
+SEED_PASSWORD = factories.a_password()
 
 pytestmark = pytest.mark.django_db
 
-ENV = {"SEED_DEFAULT_PASSWORD": "seed-test-only"}
+ENV = {"SEED_DEFAULT_PASSWORD": SEED_PASSWORD}
 
 
 def test_tickets_sets_exactly_how_many_demo_tickets_there_are(tmp_path):
