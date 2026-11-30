@@ -49,7 +49,8 @@ export interface Ticket {
   description: string;
   /** `cancelled`: withdrawn by its requester before anyone had it. Final. */
   status: 'open' | 'assigned' | 'in_progress' | 'pending' | 'resolved' | 'closed' | 'cancelled';
-  priority?: Priority;
+  /** The level; the detail adds the resolution target it is measured against. */
+  priority?: Pick<Priority, 'id' | 'name' | 'rank'> & { resolution_minutes?: number };
   current_level?: 'technician' | 'hos' | 'hod';
 
 

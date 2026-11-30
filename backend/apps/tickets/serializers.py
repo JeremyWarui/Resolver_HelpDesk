@@ -41,6 +41,12 @@ class _PriorityMinSerializer(serializers.Serializer):
     rank = serializers.IntegerField()
 
 
+class _PriorityTargetSerializer(_PriorityMinSerializer):
+    """The priority with the resolution target the job panel measures its time against."""
+
+    resolution_minutes = serializers.IntegerField()
+
+
 class _TradeMinSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
@@ -151,6 +157,7 @@ class TicketDetailReadSerializer(TicketReadSerializer):
     number in one paginated response.
     """
 
+    priority = _PriorityTargetSerializer(read_only=True)
     feedback = serializers.SerializerMethodField()
     location = _TicketLocationSerializer(source="*", read_only=True)
     # "met" | "missed" | "overdue" | null, from `tickets/sla.py`, so the

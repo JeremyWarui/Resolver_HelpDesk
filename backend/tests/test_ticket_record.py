@@ -82,6 +82,14 @@ def test_a_list_row_says_where_in_the_facility(api, nrb_hos, nrb_electrical_tick
     assert api.get(reverse("ticket-list")).json()["results"][0]["location_detail"] == "Room 12"
 
 
+def test_the_detail_carries_the_resolution_target_and_the_list_row_does_not(api, nrb_hos, nrb_electrical_ticket):
+    api.force_authenticate(nrb_hos)
+    detail = api.get(reverse("ticket-detail", args=[nrb_electrical_ticket.pk])).json()
+    assert detail["priority"]["resolution_minutes"] == nrb_electrical_ticket.priority.resolution_minutes
+    row = api.get(reverse("ticket-list")).json()["results"][0]
+    assert set(row["priority"]) == {"id", "name", "rank"}
+
+
 def _assign(api, hos, ticket, technician, note):
     response = factories.assign(api, hos, ticket, technician, note=note)
     assert response.json()["jobs"][0]["ok"] is True, response.json()

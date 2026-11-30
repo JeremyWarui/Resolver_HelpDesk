@@ -15,7 +15,6 @@ export function TargetLine({ ticket }: { ticket: Ticket }) {
   }, []);
 
   const target = ticket.priority?.resolution_minutes;
-  const against = target ? `the ${span(target * 60_000)} target` : null;
   const started = new Date(ticket.clock_started_at).getTime();
 
   let tone: 'green' | 'amber' | 'red' | 'plain' = 'plain';
@@ -29,7 +28,8 @@ export function TargetLine({ ticket }: { ticket: Ticket }) {
     tone = missed ? 'red' : ticket.sla_outcome === 'met' ? 'green' : 'plain';
     Icon = Check;
     lead = `Done in ${span(new Date(ticket.resolved_at).getTime() - started)}`;
-    if (against) rest = missed ? `, past ${against}` : ticket.sla_outcome === 'met' ? `, within ${against}` : '';
+    const verdict = missed ? ', missed' : ticket.sla_outcome === 'met' ? ', on time' : '';
+    if (target) rest = `, target ${span(target * 60_000)}${verdict}`;
   } else if (ticket.paused_at) {
     Icon = Pause;
     lead = 'Clock paused';

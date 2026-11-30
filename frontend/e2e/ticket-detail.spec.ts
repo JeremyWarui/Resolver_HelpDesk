@@ -66,6 +66,8 @@ test('the panel matches the job at every status it is found in', async ({ page }
     const target = ticket.status === 'resolved' || ticket.status === 'closed' ? /^Done in /
       : ticket.status === 'pending' ? /^Clock paused/ : /^(Due|Overdue by) /;
     if (ticket.status !== 'cancelled') await expect(panel.getByText(target).first()).toBeVisible();
+    // Settled work names its target and whether it was met.
+    if (ticket.status === 'resolved' || ticket.status === 'closed') await expect(panel.getByText(/^Done in .+, target .+, (on time|missed)$/)).toBeVisible();
 
     // A settled job's trail says who resolved it.
     const trail = panel.getByRole('list', { name: 'Activity' });

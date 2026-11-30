@@ -7,7 +7,7 @@ import type { Priority, Ticket } from '@/types';
 
 type PillProps = { className?: string } & (
   | { tone: PillTone; children?: ReactNode; title?: string }
-  | { priority: Priority | null | undefined }
+  | { priority: Pick<Priority, 'name'> | null | undefined }
   | { level: Ticket['current_level'] }
 );
 
