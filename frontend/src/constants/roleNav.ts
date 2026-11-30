@@ -16,9 +16,7 @@ import {
   BarChart,
   UserCog,
   Clock,
-  ShieldAlert,
   MessageSquare,
-  PauseCircle,
   Bell,
   MessagesSquare,
   Wrench,
@@ -26,7 +24,7 @@ import {
 
 /** Live count shown beside a nav label, e.g. "Escalated (8)". Only queues
  *  worth chasing carry one. */
-export type SidebarCount = 'escalated' | 'pending' | 'notifications' | 'systemFeedback';
+export type SidebarCount = 'escalated' | 'notifications' | 'systemFeedback';
 
 interface NavItem {
   /** Section key: the sidebar's item, the layout's section map key, and the
@@ -66,9 +64,8 @@ const card = (parent: string): NavItem => ({ id: 'card', path: 'cards', label: '
 /** The HOS and the HOD read the same sections; scope is what differs, and the server decides it. */
 const SUPERVISOR_ITEMS: NavItem[] = [
   { id: 'dashboard',   path: '',            label: 'Dashboard',    icon: LayoutDashboard },
-  { id: 'tickets',     path: 'tickets',     label: 'Tickets',      icon: ClipboardList },
-  { id: 'pending',     path: 'pending',     label: 'Pending Work', icon: PauseCircle, count: 'pending' },
-  { id: 'escalated',   path: 'escalated',   label: 'Escalated',    icon: ShieldAlert, count: 'escalated' },
+  // Its count is the jobs escalated in the viewer's scope; the On hold and Overdue chips cover the rest.
+  { id: 'tickets',     path: 'tickets',     label: 'Tickets',      icon: ClipboardList, count: 'escalated' },
   { id: 'technicians', path: 'technicians', label: 'Technicians',  icon: Users },
   { id: 'facilities',  path: 'facilities',  label: 'Facilities',   icon: Building },
   { id: 'reports',     path: 'reports',     label: 'Reports',      icon: FileText },

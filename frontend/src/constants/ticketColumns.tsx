@@ -29,7 +29,7 @@ declare module '@tanstack/react-table' {
 
 export type ColumnId =
   | 'job' | 'issue' | 'trade' | 'where' | 'priority' | 'status' | 'technician' | 'age'
-  | 'raisedBy' | 'reason' | 'heldFor' | 'rate' | 'due' | 'menu' | 'campus';
+  | 'raisedBy' | 'rate' | 'due' | 'menu' | 'campus';
 
 const muted = (text: string) => <span className="text-text-muted">{text}</span>;
 
@@ -99,28 +99,6 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
     id: 'raisedBy', header: 'Raised by', track: '150px',
     cell: ({ row }) => <span className="block truncate">{row.original.raised_by?.full_name ?? '—'}</span>,
   },
-  reason: {
-    id: 'reason', header: 'Reason', track: 'minmax(0,1.2fr)',
-    cell: ({ row }) => (
-      <span className="block min-w-0">
-        <span className="block font-medium">{row.original.pending_reason_display ?? '—'}</span>
-        {row.original.pending_reason_note && (
-          <span className="block truncate text-xs text-text-muted" title={row.original.pending_reason_note}>{row.original.pending_reason_note}</span>
-        )}
-      </span>
-    ),
-  },
-  heldFor: {
-    id: 'heldFor', header: 'On hold for', track: '110px',
-    cell: ({ row }) => {
-      const pausedAt = row.original.paused_at;
-      if (!pausedAt) return muted('—');
-      const days = Math.floor((Date.now() - new Date(pausedAt).getTime()) / 86_400_000);
-      // The colour deepens with age and always sits beside the number.
-      const tone = days >= 30 ? 'text-pill-overdue' : days >= 7 ? 'text-pill-progress' : 'text-text';
-      return <span className={`font-medium tabular-nums ${tone}`}>{days === 0 ? 'Today' : days === 1 ? '1 day' : `${days} days`}</span>;
-    },
-  },
   rate: {
     id: 'rate', header: 'Technician or rating', track: '150px',
     cell: ({ row }) => {
@@ -152,7 +130,7 @@ const ON_HOLD: Chip = { key: 'pending', label: 'On hold', params: { status: 'pen
 const OVERDUE: Chip = { key: 'overdue', label: 'Overdue', params: { overdue: '1' } };
 const RESOLVED: Chip = { key: 'resolved', label: 'Resolved', params: { status: 'resolved' } };
 
-export type TicketView = 'tickets' | 'campusTickets' | 'section' | 'myJobs' | 'myTickets' | 'pending' | 'escalated' | 'bulkResult';
+export type TicketView = 'tickets' | 'campusTickets' | 'section' | 'myJobs' | 'myTickets' | 'bulkResult';
 
 export interface ViewConfig {
   columns: ColumnId[];
@@ -172,8 +150,6 @@ export interface ViewConfig {
   campusFilter?: true;
   /** A line under the table. */
   note?: string;
-  /** A row needing attention, tinted. */
-  tint?: (ticket: Ticket) => string | undefined;
   /** No toolbar: the rows alone. */
   bare?: true;
   /** On a phone, the chips alone above a list of cards in place of the table. */
@@ -230,19 +206,6 @@ export const VIEWS: Record<TicketView, ViewConfig> = {
     ],
     params: { mine: 1 },
     search: 'Search issue, place or number',
-  },
-  // Everything on hold says the same status, so the reason and how long take its place.
-  pending: {
-    columns: ['job', 'issue', 'trade', 'where', 'reason', 'heldFor', 'technician'],
-    chips: [],
-    params: { status: 'pending' },
-    tint: (t) => ((Date.now() - new Date(t.paused_at ?? Date.now()).getTime()) / 86_400_000 >= 30 ? 'bg-pill-overdue-bg/40' : undefined),
-  },
-  escalated: {
-    columns: ['job', 'issue', 'trade', 'where', 'priority', 'status', 'technician', 'age'],
-    chips: [],
-    params: { escalated: '1' },
-    tint: (t) => (t.is_breaching ? 'bg-pill-overdue-bg/40' : undefined),
   },
   // The jobs a bulk action just touched, as R6 draws them under its result.
   bulkResult: {

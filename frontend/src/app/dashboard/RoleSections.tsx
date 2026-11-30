@@ -31,11 +31,9 @@ const FacilitiesPage = lazyPage(() => import('@/features/shared/Facilities/Facil
 const CampusesPage = lazyPage(() => import('@/features/admin/CampusesPage'));
 const SLARulesPage = lazyPage(() => import('@/features/admin/SLARulesPage'));
 const SystemFeedbackPage = lazyPage(() => import('@/features/admin/SystemFeedbackPage'));
-const PendingWorkView = lazyPage(() => import('@/features/shared/PendingWorkView'));
-const EscalatedWorkView = lazyPage(() => import('@/features/shared/EscalatedWorkView'));
 const RatingsPage = lazyPage(() => import('@/features/shared/RatingsPage'));
 /** Fetched once the signed-in page is idle, so opening a menu item never waits on its code. */
-const PAGES = [RoleTicketsPage, TechniciansPage, FacilitiesPage, CampusesPage, SLARulesPage, SystemFeedbackPage, PendingWorkView, EscalatedWorkView, RatingsPage];
+const PAGES = [RoleTicketsPage, TechniciansPage, FacilitiesPage, CampusesPage, SLARulesPage, SystemFeedbackPage, RatingsPage];
 // Development only, so the production build never contains it.
 const StatesPage = import.meta.env.DEV ? lazy(() => import('@/app/dev/StatesPage')) : () => null;
 const BulkResultPage = import.meta.env.DEV ? lazy(() => import('@/app/dev/BulkResultPage')) : () => null;
@@ -65,8 +63,6 @@ interface OwnHeader { page: ReactNode; title?: string; subtitle?: ReactNode; act
 type Section = ReactNode | OwnHeader;
 
 const hasOwnHeader = (s: Section): s is OwnHeader => typeof s === 'object' && s !== null && 'page' in s;
-
-type SupervisorRole = 'hos' | 'hod';
 
 /** The dashboard of the admin, the manager, the HOD and the HOS, saying what it covers. */
 const dashboardPage = (covers: string): OwnHeader => ({ page: <Dashboard />, subtitle: `${covers} · last seven days against the seven before` });
@@ -136,8 +132,8 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     card: cardPage(ctx, 'My Requests'),
   };
   },
-  hos: (ctx) => supervisor('hos', ctx),
-  hod: (ctx) => supervisor('hod', ctx),
+  hos: (ctx) => supervisor(ctx),
+  hod: (ctx) => supervisor(ctx),
   technician: (ctx) => {
     const { onTicketSelect, userId } = ctx;
     return {
@@ -187,13 +183,11 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
 };
 
 /** The HOS and the HOD read the same sections; the server scopes each to their own. */
-function supervisor(role: SupervisorRole, ctx: SectionCtx): Record<string, Section> {
+function supervisor(ctx: SectionCtx): Record<string, Section> {
   const { onTicketSelect, scope } = ctx;
   return {
     dashboard: dashboardPage(ctx.where),
     tickets: { page: <RoleTicketsPage onTicketSelect={onTicketSelect} />, subtitle: scope },
-    pending: <PendingWorkView role={role} onTicketSelect={onTicketSelect} />,
-    escalated: <EscalatedWorkView role={role} onTicketSelect={onTicketSelect} />,
     technicians: <TechniciansPage manage={false} />,
     facilities: <FacilitiesPage manage={false} />,
     reports: reportsPage(ctx.where),

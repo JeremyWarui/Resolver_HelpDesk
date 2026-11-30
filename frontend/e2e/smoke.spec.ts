@@ -31,8 +31,6 @@ const PAGES: Record<string, string[]> = {
   hos: [
     '/hos',
     '/hos/tickets',
-    '/hos/pending',
-    '/hos/escalated',
     '/hos/technicians',
     '/hos/facilities',
     '/hos/reports',

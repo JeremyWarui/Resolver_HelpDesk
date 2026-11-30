@@ -214,7 +214,6 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
           ticked && 'bg-row-selected hover:bg-row-selected',
           flashed === true && 'bg-row-done',
           flashed === false && 'bg-row-failed',
-          !ticked && flashed == null && config.tint?.(ticket),
           ticket.id === current && 'bg-row-selected shadow-current hover:bg-row-selected',
         )}
       >

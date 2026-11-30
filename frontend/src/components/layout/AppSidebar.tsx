@@ -16,7 +16,6 @@ import { ROLE_BASE } from '@/constants/roles';
 /** Each counted queue's badge, in the colour of what it counts. */
 const COUNT_TONE: Record<SidebarCount, string> = {
   escalated: 'bg-tone-red',
-  pending: 'bg-tone-violet',
   notifications: 'bg-tone-red',
   systemFeedback: 'bg-tone-red',
 };
@@ -86,7 +85,7 @@ function RailContent({ expanded, onToggle, onNavigate, phone = false }: RailProp
   const base = ROLE_BASE[role];
 
   // The queue counts are fetched only for a sidebar that shows a queue.
-  const wantsQueueCounts = config.items.some((item) => item.count === 'escalated' || item.count === 'pending');
+  const wantsQueueCounts = config.items.some((item) => item.count === 'escalated');
   const queueCounts = useNavCounts(wantsQueueCounts);
   const { unreadCount } = useNotifications();
   const newFeedback = useNewSystemFeedbackCount(role === 'admin');
