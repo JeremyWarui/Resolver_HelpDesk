@@ -17,9 +17,9 @@ const DESKTOP_ONLY: Record<string, string[]> = {
 const MENU: Record<string, string[]> = {
   requester: ['Dashboard', 'New Ticket', 'Notifications'],
   technician: ['My Jobs', 'My Reports', 'My Feedback', 'Notifications'],
-  hos: ['Dashboard', 'Tickets', 'Technicians', 'Facilities', 'Reports', 'Feedback', 'Notifications'],
-  hod: ['Dashboard', 'Tickets', 'Technicians', 'Facilities', 'Reports', 'Feedback', 'Notifications'],
-  manager: ['Dashboard', 'Tickets', 'Reports', 'Technicians', 'Facilities', 'Campuses', 'Feedback', 'Notifications'],
+  hos: ['Dashboard', 'Tickets', 'Technicians', 'Facilities', 'Reports', 'Ratings', 'Notifications'],
+  hod: ['Dashboard', 'Tickets', 'Technicians', 'Facilities', 'Reports', 'Ratings', 'Notifications'],
+  manager: ['Dashboard', 'Tickets', 'Reports', 'Technicians', 'Facilities', 'Campuses', 'Ratings', 'Notifications'],
   admin: ['Dashboard', 'Tickets', 'Reports', 'Technicians', 'Facilities', 'Campuses', 'Service Catalogue', 'Users', 'SLA Rules', 'System Feedback', 'Notifications'],
 };
 
@@ -34,7 +34,7 @@ async function openMenu(page: Page) {
 }
 
 /** A page titled other than its menu item; `role:label` first, then the label alone. */
-const TITLE: Record<string, string | RegExp> = { 'manager:Feedback': 'Ratings by section', Feedback: 'Ratings', 'requester:Dashboard': /^Hello, / };
+const TITLE: Record<string, string | RegExp> = { 'manager:Ratings': 'Ratings by section', 'requester:Dashboard': /^Hello, / };
 
 for (const [role, menu] of Object.entries(MENU)) {
   test(`${role}: every section is reachable from the phone menu and fits the screen`, async ({ page }) => {

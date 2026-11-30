@@ -22,7 +22,7 @@ const card = (page: Page, label: string) => page.getByRole('group', { name: labe
 
 test('the figures cover the last 90 days, and low ratings the last 30', async ({ page }) => {
   await login(page, USERS.hos);
-  await page.getByRole('link', { name: 'Feedback', exact: true }).click();
+  await page.getByRole('link', { name: 'Ratings', exact: true }).click();
   await expect(page.locator('header h1')).toHaveText('Ratings');
   await expect(page.getByText(/campus · last 90 days$/)).toBeVisible();
 
@@ -52,7 +52,7 @@ test('a link to the resolved jobs opens the Tickets page on its Resolved chip', 
 
 test('the manager reads ratings by section and campus, as the server averages them', async ({ page }) => {
   await login(page, USERS.manager);
-  await page.getByRole('link', { name: 'Feedback', exact: true }).click();
+  await page.getByRole('link', { name: 'Ratings', exact: true }).click();
   await expect(page.locator('header h1')).toHaveText('Ratings by section');
 
   // The page opens on the last 30 days, as Reports does.

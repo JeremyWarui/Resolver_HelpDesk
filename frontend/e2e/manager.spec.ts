@@ -20,7 +20,7 @@ test('the manager has the admin sections bar the configuration ones', async ({ p
   const nav = page.getByRole('navigation', { name: 'Sections' });
 
   await expect(nav.getByRole('link')).toHaveText([
-    'Dashboard', 'Tickets', 'Reports', 'Technicians', 'Facilities', 'Campuses', 'Feedback',
+    'Dashboard', 'Tickets', 'Reports', 'Technicians', 'Facilities', 'Campuses', 'Ratings',
     // An unread count rides after the label.
     /^Notifications/,
   ]);
