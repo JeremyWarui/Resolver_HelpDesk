@@ -20,6 +20,7 @@ urlpatterns = [
     path("analytics/export/xlsx/", views.ExcelExportView.as_view(), name="export-xlsx"),
     path("analytics/export/pdf/", views.PdfExportView.as_view(), name="export-pdf"),
     path("analytics/quality/", views.QualityView.as_view(), name="quality"),
+    path("analytics/hotspots/", views.HotspotsView.as_view(), name="hotspots"),
     path("analytics/export/management/xlsx/", views.ManagementExportView.as_view(), {"fmt": "xlsx"},
          name="export-management-xlsx"),
     path("analytics/export/management/pdf/", views.ManagementExportView.as_view(), {"fmt": "pdf"},

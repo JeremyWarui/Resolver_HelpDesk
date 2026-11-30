@@ -331,7 +331,9 @@ def test_the_workbook_says_what_the_page_says(api, manager, requester, nrb, elec
     assert response.status_code == 200
     assert response["Content-Disposition"].startswith('attachment; filename="service-quality-every-campus-')
     wb = load_workbook(io.BytesIO(response.content))
-    assert wb.sheetnames == ["1 Summary", "2 By month", "3 By section", "4 By campus"]
+    assert wb.sheetnames == [
+        "1 Summary", "2 By month", "3 By section", "4 By campus", "5 Facilities", "6 Same issue, same place", "7 By kind and type",
+    ]
     summary = [[c for c in row if c is not None] for row in wb["1 Summary"].iter_rows(values_only=True)]
     assert ["Requests", "3", "3 resolved · 0 still open"] in summary
     assert ["Resolved within target", "67%", "2 of 3"] in summary
@@ -351,7 +353,7 @@ def test_the_pdf_for_management_prints_the_pages_findings_and_sections(
 
     words, tables = _pdf(api, manager, monkeypatch, route="analytics:export-management-pdf", days=30)
 
-    assert "SERVICE QUALITY REPORT" in words
+    assert "SERVICE QUALITY AND FACILITIES REPORT" in words
     for finding in page["findings"]:
         assert finding["text"] in words
     assert _table(tables, "Section", "Requests") == [["Electrical", "2", "2", "50%", "0", "—"]]
@@ -521,7 +523,8 @@ def test_the_page_is_served_its_figures_as_it_shows_them(api, manager, requester
     page = _page(api, manager)
 
     assert (page["cards"]["within_pct"], page["cards"]["rating_avg"], page["cards"]["rated_pct"]) == (67, 4.3, 100)
-    assert page["sections"][0]["within_pct"] == 67 and page["months"][-1]["resolution_sla_pct"] == 67
+    worked = [m for m in page["months"] if m["total"]]
+    assert page["sections"][0]["within_pct"] == 67 and worked[-1]["resolution_sla_pct"] == 67
     assert page["target_pct"] == 75
 
 

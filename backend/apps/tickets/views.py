@@ -479,6 +479,10 @@ class TicketListView(generics.ListAPIView):
             qs = qs.filter(requester_campus_id=params["campus"])
         if params.get("trade"):
             qs = qs.filter(trade_id=params["trade"])
+        # One facility's jobs: its history, as M2's side panel reads it.
+        if params.get("facility"):
+            raw = params["facility"]
+            qs = qs.filter(facility_id=int(raw)) if raw.isascii() and raw.isdigit() and len(raw) <= 9 else qs.none()
         if params.get("assigned_to"):
             qs = qs.filter(assigned_to_id=params["assigned_to"])
         # Active only: `current_level` survives resolution, so a closed job keeps it.

@@ -18,6 +18,9 @@ export function useReportFilters() {
     setPeriod: (period: ReportPeriod) => set('period', periodKey(period)),
     campus: Number(params.get('campus')) || null,
     setCampus: (id: number | null) => set('campus', id == null ? null : String(id)),
+    /** The Reports tab of a role with tabs (`REPORT_TABS`). */
+    tab: params.get('tab') === 'hotspots' ? 'hotspots' as const : 'quality' as const,
+    setTab: (tab: 'quality' | 'hotspots') => set('tab', tab === 'quality' ? null : tab),
     trade: Number(params.get('trade')) || null,
     setTrade: (id: number | null) => set('trade', id == null ? null : String(id)),
   };

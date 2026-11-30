@@ -89,3 +89,41 @@ test('a campus and a trade narrow every figure, stay in the address, and name bo
   await page.getByRole('option', { name: 'All trades' }).click();
   await expect(page).not.toHaveURL(/trade=/);
 });
+
+interface Hotspots {
+  cards: { facilities_with_jobs: number; facilities_with_repeats: number };
+  facilities: { id: number; name: string; jobs: number }[];
+  cases: { issue: string }[];
+  case_count: number;
+}
+
+test('the facilities tab reads where the work keeps coming from, and a facility opens its history', async ({ page }) => {
+  await openReports(page);
+  await page.getByRole('tab', { name: 'Facilities and recurring issues' }).click();
+  await expect(page).toHaveURL(/tab=hotspots/);
+  const data = await apiGet<Hotspots>(page, '/analytics/hotspots/?days=30');
+
+  await expect(page.getByRole('group', { name: 'Facilities with repeats' })).toContainText(`of ${data.cards.facilities_with_jobs} with any job`);
+  const table = page.getByRole('table', { name: 'Facilities with the most jobs' });
+  await expect(table.getByRole('row')).toHaveCount(data.facilities.length + 1);
+  const cases = page.getByRole('region', { name: 'Same issue, same place' });
+  // Six cases at most, and a line for the rest when there are more.
+  if (data.cases.length) await expect(cases.getByRole('listitem')).toHaveCount(data.cases.length + (data.case_count > data.cases.length ? 1 : 0));
+  else await expect(cases.getByText('No issue keeps coming back')).toBeVisible();
+
+  // A row opens the facility's jobs beside the table, read only, exactly its own.
+  test.skip(!data.facilities.length, 'no facility had a job in the period');
+  const [busiest] = data.facilities;
+  // Facilities share names across campuses, so the row is the first, as the server ordered it.
+  await table.getByRole('row').nth(1).click();
+  const history = page.getByRole('dialog', { name: busiest.name });
+  const jobs = await apiGet<{ count: number }>(page, `/tickets/?facility=${busiest.id}&page_size=50`);
+  await expect(history.getByRole('list', { name: 'Jobs at this facility' }).getByRole('listitem')).toHaveCount(Math.min(jobs.count, 50));
+  await expect(history.getByRole('button', { name: /assign|update|resolve/i })).toHaveCount(0);
+  await history.getByRole('button', { name: 'Close' }).click();
+  await expect(history).toHaveCount(0);
+
+  // Back to Service quality, and the address forgets the tab.
+  await page.getByRole('tab', { name: 'Service quality' }).click();
+  await expect(page).not.toHaveURL(/tab=/);
+});

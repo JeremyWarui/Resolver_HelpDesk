@@ -1,5 +1,5 @@
 import apiClient from './client';
-import type { AnalyticsEnvelope, AnalyticsParams, CoverEnvelope, DashboardEnvelope, DashboardParams, ReportParams, OverviewEnvelope, OverviewParams, QualityEnvelope, QualityParams } from '@/types';
+import type { AnalyticsEnvelope, AnalyticsParams, CoverEnvelope, DashboardEnvelope, DashboardParams, ReportParams, HotspotsEnvelope, OverviewEnvelope, OverviewParams, QualityEnvelope, QualityParams } from '@/types';
 
 /** Every figure the system reports, in one call. Scope comes from the JWT. */
 export async function getAnalytics(params?: AnalyticsParams): Promise<AnalyticsEnvelope> {
@@ -16,6 +16,12 @@ export async function getOverview(params: OverviewParams): Promise<OverviewEnvel
 /** Service quality for the admin and manager (M1), narrowed to a campus and a trade when given. */
 export async function getQuality(params: QualityParams): Promise<QualityEnvelope> {
   const { data } = await apiClient.get<QualityEnvelope>('/analytics/quality/', { params });
+  return data;
+}
+
+/** Facilities and recurring issues for the admin and manager (M2), narrowed as Service quality is. */
+export async function getHotspots(params: QualityParams): Promise<HotspotsEnvelope> {
+  const { data } = await apiClient.get<HotspotsEnvelope>('/analytics/hotspots/', { params });
   return data;
 }
 

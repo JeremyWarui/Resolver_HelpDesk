@@ -23,7 +23,7 @@ from apps.tickets.constants import ACTIVE_STATUSES, LEVELS, PENDING_REASON_LABEL
 from apps.tickets.scope import reporting_ticket_qs
 from apps.tickets.sla import q_overdue, sla_outcome
 
-from . import overview, quality
+from . import hotspots, overview, quality
 from .sections import compared
 from .metrics import (
     REPORT_TZ, SLA_TARGET_PCT, previous_window, bottlenecks, fy_to_date, group, measured, movement, raised_in,
@@ -444,7 +444,8 @@ def report_data(user, role, window, campus=None, campus_ids=None):
 
 
 def management_data(user, role, qs, window, campus=None, trade=None):
-    """Service quality (M1) as both management downloads print it, over `qs` already narrowed."""
+    """Service quality (M1) and facilities and recurring issues (M2), as both management downloads print them,
+    over `qs` already narrowed."""
     now = timezone.now()
     scope = scope_label(user, role, campus)
     figures = quality.build(qs, window)
@@ -455,12 +456,14 @@ def management_data(user, role, qs, window, campus=None, trade=None):
         "from": local(window["from"]),
         "to": local(window["to"]),
         "generated": local(now),
-        "title": "SERVICE QUALITY REPORT",
-        "document": "Service Quality Report",
+        "title": "SERVICE QUALITY AND FACILITIES REPORT",
+        "document": "Service Quality and Facilities Report",
         "file": "service-quality",
         "quality": figures,
+        "hotspots": hotspots.build(qs, window, facility_rows=None, case_rows=None),
         "summary": ("Requests, how many were resolved within target, how late the rest were, what is open past "
-                    "target now, and satisfaction; what management should know follows the figures.")
+                    "target now, and satisfaction; what management should know follows the figures; then the "
+                    "facilities with the most jobs and the issues that keep coming back at one place.")
         if figures["findings"] else NOTHING_RAISED,
     }
 
@@ -494,6 +497,19 @@ def quality_cards(q):
         ("Resolved late", str(c["late"]), median),
         ("Open past target", str(c["overdue"]), oldest),
         ("Satisfaction", rating, f"from {plural(c['rating_count'], 'rating')}{rated}"),
+    ]
+
+
+def hotspot_cards(h):
+    """The facilities tab's four headline figures, (label, value, detail), as its cards say them."""
+    c = h["cards"]
+    busiest, issue = c["busiest"], c["issue"]
+    return [
+        ("Facilities with repeats", str(c["facilities_with_repeats"]), f"of {c['facilities_with_jobs']} with any job"),
+        ("Repeat jobs", "—" if c["repeat_pct"] is None else f"{c['repeat_pct']}%", "same issue, same place, within 90 days"),
+        ("Busiest facility", plural(busiest["jobs"], "job") if busiest else "—", f"{busiest['name']}, {busiest['campus']}" if busiest else ""),
+        ("Most frequent issue", plural(issue["jobs"], "job") if issue else "—",
+         f"{issue['name']}, at {plural(issue['facilities'], 'facility', 'facilities')}" if issue else ""),
     ]
 
 
@@ -865,7 +881,7 @@ def build_management_workbook(data) -> bytes:
     ws.title = "1 Summary"
     prose = _cover(ws, data)
     _header(ws, ["Figure", "Value", "Detail"])
-    for label, value, detail in quality_cards(q):
+    for label, value, detail in quality_cards(q) + hotspot_cards(data["hotspots"]):
         _append(ws, [label, value, detail])
     _append(ws, [])
     _header(ws, ["What management should know", ""])
@@ -884,6 +900,22 @@ def build_management_workbook(data) -> bytes:
         for row in rows:
             _row(ws, [(row["label"], None)] + [(row[key], "whole_pct" if kind == "pct" else None) for key, _, kind in QUALITY_COLUMNS])
         _widths(ws)
+
+    h = data["hotspots"]
+    ws = _sheet(wb, "5 Facilities", ["Facility", "Type", "Campus", "Jobs", "Most frequent issue", "Times", "Repeats",
+                                     *h["trend_months"]])
+    for f in h["facilities"]:
+        issue = f["issue"] or {"name": "", "count": None}
+        _append(ws, [f["name"], f["type"], f["campus"], f["jobs"], issue["name"], issue["count"], f["repeats"], *f["trend"]])
+    _widths(ws)
+    ws = _sheet(wb, "6 Same issue, same place", ["Issue", "Facility", "Campus", "Where", "Times", "How often", "Suggested"])
+    for c in h["cases"]:
+        _append(ws, [c["issue"], c["facility"], c["campus"], c["location"] or "No place given", c["count"], c["span"], c["note"]])
+    _widths(ws)
+    ws = _sheet(wb, "7 By kind and type", ["Kind of work"] + h["grid"]["types"])
+    for row in h["grid"]["rows"]:
+        _append(ws, [row["trade"]] + [row["jobs"].get(t, 0) for t in h["grid"]["types"]])
+    _widths(ws)
     return _saved(wb)
 
 
@@ -1652,6 +1684,28 @@ def build_pdf(data) -> bytes:
             story += opened(number, words, table(
                 [heading, "Requests", "Resolved", "Within target", "Open late", "Rating"],
                 body or [["Nothing raised", "", "", "", "", ""]], (0.3, 0.13, 0.13, 0.15, 0.13, 0.16)))
+        h = data["hotspots"]
+        story += opened(6, "Facilities at a glance", tiles([(value, f"{label}: {detail}" if detail else label, tone)
+                                                             for (label, value, detail), tone in
+                                                             zip(hotspot_cards(h), (red, amber, brown, brown))]))
+        busiest = [[f["name"], f["type"], f["campus"], str(f["jobs"]),
+                    f"{f['issue']['name']} ×{f['issue']['count']}" if f["issue"] else "—", str(f["repeats"]),
+                    ", ".join(str(n) for n in f["trend"])]
+                   for f in h["facilities"]]
+        story += opened(7, "Facilities with the most jobs", table(
+            ["Facility", "Type", "Campus", "Jobs", "Most frequent issue", "Repeats", f"{h['trend_months'][0]} to {h['trend_months'][-1]}"],
+            busiest or [["Nothing raised", "", "", "", "", "", ""]], (0.2, 0.12, 0.11, 0.07, 0.26, 0.09, 0.15),
+            text_columns=(0, 1, 2, 4, 6)))
+        cases = [[c["issue"], f"{c['facility']}, {c['campus']} · {c['location'] or 'no place given'}", c["span"], c["note"]]
+                 for c in h["cases"]]
+        story += opened(8, "Same issue, same place", table(
+            ["Issue", "Where", "How often", "Suggested"],
+            cases or [["No issue came back three times at one place", "", "", ""]], (0.24, 0.32, 0.16, 0.28), text_columns=(0, 1, 2, 3)))
+        types = h["grid"]["types"]
+        width = 0.7 / max(1, len(types))
+        story += opened(9, "Jobs by kind of work and facility type", table(
+            ["Kind of work", *types], [[r["trade"], *(str(r["jobs"].get(t, 0)) for t in types)] for r in h["grid"]["rows"]]
+            or [["Nothing raised", *("" for _ in types)]], (0.3, *(width for _ in types))))
         story += [Spacer(1, 4 * mm), Paragraph(escape(
             f"Within target is resolved jobs that finished by their target, of those with one; the target is "
             f"{SLA_TARGET_PCT}%. A section is judged on {quality.JUDGED_FROM} resolved jobs or more. Jobs open past target are late with no outcome yet and are in no share until they close."), note)]

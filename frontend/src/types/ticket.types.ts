@@ -163,6 +163,8 @@ export interface TicketsParams {
    *  analytics' `breached`. Settled and paused tickets are never overdue. */
   overdue?: '1';
   assigned_to?: number;  // technician (assignee) user id
+  /** One facility's jobs: its history, on M2's side panel. */
+  facility?: number;
 }
 
 /** A `TicketLog.event_type`. */

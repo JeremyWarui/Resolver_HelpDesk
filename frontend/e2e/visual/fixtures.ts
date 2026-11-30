@@ -534,6 +534,46 @@ const M1_QUALITY = {
   ],
   trade: null,
 };
+// ── Wanjiku's facilities and recurring issues for July to September (M2) ──
+
+const hotspot = (id: number, name: string, type: string, campus: string, jobs: number, issue: string, count: number, repeats: number, trend: number[]) => ({
+  id, name, type, campus, jobs, issue: { name: issue, count }, repeats, trend,
+});
+const M2_HOTSPOTS = {
+  period_label: 'July to September',
+  cards: {
+    facilities_with_repeats: 11, facilities_with_jobs: 68, repeat_pct: 23,
+    busiest: { name: 'Administration Block', campus: 'Baringo', jobs: 14 },
+    issue: { name: 'Leaking tap or pipe', jobs: 41, facilities: 9 },
+  },
+  facilities: [
+    hotspot(1, 'Administration Block', 'Office Block', 'Baringo', 14, 'Blocked toilet, sink or drain', 5, 3, [2, 3, 4, 5]),
+    hotspot(2, 'Ultra Modern', 'Building', 'Mombasa', 9, 'Cracked wall', 3, 3, [1, 2, 2, 4]),
+    hotspot(3, 'Staff Quarters', 'Staff Quarters', 'Matuga', 9, 'Leaking tap or pipe', 4, 2, [3, 2, 2, 2]),
+    hotspot(4, 'Mekatilili', 'Hostel', 'Nairobi', 8, 'Lighting fault', 3, 1, [4, 2, 1, 1]),
+    hotspot(5, 'Main Kitchen', 'Building', 'Nairobi', 7, 'Burst pipe', 2, 1, [1, 1, 2, 3]),
+    hotspot(6, 'Water Pump', 'Equipment', 'Mombasa', 6, 'No water supply', 4, 2, [1, 1, 2, 2]),
+  ],
+  cases: [
+    { issue: 'Blocked toilet, sink or drain', facility: 'Administration Block', campus: 'Baringo', location: 'Ground floor washroom', count: 5, span: '5 times in 74 days', note: 'Suggested: plumbing overhaul.' },
+    { issue: 'Cracked wall', facility: 'Ultra Modern', campus: 'Mombasa', location: 'East wall', count: 3, span: '3 times in 60 days', note: 'Suggested: masonry and drainage works.' },
+    { issue: 'No water supply', facility: 'Water Pump', campus: 'Mombasa', location: 'Pump house', count: 4, span: '4 times in 88 days', note: 'Suggested: plumbing overhaul.' },
+  ],
+  case_count: 3,
+  trend_months: ['June', 'July', 'August', 'September'],
+  grid: {
+    types: ['Hostel', 'Office Block', 'Staff Quarters', 'Building', 'Grounds / Field'],
+    rows: ([['Plumbing', [18, 9, 11, 7, 2]], ['Electrical', [14, 8, 5, 6, 3]], ['Carpentry', [9, 6, 4, 3, 1]], ['Masonry', [2, 4, 3, 6, 2]], ['Painting', [3, 2, 2, 1, 0]]] as const)
+      .map(([trade, counts]) => ({ trade, jobs: Object.fromEntries(['Hostel', 'Office Block', 'Staff Quarters', 'Building', 'Grounds / Field'].map((t, i) => [t, counts[i]]).filter(([, n]) => n)) })),
+  },
+};
+export const M2: Handler[] = [shell(WANJIKU, 3), (path) => {
+  if (path === '/analytics/hotspots/') return M2_HOTSPOTS;
+  if (path === '/catalog/') return TRADES.map((t) => ({ ...t, is_active: true, items: [] }));
+  if (path === '/trades/') return TRADES.map((t) => ({ ...t, is_active: true }));
+  return undefined;
+}];
+
 export const M1: Handler[] = [shell(WANJIKU, 3), (path) => {
   if (path === '/analytics/quality/') return M1_QUALITY;
   if (path === '/catalog/') return TRADES.map((t) => ({ ...t, is_active: true, items: [] }));

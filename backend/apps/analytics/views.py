@@ -20,7 +20,7 @@ from apps.org.models import Campus, Trade
 from apps.tickets.models import Ticket
 from apps.tickets.scope import reporting_ticket_qs
 
-from . import cover, dashboard, export, overview, quality
+from . import cover, dashboard, export, hotspots, overview, quality
 from .metrics import group, previous_window, resolve_window, totals, trend
 from .role_config import resolve_group_by
 
@@ -169,6 +169,14 @@ class QualityView(ReportingView):
         data = quality.build(qs, window)
         data["trade"] = {"id": trade.pk, "name": trade.name} if trade else None
         return Response(data)
+
+
+class HotspotsView(ReportingView):
+    """GET /analytics/hotspots/: the Facilities and recurring issues tab of the admin's and manager's Reports (M2)."""
+
+    def get(self, request):
+        _, qs, window, _, _ = quality_scope(request)
+        return Response(hotspots.build(qs, window))
 
 
 class ManagementExportView(ReportingView):

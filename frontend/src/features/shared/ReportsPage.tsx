@@ -9,7 +9,7 @@ import RangeSelector from '@/components/shared/data/RangeSelector';
 import ReportDownloads from '@/components/shared/data/ReportDownloads';
 import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
-import { useOverview, useQuality } from '@/hooks/useAnalytics';
+import { useHotspots, useOverview, useQuality } from '@/hooks/useAnalytics';
 import { useCampuses } from '@/hooks/useOrganizations';
 import { useTradeCodes, useTrades } from '@/hooks/useCatalogue';
 import { useReportFilters } from '@/hooks/useReportFilters';
@@ -19,7 +19,8 @@ import { periodBefore, periodParams, REPORT_TABS, type ReportPeriod } from '@/co
 import { EVERY_CAMPUS_ROLES } from '@/constants/roles';
 import { bucketLabel, formatSeconds } from '@/utils/date';
 import { belowTarget, formatPct as pct } from '@/utils/format';
-import type { OverviewEnvelope, OverviewInsight } from '@/types';
+import type { OverviewEnvelope, OverviewInsight, QualityParams } from '@/types';
+import FacilityHotspotsPage from './FacilityHotspotsPage';
 import ServiceQualityPage from './ServiceQualityPage';
 
 /** Each kind of attention, by the words and colours of its pill. */
@@ -44,12 +45,13 @@ type TradeRow = OverviewEnvelope['trades'][number];
  */
 export default function ReportsPage() {
   const role = useRole() ?? 'hos';
+  const { tab, setTab } = useReportFilters();
   const tabs = REPORT_TABS[role];
   if (!tabs) return <OverviewReport />;
   return (
     <div className="flex flex-col gap-4 px-5 pt-2.5 pb-4">
-      <TabBar tabs={tabs} active="quality" onSelect={() => {}} panelId="report" label="Report" className="px-0" />
-      <div id="report" role="tabpanel" aria-labelledby="report-tab-quality"><ServiceQualityPage /></div>
+      <TabBar tabs={tabs} active={tab} onSelect={setTab} panelId="report" label="Report" className="px-0" />
+      <div id="report" role="tabpanel" aria-labelledby={`report-tab-${tab}`}>{tab === 'hotspots' ? <FacilityHotspotsPage /> : <ServiceQualityPage />}</div>
     </div>
   );
 }
@@ -102,13 +104,26 @@ export function ReportsLine({ where }: { where: string }) {
   return <>{picked}, against the period before</>;
 }
 
-/** "Every campus · July to September, against April to June", with the trade when one is picked. */
+/** "Every campus · July to September, against April to June", with the trade when one is picked;
+ *  the facilities tab names its period alone. */
 function QualityLine({ where }: { where: string }) {
-  const { period, campus, trade } = useReportFilters();
+  const { period, campus, trade, tab } = useReportFilters();
   const { days, fy, quarter } = periodParams(period);
-  const { data } = useQuality({ days, fy, quarter, campus: campus ?? undefined, trade: trade ?? undefined });
+  const params = { days, fy, quarter, campus: campus ?? undefined, trade: trade ?? undefined };
+  if (tab === 'hotspots') return <HotspotsLine where={where} params={params} />;
+  return <ServiceQualityLine where={where} params={params} />;
+}
+
+function ServiceQualityLine({ where, params }: { where: string; params: QualityParams }) {
+  const { data } = useQuality(params);
   const covers = [where, data?.trade?.name].filter(Boolean).join(', ');
   return <>{covers}{data ? ` · ${data.period_label}, against ${data.previous_label}` : ''}</>;
+}
+
+function HotspotsLine({ where, params }: { where: string; params: QualityParams }) {
+  const { data } = useHotspots(params);
+  const trade = useTrades().trades.find((t) => t.id === params.trade)?.name;
+  return <>{[where, trade].filter(Boolean).join(', ')}{data ? ` · ${data.period_label}` : ''}</>;
 }
 
 /** The header's controls: the campus, for a role that reads every campus, the trade on Service quality, the period, and the two downloads. */

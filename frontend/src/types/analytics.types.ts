@@ -161,6 +161,32 @@ export interface QualityEnvelope {
   trade: { id: number; name: string } | null;
 }
 
+/** `/analytics/hotspots/`: the Facilities and recurring issues tab of the admin's and manager's Reports (M2).
+ *  A repeat is a job at the same facility, place and issue as one within 90 days before it. */
+export interface HotspotsEnvelope {
+  /** "July to September". */
+  period_label: string;
+  cards: {
+    facilities_with_repeats: number;
+    facilities_with_jobs: number;
+    /** Repeat jobs as a whole percentage of the period's jobs; null with none. */
+    repeat_pct: number | null;
+    busiest: { name: string; campus: string; jobs: number } | null;
+    issue: { name: string; jobs: number; facilities: number } | null;
+  };
+  /** The busiest facilities, most jobs first. `trend` is jobs a month over the last four, oldest first. */
+  facilities: { id: number; name: string; type: string; campus: string; jobs: number; issue: { name: string; count: number } | null; repeats: number; trend: number[] }[];
+  /** The months `trend` counts, oldest first: "August". */
+  trend_months: string[];
+  /** Each issue back three or more times at one place within 90 days, with what is suggested; the first six.
+   *  `location` is empty when no place was given. `span` says how often: "5 times in 74 days". */
+  cases: { facility: string; campus: string; location: string; issue: string; count: number; span: string; note: string }[];
+  /** How many cases there are in all. */
+  case_count: number;
+  /** Jobs by trade and facility type; a type with none at a trade is absent from its `jobs`. */
+  grid: { types: string[]; rows: { trade: string; jobs: Record<string, number> }[] };
+}
+
 export interface OverviewInsight {
   kind: 'campus' | 'trade' | 'technician' | 'staffing' | 'facility' | 'escalated';
   text: string;

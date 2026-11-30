@@ -95,6 +95,7 @@ _TECHNICIAN_NAME = Coalesce(
 DIMENSIONS = {
     "trade": (F("trade__id"), F("trade__name"), None),
     "facility": (F("facility__id"), F("facility__name"), None),
+    "facility_type": (F("facility__facility_type__id"), F("facility__facility_type__name"), None),
     "campus": (F("requester_campus__id"), F("requester_campus__name"), None),
     "service_item": (F("service_item__id"), F("service_item__name"), None),
     "technician": (F("assigned_to__id"), _TECHNICIAN_NAME, "assigned_to"),
@@ -756,3 +757,96 @@ def outcomes_by_month(qs, window: dict) -> list:
                        "resolution_sla_pct": _pct(r["met"], r["measurable"])})
         month = (month + timedelta(days=32)).replace(day=1)
     return months
+
+
+# A repeat is the same issue at the same place within this many days of the one before.
+REPEAT_DAYS = 90
+
+
+def repeats(qs, window: dict, at_least: int) -> dict:
+    """The jobs raised in the window that repeat one at the same facility, place and issue within REPEAT_DAYS,
+    after it was repaired,
+    and each place where `at_least` or more such jobs fall within REPEAT_DAYS of each other, the latest in the window.
+
+    The place is the facility and its `location_detail`, read without case or spacing, so "Room 12" and
+    "room 12 " are one place; a job with no place given is the facility as a whole. Returns {"ids": set of repeat ticket ids, "by_facility": {facility_id: repeats}, "cases": [{facility_id, location,
+    service_item_id, trade_code, count, days, last}]}, the cases most repeated first.
+    """
+    span = timedelta(days=REPEAT_DAYS)
+    rows = (
+        qs.filter(created_at__gte=window["from"] - span, created_at__lte=window["to"], facility__isnull=False)
+        .order_by("created_at", "id")
+        .values("id", "facility_id", "location_detail", "service_item_id", "trade__code", "created_at", "resolved_at")
+    )
+    places: dict = {}
+    for row in rows:
+        place = (row["facility_id"], " ".join(row["location_detail"].lower().split()), row["service_item_id"])
+        jobs = places.setdefault(place, [])
+        # A job raised before the last one at the place was repaired reports the same fault again: one occurrence.
+        last = jobs[-1] if jobs else None
+        if last is None or (last["resolved_at"] is not None and last["resolved_at"] <= row["created_at"]):
+            jobs.append(row)
+        elif row["resolved_at"] is not None and (last["resolved_at"] is None or row["resolved_at"] > last["resolved_at"]):
+            last["resolved_at"] = row["resolved_at"]
+    ids, by_facility, cases = set(), {}, []
+    for (facility_id, location, item_id), jobs in places.items():
+        for i, job in enumerate(jobs):
+            if job["created_at"] >= window["from"] and i and job["created_at"] - jobs[i - 1]["created_at"] <= span:
+                ids.add(job["id"])
+                by_facility[facility_id] = by_facility.get(facility_id, 0) + 1
+        # A place's jobs part into runs wherever REPEAT_DAYS pass with none; each run is its own case.
+        runs, run = [], [jobs[0]]
+        for prev, job in zip(jobs, jobs[1:]):
+            if job["created_at"] - prev["created_at"] > span:
+                runs.append(run)
+                run = []
+            run.append(job)
+        runs.append(run)
+        for run in runs:
+            best = None
+            for i, job in enumerate(run):
+                if job["created_at"] < window["from"]:
+                    continue
+                within = [j for j in run[: i + 1] if job["created_at"] - j["created_at"] <= span]
+                if len(within) >= at_least and (best is None or len(within) >= len(best)):
+                    best = within
+            if best:
+                cases.append({
+                    "facility_id": facility_id, "location": " ".join(best[-1]["location_detail"].split()),
+                    "service_item_id": item_id, "trade_code": best[-1]["trade__code"], "count": len(best),
+                    "days": (timezone.localtime(best[-1]["created_at"], REPORT_TZ).date()
+                             - timezone.localtime(best[0]["created_at"], REPORT_TZ).date()).days,
+                    "last": best[-1]["created_at"],
+                })
+    cases.sort(key=lambda c: (-c["count"], -c["last"].timestamp()))
+    return {"ids": ids, "by_facility": by_facility, "cases": cases}
+
+
+def _month_starts(end, months: int) -> list:
+    """The first instant of each of the `months` Kenyan months up to and including `end`'s, oldest first."""
+    starts = [timezone.localtime(end, REPORT_TZ).replace(day=1, hour=0, minute=0, second=0, microsecond=0)]
+    for _ in range(months - 1):
+        starts.insert(0, (starts[0] - timedelta(days=1)).replace(day=1))
+    return starts
+
+
+def month_names(end, months: int) -> list:
+    """The names of the months `monthly_by` counts, oldest first: "August", "September"."""
+    return [f"{start:%B}" for start in _month_starts(end, months)]
+
+
+def monthly_by(qs, end, months: int, dimension: str) -> dict:
+    """Tickets raised in each of the `months` Kenyan months up to and including `end`'s, per key of `dimension`:
+    {key: [oldest month's count, ..., newest's]}."""
+    starts = _month_starts(end, months)
+    rows = (
+        qs.filter(created_at__gte=starts[0], created_at__lte=end)
+        .annotate(month=TruncMonth("created_at", tzinfo=REPORT_TZ))
+        .values("month", key=DIMENSIONS[dimension][0])
+        .annotate(total=Count("id"))
+        .order_by()
+    )
+    counts: dict = {}
+    for r in rows:
+        counts.setdefault(r["key"], [0] * months)[starts.index(r["month"])] = r["total"]
+    return counts
