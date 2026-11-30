@@ -1,5 +1,5 @@
 import apiClient from './client';
-import type { AnalyticsEnvelope, AnalyticsParams, CoverEnvelope, DashboardEnvelope, DashboardParams, ReportParams, OverviewEnvelope, OverviewParams } from '@/types';
+import type { AnalyticsEnvelope, AnalyticsParams, CoverEnvelope, DashboardEnvelope, DashboardParams, ReportParams, OverviewEnvelope, OverviewParams, QualityEnvelope, QualityParams } from '@/types';
 
 /** Every figure the system reports, in one call. Scope comes from the JWT. */
 export async function getAnalytics(params?: AnalyticsParams): Promise<AnalyticsEnvelope> {
@@ -10,6 +10,12 @@ export async function getAnalytics(params?: AnalyticsParams): Promise<AnalyticsE
 /** The Reports page of the manager, HOD or HOS, every section of it. */
 export async function getOverview(params: OverviewParams): Promise<OverviewEnvelope> {
   const { data } = await apiClient.get<OverviewEnvelope>('/analytics/overview/', { params });
+  return data;
+}
+
+/** Service quality for the admin and manager (M1), narrowed to a campus and a trade when given. */
+export async function getQuality(params: QualityParams): Promise<QualityEnvelope> {
+  const { data } = await apiClient.get<QualityEnvelope>('/analytics/quality/', { params });
   return data;
 }
 
@@ -29,11 +35,15 @@ export async function getCover(): Promise<CoverEnvelope> {
 
 export type ReportFormat = 'xlsx' | 'pdf';
 
+/** Which report a download is: the role's own, or Service quality for management. */
+export type ReportKind = 'report' | 'management';
+
 /** Fetch a report file and hand it to the browser to save. Same scope and
- *  window as `getAnalytics`, narrowed to `campus` when one is given; the
- *  server names the file. */
-export async function downloadReport(format: ReportFormat, params?: ReportParams): Promise<void> {
-  const response = await apiClient.get<Blob>(`/analytics/export/${format}/`, {
+ *  window as `getAnalytics`, narrowed to `campus` (and, for management, `trade`)
+ *  when given; the server names the file. */
+export async function downloadReport(format: ReportFormat, params?: ReportParams, kind: ReportKind = 'report'): Promise<void> {
+  const path = kind === 'management' ? `/analytics/export/management/${format}/` : `/analytics/export/${format}/`;
+  const response = await apiClient.get<Blob>(path, {
     params,
     responseType: 'blob',
   });

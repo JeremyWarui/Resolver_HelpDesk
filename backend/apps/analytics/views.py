@@ -16,11 +16,11 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from apps.accounts.scope import visible_campuses
 from apps.common.roles import resolve_role
-from apps.org.models import Campus
+from apps.org.models import Campus, Trade
 from apps.tickets.models import Ticket
 from apps.tickets.scope import reporting_ticket_qs
 
-from . import cover, dashboard, export, overview
+from . import cover, dashboard, export, overview, quality
 from .metrics import group, previous_window, resolve_window, totals, trend
 from .role_config import resolve_group_by
 
@@ -36,6 +36,11 @@ def scoped_for(request):
     return role, Ticket.objects.filter(raised_by=request.user)
 
 
+def _an_id(raw: str) -> bool:
+    """Plain ASCII digits, short enough to be a primary key."""
+    return raw.isascii() and raw.isdigit() and len(raw) <= 9
+
+
 def campus_param(request, role):
     """The campus `?campus=<id>` names, or None without one.
 
@@ -47,10 +52,37 @@ def campus_param(request, role):
         return None
     if role not in overview.EVERY_CAMPUS_ROLES:
         raise ValidationError({"campus": "Only a report over every campus narrows to one."})
-    campus = Campus.objects.filter(pk=int(raw)).first() if raw.isascii() and raw.isdigit() else None
+    campus = Campus.objects.filter(pk=int(raw)).first() if _an_id(raw) else None
     if campus is None:
         raise ValidationError({"campus": "Not a campus."})
     return campus
+
+
+def trade_param(request):
+    """The trade `?trade=<id>` names, or None without one. Not a trade is a 400."""
+    raw = request.query_params.get("trade")
+    if raw is None:
+        return None
+    trade = Trade.objects.filter(pk=int(raw)).first() if _an_id(raw) else None
+    if trade is None:
+        raise ValidationError({"trade": "Not a trade."})
+    return trade
+
+
+def quality_scope(request):
+    """Service quality's tickets: the caller's reporting scope, narrowed to `?campus=` and `?trade=`.
+
+    The admin's and the manager's only. Returns (role, qs, window, campus, trade).
+    """
+    role, qs = scoped_for(request)
+    if role not in quality.QUALITY_ROLES:
+        raise PermissionDenied("This report is not available to your role.")
+    campus, trade = campus_param(request, role), trade_param(request)
+    if campus:
+        qs = qs.filter(requester_campus=campus)
+    if trade:
+        qs = qs.filter(trade=trade)
+    return role, qs, resolve_window(request.query_params), campus, trade
 
 
 class ReportingView(APIView):
@@ -129,6 +161,33 @@ class AnalyticsView(ReportingView):
         )
 
 
+class QualityView(ReportingView):
+    """GET /analytics/quality/: the Service quality tab of the admin's and manager's Reports (M1)."""
+
+    def get(self, request):
+        _, qs, window, _, trade = quality_scope(request)
+        data = quality.build(qs, window)
+        data["trade"] = {"id": trade.pk, "name": trade.name} if trade else None
+        return Response(data)
+
+
+class ManagementExportView(ReportingView):
+    """GET /analytics/export/management/xlsx/ and pdf/: Service quality as a workbook or a PDF for management."""
+
+    FORMATS = {
+        "xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", export.build_management_workbook),
+        "pdf": ("application/pdf", export.build_pdf),
+    }
+
+    def get(self, request, fmt):
+        role, qs, window, campus, trade = quality_scope(request)
+        content_type, build = self.FORMATS[fmt]
+        data = export.management_data(request.user, role, qs, window, campus, trade)
+        response = HttpResponse(build(data), content_type=content_type)
+        response["Content-Disposition"] = f'attachment; filename="{export.filename(data, fmt)}"'
+        return response
+
+
 def _campus_ids(request, role):
     """The campuses an HOS or HOD runs; None for a role over every campus."""
     if role in overview.EVERY_CAMPUS_ROLES:
@@ -137,11 +196,12 @@ def _campus_ids(request, role):
 
 
 class OverviewView(ReportingView):
-    """GET /analytics/overview/: the Reports page of the manager, HOD and HOS.
+    """GET /analytics/overview/: the HOD's and HOS's Reports page (A2), and the
+    figures the quarterly report prints for every role that has one.
 
-    Same period rules as /analytics/. `?campus=<id>` narrows the manager's page
-    to one campus; an id that is not a campus is a 400, and so is asking from
-    a role that reads one campus already.
+    Same period rules as /analytics/. `?campus=<id>` narrows the admin's or
+    manager's figures to one campus; an id that is not a campus is a 400, and
+    so is asking from a role that reads one campus already.
     """
 
     def get(self, request):

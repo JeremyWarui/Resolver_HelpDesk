@@ -23,9 +23,10 @@ from apps.tickets.constants import ACTIVE_STATUSES, LEVELS, PENDING_REASON_LABEL
 from apps.tickets.scope import reporting_ticket_qs
 from apps.tickets.sla import q_overdue, sla_outcome
 
-from . import overview
+from . import overview, quality
+from .sections import compared
 from .metrics import (
-    REPORT_TZ, SLA_TARGET_PCT, bottlenecks, fy_to_date, group, measured, movement, raised_in,
+    REPORT_TZ, SLA_TARGET_PCT, previous_window, bottlenecks, fy_to_date, group, measured, movement, raised_in,
     snapshot, totals,
 )
 
@@ -333,12 +334,11 @@ def overview_summary(data):
         lines = [f"No maintenance tickets were raised {where} in the period."]
     else:
         change = ""
-        days = (data["to"] - data["from"]).days + 1
         if before["total"] and before["total"] != total:
             change = (f", {'up' if total > before['total'] else 'down'} from {before['total']} "
-                      f"in the {days} days before")
+                      f"in {data['previous_label']}")
         elif before["total"]:
-            change = f", the same as in the {days} days before"
+            change = f", the same as in {data['previous_label']}"
         lines = [
             f"In the period, {plural(total, 'maintenance ticket')} {'was' if total == 1 else 'were'} "
             f"raised {where}{change}.",
@@ -401,6 +401,7 @@ def report_data(user, role, window, campus=None, campus_ids=None):
         "generated": local(now),
         "bucket": window["bucket"],
         "signatories": SIGNATORIES,
+        "previous_label": compared(window, previous_window(window))[1],
     }
     if role in overview.OVERVIEW_ROLES:
         ov = overview.build(qs, window, role, campus_ids)
@@ -440,6 +441,66 @@ def report_data(user, role, window, campus=None, campus_ids=None):
     }
     data["summary"] = technician_summary(data)
     return data
+
+
+def management_data(user, role, qs, window, campus=None, trade=None):
+    """Service quality (M1) as both management downloads print it, over `qs` already narrowed."""
+    now = timezone.now()
+    scope = scope_label(user, role, campus)
+    figures = quality.build(qs, window)
+    return {
+        "scope": f"{scope}, {trade.name}" if trade else scope,
+        "role": role,
+        "period": period_words(window, now),
+        "from": local(window["from"]),
+        "to": local(window["to"]),
+        "generated": local(now),
+        "title": "SERVICE QUALITY REPORT",
+        "document": "Service Quality Report",
+        "file": "service-quality",
+        "quality": figures,
+        "summary": ("Requests, how many were resolved within target, how late the rest were, what is open past "
+                    "target now, and satisfaction; what management should know follows the figures.")
+        if figures["findings"] else NOTHING_RAISED,
+    }
+
+
+NOTHING_RAISED = "Nothing was raised in the period."
+# What each kind of finding is called, on the page, in the workbook and in the PDF.
+FINDING_NAMES = {
+    "improving": "Improving", "slipping": "Slipping", "steady": "Steady", "below_target": "Below target",
+    "on_target": "On target", "satisfaction": "Satisfaction", "unrated": "Unrated", "too_few": "Too early",
+    "unsettled": "Not settled",
+}
+QUALITY_COLUMNS = [
+    ("requests", "Requests", "number"), ("resolved", "Resolved", "number"),
+    ("within_pct", "Within target", "pct"), ("open_late", "Open past target", "number"),
+    ("rating_avg", "Rating", "number"), ("rating_count", "Ratings", "number"),
+]
+
+
+def quality_cards(q):
+    """The five headline figures, (label, value, detail), as the page's cards say them."""
+    c = q["cards"]
+    within = "—" if c["within_pct"] is None else f"{c['within_pct']}%"
+    before = "" if c["within_pct_before"] is None else f" · {c['within_pct_before']}% in {q['previous_label']}"
+    median = "none past target" if c["late_median_seconds"] is None else f"median {past_target(c['late_median_seconds'])} past target"
+    oldest = "none right now" if c["overdue_oldest_seconds"] is None else f"oldest {past_target(c['overdue_oldest_seconds'])} past target"
+    rating = "—" if c["rating_avg"] is None else f"{c['rating_avg']:.1f}"
+    rated = "" if c["rated_pct"] is None else f" · {c['rated_pct']}% of resolved"
+    return [
+        ("Requests", str(c["requests"]), f"{c['resolved']} resolved · {c['open']} still open"),
+        ("Resolved within target", within, f"{c['met']} of {c['measurable']}{before}"),
+        ("Resolved late", str(c["late"]), median),
+        ("Open past target", str(c["overdue"]), oldest),
+        ("Satisfaction", rating, f"from {plural(c['rating_count'], 'rating')}{rated}"),
+    ]
+
+
+def past_target(seconds):
+    """How far past target, in whole days, or hours under a day, halves up as the page rounds: "3 days", "5 hours"."""
+    hours = max(1, quality.whole(seconds / 3600))
+    return plural(hours, "hour") if hours < 24 else plural(quality.whole(seconds / 86_400), "day")
 
 
 def summary_rows(data):
@@ -594,7 +655,7 @@ def filename(data, extension):
     ).strip("-") or "report"
     while "--" in slug:
         slug = slug.replace("--", "-")
-    return f"helpdesk-report-{slug}-{data['period']['slug']}.{extension}"
+    return f"{data.get('file', 'helpdesk-report')}-{slug}-{data['period']['slug']}.{extension}"
 
 
 def _cell(value, kind):
@@ -613,6 +674,8 @@ def _cell(value, kind):
 # ─── Excel ──────────────────────────────────────────────────────────────────
 
 PCT_FORMAT = "0.0%"
+# Service quality's percentages, whole as its page shows them.
+WHOLE_PCT_FORMAT = "0%"
 DURATION_FORMAT = "[h]:mm"
 DATE_FORMAT = "yyyy-mm-dd hh:mm"
 KINDS = {
@@ -672,10 +735,10 @@ def _put(cell, value, kind):
     if kind == "duration":
         cell.value = None if value is None else timedelta(seconds=value)
         cell.number_format = DURATION_FORMAT
-    elif kind == "pct":
+    elif kind in ("pct", "whole_pct"):
         # A fraction, so Excel's own percent arithmetic and formatting work.
         cell.value = None if value is None else value / 100
-        cell.number_format = PCT_FORMAT
+        cell.number_format = PCT_FORMAT if kind == "pct" else WHOLE_PCT_FORMAT
     else:
         cell.value = value
 
@@ -789,6 +852,38 @@ def build_workbook(data) -> bytes:
     _widths(ws)
 
     _holds_sheet(wb, "5 On hold", data["holds"])
+    return _saved(wb)
+
+
+def build_management_workbook(data) -> bytes:
+    """Service quality as a workbook: the cards and findings, then a sheet each for months, sections and campuses."""
+    from openpyxl import Workbook
+
+    q = data["quality"]
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "1 Summary"
+    prose = _cover(ws, data)
+    _header(ws, ["Figure", "Value", "Detail"])
+    for label, value, detail in quality_cards(q):
+        _append(ws, [label, value, detail])
+    _append(ws, [])
+    _header(ws, ["What management should know", ""])
+    for finding in q["findings"]:
+        _append(ws, [FINDING_NAMES[finding["kind"]], finding["text"]])
+    _widths(ws, maximum=90, skip=prose)
+
+    ws = _sheet(wb, "2 By month", ["Month", "Requests", "Resolved within target", "Resolved late", "Within target"])
+    for m in q["months"]:
+        _row(ws, [(m["label"], None), (m["total"], None), (m["met"], None), (m["missed"], None),
+                  (m["resolution_sla_pct"], "whole_pct")])
+    _widths(ws)
+
+    for name, heading, rows in (("3 By section", "Section", q["sections"]), ("4 By campus", "Campus", q["campuses"])):
+        ws = _sheet(wb, name, [heading] + [h for _, h, _ in QUALITY_COLUMNS])
+        for row in rows:
+            _row(ws, [(row["label"], None)] + [(row[key], "whole_pct" if kind == "pct" else None) for key, _, kind in QUALITY_COLUMNS])
+        _widths(ws)
     return _saved(wb)
 
 
@@ -1529,10 +1624,44 @@ def build_pdf(data) -> bytes:
         story += opened_whole(7, "Verification", approval())
         return story
 
-    story = overview_story() if "overview" in data else technician_story()
+    # ── Service quality, for management ──
+
+    def management_story():
+        q = data["quality"]
+        story = letterhead(data["title"], data["scope"])
+        c = q["cards"]
+        within_tone = brown if c["within_pct"] is None else green if c["within_pct"] >= q["target_pct"] else red
+        tones = (brown, within_tone, red if c["late"] else green, red if c["overdue"] else green, amber)
+        cards = [(value, f"{label}: {detail}" if detail else label, tone)
+                 for (label, value, detail), tone in zip(quality_cards(q), tones)]
+        story += opened(1, "Headline figures", tiles(cards))
+        findings = [[FINDING_NAMES[f["kind"]], f["text"]] for f in q["findings"]]
+        story += opened(2, "What management should know", table(
+            ["", "Finding"], findings or [["", NOTHING_RAISED]], (0.18, 0.82), text_columns=(0, 1)))
+        share = lambda pct: "—" if pct is None else f"{pct}%"  # noqa: E731
+        months = [[m["label"], str(m["total"]), str(m["met"]), str(m["missed"]),
+                   share(m["resolution_sla_pct"])] for m in q["months"]]
+        story += opened(3, "Month by month", table(
+            ["Month", "Requests", "Within target", "Late", "Within target %"],
+            months or [["Nothing raised", "", "", "", ""]], (0.32, 0.17, 0.17, 0.17, 0.17)))
+        for number, words, heading, rows in ((4, "By section", "Section", q["sections"]),
+                                             (5, "By campus", "Campus", q["campuses"])):
+            body = [[r["label"], str(r["requests"]), str(r["resolved"]), share(r["within_pct"]),
+                     str(r["open_late"]), "—" if r["rating_avg"] is None else f"{r['rating_avg']:.1f} ({r['rating_count']})"]
+                    for r in rows]
+            story += opened(number, words, table(
+                [heading, "Requests", "Resolved", "Within target", "Open late", "Rating"],
+                body or [["Nothing raised", "", "", "", "", ""]], (0.3, 0.13, 0.13, 0.15, 0.13, 0.16)))
+        story += [Spacer(1, 4 * mm), Paragraph(escape(
+            f"Within target is resolved jobs that finished by their target, of those with one; the target is "
+            f"{SLA_TARGET_PCT}%. A section is judged on {quality.JUDGED_FROM} resolved jobs or more. Jobs open past target are late with no outcome yet and are in no share until they close."), note)]
+        return story
+
+    story = (management_story() if "quality" in data else overview_story() if "overview" in data
+             else technician_story())
     footer_left = "Kenya School of Government, Maintenance Section"
-    footer_mid = (f"{data['document']}, {data['period']['short']}" if "overview" in data
-                  else f"{data['document']}, {data['name']}, {data['period']['short']}")
+    footer_mid = (f"{data['document']}, {data['name']}, {data['period']['short']}" if "name" in data
+                  else f"{data['document']}, {data['period']['short']}")
 
     class Numbered(Canvas):
         """Holds each page back until the last, so the footer can say 'of N'."""

@@ -27,6 +27,12 @@ export function useCatalog() {
   });
 }
 
+/** A trade's icon code by its name, as the catalogue spells it; for figures keyed by trade name. */
+export function useTradeCodes() {
+  const catalog = useCatalog().data ?? [];
+  return (name: string) => catalog.find((t) => t.name === name)?.code;
+}
+
 /** Every facility at a campus, in one call.
  *
  *  Small and stable, so the request sheet groups it by type in the client and offers

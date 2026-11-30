@@ -1,66 +1,91 @@
 import { test, expect, type Page } from '@playwright/test';
-import { apiGet, login, USERS } from './helpers';
+import { apiGet, login, loginAsAdmin, USERS } from './helpers';
 
-// The manager's report reads one overview: every section agrees with
-// /analytics/overview/, and picking a campus in the header narrows all of
-// them, and the address keeps it. Read-only.
+// The manager's and admin's Reports is Service quality (M1): every card,
+// sentence and row agrees with /analytics/quality/, and a campus and a trade
+// picked in the header narrow all of it, stay in the address, and name both
+// downloads. Read-only.
 
-interface Overview {
-  insights: { text: string }[];
-  campuses: { key: number; label: string }[];
-  trades: { key: number; label: string; total: number; settled: number }[];
+interface Row { key: number; label: string; requests: number; resolved: number }
+interface Quality {
+  cards: { requests: number; met: number; measurable: number; late: number; overdue: number };
+  findings: { text: string }[];
+  sections: Row[];
+  campuses: Row[];
+  period_label: string;
+  previous_label: string;
 }
 
-async function overview(page: Page, query = ''): Promise<Overview> {
-  return apiGet<Overview>(page, `/analytics/overview/?days=30&bucket=week${query}`);
-}
+const quality = (page: Page, query = '') => apiGet<Quality>(page, `/analytics/quality/?days=30${query}`);
 
-async function openReports(page: Page) {
-  await login(page, USERS.manager);
+async function openReports(page: Page, as: 'manager' | 'admin' = 'manager') {
+  if (as === 'admin') await loginAsAdmin(page);
+  else await login(page, USERS.manager);
   await page.getByRole('link', { name: 'Reports', exact: true }).click();
-  await expect(page.getByRole('table', { name: 'By section' }).getByRole('row')).not.toHaveCount(1);
+  await expect(page.getByRole('tab', { name: 'Service quality', selected: true })).toBeVisible();
 }
 
-test('the manager reads what needs attention and each section, matching the overview', async ({ page }) => {
-  await openReports(page);
-  const data = await overview(page);
-
-  const attention = page.getByRole('region', { name: 'Needs your attention' });
-  if (data.insights.length) {
-    await expect(attention.getByRole('listitem')).toHaveCount(data.insights.length);
-    for (const item of data.insights) await expect(attention.getByText(item.text, { exact: true })).toBeVisible();
-  } else {
-    await expect(attention.getByText('Nothing needs attention')).toBeVisible();
+async function expectRows(page: Page, table: string, rows: Row[]) {
+  const grid = page.getByRole('table', { name: table });
+  await expect(grid.getByRole('row')).toHaveCount(rows.length + 1);
+  for (const r of rows) {
+    await expect(grid.getByRole('row', { name: new RegExp(`^${r.label}\\b`) })).toHaveText(new RegExp(`^${r.label}\\s*${r.requests}\\s*${r.resolved}`));
   }
+}
 
-  const sections = page.getByRole('table', { name: 'By section' });
-  await expect(sections.getByRole('row')).toHaveCount(data.trades.length + 1);
-  for (const t of data.trades) {
-    await expect(sections.getByRole('row', { name: new RegExp(`^${t.label}\\b`) })).toHaveText(new RegExp(`^${t.label}\\s*${t.total}\\s*${t.settled}`));
-  }
-  await expect(page.getByText('Raised and resolved, week by week')).toBeVisible();
-});
+for (const as of ['manager', 'admin'] as const) {
+  test(`the ${as} reads service quality, every card, sentence and row as the server counts them`, async ({ page }) => {
+    await openReports(page, as);
+    const data = await quality(page);
 
-test('picking a campus narrows every section to it, and the address and the files follow', async ({ page }) => {
+    await expect(page.getByRole('group', { name: 'Requests' })).toContainText(String(data.cards.requests));
+    await expect(page.getByRole('group', { name: 'Resolved within target' })).toContainText(`${data.cards.met} of ${data.cards.measurable}`);
+    await expect(page.getByRole('group', { name: 'Resolved late' })).toContainText(String(data.cards.late));
+    await expect(page.getByRole('group', { name: 'Open past target' })).toContainText(String(data.cards.overdue));
+    await expect(page.getByText(`Every campus · ${data.period_label}, against ${data.previous_label}`)).toBeVisible();
+
+    const told = page.getByRole('region', { name: 'What management should know' });
+    if (data.findings.length) {
+      await expect(told.getByRole('listitem')).toHaveCount(data.findings.length);
+      for (const f of data.findings) await expect(told.getByText(f.text, { exact: true })).toBeVisible();
+    } else {
+      await expect(told.getByText('Nothing to report')).toBeVisible();
+    }
+
+    await expectRows(page, 'By section', data.sections);
+    await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Campus' }).click();
+    await expectRows(page, 'By campus', data.campuses);
+    await expect(page.getByText('Requests and resolution within target, month by month')).toBeVisible();
+  });
+}
+
+test('a campus and a trade narrow every figure, stay in the address, and name both downloads', async ({ page }) => {
   await openReports(page);
-  const all = await overview(page);
+  const all = await quality(page);
   expect(all.campuses.length, 'there are campuses to pick between').toBeGreaterThan(1);
-  const [picked] = all.campuses;
-  const narrowed = await overview(page, `&campus=${picked.key}`);
+  const [campus] = all.campuses;
+  const [trade] = all.sections;
 
   await page.getByRole('combobox', { name: 'Campus' }).click();
-  await page.getByRole('option', { name: picked.label }).click();
-  await expect(page.getByText(`${picked.label}, against the period before`)).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`campus=${picked.key}`));
-  const sections = page.getByRole('table', { name: 'By section' });
-  await expect(sections.getByRole('row')).toHaveCount(narrowed.trades.length + 1);
+  await page.getByRole('option', { name: campus.label }).click();
+  await page.getByRole('combobox', { name: 'Trade' }).click();
+  await page.getByRole('option', { name: trade.label }).click();
+  await expect(page).toHaveURL(new RegExp(`campus=${campus.key}.*trade=${trade.key}|trade=${trade.key}.*campus=${campus.key}`));
 
-  const pending = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download Excel report' }).click();
-  const slug = picked.label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  expect((await pending).suggestedFilename()).toContain(`helpdesk-report-${slug}-campus-`);
+  const narrowed = await quality(page, `&campus=${campus.key}&trade=${trade.key}`);
+  await expect(page.getByText(`${campus.label}, ${trade.label} · ${narrowed.period_label}`)).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Requests' })).toContainText(String(narrowed.cards.requests));
+  await expectRows(page, 'By section', narrowed.sections);
 
-  await page.getByRole('combobox', { name: 'Campus' }).click();
-  await page.getByRole('option', { name: 'All campuses' }).click();
-  await expect(page.getByText('Every campus, against the period before')).toBeVisible();
+  const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  for (const [button, extension] of [['Download the Excel', 'xlsx'], ['Download the PDF for management', 'pdf']] as const) {
+    const pending = page.waitForEvent('download');
+    await page.getByRole('button', { name: button }).click();
+    const name = (await pending).suggestedFilename();
+    expect(name).toMatch(new RegExp(`^service-quality-${slug(campus.label)}-campus-${slug(trade.label)}-.*\\.${extension}$`));
+  }
+
+  await page.getByRole('combobox', { name: 'Trade' }).click();
+  await page.getByRole('option', { name: 'All trades' }).click();
+  await expect(page).not.toHaveURL(/trade=/);
 });

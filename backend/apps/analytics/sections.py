@@ -21,12 +21,37 @@ BELOW = 3.8
 ENOUGH = 5
 
 
-def period_label(window) -> str:
-    """The months the window covers, in Kenyan time: "July to September"."""
-    span = window.get("period") or window
+def period_label(window, years=False) -> str:
+    """What the window covers, in Kenyan time, with the years when it spans two, or always with `years`.
+
+    A whole financial period, or the whole one before it, by its months: "July to September".
+    Any other window, a financial period still running too, by its dates: "1 to 30 November".
+    """
+    period = window.get("period")
+    # A financial period still running is named by the dates it covers so far.
+    whole = window.get("whole_months") or (period is not None and window["to"] >= period["to"])
+    span = period if whole and period else window
     start = timezone.localtime(span["from"], metrics.REPORT_TZ)
     end = timezone.localtime(span["to"], metrics.REPORT_TZ)
-    return f"{start:%B}" if (start.year, start.month) == (end.year, end.month) else f"{start:%B} to {end:%B}"
+    years = years or start.year != end.year
+    tail = " %Y" if years else ""
+    if whole:
+        if (start.year, start.month) == (end.year, end.month):
+            return start.strftime(f"%B{tail}")
+        return f"{start:%B %Y} to {end:%B %Y}" if start.year != end.year else f"{start:%B} to {end.strftime(f'%B{tail}')}"
+    if start.year != end.year:
+        return f"{start.day} {start:%B %Y} to {end.day} {end:%B %Y}"
+    if start.month == end.month:
+        if start.day == end.day:
+            return f"{start.day} {start.strftime(f'%B{tail}')}"
+        return f"{start.day} to {end.day} {end.strftime(f'%B{tail}')}"
+    return f"{start.day} {start:%B} to {end.day} {end.strftime(f'%B{tail}')}"
+
+
+def compared(window, previous) -> tuple[str, str]:
+    """The window's label and the one before's, with their years when they would otherwise read the same."""
+    now, before = period_label(window), period_label(previous)
+    return (period_label(window, years=True), period_label(previous, years=True)) if now == before else (now, before)
 
 
 def _weighted(pairs):

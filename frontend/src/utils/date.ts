@@ -31,6 +31,13 @@ export function formatSeconds(s: number | null): string {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
+/** How far past target, as Service quality says it: whole days, or hours under a day. Mirrors `past_target` in `analytics/export.py`. */
+export function pastTarget(seconds: number): string {
+  const hours = Math.max(1, Math.round(seconds / 3600));
+  const [n, unit] = hours < 24 ? [hours, 'hour'] : [Math.round(seconds / 86_400), 'day'];
+  return `${n} ${unit}${n === 1 ? '' : 's'}`;
+}
+
 /** A target as SLA Rules and the catalogue say it: "30 min", "8 h", "1 h 30 min", then "1 day" and "2 days 4 h". */
 export function formatMinutes(m: number): string {
   if (m < 60) return `${m} min`;

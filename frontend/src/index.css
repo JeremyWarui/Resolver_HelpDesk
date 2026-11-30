@@ -91,6 +91,8 @@
   --highlight: #fef9c3;
   /* A rating a step under the best, on the ratings by section */
   --heat-fair: #f4f9ec;
+  /* Jobs resolved past target, on a chart */
+  --chart-late: #f87171;
 
   --radius: 10px;
 
@@ -223,6 +225,7 @@
   --color-tone-teal: var(--tone-teal);
   --color-highlight: var(--highlight);
   --color-heat-fair: var(--heat-fair);
+  --color-chart-late: var(--chart-late);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

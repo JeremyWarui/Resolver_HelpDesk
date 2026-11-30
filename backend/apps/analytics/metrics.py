@@ -20,6 +20,7 @@ Durations are reported in seconds. A `timedelta` is not JSON, and a client that
 divides for itself is a client that eventually divides differently.
 """
 
+import statistics
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -33,6 +34,7 @@ from django.db.models import (
     OuterRef,
     Q,
     Subquery,
+    Sum,
     Value,
 )
 from django.db.models.functions import (
@@ -176,7 +178,7 @@ def resolve_window(params) -> dict:
     date_to = _aware(params.get("date_to"))
     if period:
         window = {"from": period["from"], "to": min(period["to"], now), "period": period}
-    elif date_from and date_to and date_from <= date_to:
+    elif date_from and date_to and date_from <= date_to and date_from.year >= FIRST_FY and (date_to - date_from).days <= MAX_DAYS:
         window = {"from": date_from, "to": date_to}
     else:
         window = {"from": now - timedelta(days=_days(params.get("days"))), "to": now}
@@ -187,12 +189,27 @@ def resolve_window(params) -> dict:
 
 
 def previous_window(window: dict) -> dict:
-    """The window of the same length that ends just before this one starts.
+    """The window a report sets beside this one.
 
-    A microsecond short, because both ends of a window are inclusive: a ticket
-    raised on the seam belongs to this window, not to both.
+    A financial quarter or year is set beside the whole one before it, or, while
+    this one is still running, as much of it as this one has run. Any other window
+    is set beside the one of the same length ending a microsecond before it starts,
+    as both ends are inclusive.
     """
     span = window["to"] - window["from"]
+    period = window.get("period")
+    if period:
+        fy, quarter = period["fy"], period["quarter"]
+        if quarter is None:
+            fy -= 1
+        elif quarter == 1:
+            fy, quarter = fy - 1, 4
+        else:
+            quarter -= 1
+        start, end = fy_bounds(fy, quarter)
+        if window["to"] < period["to"]:
+            return {"from": start, "to": min(start + span, end), "bucket": window["bucket"]}
+        return {"from": start, "to": end, "bucket": window["bucket"], "whole_months": True}
     return {
         "from": window["from"] - span,
         "to": window["from"] - timedelta(microseconds=1),
@@ -289,6 +306,17 @@ def technician_ratings(qs) -> list:
     )
 
 
+def cell_rating_sums(qs) -> dict:
+    """The sum and count of the stars on rated tickets, per (trade id, campus id): exact, for `tenths`."""
+    rows = (
+        qs.filter(rating__isnull=False)
+        .order_by()
+        .values("trade_id", "requester_campus_id")
+        .annotate(total=Sum("rating"), count=Count("id"))
+    )
+    return {(r["trade_id"], r["requester_campus_id"]): (r["total"], r["count"]) for r in rows}
+
+
 def cell_ratings(qs) -> dict:
     """The average and count of the ratings on rated tickets, per (trade id, campus id)."""
     rows = (
@@ -320,6 +348,16 @@ def rated_share(qs, window) -> float | None:
     resolved = qs.filter(resolved_at__gte=window["from"], resolved_at__lte=window["to"]).order_by()
     figures = resolved.aggregate(total=Count("id"), rated=Count("id", filter=Q(rated_at__isnull=False)))
     return _pct(figures["rated"], figures["total"])
+
+
+def whole_share(part: int, whole: int) -> int | None:
+    """`part` as a whole percentage of `whole`, halves up, in whole numbers so no float tips a half; None of nothing."""
+    return (200 * part + whole) // (2 * whole) if whole else None
+
+
+def tenths(total: int, count: int) -> float | None:
+    """An average of whole stars to one place, halves up, from their exact sum; None with no ratings."""
+    return (20 * total + count) // (2 * count) / 10 if count else None
 
 
 # ─── The figures ────────────────────────────────────────────────────────────
@@ -637,3 +675,84 @@ def trend(qs, window: dict, bucket: str) -> list:
         # Also clears the scope queryset's `-updated_at`; see `group`.
         .order_by("bucket")
     )
+
+
+def lateness(qs, window: dict) -> float | None:
+    """The median time past target, in seconds, of the tickets raised in the window that finished late."""
+    late = (
+        raised_in(qs, window)
+        .filter(q_settled_with_due(), resolved_at__isnull=False, resolved_at__gt=F("resolution_due_at"))
+        .order_by()
+        .values_list("resolved_at", "resolution_due_at")
+    )
+    spans = [(resolved - due).total_seconds() for resolved, due in late]
+    return round(statistics.median(spans), 1) if spans else None
+
+
+def oldest_overdue(qs, now=None) -> float | None:
+    """How long, in seconds, the longest-overdue live ticket has been past its target. Not windowed."""
+    now = now or timezone.now()
+    due = qs.filter(q_overdue(now)).order_by().aggregate(earliest=Min("resolution_due_at"))["earliest"]
+    return round((now - due).total_seconds(), 1) if due else None
+
+
+def attainment(qs, window: dict) -> dict:
+    """Of the tickets raised in the window that finished with a target, how many finished on it."""
+    return raised_in(qs, window).order_by().aggregate(
+        met=Count("id", filter=q_met()), measurable=Count("id", filter=q_settled_with_due()),
+    )
+
+
+def overdue_raised(qs, window: dict, now=None) -> int:
+    """Of the tickets raised in the window, how many are open and past target now: late, with no outcome yet."""
+    return raised_in(qs, window).filter(q_overdue(now)).order_by().count()
+
+
+def overdue_raised_by(qs, window: dict, dimensions, now=None) -> dict:
+    """`overdue_raised` per trade, campus, or (trade, campus): {key or (key, key_2): count}."""
+    keys = {("key" if i == 0 else f"key_{i + 1}"): DIMENSIONS[d][0] for i, d in enumerate(dimensions)}
+    rows = raised_in(qs, window).filter(q_overdue(now)).values(**keys).annotate(n=Count("id")).order_by()
+    return {(r["key"] if len(keys) == 1 else (r["key"], r["key_2"])): r["n"] for r in rows}
+
+
+def rated_of_settled(qs, window: dict) -> dict:
+    """Of the tickets raised in the window that are settled, how many, and how many were rated."""
+    return raised_in(qs, window).filter(status__in=TERMINAL_STATUSES).order_by().aggregate(
+        total=Count("id"), rated=Count("id", filter=Q(rating__isnull=False)),
+    )
+
+
+def attainment_by(qs, window: dict, dimension: str) -> dict:
+    """`attainment` per trade or campus: {key: (met, measurable)}."""
+    rows = (
+        raised_in(qs, window)
+        .values(key=DIMENSIONS[dimension][0])
+        .annotate(met=Count("id", filter=q_met()), measurable=Count("id", filter=q_settled_with_due()))
+        .order_by()
+    )
+    return {r["key"]: (r["met"], r["measurable"]) for r in rows}
+
+
+def outcomes_by_month(qs, window: dict) -> list:
+    """Per Kenyan month of the window, empty ones too: tickets raised, and of those, how many finished on and past target.
+
+    `missed` is measurable less met, as `_report` counts it, so a month's share and the period's agree.
+    """
+    rows = (
+        raised_in(qs, window)
+        .annotate(month=TruncMonth("created_at", tzinfo=REPORT_TZ))
+        .values("month")
+        .annotate(total=Count("id"), met=Count("id", filter=q_met()), measurable=Count("id", filter=q_settled_with_due()))
+        # Clears the scope queryset's ordering; see `group`.
+        .order_by("month")
+    )
+    counted = {r["month"]: r for r in rows}
+    month = timezone.localtime(window["from"], REPORT_TZ).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    end = timezone.localtime(window["to"], REPORT_TZ)
+    months = []
+    while month <= end:
+        r = counted.get(month, {"total": 0, "met": 0, "measurable": 0})
+        months.append({"month": month, "total": r["total"], "met": r["met"], "missed": r["measurable"] - r["met"],
+                       "resolution_sla_pct": _pct(r["met"], r["measurable"])})
+        month = (month + timedelta(days=32)).replace(day=1)
+    return months

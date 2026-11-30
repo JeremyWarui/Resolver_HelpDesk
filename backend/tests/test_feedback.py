@@ -286,9 +286,11 @@ def test_the_period_is_named_by_its_months(db):
     from apps.analytics.sections import period_label
 
     tz = metrics.REPORT_TZ
-    window = {"from": datetime(2026, 7, 1, tzinfo=tz), "to": datetime(2026, 9, 30, 23, tzinfo=tz)}
-    assert period_label(window) == "July to September"
-    assert period_label({"from": window["from"], "to": datetime(2026, 7, 20, tzinfo=tz)}) == "July"
+    start, end = datetime(2026, 7, 1, tzinfo=tz), datetime(2026, 9, 30, 23, tzinfo=tz)
+    assert period_label({"from": start, "to": end, "period": {"from": start, "to": end}}) == "July to September"
+    # A rolling window is named by its dates, as months would overlap the one before.
+    assert period_label({"from": start, "to": end}) == "1 July to 30 September"
+    assert period_label({"from": start, "to": datetime(2026, 7, 20, tzinfo=tz)}) == "1 to 20 July"
 
 
 # ─── A technician's own ratings ─────────────────────────────────────────────

@@ -4,21 +4,23 @@ import { StatCardRow, type StatCardProps } from '@/components/shared/data/StatCa
 import { Panel } from '@/components/shared/data/Panel';
 import { DayBars } from '@/components/shared/data/DayBars';
 import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
+import { TabBar } from '@/components/shared/data/TabBar';
 import RangeSelector from '@/components/shared/data/RangeSelector';
 import ReportDownloads from '@/components/shared/data/ReportDownloads';
 import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
-import { useOverview } from '@/hooks/useAnalytics';
+import { useOverview, useQuality } from '@/hooks/useAnalytics';
 import { useCampuses } from '@/hooks/useOrganizations';
-import { useCatalog } from '@/hooks/useCatalogue';
+import { useTradeCodes, useTrades } from '@/hooks/useCatalogue';
 import { useReportFilters } from '@/hooks/useReportFilters';
 import { useRole } from '@/lib/auth/permissions';
 import { cn } from '@/lib/utils';
-import { periodBefore, periodParams, type ReportPeriod } from '@/constants/analytics';
+import { periodBefore, periodParams, REPORT_TABS, type ReportPeriod } from '@/constants/analytics';
 import { EVERY_CAMPUS_ROLES } from '@/constants/roles';
 import { bucketLabel, formatSeconds } from '@/utils/date';
 import { belowTarget, formatPct as pct } from '@/utils/format';
 import type { OverviewEnvelope, OverviewInsight } from '@/types';
+import ServiceQualityPage from './ServiceQualityPage';
 
 /** Each kind of attention, by the words and colours of its pill. */
 const KIND: Record<OverviewInsight['kind'], { text: string; pill: string }> = {
@@ -37,9 +39,23 @@ type TradeRow = OverviewEnvelope['trades'][number];
  * the one before, what needs attention, raised and resolved over the period,
  * and each section's figures. The period and campus are the header's
  * (`ReportsActions`), held in the address. Every figure comes from
- * `/analytics/overview/`; a campus narrows all of it.
+ * `/analytics/overview/`; a campus narrows all of it. A role with tabs in
+ * `REPORT_TABS` reads them instead.
  */
 export default function ReportsPage() {
+  const role = useRole() ?? 'hos';
+  const tabs = REPORT_TABS[role];
+  if (!tabs) return <OverviewReport />;
+  return (
+    <div className="flex flex-col gap-4 px-5 pt-2.5 pb-4">
+      <TabBar tabs={tabs} active="quality" onSelect={() => {}} panelId="report" label="Report" className="px-0" />
+      <div id="report" role="tabpanel" aria-labelledby="report-tab-quality"><ServiceQualityPage /></div>
+    </div>
+  );
+}
+
+/** A2: the HOD's and HOS's report. */
+function OverviewReport() {
   const { period, campus } = useReportFilters();
   const params = periodParams(period);
   const { data, loading, error } = useOverview({ ...params, ...(campus ? { campus } : {}) });
@@ -76,20 +92,33 @@ export default function ReportsPage() {
   );
 }
 
-/** The header's line: what the report covers, the campus picked or every one the role reads. */
+/** The header's line: what the report covers, the campus picked or every one the role reads; Service quality names its months. */
 export function ReportsLine({ where }: { where: string }) {
+  const role = useRole() ?? 'hos';
   const { campus } = useReportFilters();
   const { campuses } = useCampuses({ enabled: campus != null });
-  const picked = campuses.find((c) => c.id === campus)?.name;
-  return <>{picked ?? where}, against the period before</>;
+  const picked = campuses.find((c) => c.id === campus)?.name ?? where;
+  if (REPORT_TABS[role]) return <QualityLine where={picked} />;
+  return <>{picked}, against the period before</>;
 }
 
-/** The header's controls: the campus, for a role that reads every campus, the period, and the two downloads. */
+/** "Every campus · July to September, against April to June", with the trade when one is picked. */
+function QualityLine({ where }: { where: string }) {
+  const { period, campus, trade } = useReportFilters();
+  const { days, fy, quarter } = periodParams(period);
+  const { data } = useQuality({ days, fy, quarter, campus: campus ?? undefined, trade: trade ?? undefined });
+  const covers = [where, data?.trade?.name].filter(Boolean).join(', ');
+  return <>{covers}{data ? ` · ${data.period_label}, against ${data.previous_label}` : ''}</>;
+}
+
+/** The header's controls: the campus, for a role that reads every campus, the trade on Service quality, the period, and the two downloads. */
 export function ReportsActions() {
   const role = useRole() ?? 'hos';
-  const { period, setPeriod, campus, setCampus } = useReportFilters();
+  const { period, setPeriod, campus, setCampus, trade, setTrade } = useReportFilters();
   const everyCampus = EVERY_CAMPUS_ROLES.includes(role);
+  const quality = !!REPORT_TABS[role];
   const { campuses } = useCampuses({ enabled: everyCampus });
+  const { trades } = useTrades();
   return (
     <div className="flex flex-wrap items-center gap-2">
       {everyCampus && (
@@ -103,8 +132,20 @@ export function ReportsActions() {
           </SelectContent>
         </Select>
       )}
+      {quality && (
+        <Select value={trade ? String(trade) : 'all'} onValueChange={(v) => setTrade(v === 'all' ? null : Number(v))}>
+          <SelectTrigger aria-label="Trade" className="h-8 w-auto gap-2 rounded-lg border-control-border px-3 text-ui font-semibold shadow-none">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end">
+            <SelectItem value="all">All trades</SelectItem>
+            {trades.map((t) => <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      )}
       <RangeSelector value={period} onChange={setPeriod} fiscal />
-      <ReportDownloads role={role} params={{ ...periodParams(period), campus: campus ?? undefined }} />
+      <ReportDownloads role={role} kind={quality ? 'management' : 'report'}
+        params={{ ...periodParams(period), campus: campus ?? undefined, trade: quality ? trade ?? undefined : undefined }} />
     </div>
   );
 }
@@ -124,12 +165,6 @@ function Attention({ data }: { data: OverviewEnvelope }) {
       ))}
     </ul>
   );
-}
-
-/** A trade's icon by its name, as the catalogue spells it. */
-function useTradeCodes() {
-  const catalog = useCatalog().data ?? [];
-  return (name: string) => catalog.find((t) => t.name === name)?.code;
 }
 
 function cards(data: OverviewEnvelope | null, period: ReportPeriod): (StatCardProps & { id: string })[] {

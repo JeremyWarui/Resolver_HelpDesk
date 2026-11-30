@@ -19,6 +19,8 @@ export type Bucket = 'day' | 'week' | 'month';
 /** A download's period, and for a report over every campus, one campus to narrow it to. */
 export interface ReportParams extends Omit<AnalyticsParams, 'group_by' | 'mine'> {
   campus?: number;
+  /** A trade id; Service quality and its downloads only. */
+  trade?: number;
 }
 
 /** The figures carried by the totals and by every breakdown row. */
@@ -94,6 +96,69 @@ export interface OverviewParams {
   bucket?: Bucket;
   /** A campus id: every section narrows to it. */
   campus?: number;
+}
+
+/** Service quality's filters: the period, and a campus or trade to narrow to. */
+export interface QualityParams {
+  days?: number;
+  fy?: number;
+  quarter?: number;
+  campus?: number;
+  trade?: number;
+}
+
+/** A trade or campus on Service quality: its requests and how they went, and what is open late now. */
+export interface QualityRow {
+  key: number;
+  label: string;
+  requests: number;
+  resolved: number;
+  /** Of the resolved with a target, the share on time; null with none. */
+  within_pct: number | null;
+  /** Live and past target now, not windowed. */
+  open_late: number;
+  rating_avg: number | null;
+  rating_count: number;
+}
+
+/** One sentence for management, written by the server from the figures. */
+export interface QualityFinding {
+  kind: 'improving' | 'slipping' | 'steady' | 'unsettled' | 'below_target' | 'on_target' | 'satisfaction' | 'unrated' | 'too_few';
+  text: string;
+}
+
+/** `/analytics/quality/`: the Service quality tab of the admin's and manager's Reports (M1).
+ *  Served as shown: every percentage whole, every rating to one place. */
+export interface QualityEnvelope {
+  /** "July to September", and the period before's. */
+  period_label: string;
+  previous_label: string;
+  /** The share within target a section is held to, as a whole percentage. */
+  target_pct: number;
+  cards: {
+    requests: number;
+    resolved: number;
+    open: number;
+    met: number;
+    measurable: number;
+    within_pct: number | null;
+    within_pct_before: number | null;
+    late: number;
+    late_median_seconds: number | null;
+    overdue: number;
+    overdue_oldest_seconds: number | null;
+    rating_avg: number | null;
+    rating_count: number;
+    /** Of the period's jobs that are resolved, the share rated: the same jobs as `resolved`. */
+    rated_pct: number | null;
+  };
+  /** A row per Kenyan month of the period, empty ones too; `missed` finished past target. `label` is its
+   *  name, or its dates when the period covers only part of it. */
+  months: { label: string; total: number; met: number; missed: number; resolution_sla_pct: number | null }[];
+  sections: QualityRow[];
+  campuses: QualityRow[];
+  findings: QualityFinding[];
+  trade: { id: number; name: string } | null;
 }
 
 export interface OverviewInsight {

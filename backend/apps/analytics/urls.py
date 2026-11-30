@@ -2,7 +2,8 @@
 Reporting routes, included by resolver/api_urls.py under /api/v1/.
 
 `analytics/` returns every figure the system reports, as JSON. The two export
-routes return the same figures as an Excel workbook and a PDF summary.
+routes return the same figures as an Excel workbook and a PDF summary; the
+management ones, Service quality's.
 """
 
 from django.urls import path
@@ -18,4 +19,9 @@ urlpatterns = [
     path("analytics/cover/", views.CoverView.as_view(), name="cover"),
     path("analytics/export/xlsx/", views.ExcelExportView.as_view(), name="export-xlsx"),
     path("analytics/export/pdf/", views.PdfExportView.as_view(), name="export-pdf"),
+    path("analytics/quality/", views.QualityView.as_view(), name="quality"),
+    path("analytics/export/management/xlsx/", views.ManagementExportView.as_view(), {"fmt": "xlsx"},
+         name="export-management-xlsx"),
+    path("analytics/export/management/pdf/", views.ManagementExportView.as_view(), {"fmt": "pdf"},
+         name="export-management-pdf"),
 ]

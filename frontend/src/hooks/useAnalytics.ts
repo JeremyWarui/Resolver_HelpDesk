@@ -4,9 +4,9 @@
 
 import { useMemo } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { getAnalytics, getCover, getDashboard, getOverview } from '@/lib/api/analytics';
+import { getAnalytics, getCover, getDashboard, getOverview, getQuality } from '@/lib/api/analytics';
 import { useFacilities } from '@/hooks/useOrganizations';
-import type { AnalyticsEnvelope, AnalyticsParams, CoverEnvelope, DashboardEnvelope, DashboardParams, Facility, OverviewEnvelope, OverviewParams } from '@/types';
+import type { AnalyticsEnvelope, AnalyticsParams, CoverEnvelope, DashboardEnvelope, DashboardParams, Facility, OverviewEnvelope, OverviewParams, QualityEnvelope, QualityParams } from '@/types';
 
 /** The reporting envelope for the signed-in user. `group_by` is checked server-side. */
 export function useAnalytics(params?: AnalyticsParams, options?: { enabled?: boolean }) {
@@ -25,6 +25,17 @@ export function useOverview(params: OverviewParams) {
     queryKey: ['analytics', 'overview', params.days ?? null, params.fy ?? null, params.quarter ?? null, params.bucket, params.campus ?? null],
     queryFn: () => getOverview(params),
     staleTime: 2 * 60 * 1000,
+  });
+  return { data: data ?? null, loading: isLoading, error };
+}
+
+/** Service quality (M1) for the period, campus and trade the header holds; a new filter keeps the last figures until its own arrive. */
+export function useQuality(params: QualityParams) {
+  const { data, isLoading, error } = useQuery<QualityEnvelope>({
+    queryKey: ['analytics', 'quality', params.days ?? null, params.fy ?? null, params.quarter ?? null, params.campus ?? null, params.trade ?? null],
+    queryFn: () => getQuality(params),
+    staleTime: 2 * 60 * 1000,
+    placeholderData: keepPreviousData,
   });
   return { data: data ?? null, loading: isLoading, error };
 }

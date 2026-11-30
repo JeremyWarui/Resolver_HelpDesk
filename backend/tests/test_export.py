@@ -577,7 +577,7 @@ def test_a_pdf_follows_its_reports_page(api, monkeypatch, request, worked, role,
         assert title not in words
 
 
-def _pdf(api, user, monkeypatch, **params):
+def _pdf(api, user, monkeypatch, route=None, **params):
     """Every paragraph the PDF is built from, and every table as rows of cell text.
 
     A cell that is a paragraph reads as its text; a drawn cell (a pill, a bar) as None.
@@ -608,7 +608,7 @@ def _pdf(api, user, monkeypatch, **params):
     monkeypatch.setattr(platypus, "Paragraph", Paragraph)
     monkeypatch.setattr(platypus, "Table", Table)
     api.force_authenticate(user)
-    response = api.get(reverse(PDF), params)
+    response = api.get(reverse(route or PDF), params)
     assert response.status_code == 200 and response.content.startswith(b"%PDF")
     return words, tables
 
@@ -700,6 +700,7 @@ def test_the_summary_is_written_from_the_figures(api, manager, worked):
     assert f"{now['total']} maintenance tickets were raised across every campus" in text
     assert f"Right now {now['open_backlog']} tickets are open: {now['overdue']} overdue" in text
     assert f"over {now['rating_count']} rating" in text
+    assert "days before" not in text, "the comparison names the period it is made against"
 
 
 def test_an_empty_period_says_nothing_was_raised(api, manager, nrb):

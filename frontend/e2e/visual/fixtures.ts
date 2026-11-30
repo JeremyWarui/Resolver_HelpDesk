@@ -485,17 +485,17 @@ export const A4: Handler[] = [shell(WANJIKU, 3), (path, q) => {
   return paged(A4_ROWS);
 }];
 
-// ── Wanjiku's Reports for this month (A2) ──
+// ── Peter's Reports for this month (A2), the HOS's and HOD's ──
 
 const A2_OVERVIEW = {
   range: { from: ago(60 * 24 * 30), to: ago(0) }, campus: null, target_pct: 60,
   current: { total: 333, settled: 279, resolution_sla_pct: 72.4, resolution_seconds_avg: hm(32, 28), rating_avg: 4.1, rating_count: 177 },
   previous: { total: 78, settled: 78, resolution_sla_pct: 61.5, resolution_seconds_avg: hm(36, 29) },
   insights: [
-    { kind: 'campus', text: 'Embu resolved 52.9% on time, the lowest of 5 campuses, down from 73.3%.' },
-    { kind: 'staffing', text: 'Baringo has no masonry technician and 3 open masonry jobs.' },
-    { kind: 'facility', text: 'Staff Quarters, Matuga: ceiling board repair 3 times this month.' },
-    { kind: 'escalated', text: 'Baringo has 6 jobs with the HOD, the most of any campus.' },
+    { kind: 'trade', text: 'Masonry resolved 54.2% on time, the lowest trade, down from 70.0%.' },
+    { kind: 'staffing', text: 'Nobody covers painting here, and 3 painting jobs are open.' },
+    { kind: 'facility', text: 'Staff Quarters: ceiling board repair 3 times this month.' },
+    { kind: 'escalated', text: '6 jobs are with the HOD.' },
   ],
   facilities: [],
   trades: ([['Plumbing', 96, 88, 78.1, 4.4], ['Electrical', 81, 70, 74, 4.3], ['Carpentry', 62, 49, 69.4, 4.1], ['Masonry', 48, 34, 54.2, 3.9], ['Painting', 46, 38, 73.9, 4.2]] as const)
@@ -503,9 +503,41 @@ const A2_OVERVIEW = {
   trend: ([[71, 60], [84, 70], [92, 77], [86, 72]] as const).map(([total, settled], i) => ({ bucket: `2026-11-0${1 + i}T00:00:00+03:00`, total, settled })),
   bottlenecks: [{ key: 'parts', label: 'Parts', total: 6, since: null, trades: [] }, { key: 'access', label: 'Access', total: 4, since: null, trades: [] }],
 };
-export const A2: Handler[] = [shell(WANJIKU, 3), (path) => {
-  if (path === '/analytics/overview/') return A2_OVERVIEW;
+export const A2: Handler[] = [shell(PETER, 3), (path) => (path === '/analytics/overview/' ? A2_OVERVIEW : undefined), hosTickets];
+
+// ── Wanjiku's Service quality for July to September (M1) ──
+
+const CAMPUSES_M1 = [NAIROBI, CAMPUS.EMB, CAMPUS.MSA, { id: 4, name: 'Matuga', code: 'MTG' }, CAMPUS.BAR];
+const quality = (key: number, label: string, requests: number, resolved: number, within: number, late: number, rating: number, ratings: number) => ({
+  key, label, requests, resolved, within_pct: within, open_late: late, rating_avg: rating, rating_count: ratings,
+});
+const M1_QUALITY = {
+  period_label: 'July to September', previous_label: 'April to June', target_pct: 75,
+  cards: {
+    requests: 312, resolved: 287, open: 25, met: 218, measurable: 287, within_pct: 76, within_pct_before: 69,
+    late: 69, late_median_seconds: 86_400, overdue: 9, overdue_oldest_seconds: 12 * 86_400,
+    rating_avg: 4.2, rating_count: 241, rated_pct: 84,
+  },
+  months: ([['July', 98, 64, 24], ['August', 104, 74, 22], ['September', 110, 80, 23]] as const).map(([label, total, met, missed]) => ({
+    label, total, met, missed, resolution_sla_pct: Math.round((met / (met + missed)) * 100),
+  })),
+  sections: [
+    quality(4, 'Plumbing', 98, 92, 82, 2, 4.4, 81), quality(5, 'Electrical', 86, 80, 79, 1, 4.3, 70), quality(1, 'Carpentry', 61, 55, 70, 3, 4.0, 44),
+    quality(2, 'Masonry', 39, 33, 58, 3, 3.8, 26), quality(3, 'Painting', 28, 27, 81, 0, 4.2, 20),
+  ],
+  campuses: CAMPUSES_M1.map((c, i) => quality(c.id, c.name, [96, 54, 70, 48, 44][i], [90, 49, 62, 45, 41][i], [81, 74, 66, 78, 77][i], [2, 1, 3, 2, 1][i], [4.3, 4.2, 4.0, 4.3, 4.1][i], [72, 40, 55, 39, 35][i])),
+  findings: [
+    { kind: 'improving', text: 'Resolved within target rose to 76%, from 69% in April to June; September was the best month at 78%.' },
+    { kind: 'below_target', text: 'Masonry resolved 58% within target, against a target of 75%, the lowest of the sections with 10 or more resolved jobs; most late jobs were at Mombasa and Matuga.' },
+    { kind: 'satisfaction', text: 'Ratings average 4.2 from 241 ratings. Carpentry at Matuga averages 2.9 from 7 ratings, the lowest of any trade at a campus with 5 or more, under the 3.8 line.' },
+    { kind: 'unrated', text: '16% of resolved jobs are not yet rated.' },
+  ],
+  trade: null,
+};
+export const M1: Handler[] = [shell(WANJIKU, 3), (path) => {
+  if (path === '/analytics/quality/') return M1_QUALITY;
   if (path === '/catalog/') return TRADES.map((t) => ({ ...t, is_active: true, items: [] }));
+  if (path === '/trades/') return TRADES.map((t) => ({ ...t, is_active: true }));
   return undefined;
 }];
 
