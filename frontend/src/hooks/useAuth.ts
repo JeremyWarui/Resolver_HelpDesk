@@ -55,6 +55,7 @@ export const useLogout = () => {
  * demotion made while this session was away is caught here even though the
  * access token is still valid and no refresh has run. `reconcileRole` owns what
  * happens next; the interceptor's refresh path reaches it from the other side.
+ * With the role unchanged, the stored user is replaced by the server's.
  */
 export const useRoleCheck = () => {
   const userId = useAuthStore((s) => s.user?.id);
@@ -63,7 +64,9 @@ export const useRoleCheck = () => {
     queryKey: ['currentUser', userId],
     queryFn: async () => {
       const profile = await getProfile();
-      reconcileRole(profile.role);
+      // The stored copy follows the server's, so a phone or name set elsewhere shows here.
+      const { token } = useAuthStore.getState();
+      if (!reconcileRole(profile.role) && token) useAuthStore.getState().setUser(profile, token);
       return profile.role;
     },
     enabled: userId != null,

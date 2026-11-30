@@ -67,16 +67,25 @@ export function tally(trades: TradeDraft[]) {
 export const isBlank = (trades: TradeDraft[]) => trades.every((t) => t.facilities.every((f) =>
   f.facilityId == null && f.issues.every((i) => i.itemId == null && !i.where.trim() && !i.description.trim() && i.files.length === 0)));
 
-/** What still stops the request going, in the order it is written; null when nothing does. */
-export function missing(trades: TradeDraft[]): string | null {
-  if (trades.length === 0) return 'Pick a kind of work.';
+/** What still stops the request going, and the field that needs it: a block's facility, an issue's issue or place. */
+export interface Gap {
+  text: string;
+  tradeId: number;
+  /** The facility block's key for `facility`, the issue's key otherwise. */
+  key: number;
+  field: 'facility' | 'issue' | 'where';
+}
+
+/** The first gap in the order the request is written; null when nothing stops it. */
+export function missing(trades: TradeDraft[]): Gap | null {
   for (const trade of trades) {
     for (const block of trade.facilities) {
-      if (block.facilityId == null) return 'Pick a facility for every block.';
+      if (block.facilityId == null) return { text: 'Pick a facility for every block.', tradeId: trade.tradeId, key: block.key, field: 'facility' };
       for (const issue of block.issues) {
-        if (issue.itemId == null) return 'Pick an issue for every row.';
+        if (issue.itemId == null) return { text: 'Pick an issue for every row.', tradeId: trade.tradeId, key: issue.key, field: 'issue' };
         if (placesIn(issue, block.typeCode).length === 0) {
-          return `Fill in the ${block.typeCode ? FACILITY_TILES[block.typeCode].where.toLowerCase() : 'place'} for every issue.`;
+          const where = block.typeCode ? FACILITY_TILES[block.typeCode].where.toLowerCase() : 'place';
+          return { text: `Fill in the ${where} for every issue.`, tradeId: trade.tradeId, key: issue.key, field: 'where' };
         }
       }
     }

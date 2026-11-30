@@ -763,17 +763,6 @@ class Command(BaseCommand):
         self.stdout.write(f"  Facility: {count}")
 
 
-    _phone_counter = 0
-
-    def _next_phone(self):
-        """A distinct, obviously-fake Kenyan mobile per demo ticket, in E.164.
-
-        Built through `normalise_phone`, so seed cannot mint a number the
-        ticket API would refuse.
-        """
-        self._phone_counter += 1
-        return normalise_phone(f"07{self._phone_counter:08d}")
-
     _usernames = None
 
     def _make_user(self, first, last, password_hash, campus=None):
@@ -805,7 +794,11 @@ class Command(BaseCommand):
         )
         if created:
             user.password = password_hash
-            user.save(update_fields=["password"])
+            # An obviously fake Kenyan mobile, through `normalise_phone` so the API would
+            # take it. Every fifth account has none: a phone is optional.
+            n = len(self._usernames)
+            user.phone = normalise_phone(f"07{n:08d}") if n % 5 else ""
+            user.save(update_fields=["password", "phone"])
         # The admin has no campus: they are not based at one.
         if campus is not None and user.campus_id != campus.pk:
             user.campus = campus
@@ -1135,7 +1128,7 @@ class Command(BaseCommand):
     def _create_card(self, requester, created_at):
         """A job card from `requester`, back-dated to `created_at`; every ticket is raised on one."""
         card = JobCard.objects.create(
-            raised_by=requester, requester_campus=requester.campus, contact_phone=self._next_phone(),
+            raised_by=requester, requester_campus=requester.campus, contact_phone=requester.phone,
         )
         JobCard.objects.filter(pk=card.pk).update(created_at=created_at)
         return card

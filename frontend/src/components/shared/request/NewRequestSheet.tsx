@@ -17,7 +17,7 @@ import { FIELD } from '@/components/shared/forms/field';
 import { RequestSent, type SectionLine } from '@/components/shared/request/RequestSent';
 import { ReviewJobs } from '@/components/shared/request/ReviewJobs';
 import { formatPhoneLocal } from '@/utils/phone';
-import { isBlank, missing, newTrade, tally, toJobs, type TradeDraft } from '@/components/shared/request/draft';
+import { isBlank, missing, newTrade, tally, toJobs, type Gap, type TradeDraft } from '@/components/shared/request/draft';
 import { ConfirmDialog } from '@/components/shared/feedback/ConfirmDialog';
 import { useCatalog, useCampusFacilities } from '@/hooks/useCatalogue';
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
@@ -50,7 +50,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
   const [onPhone, setOnPhone] = useState<number | null>(null);
   const [step, setStep] = useState<Step>('build');
   const [contact, setContact] = useState('');
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Gap | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<{ card: CreatedJobCard; jobs: number; lines: SectionLine[] } | null>(null);
   const [discarding, setDiscarding] = useState(false);
@@ -87,9 +87,11 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
     setOnPhone(tradeId);
     setProblem(null);
   };
-  const update = (draft: TradeDraft) => setTrades(trades.map((t) => (t.tradeId === draft.tradeId ? draft : t)));
+  // Any change clears the gap Review found; the next Review looks again.
+  const update = (draft: TradeDraft) => { setTrades(trades.map((t) => (t.tradeId === draft.tradeId ? draft : t))); setProblem(null); };
   const remove = (tradeId: number) => {
     setTrades(trades.filter((t) => t.tradeId !== tradeId));
+    setProblem(null);
     if (onPhone === tradeId) setOnPhone(null);
   };
 
@@ -102,10 +104,13 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
   /** Every way out of the sheet: a request with anything in it asks first. */
   const close = () => (step !== 'sent' && !isBlank(trades) ? setDiscarding(true) : onOpenChange(false));
 
+  /** To the check, or to the first thing still missing: its section shown and open, the field outlined and focused. */
   function review() {
-    const why = missing(trades);
-    setProblem(why);
-    if (!why) setStep('review');
+    const gap = missing(trades);
+    setProblem(gap);
+    if (!gap) return setStep('review');
+    setOnPhone(gap.tradeId);
+    setTrades(trades.map((t) => (t.tradeId === gap.tradeId ? { ...t, open: true } : t)));
   }
 
   async function submit() {
@@ -184,6 +189,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
                       };
                     })}
                   />
+                  {trades.length === 0 && <p className="text-detail text-text-muted">{FIRST_STEP}</p>}
                 </div>
 
                 {/* Each section clips its corners, so without shrink-0 it would squeeze to fit and hide its rows instead of the body scrolling. */}
@@ -192,6 +198,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
                     const trade = tradeOf(t.tradeId);
                     return trade && (
                       <TradeSection key={t.tradeId} draft={t} trade={trade} facilities={facilities} tenant={user?.full_name ?? ''} shownOnPhone={t.tradeId === shown}
+                        gap={problem?.tradeId === t.tradeId ? problem : null}
                         onChange={update} onRemove={() => remove(t.tradeId)} />
                     );
                   })}
@@ -199,13 +206,13 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
                 </div>
 
                 <footer className="flex items-center gap-3 border-t border-divider bg-card px-3.5 pt-3 pb-5 sm:px-6 sm:py-3.5">
-                  <span className={cn('flex-1 text-ui', problem && 'text-pill-overdue')}>
-                    {problem ?? <><b className="font-bold">{jobs} job{jobs === 1 ? '' : 's'}</b> <span className="text-text-muted">· {places} facilit{places === 1 ? 'y' : 'ies'}{goesTo && <span className="hidden sm:inline"> · goes to {goesTo}</span>}</span></>}
+                  <span role={problem ? 'alert' : undefined} className={cn('flex-1 text-ui', problem && 'text-pill-overdue')}>
+                    {problem?.text ?? <><b className="font-bold">{jobs} job{jobs === 1 ? '' : 's'}</b> <span className="text-text-muted">· {places} facilit{places === 1 ? 'y' : 'ies'}{goesTo && <span className="hidden sm:inline"> · goes to {goesTo}</span>}</span></>}
                   </span>
                   <Input aria-label="Contact number" placeholder="Contact number (optional)" value={contact} onChange={(e) => setContact(e.target.value)}
                     className={cn(FIELD, 'hidden w-55 px-2.5 sm:block')} />
                   <Button variant="ghost" className="hidden sm:inline-flex" onClick={close}>Cancel</Button>
-                  <Button className="h-11 px-5.5 sm:h-9 sm:px-3" disabled={trades.length === 0} onClick={review}>
+                  <Button className="h-11 px-5.5 sm:h-9 sm:px-3" disabled={jobs === 0} onClick={review}>
                     <span className="sm:hidden">Review</span><span className="hidden sm:inline">Review and submit</span>
                   </Button>
                 </footer>
@@ -248,11 +255,13 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
   );
 }
 
+const FIRST_STEP = 'Pick the kind of work first. You can add more kinds before you send.';
+
 /** The kinds of work not on the request yet, to add one. A computer only; a phone picks from the chips. */
 function AddKind({ trades, none, onAdd }: { trades: { id: number; code: string; name: string }[]; none: boolean; onAdd: (id: number) => void }) {
   if (trades.length === 0) return null;
   return (
-    <div className="hidden items-center gap-2 rounded-lg border border-dashed border-control-border bg-card px-4 py-2.5 sm:flex">
+    <div className="hidden flex-wrap items-center gap-2 rounded-lg border border-dashed border-control-border bg-card px-4 py-2.5 sm:flex">
       <span className="inline-flex items-center gap-1.5 text-ui font-semibold text-link"><Plus className="size-3.5" aria-hidden />{none ? 'Pick a kind of work' : 'Add another kind of work'}</span>
       <span className="flex-1" />
       {trades.map((t) => (
@@ -260,6 +269,7 @@ function AddKind({ trades, none, onAdd }: { trades: { id: number; code: string; 
           <TradeBadge code={t.code} name={t.name} />
         </Button>
       ))}
+      {none && <p className="basis-full text-detail text-text-muted">{FIRST_STEP}</p>}
     </div>
   );
 }

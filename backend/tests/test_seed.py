@@ -37,6 +37,20 @@ def test_every_seeded_account_signs_in_with_the_seed_password(seeded):
         assert not user.check_password("wrong-password"), user.email
 
 
+def test_most_seeded_accounts_have_a_phone_of_their_own_some_none_and_cards_carry_it(seeded):
+    from django.contrib.auth import get_user_model
+
+    from apps.tickets.models import JobCard
+
+    phones = list(get_user_model().objects.values_list("phone", flat=True))
+    given = [p for p in phones if p]
+    assert 0 < len(phones) - len(given) < len(given)
+    assert len(set(given)) == len(given)
+    assert get_user_model().objects.get(email="caroline.wafula@ksg.ac.ke").phone, "the e2e requester has one"
+    assert not JobCard.objects.exclude(contact_phone=F("raised_by__phone")).exists()
+    assert JobCard.objects.filter(contact_phone="").exists()
+
+
 def test_every_demo_ticket_is_raised_on_a_card_and_some_cards_carry_several(seeded):
     from collections import Counter
 

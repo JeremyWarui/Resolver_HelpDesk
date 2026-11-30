@@ -58,6 +58,20 @@ test('the location field follows the facility type: hostel rooms split, a tenant
 });
 
 
+test('a new request starts with the profile phone as its contact, and says to pick the kind of work first', async ({ page }) => {
+  await login(page, USERS.requester);
+  const me = await apiGet<{ phone: string }>(page, '/auth/me/');
+  expect(me.phone, 'the seed gives every account a phone').toMatch(/^\+2547\d{8}$/);
+  await page.getByRole('button', { name: 'New request' }).first().click();
+  const sheet = page.getByRole('dialog', { name: 'New request' });
+
+  await expect(sheet.getByText('Pick the kind of work first. You can add more kinds before you send.').locator('visible=true')).toHaveCount(1);
+  const contact = sheet.getByRole('textbox', { name: 'Contact number' });
+  await expect(contact).toHaveValue(`0${me.phone.slice(4, 7)} ${me.phone.slice(7, 10)} ${me.phone.slice(10)}`);
+  await contact.fill('0700 000 001');
+  await expect(contact).toHaveValue('0700 000 001');
+});
+
 test('closing a request asks before throwing its jobs away; an empty one closes at once', async ({ page }) => {
   await login(page, USERS.requester);
   await startRequest(page, PLUMBING.trade);

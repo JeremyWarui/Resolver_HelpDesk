@@ -7,11 +7,11 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import { FacilityBlock } from '@/components/shared/request/FacilityBlock';
-import { newFacility, tally, type TradeDraft } from '@/components/shared/request/draft';
+import { newFacility, tally, type Gap, type TradeDraft } from '@/components/shared/request/draft';
 import type { CatalogTrade } from '@/lib/api/catalogue';
 import type { Facility } from '@/types';
 
-export function TradeSection({ draft, trade, facilities, tenant, shownOnPhone, onChange, onRemove }: {
+export function TradeSection({ draft, trade, facilities, tenant, shownOnPhone, gap, onChange, onRemove }: {
   draft: TradeDraft;
   trade: CatalogTrade;
   facilities: Facility[];
@@ -19,6 +19,8 @@ export function TradeSection({ draft, trade, facilities, tenant, shownOnPhone, o
   tenant: string;
   /** The kind of work a phone has picked; the others wait their turn. */
   shownOnPhone: boolean;
+  /** What stops the request going, when it is in this section. */
+  gap: Gap | null;
   onChange: (draft: TradeDraft) => void;
   onRemove: () => void;
 }) {
@@ -54,6 +56,7 @@ export function TradeSection({ draft, trade, facilities, tenant, shownOnPhone, o
               items={items}
               first={i === 0}
               start={starts[i]}
+              gap={gap}
               onChange={(next) => setBlocks(draft.facilities.map((b) => (b.key === block.key ? next : b)))}
               onRemove={() => (draft.facilities.length > 1 ? setBlocks(draft.facilities.filter((b) => b.key !== block.key)) : onRemove())}
             />

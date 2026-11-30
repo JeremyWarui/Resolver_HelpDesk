@@ -1,13 +1,13 @@
 // One issue at one facility: what is wrong, where in it, and a word on it. A
 // row in a grid on a computer, a small card of its own on a phone.
 
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Camera, Copy, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { jobsIn, type IssueDraft } from '@/components/shared/request/draft';
+import { jobsIn, type Gap, type IssueDraft } from '@/components/shared/request/draft';
 import { FACILITY_TILES, type FacilityTypeValue } from '@/constants/catalogue';
 import type { CatalogItem } from '@/lib/api/catalogue';
 import { FIELD } from '@/components/shared/forms/field';
@@ -16,18 +16,23 @@ import { FIELD } from '@/components/shared/forms/field';
 export const ISSUE_GRID = 'sm:grid sm:grid-cols-[24px_minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1.5fr)_100px] sm:gap-x-2.5';
 
 
-export function IssueRow({ n, issue, items, type, onChange, onCopy, onRemove }: {
+export function IssueRow({ n, issue, items, type, gap, onChange, onCopy, onRemove }: {
   /** Its number in the section. */
   n: number;
   issue: IssueDraft;
   items: CatalogItem[];
   /** The facility's type, which names the location field. */
   type: FacilityTypeValue | null;
+  /** What this row still needs before the request can go; outlined and focused. */
+  gap: Gap | null;
   onChange: (issue: IssueDraft) => void;
   onCopy: () => void;
   onRemove: () => void;
 }) {
   const photos = useRef<HTMLInputElement>(null);
+  const picker = useRef<HTMLButtonElement>(null);
+  const place = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (gap) (gap.field === 'issue' ? picker : place).current?.focus(); }, [gap]);
   const jobs = jobsIn(issue, type);
   const tile = type ? FACILITY_TILES[type] : null;
   const where = tile?.where ?? 'Where';
@@ -36,11 +41,12 @@ export function IssueRow({ n, issue, items, type, onChange, onCopy, onRemove }: 
 
   return (
     <div className={cn('flex flex-col gap-2 rounded-xl border border-card-border bg-card px-3 py-2.5',
-      'sm:items-center sm:rounded-none sm:border-0 sm:bg-transparent sm:px-0 sm:py-0.75', ISSUE_GRID)}>
+      'sm:items-center sm:rounded-none sm:border-0 sm:bg-transparent sm:px-0 sm:py-0.75', ISSUE_GRID,
+      gap && 'ring-2 ring-destructive sm:rounded-md')}>
       <div className="flex items-center gap-2 sm:contents">
         <span className="w-4 shrink-0 text-xs tabular-nums text-text-muted sm:w-auto sm:text-center">{n}</span>
         <Select value={issue.itemId == null ? '' : String(issue.itemId)} onValueChange={(v) => set({ itemId: Number(v) })}>
-          <SelectTrigger aria-label={`Issue for row ${n}`} className={cn(FIELD, 'w-full min-w-0 flex-1 px-2.5')}>
+          <SelectTrigger ref={picker} aria-label={`Issue for row ${n}`} aria-invalid={gap?.field === 'issue' || undefined} className={cn(FIELD, 'w-full min-w-0 flex-1 px-2.5')}>
             <SelectValue placeholder="Choose an issue" />
           </SelectTrigger>
           <SelectContent>
@@ -53,7 +59,7 @@ export function IssueRow({ n, issue, items, type, onChange, onCopy, onRemove }: 
         {/* The label sits in the field, and follows the facility's type. */}
         <label className={cn(FIELD, 'flex min-w-0 flex-1 items-center gap-2 border bg-card px-2.75 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50')}>
           <span className="shrink-0 text-xs font-semibold text-text-quiet">{where}</span>
-          <input aria-label={`${where} for row ${n}`} placeholder={tile?.hint ?? 'Pick the facility first'} value={issue.where}
+          <input ref={place} aria-label={`${where} for row ${n}`} aria-invalid={gap?.field === 'where' || undefined} placeholder={tile?.hint ?? 'Pick the facility first'} value={issue.where}
             onChange={(e) => set({ where: e.target.value })} className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-muted" />
           {jobs > 1 && (
             <span className="hidden shrink-0 rounded-full bg-pill-open-bg px-1.75 py-px text-micro font-semibold text-pill-open sm:inline">
