@@ -63,7 +63,8 @@ export default function TechniciansPage({ manage = true }: { manage?: boolean })
 
   const chips: SetupChip<Row>[] = [
     { key: 'all', label: 'All', match: (r) => r.kind === 'tech' },
-    ...(cover?.campuses ?? []).map((c) => ({ key: `campus:${c.id}`, label: c.name, match: (r: Row) => r.kind === 'tech' && r.tech.campus_ids.includes(c.id) })),
+    // A campus chip only sorts something when the viewer covers more than one.
+    ...(cover && cover.campuses.length > 1 ? cover.campuses : []).map((c) => ({ key: `campus:${c.id}`, label: c.name, match: (r: Row) => r.kind === 'tech' && r.tech.campus_ids.includes(c.id) })),
     { key: 'gaps', label: 'No cover', match: (r) => r.kind === 'gap' },
   ];
 

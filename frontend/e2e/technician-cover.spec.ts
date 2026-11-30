@@ -71,3 +71,10 @@ test('an HOS reads their own campus, without the controls to change it', async (
   await rows(page).first().click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+test('an HOS who covers one campus gets no campus chip', async ({ page }) => {
+  await login(page, USERS.hos);
+  await openTechnicians(page);
+  expect((await cover(page)).campuses).toHaveLength(1);
+  await expect(page.getByRole('group', { name: 'Show' }).getByRole('button')).toHaveText([/^All/, /^No cover/]);
+});
