@@ -132,3 +132,29 @@ test('the top bar search opens the ticket table already searched, from any page'
   await expect(page.getByText('No jobs match')).toBeVisible({ timeout: 20_000 });
   await expect(rows).toHaveCount(0);
 });
+
+test('the short ticket columns fit what they hold, and a cut Issue or Where says the rest on hover', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page, USERS.hos);
+  await page.goto('/hos/tickets');
+  await expect(jobRows(page).first()).toBeVisible({ timeout: 20_000 });
+
+  const report = await page.evaluate(() => {
+    const heads = [...document.querySelectorAll('[role=columnheader]')].map((h) => (h.textContent ?? '').trim());
+    const rows = [...document.querySelectorAll('[role=row]')].map((r) => [...r.querySelectorAll('[role=cell]')]).filter((c) => c.length === heads.length);
+    const cut: string[] = [];
+    const untitled: string[] = [];
+    for (const cells of rows) cells.forEach((cell, i) => {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      const over = range.getBoundingClientRect().right - cell.getBoundingClientRect().right > 1;
+      const clipped = [...cell.querySelectorAll<HTMLElement>('.truncate')].find((e) => e.scrollWidth > e.clientWidth);
+      if (['Job', 'Trade', 'Priority', 'Age'].includes(heads[i]) && (over || clipped)) cut.push(`${heads[i]}: ${cell.textContent}`);
+      if (['Issue', 'Where'].includes(heads[i]) && clipped && clipped.title !== clipped.textContent) untitled.push(`${heads[i]}: ${cell.textContent}`);
+    });
+    return { rows: rows.length, cut, untitled };
+  });
+  expect(report.rows).toBeGreaterThan(0);
+  expect(report.cut, 'a short column cuts what it holds').toEqual([]);
+  expect(report.untitled, 'a cut cell keeps its full text on hover').toEqual([]);
+});

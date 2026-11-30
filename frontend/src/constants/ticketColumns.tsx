@@ -36,7 +36,7 @@ const muted = (text: string) => <span className="text-text-muted">{text}</span>;
 /** Each column: its grid track, and the `?ordering=` field it sorts by when it sorts. */
 export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string; track: string }> = {
   job: {
-    id: 'job', header: 'Job', sortField: 'ticket_no', track: '150px',
+    id: 'job', header: 'Job', sortField: 'ticket_no', track: '120px',
     cell: ({ row }) => <span className="font-mono text-xs text-text-body">{row.original.ticket_no}</span>,
   },
   issue: {
@@ -47,7 +47,7 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
     },
   },
   trade: {
-    id: 'trade', header: 'Trade', sortField: 'trade__name', track: '120px',
+    id: 'trade', header: 'Trade', sortField: 'trade__name', track: '96px',
     cell: ({ row }) => <TradeBadge code={row.original.trade?.code} name={row.original.trade?.name} />,
   },
   campus: {
@@ -63,7 +63,7 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
     },
   },
   priority: {
-    id: 'priority', header: 'Priority', track: '90px',
+    id: 'priority', header: 'Priority', track: '72px',
     cell: ({ row }) => <Pill priority={row.original.priority} />,
   },
   status: {
@@ -81,7 +81,7 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
     },
   },
   age: {
-    id: 'age', header: 'Age', sortField: '-created_at', track: '96px',
+    id: 'age', header: 'Age', sortField: '-created_at', track: '56px',
     cell: ({ row }) => <span className="tabular-nums text-text-muted" title={new Date(row.original.created_at).toLocaleString()}>{age(row.original.created_at)}</span>,
   },
   due: {
