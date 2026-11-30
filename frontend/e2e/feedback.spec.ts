@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { apiGet, jobRows, login, USERS } from './helpers';
+import { apiGet, jobRows, login, loginAsAdmin, USERS } from './helpers';
 
 // The Ratings page reads the last 90 days: its figures cover every rating in
 // them, the low ratings the last 30, and the side card the latest comments.
@@ -50,8 +50,9 @@ test('a link to the resolved jobs opens the Tickets page on its Resolved chip', 
   for (const row of await jobRows(page).all()) await expect(row).toContainText('Resolved');
 });
 
-test('the manager reads ratings by section and campus, as the server averages them', async ({ page }) => {
-  await login(page, USERS.manager);
+for (const role of ['manager', 'admin'] as const) test(`the ${role} reads ratings by section and campus, as the server averages them`, async ({ page }) => {
+  if (role === 'admin') await loginAsAdmin(page);
+  else await login(page, USERS.manager);
   await page.getByRole('link', { name: 'Ratings', exact: true }).click();
   await expect(page.locator('header h1')).toHaveText('Ratings by section');
 

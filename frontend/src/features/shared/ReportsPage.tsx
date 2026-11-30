@@ -1,6 +1,4 @@
-import { useNavigate } from 'react-router-dom';
 import { Check, Clock, Inbox, Pause, Star } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { StatCardRow, type StatCardProps } from '@/components/shared/data/StatCard';
 import { Panel } from '@/components/shared/data/Panel';
@@ -18,7 +16,6 @@ import { useRole } from '@/lib/auth/permissions';
 import { cn } from '@/lib/utils';
 import { periodBefore, periodParams, type ReportPeriod } from '@/constants/analytics';
 import { EVERY_CAMPUS_ROLES } from '@/constants/roles';
-import { sectionHref } from '@/constants/roleNav';
 import { bucketLabel, formatSeconds } from '@/utils/date';
 import { belowTarget, formatPct as pct } from '@/utils/format';
 import type { OverviewEnvelope, OverviewInsight } from '@/types';
@@ -93,7 +90,6 @@ export function ReportsActions() {
   const { period, setPeriod, campus, setCampus } = useReportFilters();
   const everyCampus = EVERY_CAMPUS_ROLES.includes(role);
   const { campuses } = useCampuses({ enabled: everyCampus });
-  const navigate = useNavigate();
   return (
     <div className="flex flex-wrap items-center gap-2">
       {everyCampus && (
@@ -107,8 +103,6 @@ export function ReportsActions() {
           </SelectContent>
         </Select>
       )}
-      {/* The admin has no Feedback item: the ratings by section are reached from here. */}
-      {role === 'admin' && <Button variant="outline" className="h-8 px-3 text-ui font-semibold" onClick={() => navigate(sectionHref('admin', 'sectionRatings'))}>Ratings by section</Button>}
       <RangeSelector value={period} onChange={setPeriod} fiscal />
       <ReportDownloads role={role} params={{ ...periodParams(period), campus: campus ?? undefined }} />
     </div>

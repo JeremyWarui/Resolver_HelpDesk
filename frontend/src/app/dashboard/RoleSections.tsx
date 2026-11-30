@@ -70,10 +70,10 @@ const dashboardPage = (covers: string): OwnHeader => ({ page: <Dashboard />, sub
 /** The Reports page of the admin, manager, HOD and HOS, its period and downloads in the header. */
 const reportsPage = (covers: string): OwnHeader => ({ page: <ReportsPage />, subtitle: <ReportsLine where={covers} />, actions: <ReportsActions /> });
 
-/** Ratings by section and campus, the administration's: under the admin's Reports, and the manager's Feedback. */
+/** Ratings by section and campus, the administration's: under the admin's and the manager's Ratings item. */
 const sectionRatings = (): OwnHeader => ({ page: <SectionRatingsPage />, title: 'Ratings by section', subtitle: <SectionRatingsLine /> });
 
-/** The Ratings page under a role's Feedback item, saying what it covers. */
+/** The Ratings page under a role's Ratings item, saying what it covers. */
 const ratings = (covers: string): OwnHeader => ({ page: <RatingsPage />, title: 'Ratings', subtitle: `${covers} · last 90 days` });
 
 /** What the account raised itself, by job card: the requester's My Tickets, and every staff role's My Requests. */
@@ -103,10 +103,10 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     dashboard: dashboardPage('Every campus'),
     tickets: { page: <RoleTicketsPage onTicketSelect={onTicketSelect} />, subtitle: scope },
     reports: reportsPage(ctx.where),
-    sectionRatings: sectionRatings(),
     technicians: { page: <TechniciansPage />, actions: <SetupAdd label="Add technician" /> },
     facilities: { page: <FacilitiesPage />, actions: <SetupAdd label="Add facility" /> },
     campuses: { page: <CampusesPage />, actions: <SetupAdd label="Add campus" /> },
+    feedback: sectionRatings(),
     inventory: { page: <CataloguePage />, subtitle: <CatalogueLine />, actions: <span className="flex gap-2"><SetupAdd label="Add kind of work" kind="trade" quiet /><SetupAdd label="Add issue" /></span> },
     users: { page: <UsersPage />, subtitle: <UsersLine />, actions: <SetupAdd label="Add user" /> },
     'sla-rules': { page: <SLARulesPage />, subtitle: 'How fast each priority must be assigned and resolved' },

@@ -20,7 +20,7 @@ const MENU: Record<string, string[]> = {
   hos: ['Dashboard', 'Tickets', 'Technicians', 'Facilities', 'Reports', 'Ratings', 'Notifications'],
   hod: ['Dashboard', 'Tickets', 'Technicians', 'Facilities', 'Reports', 'Ratings', 'Notifications'],
   manager: ['Dashboard', 'Tickets', 'Reports', 'Technicians', 'Facilities', 'Campuses', 'Ratings', 'Notifications'],
-  admin: ['Dashboard', 'Tickets', 'Reports', 'Technicians', 'Facilities', 'Campuses', 'Service Catalogue', 'Users', 'SLA Rules', 'System Feedback', 'Notifications'],
+  admin: ['Dashboard', 'Tickets', 'Reports', 'Technicians', 'Facilities', 'Campuses', 'Ratings', 'Service Catalogue', 'Users', 'SLA Rules', 'System Feedback', 'Notifications'],
 };
 
 /** How far the page is wider than the screen, in CSS pixels. */
@@ -34,7 +34,7 @@ async function openMenu(page: Page) {
 }
 
 /** A page titled other than its menu item; `role:label` first, then the label alone. */
-const TITLE: Record<string, string | RegExp> = { 'manager:Ratings': 'Ratings by section', 'requester:Dashboard': /^Hello, / };
+const TITLE: Record<string, string | RegExp> = { 'manager:Ratings': 'Ratings by section', 'admin:Ratings': 'Ratings by section', 'requester:Dashboard': /^Hello, / };
 
 for (const [role, menu] of Object.entries(MENU)) {
   test(`${role}: every section is reachable from the phone menu and fits the screen`, async ({ page }) => {
