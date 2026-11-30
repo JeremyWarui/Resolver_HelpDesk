@@ -132,6 +132,11 @@ DATABASES = {
 # A pooled connection (Neon's "-pooler" host, PgBouncer in transaction mode)
 # cannot hold the server-side cursor that .iterator() would open.
 DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = "-pooler." in os.environ["DATABASE_URL"]
+# A SQLite file (the e2e servers) has one writer at a time. Each transaction takes the
+# write lock when it begins and waits up to 20 s for it, so a request and a mail thread
+# writing together queue instead of failing with "database is locked".
+if DATABASES["default"]["ENGINE"] == "django.db.backends.sqlite3":
+    DATABASES["default"]["OPTIONS"] = {"transaction_mode": "IMMEDIATE", "timeout": 20}
 
 
 AUTH_PASSWORD_VALIDATORS = [
