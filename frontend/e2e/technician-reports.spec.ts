@@ -11,7 +11,7 @@ test('My Reports covers the technician’s own jobs', async ({ page }) => {
     (r) => r.url().includes('/api/v1/analytics/') && !r.url().includes('group_by') && r.ok(),
   );
   await page.getByRole('link', { name: 'My Reports' }).click();
-  const { totals, previous } = await (await report).json();
+  const { totals, previous, trend: weeks } = await (await report).json();
 
   await expect(page.locator('header h1')).toHaveText('My Reports');
   await expect(page.getByText(/This month, against the month before/)).toBeVisible();
@@ -24,6 +24,9 @@ test('My Reports covers the technician’s own jobs', async ({ page }) => {
     await expect(page.getByText(absent)).toHaveCount(0);
   }
   await expect(page.getByText('Assigned and resolved, week by week')).toBeVisible();
+  // Four weeks with work draw the trend; fewer say so in one line.
+  if (weeks.length >= 4) await expect(page.getByTestId('report-charts').getByRole('img')).toBeVisible();
+  else await expect(page.getByText('Your figures fill in as you resolve jobs.')).toBeVisible();
   await expect(page.getByRole('table', { name: 'By issue' })).toBeVisible();
 
   // Each card shows the figure it names, not a neighbour's: its label, its figure, then the period before.
@@ -35,6 +38,19 @@ test('My Reports covers the technician’s own jobs', async ({ page }) => {
   const [trend, byIssue] = [await charts.nth(0).boundingBox(), await charts.nth(1).boundingBox()];
   expect(trend!.y).toBe(byIssue!.y);
   expect(byIssue!.x).toBeGreaterThan(trend!.x + trend!.width);
+});
+
+for (const worked of [1, 4]) test(`a month with ${worked} week${worked === 1 ? '' : 's'} of work ${worked < 4 ? 'shows one line, not a lone bar' : 'draws the trend'}`, async ({ page }) => {
+  await login(page, USERS.technicianOtherTrade);
+  // The server sends only the weeks that hold work.
+  const trend = Array.from({ length: worked }, (_, i) => ({ bucket: `2026-11-${String(2 + 7 * i).padStart(2, '0')}T00:00:00+03:00`, total: 2, settled: 1 }));
+  await page.route((url) => url.pathname.endsWith('/analytics/') && !url.searchParams.has('group_by'), (route) => route.fulfill({
+    json: { totals: { settled: worked }, previous: {}, breakdown: [], trend },
+  }));
+  await page.getByRole('link', { name: 'My Reports' }).click();
+  const panel = page.getByTestId('report-charts').locator(':scope > *').first();
+  await expect(panel.getByText('Your figures fill in as you resolve jobs.')).toHaveCount(worked < 4 ? 1 : 0);
+  await expect(panel.getByRole('img')).toHaveCount(worked < 4 ? 0 : 1);
 });
 
 test('My Feedback lists only ratings on jobs assigned to the technician', async ({ page }) => {

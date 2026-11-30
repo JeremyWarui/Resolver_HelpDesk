@@ -28,6 +28,9 @@ const BY_ISSUE: FigureColumn<BreakdownRow>[] = [
   { header: 'Rating', track: '90px', right: true, cell: (r) => (r.rating_avg == null ? '—' : r.rating_avg.toFixed(1)) },
 ];
 
+/** Points with work below which a trend says nothing: four days or weeks, or two months. */
+const fewPoints = (bucket: string | undefined) => (bucket === 'month' ? 2 : 4);
+
 /** "31 the month before": a figure from the period before, in words. */
 const before = (value: string | number | null | undefined, when: string) => (value == null || value === '—' ? `None ${when}` : `${value} ${when}`);
 
@@ -47,6 +50,7 @@ export default function TechnicianReportsPage() {
   const p: Partial<Totals> = data?.previous ?? {};
   const when = periodBefore(period);
   const pct = (v: number | null | undefined) => (v == null ? '—' : `${Math.round(v)}%`);
+  const thin = !!data && data.trend.filter((point) => point.total || point.settled).length < fewPoints(params.bucket);
 
   const stats: (StatCardProps & { id: string })[] = [
     { id: 'resolved', label: 'Resolved', value: t.settled ?? 0, detail: before(p.settled, when), icon: Check, tone: 'green' },
@@ -66,10 +70,14 @@ export default function TechnicianReportsPage() {
       <StatCardRow cards={stats} loading={loading} />
       <div data-testid="report-charts" className="grid items-start gap-3.5 lg:grid-cols-2">
         <Panel title={params.bucket === 'day' ? 'Assigned and resolved, day by day' : params.bucket === 'month' ? 'Assigned and resolved, month by month' : 'Assigned and resolved, week by week'}>
-          <DayBars size="short" raised="Assigned to you" loading={loading} bars={data?.trend.map((point, i) => ({
-            label: bucketLabel(point.bucket, params.bucket, i),
-            raised: point.total, resolved: point.settled,
-          })) ?? null} />
+          {thin ? (
+            <p className="px-4 py-10 text-center text-sm text-text-muted">Your figures fill in as you resolve jobs.</p>
+          ) : (
+            <DayBars size="short" raised="Assigned to you" loading={loading} bars={data?.trend.map((point, i) => ({
+              label: bucketLabel(point.bucket, params.bucket, i),
+              raised: point.total, resolved: point.settled,
+            })) ?? null} />
+          )}
         </Panel>
         <Panel title="By issue">
           <FigureTable label="By issue" columns={BY_ISSUE} rows={byIssue.data?.breakdown ?? null} rowKey={(r) => r.key}
