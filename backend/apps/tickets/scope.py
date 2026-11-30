@@ -53,8 +53,9 @@ def scoped_ticket_qs(user, role):
 
     Fails closed. An admin reads every campus; an HOS and an HOD read their
     own; a technician reads the (campus, trade) pairs they hold; a plain user
-    reads what they raised. A manager opens no tickets here: they read the
-    ticket list (`listed_ticket_qs`) and the figures (`reporting_ticket_qs`).
+    reads what they raised. A manager acts on no ticket here: they read the
+    ticket list and any one job on it (`listed_ticket_qs`) and the figures
+    (`reporting_ticket_qs`).
     """
     base = ticket_base_qs().order_by("-updated_at")
 
@@ -87,7 +88,7 @@ def listed_ticket_qs(user, role):
     """The tickets a role's ticket table lists.
 
     The same as `scoped_ticket_qs`, except the manager, who sees every
-    campus's rows without being able to open one.
+    campus's rows and reads any one of them, but acts on none.
     """
     if role == "manager":
         return ticket_base_qs().order_by("-updated_at")

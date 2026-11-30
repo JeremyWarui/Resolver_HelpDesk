@@ -2,14 +2,15 @@ import { test, expect, type Page } from '@playwright/test';
 import { API, bearer, login, USERS, jobRows } from './helpers';
 
 // The manager reads the whole organisation: the admin's sections, read-only,
-// without the configuration screens. The ticket table lists every campus;
-// no ticket opens.
+// without the configuration screens. The ticket table lists every campus, and a
+// job opens to read; nothing on it acts.
 
-function ticketDetailRequests(page: Page): string[] {
+/** Every write sent to one ticket while the page is open. */
+function ticketWrites(page: Page): string[] {
   const seen: string[] = [];
   page.on('request', (r) => {
     const path = new URL(r.url()).pathname;
-    if (/\/api\/v1\/tickets\/\d+\//.test(path)) seen.push(`${r.method()} ${path}`);
+    if (r.method() !== 'GET' && /\/api\/v1\/tickets\/\d+\//.test(path)) seen.push(`${r.method()} ${path}`);
   });
   return seen;
 }
@@ -25,8 +26,8 @@ test('the manager has the admin sections bar the configuration ones', async ({ p
   ]);
 });
 
-test('the manager lists every campus’s tickets but cannot open one', async ({ page }) => {
-  const opened = ticketDetailRequests(page);
+test('the manager lists every campus’s tickets and reads one, with nothing to act with', async ({ page }) => {
+  const writes = ticketWrites(page);
   await login(page, USERS.manager);
   await page.getByRole('link', { name: 'Tickets', exact: true }).click();
 
@@ -47,9 +48,16 @@ test('the manager lists every campus’s tickets but cannot open one', async ({ 
   }
 
   await rows.first().click();
-  await page.waitForTimeout(1000);
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(opened, 'no ticket was fetched').toEqual([]);
+  const panel = page.getByRole('dialog');
+  await expect(panel.getByRole('list', { name: 'Progress' })).toBeVisible();
+  await expect(panel.getByRole('tab')).toHaveText(['Activity', /^Comments/, /^Photos/]);
+  await expect(panel.getByText('Technician', { exact: true })).toBeVisible();
+  // Read only: no Update tab, no Assign, no menu, no comment box.
+  await expect(panel.getByRole('button', { name: /^(Re)?assign$|^More actions$|^Claim$|^Start work$/ })).toHaveCount(0);
+  await panel.getByRole('tab', { name: /^Comments/ }).click();
+  await expect(panel.getByPlaceholder('Add a comment…')).toHaveCount(0);
+  await panel.getByRole('tab', { name: /^Photos/ }).click();
+  expect(writes, 'reading a job writes nothing').toEqual([]);
 });
 
 test('the manager reads campuses without the controls to change them', async ({ page }) => {

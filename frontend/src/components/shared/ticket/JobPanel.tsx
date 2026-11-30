@@ -90,12 +90,14 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
   // Staff who raised a job in their own scope still work it as staff; the server says which.
   const asRequester = ticket.viewer_is_requester ?? ticket.raised_by?.id === me?.id;
   const mine = me != null && ticket.assigned_to?.id === me.id;
-  // Whoever holds the job works it, whatever their role; a supervisor watches and reassigns.
-  const viewer: PanelViewer = asRequester ? 'requester' : mine || role === 'technician' ? 'technician' : 'supervisor';
+  // Whoever holds the job works it, whatever their role; a supervisor watches and reassigns; the manager reads.
+  const viewer: PanelViewer = asRequester ? 'requester'
+    : mine || role === 'technician' ? 'technician'
+    : role === 'manager' ? 'reader' : 'supervisor';
   const live = HELD_STATUSES.includes(ticket.status);
   const canMove = live && viewer === 'technician' && mine;
   // Comments open once someone holds the job and close with it; among technicians only the assignee posts.
-  const canComment = viewer !== 'requester' && ticket.assigned_to != null && ticket.status !== 'closed'
+  const canComment = PANEL[viewer].acts && viewer !== 'requester' && ticket.assigned_to != null && ticket.status !== 'closed'
     && (viewer !== 'technician' || mine);
   const readsComments = viewer !== 'requester' || REQUESTER_COMMENT_STATUSES.includes(ticket.status);
 
@@ -134,9 +136,13 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
             <span className="text-xs text-text-muted">· job {at + 1} of {siblings.length}{forYou ? ' for you' : ''}</span>
           )}
           <span className="flex-1" />
-          <HeaderActions ticket={ticket} viewer={viewer} canAssign={canAssignTicket && (ticket.status === 'open' || live)}
-            canReopen={canReopenTicket && asRequester && SETTLED.includes(ticket.status)} />
-          <span aria-hidden className="mx-0.5 h-4.5 w-px bg-chip-border" />
+          {PANEL[viewer].acts && (
+            <>
+              <HeaderActions ticket={ticket} viewer={viewer} canAssign={canAssignTicket && (ticket.status === 'open' || live)}
+                canReopen={canReopenTicket && asRequester && SETTLED.includes(ticket.status)} />
+              <span aria-hidden className="mx-0.5 h-4.5 w-px bg-chip-border" />
+            </>
+          )}
           <Button variant="ghost" size="icon" className="size-8" aria-label="Previous job" disabled={!prev} onClick={() => prev && onOpen(prev.id)}><ChevronLeft /></Button>
           <Button variant="ghost" size="icon" className="size-8" aria-label="Next job" disabled={!nextSibling} onClick={() => nextSibling && onOpen(nextSibling.id)}><ChevronRight /></Button>
           <Button variant="ghost" size="icon" className="size-8" aria-label="Close" onClick={onClose}><X /></Button>

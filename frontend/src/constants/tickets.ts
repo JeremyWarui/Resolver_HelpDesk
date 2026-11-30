@@ -63,20 +63,22 @@ export const VALID_NEXT_STATUS: Partial<Record<Ticket['status'], Ticket['status'
   pending: ['in_progress', 'resolved'],
 };
 
-/** Who is reading a job in the side panel: staff above the technician, the technician (or whoever holds it), or whoever raised it. */
-export type PanelViewer = 'supervisor' | 'technician' | 'requester';
+/** Who is reading a job in the side panel: staff above the technician, the technician (or whoever holds it), whoever raised it, or the manager, who only reads. */
+export type PanelViewer = 'supervisor' | 'technician' | 'requester' | 'reader';
 
 export type PanelTab = 'update' | 'activity' | 'comments' | 'photos';
 
 /**
- * What the job panel shows each viewer: its tabs, in order, and who the second
- * fact beside Where names. Update is the assignee's alone, while the job is live;
- * a requester's Comments only at `REQUESTER_COMMENT_STATUSES`.
+ * What the job panel shows each viewer: its tabs, in order, who the second fact
+ * beside Where names, and whether the header's actions and the comment box show.
+ * Update is the assignee's alone, while the job is live; a requester's Comments
+ * only at `REQUESTER_COMMENT_STATUSES`.
  */
-export const PANEL: Record<PanelViewer, { tabs: PanelTab[]; fact: 'technician' | 'requester' }> = {
-  supervisor: { tabs: ['activity', 'comments', 'photos'], fact: 'technician' },
-  technician: { tabs: ['update', 'activity', 'comments', 'photos'], fact: 'requester' },
-  requester: { tabs: ['activity', 'comments', 'photos'], fact: 'technician' },
+export const PANEL: Record<PanelViewer, { tabs: PanelTab[]; fact: 'technician' | 'requester'; acts: boolean }> = {
+  supervisor: { tabs: ['activity', 'comments', 'photos'], fact: 'technician', acts: true },
+  technician: { tabs: ['update', 'activity', 'comments', 'photos'], fact: 'requester', acts: true },
+  requester: { tabs: ['activity', 'comments', 'photos'], fact: 'technician', acts: true },
+  reader: { tabs: ['activity', 'comments', 'photos'], fact: 'technician', acts: false },
 };
 
 /** When the requester may read their ticket's comments. Mirrors

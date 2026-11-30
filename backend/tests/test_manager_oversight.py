@@ -1,7 +1,7 @@
-"""The manager reads the whole organisation and opens no ticket.
+"""The manager reads the whole organisation and acts on no ticket.
 
-The ticket list, the figures and the ratings cover every campus. Opening or
-acting on a ticket is refused, except one the manager raised themselves.
+The ticket list, any one job on it, the figures and the ratings cover every
+campus. Acting on a ticket is refused, except one the manager raised themselves.
 """
 
 import pytest
@@ -73,11 +73,33 @@ def test_a_manager_lists_every_campuses_tickets(
     assert {r["id"] for r in rows} == {nrb_electrical_ticket.pk, msa_electrical_ticket.pk}
 
 
-def test_a_manager_cannot_open_a_ticket(api, manager, nrb_electrical_ticket):
+def test_a_manager_reads_any_job_its_trail_comments_and_photos(
+    api, manager, nrb_electrical_ticket, msa_electrical_ticket
+):
+    api.force_authenticate(manager)
+    for ticket in (nrb_electrical_ticket, msa_electrical_ticket):
+        for name in ("ticket-detail", "ticket-logs", "ticket-comments", "ticket-attachments"):
+            assert api.get(reverse(name, args=[ticket.pk])).status_code == 200, name
+    detail = api.get(reverse("ticket-detail", args=[nrb_electrical_ticket.pk])).json()
+    assert detail["viewer_is_requester"] is False
+
+
+def test_a_manager_cannot_comment_on_or_escalate_a_job_they_read(
+    api, manager, nrb_electrical_ticket, nrb_electrician
+):
+    nrb_electrical_ticket.assigned_to = nrb_electrician
+    nrb_electrical_ticket.status = "in_progress"
+    nrb_electrical_ticket.save(update_fields=["assigned_to", "status"])
     api.force_authenticate(manager)
     pk = nrb_electrical_ticket.pk
-    for name in ("ticket-detail", "ticket-logs", "ticket-comments", "ticket-attachments"):
-        assert api.get(reverse(name, args=[pk])).status_code == 403, name
+
+    commented = api.post(reverse("ticket-comments", args=[pk]), {"body": "Any news?"}, format="json")
+    escalated = api.post(reverse("ticket-escalate", args=[pk]), {"note": "Taking too long."}, format="json")
+
+    assert (commented.status_code, escalated.status_code) == (403, 403)
+    nrb_electrical_ticket.refresh_from_db()
+    assert nrb_electrical_ticket.comments.count() == 0
+    assert nrb_electrical_ticket.current_level == "technician"
 
 
 def test_a_manager_reads_every_campuses_ratings_and_filter_options(

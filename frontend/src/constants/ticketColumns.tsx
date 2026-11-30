@@ -191,7 +191,7 @@ export const VIEWS: Record<TicketView, ViewConfig> = {
     chips: [ALL, UNASSIGNED, IN_PROGRESS, ON_HOLD, OVERDUE, RESOLVED],
     groups: 'counts', bulk: 'assign', tradeFilter: true,
   },
-  // Every campus, read only: the manager's A4. Nothing ticks and nothing opens.
+  // Every campus, read only: the manager's A4. Nothing ticks; a row opens the job to read.
   campusTickets: {
     columns: ['job', 'issue', 'trade', 'campus', 'where', 'status', 'technician', 'age'],
     chips: [{ key: 'active', label: 'All live', params: { status: 'active' } }, UNASSIGNED, ON_HOLD, OVERDUE],

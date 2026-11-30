@@ -120,13 +120,12 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     card: cardPage(ctx, 'My Requests'),
   };
   },
-  // Read-only across every campus. The manager opens no ticket, so only
-  // Notifications and My Requests, both about tickets they raised, get `onTicketSelect`.
+  // Read-only across every campus: a job opens in the panel to read, and acts on nothing.
   manager: (ctx) => {
     const { onTicketSelect, scope } = ctx;
     return {
     dashboard: dashboardPage(ctx.where),
-    tickets: { page: <RoleTicketsPage view="campusTickets" />, subtitle: scope },
+    tickets: { page: <RoleTicketsPage view="campusTickets" onTicketSelect={onTicketSelect} />, subtitle: scope },
     reports: reportsPage(ctx.where),
     technicians: <TechniciansPage manage={false} />,
     facilities: <FacilitiesPage manage={false} />,

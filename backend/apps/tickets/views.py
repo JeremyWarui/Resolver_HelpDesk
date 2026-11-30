@@ -85,12 +85,14 @@ from apps.accounts.identity import display_name
 
 
 def get_ticket_for_request_or_403(
-    request, pk, *, allow_requester=True, supervisor_only=False, qs=None, lock=False
+    request, pk, *, allow_requester=True, supervisor_only=False, qs=None, lock=False, read=False
 ):
     """Fetch a ticket, or 403. The IDOR guard every action view goes through.
 
     Your own ticket, or one inside your role's scope; `supervisor_only` narrows
-    that to the roles that may direct a ticket. Fails closed.
+    that to the roles that may direct a ticket. `read` widens it to what the
+    role's table lists, which lets the manager read any job and act on none.
+    Fails closed.
 
     `lock` holds the row until the caller's transaction ends, so a write starts
     from the row as it is now and a second writer waits its turn. It needs an
@@ -108,7 +110,8 @@ def get_ticket_for_request_or_403(
     role = resolve_role(request)
     if supervisor_only and role not in TICKET_SUPERVISOR_ROLES:
         raise PermissionDenied("You do not have permission to perform this action.")
-    if not scoped_ticket_qs(request.user, role).filter(pk=ticket.pk).exists():
+    visible = listed_ticket_qs if read else scoped_ticket_qs
+    if not visible(request.user, role).filter(pk=ticket.pk).exists():
         raise PermissionDenied("You do not have access to this ticket.")
     return ticket
 
@@ -317,7 +320,7 @@ class TicketCommentListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         """This ticket's comments, newest first, if this caller may read them."""
-        ticket = get_ticket_for_request_or_403(self.request, self.kwargs["pk"])
+        ticket = get_ticket_for_request_or_403(self.request, self.kwargs["pk"], read=True)
         if (
             views_as_requester(self.request, ticket)
             and ticket.status not in REQUESTER_COMMENT_STATUSES
@@ -411,7 +414,7 @@ class TicketLogListView(generics.ListAPIView):
 
     def get_queryset(self):
         """Every log row for this ticket, minus the staff-only events for its raiser."""
-        ticket = get_ticket_for_request_or_403(self.request, self.kwargs["pk"])
+        ticket = get_ticket_for_request_or_403(self.request, self.kwargs["pk"], read=True)
         qs = (
             TicketLog.objects.filter(ticket=ticket)
             .select_related("actor", "level_user")
@@ -585,6 +588,7 @@ class TicketDetailView(generics.RetrieveAPIView):
             self.request,
             self.kwargs["pk"],
             qs=ticket_base_qs(),
+            read=True,
         )
 
     def retrieve(self, request, *args, **kwargs):
@@ -605,7 +609,7 @@ class TicketAttachmentView(APIView):
 
     def get(self, request, pk):
         """List this ticket's attachments."""
-        ticket = get_ticket_for_request_or_403(request, pk)
+        ticket = get_ticket_for_request_or_403(request, pk, read=True)
         qs = ticket.attachments.select_related("uploaded_by")
         serializer = TicketAttachmentSerializer(
             qs, many=True, context={"request": request}
