@@ -160,6 +160,16 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
         </div>
       </header>
 
+      {viewer === 'requester' && ticket.status === 'resolved' && !ticket.feedback && (
+        <section aria-label="Rate this fix" className="mx-4.5 mb-3 flex items-center gap-3 rounded-lg border border-divider bg-row-group px-3.5 py-3">
+          <div className="flex flex-1 flex-col gap-0.5">
+            <span className="text-ui font-semibold">Rate this fix</span>
+            <span className="text-detail text-text-muted">Rating it closes the job. A comment is optional.</span>
+          </div>
+          <RateJobs jobs={[ticket]} stars="lg" />
+        </section>
+      )}
+
       <div className="flex flex-col gap-3 px-4.5 pt-1.5">
         <ProgressSteps ticket={ticket} events={events} />
         <TargetLine ticket={ticket} />
@@ -215,7 +225,7 @@ function Fact({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-/** What the viewer can do to the job as a whole: assign it, claim it, rate it, reopen it, share it, or go to its card. */
+/** What the viewer can do to the job as a whole: assign it, claim it, reopen it, share it, or go to its card. */
 function HeaderActions({ ticket, viewer, canAssign, canReopen }: {
   ticket: Ticket;
   viewer: PanelViewer;
@@ -231,7 +241,6 @@ function HeaderActions({ ticket, viewer, canAssign, canReopen }: {
   const invalidate = useTicketInvalidate();
 
   const claim = viewer === 'technician' && oneTapAction(ticket, me?.id) === 'claim';
-  const rate = viewer === 'requester' && ticket.status === 'resolved' && !ticket.feedback;
 
   async function reopen() {
     setBusy(true);
@@ -260,7 +269,6 @@ function HeaderActions({ ticket, viewer, canAssign, canReopen }: {
           {jobs.busy.has(ticket.id) ? 'Claiming…' : 'Claim'}
         </Button>
       )}
-      {rate && <RateJobs jobs={[ticket]} stars="md" />}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="size-8" aria-label="More actions"><MoreHorizontal /></Button>

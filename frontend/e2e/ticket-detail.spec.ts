@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { apiGet, login, USERS, PLUMBING, jobCell, jobRows, raiseCard, uniqueSuffix } from './helpers';
+import { API, apiGet, assignJob, authHeaders, login, USERS, PLUMBING, jobRows, raiseCard, uniqueSuffix } from './helpers';
 
 // The job panel leads with what the job is and where it stands: a title, the
 // status, five steps whose current one matches it, and one line on its target.
@@ -26,15 +26,16 @@ test('the panel matches the job at every status it is found in', async ({ page }
 
   // The row shows no level, so it comes from the API, as does whether the job is late.
   const mine = await apiGet<{ results: { ticket_no: string; status: string; current_level: string; is_breaching: boolean }[] }>(page, '/tickets/?mine=1&page_size=100');
-  const truth = new Map(mine.results.map((t) => [t.ticket_no, t]));
 
   // One row per status the table shows, so every mapping is exercised that the data allows.
+  // Rows are found by number: a card whose jobs are all rated folds once its totals load,
+  // so the rows on screen change under a list taken earlier.
   const seen = new Set<string>();
   let escalatedChecked = false;
-  for (const row of await rows.all()) {
-    const ticketNo = (await jobCell(row).innerText()).trim();
-    const ticket = truth.get(ticketNo);
-    if (!ticket) continue;
+  for (const ticket of mine.results) {
+    const ticketNo = ticket.ticket_no;
+    const row = rows.filter({ has: page.getByText(ticketNo, { exact: true }) }).first();
+    if (!(await row.isVisible())) continue;
     const { pill, step } = STATUS[ticket.status];
     const level = LEVEL_NAME[ticket.current_level] ?? null;
     const wanted = !seen.has(ticket.status) || (level && !escalatedChecked);
@@ -124,4 +125,33 @@ test('another job switches the panel, and a click on the page beside it closes i
   await page.locator('main').click({ position: { x: 10, y: 5 } });
   await expect(panel).toBeHidden();
   await expect(page).not.toHaveURL(/job=/);
+});
+
+test('a resolved job opens on a Rate this fix row, and rating it there closes it', async ({ page, request }) => {
+  const techAuth = await authHeaders(request, USERS.technician);
+  const [job] = (await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`])).jobs;
+  const technician = await (await request.get(`${API}/auth/me/`, { headers: techAuth })).json();
+  expect((await assignJob(request, await authHeaders(request, USERS.hos), job, technician.id)).ok).toBeTruthy();
+  for (const status of ['in_progress', 'resolved']) {
+    const moved = await request.post(`${API}/tickets/${job.id}/status/`, { headers: techAuth, data: { status, reason: 'Replaced the washer.' } });
+    expect(moved.ok(), `the job moves to ${status}`).toBeTruthy();
+  }
+
+  await login(page, USERS.requester);
+  await page.goto(`/user/jobs/${job.id}`);
+  const panel = page.getByRole('dialog', { name: PLUMBING.item });
+  const row = panel.getByRole('region', { name: 'Rate this fix' });
+  await expect(row).toBeVisible();
+  await expect(row.getByRole('radio')).toHaveCount(5);
+
+  await row.getByRole('radio', { name: '5 stars' }).click();
+  const form = page.getByRole('dialog', { name: `Rate ${job.ticket_no}` });
+  await expect(form.getByRole('radio', { name: '5 stars' })).toHaveAttribute('aria-checked', 'true');
+  await form.getByLabel('Comment (optional)').fill('Fixed the same morning.');
+  const rated = page.waitForResponse((r) => r.url().includes(`/tickets/${job.id}/feedback/`) && r.request().method() === 'POST');
+  await form.getByRole('button', { name: 'Rate and close' }).click();
+  expect((await rated).ok()).toBeTruthy();
+
+  await expect(panel.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Closed');
+  await expect(row).toHaveCount(0);
 });

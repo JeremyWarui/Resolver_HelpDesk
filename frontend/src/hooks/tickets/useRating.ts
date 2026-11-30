@@ -30,7 +30,8 @@ export function useRating() {
       }
       return done;
     } finally {
-      invalidate();
+      // Each job itself too, so a panel open on one shows it closed.
+      for (const job of jobs) invalidate(job.id);
       setBusy(false);
     }
   }

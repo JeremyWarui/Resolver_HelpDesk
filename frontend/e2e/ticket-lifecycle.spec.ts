@@ -151,6 +151,7 @@ test('the assignee resolves it, and the requester sees it resolved', async ({ pa
   await detail.getByRole('tab', { name: /^Comments/ }).click();
   await expect(detail.getByText(COMMENT)).toBeVisible();
   await expect(detail.getByPlaceholder('Add a comment…')).toHaveCount(0);
+  await expect(detail.getByRole('region', { name: 'Rate this fix' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(detail).toBeHidden();
 
