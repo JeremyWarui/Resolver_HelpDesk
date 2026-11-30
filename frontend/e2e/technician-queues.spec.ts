@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { login, USERS, API, PLUMBING, assignJob, authHeaders, jobRows, raiseCard, settled, uniqueSuffix } from './helpers';
 
 // My Jobs lists only what is assigned to the technician, which is narrower
@@ -101,4 +101,66 @@ test('the technician escalates a job they are working, saying why, and it climbs
 
   const after = await (await request.get(`${API}/tickets/${job.id}/`, { headers: techAuth })).json();
   expect(after.current_level).toBe('hos');
+});
+
+/** Raises a card of plumbing jobs, one per room, assigned to the technician and started. */
+async function startedCard(request: APIRequestContext, rooms: string[]) {
+  const techAuth = await authHeaders(request, USERS.technician);
+  const hosAuth = await authHeaders(request, USERS.hos);
+  const card = await raiseCard(request, PLUMBING, rooms);
+  const me = await (await request.get(`${API}/auth/me/`, { headers: techAuth })).json();
+  for (const job of card.jobs) {
+    expect((await assignJob(request, hosAuth, job, me.id)).ok).toBeTruthy();
+    expect((await request.post(`${API}/tickets/${job.id}/status/`, { headers: techAuth, data: { status: 'in_progress', reason: 'Started work' } })).ok()).toBeTruthy();
+  }
+  return card;
+}
+
+test('the Update tab opens on Resolve, and Resolve & next goes to the next job on the card, then off it', async ({ page, request }) => {
+  const suffix = uniqueSuffix();
+  const card = await startedCard(request, [`Room ${suffix}-1`, `Room ${suffix}-2`]);
+  const [first, second] = card.jobs;
+
+  await login(page, USERS.technician);
+  await page.goto(`/tech?job=${first.id}`);
+  const panel = page.getByRole('dialog');
+  await expect(panel.getByText(first.ticket_no)).toBeVisible();
+  await expect(panel.getByRole('radio', { name: 'Resolve' })).toHaveAttribute('aria-checked', 'true');
+
+  // On the card, the next job is named by its number after the slash and its room.
+  await panel.getByLabel('What was done').fill('Replaced the washer and tested.');
+  const onward = panel.getByRole('button', { name: /^Resolve & next/ });
+  await expect(onward).toContainText(`/2 · Room ${suffix}-2`);
+  await expect(panel.getByRole('button', { name: 'Resolve only' })).toBeVisible();
+  const resolved = page.waitForResponse((r) => r.url().endsWith(`/tickets/${first.id}/status/`));
+  await onward.click();
+  expect((await resolved).status()).toBe(200);
+  await expect(page).toHaveURL(new RegExp(`job=${second.id}`));
+  await expect(panel.getByText(second.ticket_no, { exact: true })).toBeVisible();
+
+  // Nothing is left on the card, so it goes on to another of the technician's active jobs,
+  // named by its full number because its card is not the one on screen.
+  await panel.getByLabel('What was done').fill('Cleared the trap and tested.');
+  await expect(onward).toContainText(/(TKT|JC)-NRB-\d{5}/);
+  const label = (await onward.innerText()).match(/(TKT|JC)-NRB-\d{5}(\/\d+)?/)![0];
+  expect(label.startsWith(card.card_no), 'a job off this card').toBeFalsy();
+  await onward.click();
+  await expect(panel.getByText(label, { exact: true })).toBeVisible();
+});
+
+test('with no other active job there is no Resolve & next, only Resolve', async ({ page, request }) => {
+  const [job] = (await startedCard(request, [`Room ${uniqueSuffix()}`])).jobs;
+  // The technician's active list, cut down to this one job whatever else the seed dealt them.
+  await page.route(/\/tickets\/\?.*status=active/, async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    await route.fulfill({ response: res, json: { ...body, count: 1, results: body.results.filter((t: { id: number }) => t.id === job.id) } });
+  });
+  await login(page, USERS.technician);
+  await page.goto(`/tech?job=${job.id}`);
+  const panel = page.getByRole('dialog');
+  await expect(panel.getByRole('radio', { name: 'Resolve' })).toHaveAttribute('aria-checked', 'true');
+  await panel.getByLabel('What was done').fill('Tested.');
+  await expect(panel.getByRole('button', { name: /^Resolve$/ })).toBeVisible();
+  await expect(panel.getByRole('button', { name: /Resolve & next/ })).toHaveCount(0);
 });

@@ -8,7 +8,7 @@ test('S3: the technician resolves a job from My Jobs, with the next one on the c
   await expect(page.getByRole('button', { name: /^Active/ })).toHaveAttribute('aria-pressed', 'true');
   const panel = page.getByRole('dialog', { name: 'Leaking tap or pipe' });
   await expect(panel.getByText('job 1 of 4 for you')).toBeVisible();
-  await panel.getByRole('radio', { name: 'Resolve' }).click();
+  await expect(panel.getByRole('radio', { name: 'Resolve' })).toHaveAttribute('aria-checked', 'true');
   await panel.getByLabel('What was done').fill('Replaced the washer and tested. No more dripping.');
   await expect(panel.getByRole('button', { name: /Resolve & next/ })).toContainText('/2 · Room 14');
   await rest(page);

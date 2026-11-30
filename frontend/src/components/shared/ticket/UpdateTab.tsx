@@ -16,24 +16,26 @@ import { escalateTicket, isPhoto, startWork, updateTicketStatus, uploadAttachmen
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
 import { useTicketFilterOptions } from '@/hooks/tickets/useTickets';
 import { ESCALATION_LEVEL } from '@/constants/roles';
-import { NEXT_LEVEL, UPDATE_LABEL, updateActions, type UpdateAction } from '@/constants/tickets';
+import { NEXT_LEVEL, UPDATE_LABEL, defaultUpdateAction, updateActions, type UpdateAction } from '@/constants/tickets';
 import type { Ticket } from '@/types';
 
-/** The number after a card's slash and the room, as Resolve & next names the job it goes to. */
-const jobLabel = (t: Ticket) => [t.job_card_no ? t.ticket_no.slice(t.job_card_no.length) : t.ticket_no, t.location_detail].filter(Boolean).join(' · ');
+/** The job Resolve & next goes to, and its room: after the slash on the same card, the full number off it. */
+const jobLabel = (t: Ticket, from: Ticket) =>
+  [t.job_card_no && t.job_card_no === from.job_card_no ? t.ticket_no.slice(t.job_card_no.length) : t.ticket_no, t.location_detail]
+    .filter(Boolean).join(' · ');
 
 export function UpdateTab({ ticket, me, photos, next, initial, onNext }: {
   ticket: Ticket;
   me: number | undefined;
   photos: TicketAttachmentRow[];
-  /** The viewer's next job on the card still to finish, which Resolve & next opens. */
+  /** The viewer's next job still to finish, which Resolve & next opens. */
   next: Ticket | undefined;
   initial?: UpdateAction;
   onNext: (id: number) => void;
 }) {
   const actions = updateActions(ticket);
-  const [chosen, setChosen] = useState<UpdateAction>(initial && actions.includes(initial) ? initial : actions[0]);
-  const action = actions.includes(chosen) ? chosen : actions[0];
+  const [chosen, setChosen] = useState<UpdateAction>(initial && actions.includes(initial) ? initial : defaultUpdateAction(actions));
+  const action = actions.includes(chosen) ? chosen : defaultUpdateAction(actions);
   const [text, setText] = useState('');
   const [reason, setReason] = useState('');
   const [after, setAfter] = useState<{ file: File; url: string }[]>([]);
@@ -146,7 +148,7 @@ export function UpdateTab({ ticket, me, photos, next, initial, onNext }: {
             <Button variant="outline" className="h-10" disabled={!ready || busy} onClick={() => submit(false)}>Resolve only</Button>
             <Button className="h-10 flex-1 justify-between" disabled={!ready || busy} onClick={() => submit(true)}>
               <span>Resolve &amp; next</span>
-              <span className="inline-flex items-center gap-1 font-medium opacity-85">{jobLabel(next)}<ChevronRight className="size-3.5" aria-hidden /></span>
+              <span className="inline-flex items-center gap-1 font-medium opacity-85">{jobLabel(next, ticket)}<ChevronRight className="size-3.5" aria-hidden /></span>
             </Button>
           </>
         ) : (

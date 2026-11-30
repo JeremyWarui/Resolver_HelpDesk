@@ -28,6 +28,7 @@ import {
   useTicketAttachments, useTicketComments, useTicketDetail, useTicketInvalidate, useTicketTimeline,
 } from '@/hooks/tickets/useTicketDetail';
 import { useCardJobs } from '@/hooks/tickets/useCardTotals';
+import { useTickets } from '@/hooks/tickets/useTickets';
 import { oneTapAction, useJobActions } from '@/hooks/tickets/useJobActions';
 import { useBulkAssign } from '@/hooks/tickets/useBulkAssign';
 import { useFitTechnicians } from '@/hooks/useTechnicians';
@@ -108,9 +109,13 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
   const at = siblings.findIndex((t) => t.id === ticket.id);
   const prev = at > 0 ? siblings[at - 1] : undefined;
   const nextSibling = at >= 0 ? siblings[at + 1] : undefined;
-  // Resolve & next goes on to the viewer's next job still to finish, after this one and then from the start.
+  // Resolve & next goes on to the viewer's next job still to finish: on this card first, after this
+  // one and then from its start; with none left on it, the next of their active jobs in My Jobs' order.
   const workable = (t: Ticket) => t.id !== ticket.id && HELD_STATUSES.includes(t.status);
-  const toFinish = at >= 0 ? [...siblings.slice(at + 1), ...siblings.slice(0, at)].find(workable) : undefined;
+  const onCard = at >= 0 ? [...siblings.slice(at + 1), ...siblings.slice(0, at)].find(workable) : undefined;
+  const { tickets: active } = useTickets({ assigned_to: me?.id, status: 'active', page_size: 100 }, !forYou || !me || !!onCard);
+  const here = active.findIndex((t) => t.id === ticket.id);
+  const toFinish = onCard ?? [...active.slice(here + 1), ...active.slice(0, Math.max(here, 0))].find(workable);
 
   const tabs = PANEL[viewer].tabs.filter((t) => (t === 'update' ? canMove : t === 'comments' ? readsComments : true));
   const [chosenTab, setTab] = useState<PanelTab>(tabs[0]);

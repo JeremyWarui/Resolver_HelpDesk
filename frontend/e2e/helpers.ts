@@ -225,7 +225,7 @@ export async function raiseTicket(
 /** As the technician, with the job's panel open on a job under way: resolve it with `note`. */
 export async function resolveFromSheet(page: Page, note: string): Promise<void> {
   const panel = page.getByRole('dialog').first();
-  await panel.getByRole('radio', { name: 'Resolve' }).click();
+  await expect(panel.getByRole('radio', { name: 'Resolve' })).toHaveAttribute('aria-checked', 'true');
   await panel.getByLabel('What was done').fill(note);
   const saved = page.waitForResponse((r) => r.url().includes('/status/') && r.request().method() === 'POST');
   await panel.getByRole('button', { name: /^Resolve( only)?$/ }).click();

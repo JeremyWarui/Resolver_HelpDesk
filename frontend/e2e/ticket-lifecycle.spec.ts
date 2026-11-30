@@ -133,7 +133,8 @@ test('the assignee resolves it, and the requester sees it resolved', async ({ pa
   // `VALID_NEXT_STATUS` allows are offered, so this also asserts that in_progress →
   // resolved is offered at all.
   await expect(sheet.getByRole('radio')).toHaveText(['Hold', 'Resolve', 'Escalate']);
-  await sheet.getByRole('radio', { name: 'Resolve' }).click();
+  // Resolve is the common move, so the tab opens on it.
+  await expect(sheet.getByRole('radio', { name: 'Resolve' })).toHaveAttribute('aria-checked', 'true');
   await sheet.getByLabel('What was done').fill('Replaced the washer and tested the tap.');
   await sheet.getByRole('button', { name: /^Resolve( only)?$/ }).click();
   await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Resolved');

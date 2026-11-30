@@ -106,3 +106,7 @@ export function updateActions(ticket: Ticket): UpdateAction[] {
   if (ticket.status !== 'assigned' && NEXT_LEVEL[ticket.current_level ?? 'technician']) actions.push('escalate');
   return actions;
 }
+
+/** The move the Update tab opens on: Resolve where it is offered, the most common, else the first. */
+export const defaultUpdateAction = (actions: UpdateAction[]): UpdateAction =>
+  (actions.includes('resolve') ? 'resolve' : actions[0]);
