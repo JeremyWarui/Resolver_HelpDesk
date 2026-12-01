@@ -43,7 +43,7 @@ export function CatalogueLine() {
  * The Service Catalogue (N3): a chip per kind of work, its issues with the
  * priority a new job opens at, the target that sets, and how often it was
  * used this year; each issue edited in the side form. Retiring takes one out
- * of New request; deleting works only for one no job has used.
+ * of New Ticket; deleting works only for one no job has used.
  */
 export default function CataloguePage() {
   const { trades, loading, invalidate } = useTrades();
@@ -178,7 +178,7 @@ function ItemForm({ item, trades, priorities, onSaved, onClose }: {
   return (
     <SideForm
       title={item?.name ?? 'New issue'}
-      subtitle={item ? `${tradeName} · used on ${plural(item.jobs_this_year, 'job')} this year` : 'Requesters pick it in New request'}
+      subtitle={item ? `${tradeName} · used on ${plural(item.jobs_this_year, 'job')} this year` : 'Requesters pick it in New Ticket'}
       saving={saving} submitLabel={item ? 'Save changes' : 'Add issue'}
       aside={item && item.jobs_total === 0 && del.button} onSubmit={save} onClose={onClose}
     >
@@ -198,7 +198,7 @@ function ItemForm({ item, trades, priorities, onSaved, onClose }: {
       </div>
       <SideField label="Hint for requesters" htmlFor="item-hint"><Input id="item-hint" value={hint} onChange={(e) => setHint(e.target.value)} maxLength={200} placeholder="What it covers, in a requester's words" className={FIELD} /></SideField>
       <ActiveSwitch value={active} onChange={setActive}
-        help={item?.jobs_total ? `Turn off to hide it from New request. Its ${plural(item.jobs_total, 'past job')} keep it.` : 'Turn off to hide it from New request.'} />
+        help={item?.jobs_total ? `Turn off to hide it from New Ticket. Its ${plural(item.jobs_total, 'past job')} keep it.` : 'Turn off to hide it from New Ticket.'} />
       {item && del.dialog}
     </SideForm>
   );
@@ -233,7 +233,7 @@ function TradeForm({ trade, onSaved, onClose }: { trade: Trade | null; onSaved: 
       submitLabel={trade ? 'Save changes' : 'Add kind of work'} aside={trade && del.button} onSubmit={save} onClose={onClose}>
       <SideField label="Name" htmlFor="trade-name"><Input id="trade-name" value={name} onChange={(e) => setName(e.target.value)} className={FIELD} /></SideField>
       <SideField label="Code" htmlFor="trade-code"><Input id="trade-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. PLUMB" className={FIELD} /></SideField>
-      <ActiveSwitch value={active} onChange={setActive} help="Turn off to hide it, and every issue under it, from New request." />
+      <ActiveSwitch value={active} onChange={setActive} help="Turn off to hide it, and every issue under it, from New Ticket." />
       {trade && del.dialog}
     </SideForm>
   );

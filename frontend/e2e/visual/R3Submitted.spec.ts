@@ -6,7 +6,7 @@ test('R3: a sent request says which section takes which jobs', async ({ page }) 
   await serve(page, S5);
   await open(page, '/user/new');
 
-  const sheet = page.getByRole('dialog', { name: 'New request' });
+  const sheet = page.getByRole('dialog', { name: 'New Ticket' });
   const kind = async (name: string) => {
     await sheet.getByRole('button', { name: `Add ${name}` }).click();
     return sheet.getByRole('region', { name });

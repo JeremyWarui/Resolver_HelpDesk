@@ -15,7 +15,7 @@ test('a long request scrolls, every section whole, and the footer stays on a sho
     await fillFacility(page, plumbing, i, NRB_OFFICE_BLOCK, [[i + 1, PLUMBING.item, `Room ${i + 1}`]]);
   }
 
-  const sheet = page.getByRole('dialog', { name: 'New request' });
+  const sheet = page.getByRole('dialog', { name: 'New Ticket' });
   await expect(sheet.locator('footer')).toContainText('4 jobs · 1 facility');
   await expect(sheet.getByRole('button', { name: 'Review and submit' })).toBeInViewport();
   const box = await sheet.boundingBox();
@@ -31,7 +31,7 @@ test('a long request scrolls, every section whole, and the footer stays on a sho
       await expect(row).toBeInViewport();
     }
   };
-  await whole('New request');
+  await whole('New Ticket');
   await sheet.getByRole('button', { name: 'Review and submit' }).click();
   await whole('Review and submit');
 });
@@ -40,7 +40,7 @@ test('the location field follows the facility type: hostel rooms split, a tenant
   await login(page, USERS.requester);
   const me = await apiGet<{ full_name: string }>(page, '/auth/me/');
   const plumbing = await startRequest(page, PLUMBING.trade);
-  const footer = page.getByRole('dialog', { name: 'New request' }).locator('footer');
+  const footer = page.getByRole('dialog', { name: 'New Ticket' }).locator('footer');
 
   await fillFacility(page, plumbing, 0, NRB_HOSTEL, [[1, PLUMBING.item, '12, 14']]);
   await expect(footer).toContainText('2 jobs · 1 facility');
@@ -62,8 +62,8 @@ test('a new request starts with the profile phone as its contact, and says to pi
   await login(page, USERS.requester);
   const me = await apiGet<{ phone: string }>(page, '/auth/me/');
   expect(me.phone, 'the seed gives every account a phone').toMatch(/^\+2547\d{8}$/);
-  await page.getByRole('button', { name: 'New request' }).first().click();
-  const sheet = page.getByRole('dialog', { name: 'New request' });
+  await page.getByRole('button', { name: 'New Ticket' }).first().click();
+  const sheet = page.getByRole('dialog', { name: 'New Ticket' });
 
   await expect(sheet.getByText('Pick the kind of work first. You can add more kinds before you send.').locator('visible=true')).toHaveCount(1);
   const contact = sheet.getByRole('textbox', { name: 'Contact number' });
@@ -75,7 +75,7 @@ test('a new request starts with the profile phone as its contact, and says to pi
 test('closing a request asks before throwing its jobs away; an empty one closes at once', async ({ page }) => {
   await login(page, USERS.requester);
   await startRequest(page, PLUMBING.trade);
-  const sheet = page.getByRole('dialog', { name: 'New request' });
+  const sheet = page.getByRole('dialog', { name: 'New Ticket' });
   const ask = page.getByRole('alertdialog', { name: 'Discard this ticket?' });
 
   await sheet.getByRole('button', { name: 'Close' }).click();

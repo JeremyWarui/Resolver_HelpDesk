@@ -6,7 +6,7 @@ test('S5b: the facility field searches as it is typed, recent first, the rest by
   await serve(page, S5);
   await open(page, '/user/new');
 
-  const sheet = page.getByRole('dialog', { name: 'New request' });
+  const sheet = page.getByRole('dialog', { name: 'New Ticket' });
   await sheet.getByRole('button', { name: 'Add Plumbing' }).click();
   const plumbing = sheet.getByRole('region', { name: 'Plumbing' });
   await fillFacility(page, plumbing, 0, 'Mekatilili', [[1, 'Leaking tap or pipe', '12, 14', 'Drips all night']]);

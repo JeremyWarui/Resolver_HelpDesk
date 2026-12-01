@@ -8,7 +8,7 @@ test('R5: the same sheet on a phone, one kind of work at a time', async ({ page 
   await serve(page, S5);
   await open(page, '/user/new');
 
-  const sheet = page.getByRole('dialog', { name: 'New request' });
+  const sheet = page.getByRole('dialog', { name: 'New Ticket' });
   await sheet.getByRole('button', { name: 'Plumbing' }).click();
   const plumbing = sheet.getByRole('region', { name: 'Plumbing' });
   await fillFacility(page, plumbing, 0, 'Mekatilili', [[1, 'Leaking tap or pipe', 'Room 12, 14', 'Drips all night']]);

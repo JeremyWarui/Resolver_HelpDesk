@@ -14,7 +14,7 @@ test('a requester raises several jobs on one job card, follows them, cancels one
   await fillFacility(page, plumbing, 0, NRB_HOSTEL, [[1, PLUMBING.item, `${room}, ${room + 1}`, 'E2E card: tap drips all night']]);
   await expect(plumbing.getByText('2 jobs', { exact: true })).toBeVisible();
 
-  const sheet = page.getByRole('dialog', { name: 'New request' });
+  const sheet = page.getByRole('dialog', { name: 'New Ticket' });
   await sheet.getByRole('button', { name: `Add ${CARPENTRY.trade}` }).click();
   const carpentry = sheet.getByRole('region', { name: CARPENTRY.trade });
   await fillFacility(page, carpentry, 0, NRB_OFFICE_BLOCK, [[1, CARPENTRY.item, 'Main entrance', 'E2E card: door drags on the floor']]);

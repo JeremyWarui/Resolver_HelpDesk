@@ -138,7 +138,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
   }
 
   const goesTo = lines.map((l) => l.name).join(', ');
-  const title = start?.cardNo ? `Add jobs to ${start.cardNo}` : 'New request';
+  const title = start?.cardNo ? `Add jobs to ${start.cardNo}` : 'New Ticket';
 
   return (
     <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(true) : close())}>

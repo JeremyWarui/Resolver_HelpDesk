@@ -9,7 +9,7 @@ const tiles = (page: Page) => page.getByRole('region', { name: 'Report a fault: 
 
 /** The issues the sheet offers for a kind of work already on it. */
 async function issuesOffered(page: Page, trade: string): Promise<string[]> {
-  const section = page.getByRole('dialog', { name: 'New request' }).getByRole('region', { name: trade });
+  const section = page.getByRole('dialog', { name: 'New Ticket' }).getByRole('region', { name: trade });
   await expect(section).toBeVisible();
   await section.getByRole('combobox', { name: 'Issue for row 1' }).click();
   const options = page.getByRole('option');
@@ -107,7 +107,7 @@ test('each kind-of-work tile opens the sheet on its own trade, the second as wel
   await expect(page.getByRole('dialog')).toBeHidden();
 
   await tiles(page).getByRole('button', { name: 'Carpentry', exact: true }).click();
-  const sheet = page.getByRole('dialog', { name: 'New request' });
+  const sheet = page.getByRole('dialog', { name: 'New Ticket' });
   await expect(sheet.getByRole('region', { name: 'Carpentry' })).toBeVisible();
   await expect(sheet.getByRole('region', { name: PLUMBING.trade }), 'the sheet starts afresh').toHaveCount(0);
   expect((await issuesOffered(page, 'Carpentry')).length).toBeGreaterThan(0);

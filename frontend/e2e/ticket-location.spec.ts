@@ -7,7 +7,7 @@ import { login, PLUMBING, USERS, startRequest, sendRequest } from './helpers';
 test('review takes the requester to what is missing: the facility, the issue, then where in it', async ({ page }) => {
   await login(page, USERS.requester);
   const plumbing = await startRequest(page, PLUMBING.trade);
-  const sheet = page.getByRole('dialog', { name: 'New request' });
+  const sheet = page.getByRole('dialog', { name: 'New Ticket' });
   const review = sheet.getByRole('button', { name: 'Review and submit' });
   const footer = sheet.locator('footer');
 

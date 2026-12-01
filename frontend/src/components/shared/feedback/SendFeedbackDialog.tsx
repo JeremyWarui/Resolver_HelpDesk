@@ -63,7 +63,7 @@ export function SendFeedbackDialog({ open, onOpenChange }: {
         <div className="flex items-center gap-3 border-b border-divider px-6 py-4.5">
           <div className="flex flex-1 flex-col gap-1">
             <DialogTitle className="text-xl leading-natural font-extrabold tracking-[-0.02em]">Send feedback</DialogTitle>
-            <DialogDescription className="text-ui text-text-muted">About Resolver itself. To report a fault, use New request.</DialogDescription>
+            <DialogDescription className="text-ui text-text-muted">About Resolver itself. To report a fault, use New Ticket.</DialogDescription>
           </div>
           <Button variant="ghost" size="icon" className="size-8" aria-label="Close" onClick={close}><X className="size-4.5" /></Button>
         </div>

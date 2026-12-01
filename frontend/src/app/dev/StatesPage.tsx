@@ -25,7 +25,7 @@ export default function StatesPage() {
       </div>
       <div className="grid grid-cols-3 gap-3.5">
         <Card>
-          <EmptyState kind="empty" title="No requests yet" body="When you report something, you can follow every job here." action={<Button><Plus />New request</Button>} />
+          <EmptyState kind="empty" title="No requests yet" body="When you report something, you can follow every job here." action={<Button><Plus />New Ticket</Button>} />
         </Card>
         <Card>
           <EmptyState kind="empty" icon={Star} title="Nothing to rate" body="Resolved jobs wait here for your stars." />

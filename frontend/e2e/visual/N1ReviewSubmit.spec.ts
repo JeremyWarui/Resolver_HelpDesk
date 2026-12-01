@@ -9,7 +9,7 @@ test('N1: the review lists every job by section, a room split says so, and the c
   await serve(page, N1);
   await open(page, '/user/new');
 
-  const sheet = page.getByRole('dialog', { name: 'New request' });
+  const sheet = page.getByRole('dialog', { name: 'New Ticket' });
   await sheet.getByRole('button', { name: 'Add Plumbing' }).click();
   const plumbing = sheet.getByRole('region', { name: 'Plumbing' });
   await fillFacility(page, plumbing, 0, 'Mekatilili', [[1, 'Leaking tap or pipe', '12, 14', 'Drips all night']]);

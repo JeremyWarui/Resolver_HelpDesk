@@ -183,8 +183,8 @@ export async function fillFacility(page: Page, section: Locator, nth: number, fa
 
 /** Opens the request sheet and adds a kind of work to it; returns its section. */
 export async function startRequest(page: Page, trade: string): Promise<Locator> {
-  await page.getByRole('button', { name: 'New request' }).first().click();
-  const sheet = page.getByRole('dialog', { name: 'New request' });
+  await page.getByRole('button', { name: 'New Ticket' }).first().click();
+  const sheet = page.getByRole('dialog', { name: 'New Ticket' });
   const phone = (page.viewportSize()?.width ?? 1440) < 640;
   await sheet.getByRole('button', { name: phone ? trade : `Add ${trade}`, exact: true }).click();
   return sheet.getByRole('region', { name: trade });
