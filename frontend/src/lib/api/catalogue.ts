@@ -1,5 +1,6 @@
 import apiClient, { rows } from './client';
 import type { CodeRef, ServiceItem, Trade } from '@/types';
+import type { FacilityTypeValue } from '@/constants/catalogue';
 import type { Facility } from '@/types';
 
 // ── Catalogue tree ───────────────────────────────────────────────────────────
@@ -8,7 +9,7 @@ import type { Facility } from '@/types';
 // It takes no campus: all five trades run at every campus, so there is nothing
 // for a campus to narrow.
 
-export type CatalogItem = Pick<ServiceItem, 'id' | 'name' | 'is_active' | 'hint' | 'item' | 'shown_in' | 'urgent' | 'asks_description'>;
+export type CatalogItem = Pick<ServiceItem, 'id' | 'name' | 'is_active' | 'item' | 'shown_in' | 'urgent' | 'asks_description'>;
 
 export type CatalogTrade = Trade & { items: CatalogItem[] };
 
@@ -41,31 +42,36 @@ export async function getCampusFacilities(campusId: number): Promise<Facility[]>
 
 export const getTrades = () => apiClient.get<Trade[]>(`/trades/`);
 
-// ── Trade CRUD ──────────────────────────────────────────────────────────
+// ── The catalogue's import ─────────────────────────────────────────────────
 
-export const createTrade = (data: {
+/** What an import did. */
+export interface CatalogueImport { items_added: number; problems_added: number; problems_matched: number; retired: number }
+
+/** The maintenance team's CSV, imported all or nothing. */
+export async function importCatalogue(file: File): Promise<CatalogueImport> {
+  const form = new FormData();
+  form.append('file', file);
+  const { data } = await apiClient.post<CatalogueImport>('/catalogue/import/', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return data;
+}
+
+// ── Problems ──────────────────────────────────────────────────────────────────
+
+/** A problem as the side form saves it; `shown_in` is its item's, written in the same save. */
+export interface ProblemInput {
   name: string;
-  code: string;
-  is_active?: boolean;
-}) => apiClient.post<Trade>(`/trades/`, data);
+  item_id: number;
+  shown_in?: FacilityTypeValue[];
+  is_active: boolean;
+  urgent: boolean;
+  default_priority: number | null;
+}
 
-export const updateTrade = (id: number, data: Partial<Trade>) =>
-  apiClient.patch<Trade>(`/trades/${id}/`, data);
+export const createServiceItem = (data: ProblemInput) => apiClient.post<ServiceItem>(`/service-items/`, data);
 
-export const deleteTrade = (id: number) =>
-  apiClient.delete(`/trades/${id}/`);
-
-// ── Service item CRUD ─────────────────────────────────────────────────────────
-
-export const createServiceItem = (data: {
-  trade: number;
-  name: string;
-  is_active?: boolean;
-  hint?: string;
-  default_priority?: number | null;
-}) => apiClient.post<ServiceItem>(`/service-items/`, data);
-
-export const updateServiceItem = (id: number, data: Partial<ServiceItem>) =>
+export const updateServiceItem = (id: number, data: ProblemInput) =>
   apiClient.patch<ServiceItem>(`/service-items/${id}/`, data);
 
 export const deleteServiceItem = (id: number) =>

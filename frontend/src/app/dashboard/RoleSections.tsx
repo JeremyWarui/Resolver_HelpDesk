@@ -13,7 +13,7 @@ import { ROLE_NAV, sectionFromPath, sectionHref } from '@/constants/roleNav';
 import { EVERY_CAMPUS_ROLES, ROLE_BASE } from '@/constants/roles';
 import Dashboard from '@/features/shared/Dashboard';
 import UsersPage, { UsersLine } from '@/features/admin/UsersPage';
-import CataloguePage, { CatalogueLine } from '@/features/admin/Catalogue/CataloguePage';
+import CataloguePage, { CatalogueActions, CatalogueLine } from '@/features/admin/Catalogue/CataloguePage';
 import { SetupAdd } from '@/components/shared/data/SetupPage';
 import ReportsPage, { ReportsActions, ReportsLine } from '@/features/shared/ReportsPage';
 import SectionRatingsPage, { SectionRatingsLine } from '@/features/shared/SectionRatingsPage';
@@ -107,7 +107,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     facilities: { page: <FacilitiesPage />, actions: <SetupAdd label="Add facility" /> },
     campuses: { page: <CampusesPage />, actions: <SetupAdd label="Add campus" /> },
     feedback: sectionRatings(),
-    inventory: { page: <CataloguePage />, subtitle: <CatalogueLine />, actions: <span className="flex gap-2"><SetupAdd label="Add kind of work" kind="trade" quiet /><SetupAdd label="Add issue" /></span> },
+    inventory: { page: <CataloguePage />, subtitle: <CatalogueLine />, actions: <CatalogueActions /> },
     users: { page: <UsersPage />, subtitle: <UsersLine />, actions: <SetupAdd label="Add user" /> },
     'sla-rules': { page: <SLARulesPage />, subtitle: 'How fast each priority must be assigned and resolved' },
     'system-feedback': { page: <SystemFeedbackPage />, subtitle: 'What people say about Resolver itself' },

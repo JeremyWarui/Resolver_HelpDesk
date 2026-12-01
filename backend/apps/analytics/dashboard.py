@@ -14,6 +14,7 @@ from datetime import timedelta
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.common.roles import DESK_ROLES
 from apps.org.models import Campus, Trade
 
 from . import metrics, overview
@@ -21,7 +22,7 @@ from . import metrics, overview
 DAYS = 7
 # The periods the trend chart offers, in days, and how it cuts each.
 PERIODS = {7: "day", 30: "day", 90: "week"}
-DASHBOARD_ROLES = ("admin", "manager", "hod", "hos")
+DASHBOARD_ROLES = DESK_ROLES
 
 _LIVE = ("open_now", "waiting", "with_technician", "on_hold", "overdue", "at_hod")
 _STAGES = ("open_now", "waiting", "with_technician", "on_hold")

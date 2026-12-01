@@ -3,8 +3,8 @@ The issue catalogue's import: a CSV of kind of work, item, problem and where
 it is shown, as the maintenance team keeps it.
 
 A row matches on its kind of work, item and problem, read without case or
-spacing. A match updates where its item is shown; a new row adds the item and
-the problem; nothing is ever deleted. Codes and notes are not imported, though
+spacing. A new row adds the item and the problem; an item already there keeps
+where it is shown, as the admin may have set it; nothing is ever deleted. Codes and notes are not imported, though
 a note that says a problem is a safety risk marks it Urgent when it is added.
 Issues from before the catalogue (no item) are turned off, and the jobs raised
 against them keep them.
@@ -67,7 +67,13 @@ def import_csv(text: str) -> dict:
     rows = _rows(text)
     trades = {_key(t.name): t for t in Trade.objects.all()}
     types = {t.code: t for t in FacilityType.objects.all()}
+    shown_by_item = {}
     for row in rows:
+        first = shown_by_item.setdefault((_key(row["trade"]), _key(row["item"])), row)
+        if set(first["shown"]) != set(row["shown"]):
+            raise CatalogueError(
+                f"Row {row['row']} shows {row['item']} somewhere other than row {first['row']} does; an item is shown in one set of places."
+            )
         if _key(row["trade"]) not in trades:
             raise CatalogueError(f"Row {row['row']}'s kind of work, {row['trade']}, is not one Resolver has.")
         missing = [code for code in row["shown"] if code not in types]
@@ -83,9 +89,8 @@ def import_csv(text: str) -> dict:
             item = items.get((trade.pk, _key(row["item"])))
             if item is None:
                 item = items[(trade.pk, _key(row["item"]))] = Item.objects.create(trade=trade, name=row["item"])
+                item.facility_types.set([types[code] for code in row["shown"]])
                 report["items_added"] += 1
-            # Shown in belongs to the whole item: the row says it again for each problem.
-            item.facility_types.set([types[code] for code in row["shown"]])
             problem = problems.get((item.pk, _key(row["problem"])))
             if problem is None:
                 problems[(item.pk, _key(row["problem"]))] = ServiceItem.objects.create(

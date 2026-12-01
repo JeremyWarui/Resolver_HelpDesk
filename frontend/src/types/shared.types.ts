@@ -21,6 +21,8 @@ export interface FilterPill {
   label: ReactNode;
   /** How many the chip would show, when the page knows. */
   count?: number;
+  /** Amber while not chosen: rows waiting on someone, such as a catalogue's problems to review. */
+  warn?: true;
 }
 
 /** Mirrors `SystemFeedback.CATEGORIES`. */

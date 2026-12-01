@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SideField, SideForm } from '@/components/shared/forms/SideForm';
-import { ActiveSwitch } from '@/components/shared/forms/ActiveSwitch';
+import { SwitchRow } from '@/components/shared/forms/SwitchRow';
 import { Initials } from '@/components/shared/data/Initials';
 import { CampusSelect } from '@/components/shared/forms/CampusSelect';
 import { createRoleAssignment, createUser, deactivateUser, getRoleAssignments, reactivateUser, updateUser } from '@/lib/api/users';
@@ -142,7 +142,7 @@ export function UserForm({ user, lockRole, preset, colour, onClose }: {
             </div>
           )}
 
-          {user && <ActiveSwitch value={active} onChange={setActive} help="Turn off to stop sign-in. Their open jobs stay assigned." />}
+          {user && <SwitchRow value={active} onChange={setActive} help="Turn off to stop sign-in. Their open jobs stay assigned." />}
     </SideForm>
   );
 }

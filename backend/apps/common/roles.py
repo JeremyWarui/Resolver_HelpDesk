@@ -58,6 +58,26 @@ class IsAdminOrManagerReadOnly(BasePermission):
         return role == "admin"
 
 
+# The desk roles: they read Reports, the dashboard and the admin's catalogue. Mirrors DESK_ROLES in
+# src/constants/roles.ts.
+DESK_ROLES = ("admin", "manager", "hod", "hos")
+
+
+class IsDeskRole(BasePermission):
+    """Reads for the desk roles only, and no writes.
+
+    The admin's catalogue, with each problem's default priority and use: the desk roles read its kinds of work
+    for their reports and the user form; a requester or technician reads `/catalog/` instead.
+    """
+
+    def has_permission(self, request, view):
+        return (
+            bool(request.user and request.user.is_authenticated)
+            and request.method in SAFE_METHODS
+            and resolve_role(request) in DESK_ROLES
+        )
+
+
 class IsAdminOrReadOnly(BasePermission):
     """Read for any authenticated caller, write for admin only.
 

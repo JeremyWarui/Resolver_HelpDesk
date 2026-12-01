@@ -9,6 +9,7 @@ lives here is the arrangement and the rules that pick what to point at, so the
 page and its downloads say the same things.
 """
 
+from apps.common.roles import DESK_ROLES
 from apps.accounts.identity import display_name
 from apps.facilities.models import Facility
 from apps.org.models import Campus, ServiceItem, Trade
@@ -33,7 +34,7 @@ FACILITY_ROWS = 7
 CELL_MIN_TICKETS = 10
 INSIGHT_ROWS = 5
 # Whose Reports page this module arranges.
-OVERVIEW_ROLES = ("admin", "manager", "hod", "hos")
+OVERVIEW_ROLES = DESK_ROLES
 # The roles whose reports cover every campus: they read the campus sections and
 # may narrow to one campus. An HOS or HOD reads their technicians instead.
 EVERY_CAMPUS_ROLES = ("admin", "manager")

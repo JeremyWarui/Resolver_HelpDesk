@@ -85,8 +85,6 @@ class ServiceItem(models.Model):
         on_delete=models.SET_NULL,
         related_name="+",
     )
-    # A line the requester sees when picking it.
-    hint = models.CharField(max_length=200, blank=True)
     item = models.ForeignKey(Item, null=True, blank=True, on_delete=models.PROTECT, related_name="problems")
     # A job on it is marked Urgent and its section head told at once; the requester never sets this.
     urgent = models.BooleanField(default=False)

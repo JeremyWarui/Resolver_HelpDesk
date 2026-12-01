@@ -51,13 +51,13 @@ def test_importing_again_matches_every_row_and_adds_nothing(types, trades):
     assert report == {"items_added": 0, "problems_added": 0, "problems_matched": 205, "retired": 0}
 
 
-def test_a_row_matches_without_case_or_spacing_and_updates_where_its_item_is_shown(types, plumbing):
+def test_a_row_matches_without_case_or_spacing_and_leaves_where_its_item_is_shown(types, plumbing):
     import_csv(HEADER + 'P1,Plumbing,Hand wash basin,Tap dripping,"Hostel, Building",\n')
 
     report = import_csv(HEADER + 'P1,plumbing, hand  wash basin ,tap DRIPPING,Office block,\n')
 
     assert (report["problems_added"], report["problems_matched"]) == (0, 1)
-    assert list(Item.objects.get().facility_types.values_list("code", flat=True)) == ["office_block"]
+    assert sorted(Item.objects.get().facility_types.values_list("code", flat=True)) == ["building", "hostel"]
 
 
 def test_nothing_is_deleted_and_older_issues_are_turned_off_their_jobs_keep_them(
@@ -194,3 +194,188 @@ def test_the_sheet_reads_how_often_each_problem_was_raised_at_a_facility(api, re
 
     assert counts == {str(tap.pk): 3}
     assert api.get(reverse("catalog-counts"), {"facility": "abc"}).status_code == 400
+
+
+# ─── The admin's catalogue (7.3) ────────────────────────────────────────────
+
+
+def test_the_admins_catalogue_lists_each_trades_items_and_each_problems_item(api, admin_user, types, plumbing):
+    import_csv(HEADER + 'P1,Plumbing,Shower,Leaking,"Hostel, Building",\n')
+    api.force_authenticate(admin_user)
+
+    (trade,) = [t for t in api.get(reverse("trade-list")).json() if t["name"] == "Plumbing"]
+
+    assert [(i["name"], sorted(i["shown_in"])) for i in trade["catalogue_items"]] == [("Shower", ["building", "hostel"])]
+    (problem,) = [p for p in trade["items"] if p["name"] == "Leaking"]
+    assert problem["item_id"] == trade["catalogue_items"][0]["id"]
+
+
+def test_a_problem_moved_to_another_item_takes_that_items_kind_of_work(api, admin_user, types, plumbing, electrical):
+    import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\nE1,Electrical,Water heater / boiler,Not working,Hostel,\n")
+    leak = ServiceItem.objects.get(name="Leaking")
+    heater = Item.objects.get(name="Water heater / boiler")
+    api.force_authenticate(admin_user)
+
+    response = api.patch(reverse("serviceitem-detail", args=[leak.pk]), {"item_id": heater.pk}, format="json")
+
+    leak.refresh_from_db()
+    assert response.status_code == 200 and (leak.item, leak.trade) == (heater, electrical)
+
+
+def test_rows_of_one_item_that_disagree_on_where_it_is_shown_are_refused(types, plumbing):
+    with pytest.raises(CatalogueError, match="Row 3 shows Shower somewhere other than row 2"):
+        import_csv(HEADER + 'P1,Plumbing,Shower,Leaking,"Hostel, Building",\nP2,Plumbing,Shower,No water,Hostel,\n')
+
+    assert not Item.objects.exists()
+
+
+def test_a_problem_moved_into_an_other_item_asks_for_a_description_and_out_of_it_stops(api, admin_user, types, plumbing):
+    import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\nP2,Plumbing,Other plumbing,Something else,Hostel,\n")
+    leak = ServiceItem.objects.get(name="Leaking")
+    shower, other = Item.objects.get(name="Shower"), Item.objects.get(name="Other plumbing")
+    api.force_authenticate(admin_user)
+    url = reverse("serviceitem-detail", args=[leak.pk])
+
+    api.patch(url, {"item_id": other.pk}, format="json")
+    leak.refresh_from_db()
+    assert leak.asks_description
+
+    api.patch(url, {"item_id": shower.pk}, format="json")
+    leak.refresh_from_db()
+    assert not leak.asks_description
+
+
+def test_a_problem_cannot_join_an_item_that_already_has_one_of_that_name(api, admin_user, types, plumbing):
+    import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\nP2,Plumbing,Hand wash basin,Leaking,Hostel,\n")
+    basin_leak = ServiceItem.objects.get(name="Leaking", item__name="Hand wash basin")
+    api.force_authenticate(admin_user)
+
+    response = api.patch(
+        reverse("serviceitem-detail", args=[basin_leak.pk]), {"item_id": Item.objects.get(name="Shower").pk}, format="json",
+    )
+
+    assert response.status_code == 400 and "already has that problem" in response.json()["name"][0]
+
+
+def test_a_problem_added_by_hand_needs_an_item(api, admin_user, types, plumbing):
+    api.force_authenticate(admin_user)
+
+    response = api.post(reverse("serviceitem-list"), {"trade": plumbing.pk, "name": "Loose"}, format="json")
+
+    assert response.status_code == 400 and "item_id" in response.json()
+
+
+def test_saving_a_problem_sets_where_its_item_is_shown_and_no_one_else_may(api, admin_user, manager, types, plumbing):
+    import_csv(HEADER + 'P1,Plumbing,Shower,Leaking,"Hostel, Building",\n')
+    url = reverse("serviceitem-detail", args=[ServiceItem.objects.get().pk])
+    shower = Item.objects.get()
+
+    api.force_authenticate(manager)
+    assert api.patch(url, {"shown_in": ["hostel"]}, format="json").status_code == 403
+    api.force_authenticate(admin_user)
+    assert api.patch(url, {"shown_in": ["hostel", "equipment"]}, format="json").status_code == 200
+
+    assert sorted(shower.facility_types.values_list("code", flat=True)) == ["equipment", "hostel"]
+    assert api.patch(url, {"shown_in": ["garage"]}, format="json").status_code == 400
+    assert api.patch(url, {"shown_in": []}, format="json").status_code == 400
+
+
+def test_a_refused_problem_leaves_its_item_shown_where_it_was(api, admin_user, types, plumbing):
+    import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\n")
+    shower = Item.objects.get()
+    api.force_authenticate(admin_user)
+
+    response = api.post(
+        reverse("serviceitem-list"),
+        {"trade": plumbing.pk, "item_id": shower.pk, "name": "leaking", "shown_in": ["hostel", "building"]}, format="json",
+    )
+
+    assert response.status_code == 400 and "already has that problem" in response.json()["name"][0]
+    assert list(shower.facility_types.values_list("code", flat=True)) == ["hostel"]
+
+
+def test_a_problem_cannot_be_renamed_to_a_name_its_item_already_has(api, admin_user, types, plumbing):
+    import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\nP2,Plumbing,Shower,No water,Hostel,\n")
+    api.force_authenticate(admin_user)
+
+    response = api.patch(
+        reverse("serviceitem-detail", args=[ServiceItem.objects.get(name="No water").pk]), {"name": "Leaking"}, format="json",
+    )
+
+    assert response.status_code == 400
+
+
+def test_a_new_import_leaves_where_the_admin_shows_an_item(api, admin_user, types, plumbing):
+    import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\n")
+    api.force_authenticate(admin_user)
+    api.patch(reverse("serviceitem-detail", args=[ServiceItem.objects.get().pk]), {"shown_in": ["building"]}, format="json")
+
+    import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\nP2,Plumbing,Shower,No water,Hostel,\n")
+
+    assert list(Item.objects.get().facility_types.values_list("code", flat=True)) == ["building"]
+
+
+def test_rows_that_name_a_place_twice_still_agree(types, plumbing):
+    import_csv(HEADER + 'P1,Plumbing,Shower,Leaking,"Hostel, Hostel",\nP2,Plumbing,Shower,No water,Hostel,\n')
+
+    assert ServiceItem.objects.filter(item__name="Shower").count() == 2
+
+
+def test_a_problem_added_by_hand_takes_its_items_kind_of_work_and_sets_where_it_is_shown(api, admin_user, types, plumbing):
+    import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\n")
+    shower = Item.objects.get()
+    api.force_authenticate(admin_user)
+
+    response = api.post(
+        reverse("serviceitem-list"), {"item_id": shower.pk, "name": "No pressure", "shown_in": ["hostel", "building"]}, format="json",
+    )
+
+    assert response.status_code == 201
+    assert ServiceItem.objects.get(name="No pressure").trade == plumbing
+    assert sorted(shower.facility_types.values_list("code", flat=True)) == ["building", "hostel"]
+
+
+def test_an_issue_from_before_the_catalogue_is_not_shown_by_place(api, admin_user, types, plumbing):
+    older = ServiceItem.objects.create(trade=plumbing, name="Leaking tap or pipe")
+    api.force_authenticate(admin_user)
+
+    response = api.patch(reverse("serviceitem-detail", args=[older.pk]), {"shown_in": ["hostel"]}, format="json")
+
+    assert response.status_code == 400
+
+
+def test_a_problem_named_again_with_other_spacing_or_case_is_refused_and_a_new_name_is_tidied(api, admin_user, types, plumbing):
+    import_csv(HEADER + "P1,Plumbing,Shower,No water,Hostel,\n")
+    shower = Item.objects.get()
+    api.force_authenticate(admin_user)
+    url = reverse("serviceitem-list")
+
+    assert api.post(url, {"item_id": shower.pk, "name": "  no   WATER "}, format="json").status_code == 400
+    assert api.post(url, {"item_id": shower.pk, "name": " Low   pressure "}, format="json").status_code == 201
+    assert ServiceItem.objects.filter(name="Low pressure").exists()
+
+
+def test_only_the_desk_roles_read_the_admins_catalogue_and_no_one_writes_it(
+    api, admin_user, manager, nrb_hod, nrb_hos, requester, nrb, types, plumbing
+):
+    technician = factories.make_technician("e2e.fundi", nrb, [plumbing])
+    url = reverse("trade-list")
+    for person, status in [(admin_user, 200), (manager, 200), (nrb_hod, 200), (nrb_hos, 200), (technician, 403), (requester, 403)]:
+        api.force_authenticate(person)
+        assert api.get(url).status_code == status, person
+
+    api.force_authenticate(admin_user)
+    assert api.post(url, {"name": "Welding", "code": "WELD"}, format="json").status_code == 403
+
+
+def test_a_problem_jobs_have_used_stays_in_its_kind_of_work(api, admin_user, requester, nrb, types, plumbing, electrical, priorities):
+    import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\nP2,Plumbing,Toilet,Blocked,Hostel,\nE1,Electrical,Water heater / boiler,Not working,Hostel,\n")
+    leak = ServiceItem.objects.get(name="Leaking")
+    factories.make_ticket(requester, nrb, plumbing, service_item=leak)
+    api.force_authenticate(admin_user)
+    url = reverse("serviceitem-detail", args=[leak.pk])
+
+    assert api.patch(url, {"item_id": Item.objects.get(name="Water heater / boiler").pk}, format="json").status_code == 400
+    assert api.patch(url, {"item_id": Item.objects.get(name="Toilet").pk}, format="json").status_code == 200
+    leak.refresh_from_db()
+    assert leak.trade == plumbing

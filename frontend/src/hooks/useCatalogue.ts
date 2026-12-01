@@ -66,7 +66,11 @@ export function useTrades() {
   return {
     trades: query.data ?? [],
     loading: query.isLoading,
-    invalidate: () => queryClient.invalidateQueries({ queryKey: TRADES_KEY }),
+    /** After a catalogue change: the admin's list and the one New Ticket offers. */
+    invalidate: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: TRADES_KEY }),
+      queryClient.invalidateQueries({ queryKey: ['catalog'] }),
+    ]),
   };
 }
 

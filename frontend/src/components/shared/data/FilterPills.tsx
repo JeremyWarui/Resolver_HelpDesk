@@ -20,7 +20,9 @@ export function FilterPills({ pills, active, onChange, className }: {
             onClick={() => onChange(pill.key)}
             className={cn(
               'inline-flex h-7.5 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-ui font-semibold transition-colors',
-              on ? 'border-dark bg-dark text-white' : 'border-chip-border bg-page text-text-body hover:bg-subtle',
+              on ? 'border-dark bg-dark text-white'
+                : pill.warn ? 'border-chip-warn-border bg-chip-warn-bg text-pill-medium hover:bg-pill-medium-bg'
+                  : 'border-chip-border bg-page text-text-body hover:bg-subtle',
             )}
           >
             {pill.label}

@@ -1,83 +1,87 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { FileText } from 'lucide-react';
 import { plural } from '@/utils/format';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { SetupPage, type SetupChip } from '@/components/shared/data/SetupPage';
+import { SetupAdd, SetupPage, type SetupChip } from '@/components/shared/data/SetupPage';
 import type { FigureColumn } from '@/components/shared/data/FigureTable';
 import { SideField, SideForm } from '@/components/shared/forms/SideForm';
 import { FIELD } from '@/components/shared/forms/field';
-import { ActiveSwitch } from '@/components/shared/forms/ActiveSwitch';
+import { SwitchRow } from '@/components/shared/forms/SwitchRow';
 import { ConfirmDialog } from '@/components/shared/feedback/ConfirmDialog';
 import { Pill } from '@/components/shared/ticket/Pill';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
-import { createServiceItem, createTrade, deleteServiceItem, deleteTrade, updateServiceItem, updateTrade } from '@/lib/api/catalogue';
+import { Urgent } from '@/components/shared/request/IssuePicker';
+import { createServiceItem, deleteServiceItem, importCatalogue, updateServiceItem } from '@/lib/api/catalogue';
 import { useTrades } from '@/hooks/useCatalogue';
 import { usePriorities } from '@/hooks/usePriorities';
-import { useSetupEdit } from '@/hooks/useSetupEdit';
 import { cn } from '@/lib/utils';
+import { SHOWN_IN, type FacilityTypeValue } from '@/constants/catalogue';
 import { formatMinutes } from '@/utils/date';
 import { handleDRFError } from '@/utils/handleDRFError';
-import type { Priority, ServiceItem, Trade } from '@/types';
+import type { CatalogueItem, Priority, ServiceItem, Trade } from '@/types';
 
-/** An issue a requester can report under a kind of work, or a kind of work itself, which its own chip lists. */
-type Row = { kind: 'item'; id: number; item: ServiceItem; trade: Trade } | { kind: 'trade'; id: number; trade: Trade };
+/** A problem a requester can report, with its kind of work and the item it sits under. */
+type Row = { id: number; problem: ServiceItem; trade: Trade; item: CatalogueItem };
 
-
-/** The priority a new job on an issue opens at: its own default, else the lowest. */
-function opensAt(item: ServiceItem, priorities: Priority[]): Priority | undefined {
+/** The priority a new job on a problem opens at: its own default, else the lowest. */
+function opensAt(problem: ServiceItem, priorities: Priority[]): Priority | undefined {
   const lowest = [...priorities].sort((a, b) => a.rank - b.rank)[0];
-  return priorities.find((p) => p.id === item.default_priority) ?? lowest;
-}
-
-/** "5 kinds of work · 39 issues requesters can pick": what the request sheet offers now. */
-export function CatalogueLine() {
-  const { trades } = useTrades();
-  const live = trades.filter((t) => t.is_active);
-  const issues = live.reduce((n, t) => n + (t.items ?? []).filter((i) => i.is_active).length, 0);
-  return <>{plural(live.length, 'kind')} of work · {plural(issues, 'issue')} requesters can pick</>;
+  return priorities.find((p) => p.id === problem.default_priority) ?? lowest;
 }
 
 /**
- * The Service Catalogue (N3): a chip per kind of work, its issues with the
- * priority a new job opens at, the target that sets, and how often it was
- * used this year; each issue edited in the side form. Retiring takes one out
- * of New Ticket; deleting works only for one no job has used.
+ * Every problem in the catalogue, in its kind of work and item, the items in the order they were imported. The
+ * issues from before the catalogue sit under no item; the import retired them, and they stay only for their jobs.
+ */
+function catalogueRows(trades: Trade[]): Row[] {
+  return trades.flatMap((trade) => {
+    const items = new Map((trade.catalogue_items ?? []).map((i) => [i.id, i]));
+    return (trade.items ?? [])
+      .flatMap((problem) => {
+        const item = problem.item_id != null ? items.get(problem.item_id) : undefined;
+        return item ? [{ id: problem.id, problem, trade, item }] : [];
+      })
+      .sort((a, b) => a.item.id - b.item.id || a.problem.id - b.problem.id);
+  });
+}
+
+/** "5 kinds of work · 62 items · 205 problems requesters can pick": what the request sheet offers now. */
+export function CatalogueLine() {
+  const { trades } = useTrades();
+  const live = trades.filter((t) => t.is_active);
+  const problems = live.flatMap((t) => (t.items ?? []).filter((i) => i.is_active && i.item_id != null));
+  const items = new Set(problems.map((p) => p.item_id)).size;
+  return <>{plural(live.length, 'kind')} of work · {plural(items, 'item')} · {plural(problems.length, 'problem')} requesters can pick</>;
+}
+
+/**
+ * The Service Catalogue (N3): a chip per kind of work and one for the "Other"
+ * problems to review each quarter; the problems grouped under their items,
+ * each item with where it is shown; a problem edited in the side form. The
+ * catalogue grows by its CSV import; retiring takes a problem out of New
+ * Ticket, and deleting works only for one no job has used.
  */
 export default function CataloguePage() {
   const { trades, loading, invalidate } = useTrades();
   const { priorities } = usePriorities();
-  const { kind } = useSetupEdit();
-  const rows: Row[] | null = loading ? null : [
-    ...trades.flatMap((trade) => (trade.items ?? []).map((item) => ({ kind: 'item' as const, id: item.id, item, trade }))),
-    // A kind of work's id is below zero, so it never meets an issue's in the address.
-    ...trades.map((trade) => ({ kind: 'trade' as const, id: -trade.id, trade })),
-  ];
+  const rows = loading ? null : catalogueRows(trades);
   const chips: SetupChip<Row>[] = [
-    ...trades.map((t) => ({ key: `trade:${t.id}`, label: <TradeChip trade={t} />, match: (r: Row) => r.kind === 'item' && r.trade.id === t.id })),
-    { key: 'trades', label: 'Kinds of work', match: (r) => r.kind === 'trade' },
+    ...trades.map((t) => ({ key: `trade:${t.id}`, label: <TradeChip trade={t} />, match: (r: Row) => r.trade.id === t.id })),
+    { key: 'review', label: 'To review', match: (r) => r.problem.asks_description, warn: true },
   ];
 
   const columns: FigureColumn<Row>[] = [
-    { header: 'Issue', track: 'minmax(0,1.6fr)', cell: (r) => <span className="block truncate font-medium">{r.kind === 'item' ? r.item.name : r.trade.name}</span> },
     {
-      header: 'Default priority', track: '130px',
-      cell: (r) => (r.kind === 'item' ? <Pill priority={opensAt(r.item, priorities)} /> : <span className="text-text-muted">{plural(r.trade.items?.length ?? 0, 'issue')}</span>),
+      header: 'Item and problem', track: 'minmax(0,1.7fr)',
+      cell: (r) => <span className="flex min-w-0 items-center gap-1.5 pl-5"><span className="truncate">{r.problem.name}</span>{r.problem.urgent && <Urgent />}</span>,
     },
+    { header: 'Default priority', track: '130px', cell: (r) => <Pill priority={opensAt(r.problem, priorities)} /> },
     {
-      header: 'Target', track: '120px',
-      cell: (r) => {
-        const p = r.kind === 'item' ? opensAt(r.item, priorities) : undefined;
-        return <span className="text-text-muted">{p ? formatMinutes(p.resolution_minutes) : `code ${r.trade.code}`}</span>;
-      },
-    },
-    { header: 'Jobs this year', track: '110px', right: true, cell: (r) => (r.kind === 'item' ? r.item.jobs_this_year : '') },
-    {
-      header: 'Active', track: '80px',
-      cell: (r) => ((r.kind === 'item' ? r.item.is_active : r.trade.is_active)
-        ? <span className="font-semibold text-tone-green">On</span>
-        : <span className="text-text-muted">Off</span>),
+      header: 'Active', track: '70px',
+      cell: (r) => (r.problem.is_active ? <span className="font-semibold text-tone-green">On</span> : <span className="text-text-muted">Off</span>),
     },
   ];
 
@@ -87,13 +91,57 @@ export default function CataloguePage() {
       rows={rows}
       rowKey={(r) => r.id}
       chips={chips}
-      search={{ label: 'Search the catalogue', placeholder: 'Search issues', text: (r) => (r.kind === 'item' ? `${r.item.name} ${r.item.hint}` : r.trade.name) }}
+      search={{ label: 'Search the catalogue', placeholder: 'Search items or problems', text: (r) => `${r.problem.name} ${r.item.name}` }}
       columns={columns}
-      empty={{ title: 'Nothing here', body: 'Issues requesters can pick show here under their kind of work.' }}
-      form={(row, close) => (row?.kind === 'trade' || (!row && kind === 'trade')
-        ? <TradeForm trade={row?.kind === 'trade' ? row.trade : null} onSaved={invalidate} onClose={close} />
-        : <ItemForm item={row?.kind === 'item' ? row.item : null} trades={trades} priorities={priorities} onSaved={invalidate} onClose={close} />)}
+      empty={{ title: 'Nothing here', body: 'Problems show here under their item once the catalogue is imported.' }}
+      groupBy={{
+        of: (r) => String(r.item.id),
+        head: (_, group) => {
+          const { item } = group[0];
+          return (
+            <>
+              <span className="truncate font-semibold">{item.name}</span>
+              <span className="tabular-nums text-text-muted">{group.length}<span className="sr-only"> {group.length === 1 ? 'problem' : 'problems'}</span></span>
+              <span className="flex-1" />
+              <span className="hidden gap-1 sm:flex">
+                {SHOWN_IN.filter((s) => item.shown_in.includes(s.code)).map((s) => (
+                  <span key={s.code} className="rounded-full bg-subtle px-1.75 py-px text-micro font-semibold whitespace-nowrap text-text-label">{s.label}</span>
+                ))}
+              </span>
+            </>
+          );
+        },
+      }}
+      form={(row, close) => <ProblemForm row={row} trades={trades} priorities={priorities} onSaved={invalidate} onClose={close} />}
     />
+  );
+}
+
+/** The header's actions: the maintenance team's CSV imported, and a problem added by hand. */
+export function CatalogueActions() {
+  const { invalidate } = useTrades();
+  const file = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  async function upload(chosen: File) {
+    setBusy(true);
+    try {
+      const done = await importCatalogue(chosen);
+      const off = done.retired ? `; ${plural(done.retired, 'older issue')} turned off` : '';
+      toast.success(`${plural(done.problems_added, 'problem')} and ${plural(done.items_added, 'item')} added; ${done.problems_matched} already there${off}.`);
+      invalidate();
+    } catch (error) {
+      handleDRFError(error, { fallbackMessage: 'The catalogue could not be imported' });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <span className="flex gap-2">
+      <Button variant="outline" className="h-9 gap-1.5" disabled={busy} onClick={() => file.current?.click()}><FileText className="size-3.75" />Import CSV</Button>
+      <input ref={file} type="file" accept=".csv,text/csv" hidden aria-label="Catalogue CSV"
+        onChange={(e) => { const chosen = e.target.files?.[0]; e.target.value = ''; if (chosen) void upload(chosen); }} />
+      <SetupAdd label="Add problem" />
+    </span>
   );
 }
 
@@ -141,35 +189,53 @@ function PriorityChoice({ priorities, value, onChange }: { priorities: Priority[
   );
 }
 
-function ItemForm({ item, trades, priorities, onSaved, onClose }: {
-  item: ServiceItem | null;
+function ProblemForm({ row, trades, priorities, onSaved, onClose }: {
+  row: Row | null;
   trades: Trade[];
   priorities: Priority[];
   onSaved: () => void;
   onClose: () => void;
 }) {
-  const [name, setName] = useState(item?.name ?? '');
-  const [trade, setTrade] = useState(item ? String(item.trade) : '');
-  const [priority, setPriority] = useState<number | null>(item ? opensAt(item, priorities)?.id ?? null : null);
-  const [hint, setHint] = useState(item?.hint ?? '');
-  const [active, setActive] = useState(item?.is_active ?? true);
+  const problem = row?.problem ?? null;
+  const [tradeId, setTradeId] = useState(row ? String(row.trade.id) : '');
+  const [itemId, setItemId] = useState(row?.item ? String(row.item.id) : '');
+  const [name, setName] = useState(problem?.name ?? '');
+  const [shownIn, setShownIn] = useState<FacilityTypeValue[]>(row?.item?.shown_in ?? []);
+  // Until the admin presses one, the form shows the priority a job opens at and saves the problem's own, which
+  // stays null ("the lowest") on a problem that sets none, so it follows SLA Rules.
+  const [pressed, setPriority] = useState<number | null>(null);
+  const lowest = [...priorities].sort((a, b) => a.rank - b.rank)[0];
+  const priority = pressed ?? (problem ? opensAt(problem, priorities)?.id : lowest?.id) ?? null;
+  const [urgent, setUrgent] = useState(problem?.urgent ?? false);
+  const [active, setActive] = useState(problem?.is_active ?? true);
   const [saving, setSaving] = useState(false);
   const done = () => { onSaved(); onClose(); };
-  const del = useDelete(item?.name ?? '', () => deleteServiceItem(item!.id), done);
+  const del = useDelete(problem?.name ?? '', () => deleteServiceItem(problem!.id), done);
+  const trade = trades.find((t) => String(t.id) === tradeId);
+  const items = trade?.catalogue_items ?? [];
+  const item = items.find((i) => String(i.id) === itemId);
   const chosen = priorities.find((p) => p.id === priority);
-  const tradeName = trades.find((t) => String(t.id) === trade)?.name;
+  const pickItem = (id: string) => {
+    setItemId(id);
+    setShownIn(items.find((i) => String(i.id) === id)?.shown_in ?? []);
+  };
 
   async function save() {
-    if (!name.trim() || !trade) return toast.error('An issue needs a name and a kind of work');
+    if (!name.trim() || !trade || !item) return toast.error('A problem needs a kind of work, an item and a name');
+    if (!shownIn.length) return toast.error('Pick at least one place the item is shown in');
     setSaving(true);
     try {
-      const payload = { name: name.trim(), trade: Number(trade), is_active: active, hint: hint.trim(), default_priority: priority };
-      if (item) await updateServiceItem(item.id, payload);
+      const payload = {
+        name: name.trim(), item_id: item.id, is_active: active, urgent,
+        default_priority: pressed ?? problem?.default_priority ?? null,
+        ...([...shownIn].sort().join() !== [...item.shown_in].sort().join() && { shown_in: shownIn }),
+      };
+      if (problem) await updateServiceItem(problem.id, payload);
       else await createServiceItem(payload);
-      toast.success(item ? 'Saved' : `${name.trim()} added`);
+      toast.success(problem ? 'Saved' : `${name.trim()} added`);
       done();
     } catch (error) {
-      handleDRFError(error, { fallbackMessage: 'The issue could not be saved' });
+      handleDRFError(error, { fallbackMessage: 'The problem could not be saved' });
     } finally {
       setSaving(false);
     }
@@ -177,64 +243,51 @@ function ItemForm({ item, trades, priorities, onSaved, onClose }: {
 
   return (
     <SideForm
-      title={item?.name ?? 'New issue'}
-      subtitle={item ? `${tradeName} · used on ${plural(item.jobs_this_year, 'job')} this year` : 'Requesters pick it in New Ticket'}
-      saving={saving} submitLabel={item ? 'Save changes' : 'Add issue'}
-      aside={item && item.jobs_total === 0 && del.button} onSubmit={save} onClose={onClose}
+      title={problem?.name ?? 'New problem'}
+      subtitle={problem ? [row!.trade.name, row!.item?.name].filter(Boolean).join(' · ') : 'Requesters pick it in New Ticket'}
+      saving={saving} submitLabel={problem ? 'Save changes' : 'Add problem'}
+      aside={problem && problem.jobs_total === 0 && del.button} onSubmit={save} onClose={onClose}
     >
-      <SideField label="Issue name" htmlFor="item-name"><Input id="item-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Leaking tap or pipe" className={FIELD} /></SideField>
-      <SideField label="Kind of work" htmlFor="item-trade">
-        <Select value={trade} onValueChange={setTrade}>
-          <SelectTrigger id="item-trade" className={cn(FIELD, 'w-full')}><SelectValue placeholder="Pick a kind of work" /></SelectTrigger>
+      <SideField label="Item" htmlFor="problem-item">
+        <Select value={itemId} onValueChange={pickItem}>
+          <SelectTrigger id="problem-item" disabled={!trade} className={cn(FIELD, 'w-full')}><SelectValue placeholder={trade ? 'Pick an item' : 'Pick the kind of work first'} /></SelectTrigger>
+          <SelectContent>{items.map((i) => <SelectItem key={i.id} value={String(i.id)}>{i.name}</SelectItem>)}</SelectContent>
+        </Select>
+        {item && name.trim() && <span className="text-xs leading-tight text-text-muted">Requesters see the item after the problem: {name.trim()} · {item.name}</span>}
+      </SideField>
+      <SideField label="Problem" htmlFor="problem-name"><Input id="problem-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Tap dripping" className={FIELD} /></SideField>
+      <SideField label="Kind of work" htmlFor="problem-trade">
+        <Select value={tradeId} onValueChange={(v) => { setTradeId(v); pickItem(''); }}>
+          <SelectTrigger id="problem-trade" className={cn(FIELD, 'w-full')}><SelectValue placeholder="Pick a kind of work" /></SelectTrigger>
           <SelectContent>{trades.map((t) => <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>)}</SelectContent>
         </Select>
       </SideField>
       <div className="flex flex-col gap-1.5">
+        <span className="text-detail font-semibold">Shown in</span>
+        <div role="group" aria-label="Shown in" className="flex flex-wrap gap-1.5">
+          {SHOWN_IN.map((s) => {
+            const on = shownIn.includes(s.code);
+            return (
+              <button key={s.code} type="button" aria-pressed={on} disabled={!item}
+                onClick={() => setShownIn(on ? shownIn.filter((c) => c !== s.code) : [...shownIn, s.code])}
+                className={cn('h-8 rounded-full border px-3 text-ui font-semibold', on ? 'border-dark bg-dark text-white' : 'border-chip-border bg-page text-text-body hover:bg-subtle')}>
+                {s.label}
+              </button>
+            );
+          })}
+        </div>
+        <span className="text-xs leading-tight text-text-muted">Set for the whole item. Requesters only see it at these facility types.</span>
+      </div>
+      <div className="flex flex-col gap-1.5">
         <span className="text-detail font-semibold">Default priority</span>
         <PriorityChoice priorities={priorities} value={priority} onChange={setPriority} />
-        <span className="text-xs text-text-muted">
-          {chosen ? `Target ${formatMinutes(chosen.resolution_minutes)}, from SLA Rules. ` : ''}The section head can change a job's priority.
+        <span className="text-xs leading-tight text-text-muted">
+          {chosen ? `Target ${formatMinutes(chosen.resolution_minutes)}, from SLA Rules. ` : ''}The section head can still change it.
         </span>
       </div>
-      <SideField label="Hint for requesters" htmlFor="item-hint"><Input id="item-hint" value={hint} onChange={(e) => setHint(e.target.value)} maxLength={200} placeholder="What it covers, in a requester's words" className={FIELD} /></SideField>
-      <ActiveSwitch value={active} onChange={setActive}
-        help={item?.jobs_total ? `Turn off to hide it from New Ticket. Its ${plural(item.jobs_total, 'past job')} keep it.` : 'Turn off to hide it from New Ticket.'} />
-      {item && del.dialog}
-    </SideForm>
-  );
-}
-
-function TradeForm({ trade, onSaved, onClose }: { trade: Trade | null; onSaved: () => void; onClose: () => void }) {
-  const [name, setName] = useState(trade?.name ?? '');
-  const [code, setCode] = useState(trade?.code ?? '');
-  const [active, setActive] = useState(trade?.is_active ?? true);
-  const [saving, setSaving] = useState(false);
-  const done = () => { onSaved(); onClose(); };
-  const del = useDelete(trade?.name ?? '', () => deleteTrade(trade!.id), done);
-
-  async function save() {
-    if (!name.trim() || !code.trim()) return toast.error('A kind of work needs a name and a code');
-    setSaving(true);
-    try {
-      const payload = { name: name.trim(), code: code.trim().toUpperCase(), is_active: active };
-      if (trade) await updateTrade(trade.id, payload);
-      else await createTrade(payload);
-      toast.success(trade ? 'Saved' : `${name.trim()} added`);
-      done();
-    } catch (error) {
-      handleDRFError(error, { fallbackMessage: 'The kind of work could not be saved' });
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <SideForm title={trade?.name ?? 'New kind of work'} subtitle="Each kind of work is a section with its own technicians" saving={saving}
-      submitLabel={trade ? 'Save changes' : 'Add kind of work'} aside={trade && del.button} onSubmit={save} onClose={onClose}>
-      <SideField label="Name" htmlFor="trade-name"><Input id="trade-name" value={name} onChange={(e) => setName(e.target.value)} className={FIELD} /></SideField>
-      <SideField label="Code" htmlFor="trade-code"><Input id="trade-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. PLUMB" className={FIELD} /></SideField>
-      <ActiveSwitch value={active} onChange={setActive} help="Turn off to hide it, and every issue under it, from New Ticket." />
-      {trade && del.dialog}
+      <SwitchRow label="Urgent" value={urgent} onChange={setUrgent} help="Marks the job Urgent and tells the section head at once." />
+      <SwitchRow value={active} onChange={setActive} help="Turn off to hide it from New Ticket. Past jobs keep it." />
+      {problem && del.dialog}
     </SideForm>
   );
 }

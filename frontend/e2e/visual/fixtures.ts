@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { DEV } from '../ports.mjs';
 import type { User } from '../../src/types';
+import { SHOWN_IN, type FacilityTypeValue } from '../../src/constants/catalogue';
 import type { Ticket } from '../../src/types/ticket.types';
 
 // The people and numbers the design kit draws, served in place of the API, so
@@ -319,7 +321,7 @@ export const N1: Handler[] = [shell({ ...CAROLINE, phone: '+254712345678' }, 4),
 
 const HOSTEL_ROOMS = ['hostel', 'office_block', 'building', 'residential'];
 const problem = (id: number, name: string, item: string, extra: { urgent?: boolean } = {}) => ({
-  id, name, item, is_active: true, hint: '', shown_in: HOSTEL_ROOMS, urgent: false, asks_description: false, ...extra,
+  id, name, item, is_active: true, shown_in: HOSTEL_ROOMS, urgent: false, asks_description: false, ...extra,
 });
 const S5D_CATALOG = CATALOG.map((t) => (t.code !== 'PLUMB' ? t : {
   ...t,
@@ -757,23 +759,44 @@ export const N4: Handler[] = [shell(JEREMY, 3), A3[1], (path) => {
   return undefined;
 }];
 
-// ── Jeremy's Service Catalogue (N3), Leaking tap or pipe open ──
+// ── Jeremy's Service Catalogue (N3): the maintenance team's catalogue, Bathroom or room flooding open ──
 
-const issue = (id: number, trade: number, name: string, priorityName: string | null, used: number, is_active = true, hint = '') => ({
-  id, trade, name, is_active, hint, default_priority: priorityName ? N4_PRIORITIES.find((p) => p.name === priorityName)!.id : null,
-  jobs_this_year: used, jobs_total: used,
-});
-const N3_PLUMBING = [
-  issue(501, 4, 'Leaking tap or pipe', 'Medium', 96, true, 'Dripping, running or leaking taps and pipes'),
-  issue(502, 4, 'Blocked toilet, sink or drain', 'High', 71), issue(503, 4, 'Burst pipe', 'Critical', 12),
-  issue(504, 4, 'No water supply', 'Critical', 18), issue(505, 4, 'Low water pressure', null, 22),
-  issue(506, 4, 'Water heater not working', 'Medium', 30), issue(507, 4, 'Broken cistern or flush', 'Medium', 41),
-  issue(508, 4, 'Overflowing tank', 'High', 6, false),
-];
-const N3_TRADES = TRADES.map((t, i) => ({
-  ...t, is_active: true,
-  items: t.id === 4 ? N3_PLUMBING : Array.from({ length: [0, 11, 9, 7, 4][i] }, (_, n) => issue(600 + i * 20 + n, t.id, `${t.name} issue ${n + 1}`, null, 3)),
-}));
+/** The catalogue CSV the backend imports, read as it stands: every count on the page is the real one. */
+function catalogueRows(): { trade: string; item: string; problem: string; shown_in: FacilityTypeValue[]; urgent: boolean }[] {
+  const text = readFileSync(new URL('../../../backend/apps/org/data/issue_catalogue.csv', import.meta.url), 'utf-8');
+  const cells = (line: string) => [...line.matchAll(/("([^"]*)"|[^,]*)(,|$)/g)].map((m) => m[2] ?? m[1]).slice(0, 6);
+  const codes = new Map(SHOWN_IN.map((s) => [s.label.toLowerCase(), s.code]));
+  const code = (label: string) => {
+    const found = codes.get(label.trim().toLowerCase());
+    if (!found) throw new Error(`The catalogue CSV shows an item in ${label}, which Shown in does not name`);
+    return found;
+  };
+  return text.trim().split(/\r?\n/).slice(1).map((line) => {
+    const [, trade, item, problem, shown, notes] = cells(line);
+    return { trade, item, problem, shown_in: shown.split(',').map(code), urgent: /safety risk/i.test(notes ?? '') };
+  });
+}
+/** As `/trades/` serves it: kinds of work, items and problems by name, each numbered in the CSV's order as the import adds them. */
+const N3_TRADES = (() => {
+  const rows = catalogueRows();
+  const itemNames = [...new Set(rows.map((r) => `${r.trade}|${r.item}`))];
+  const itemId = new Map(itemNames.map((k, i) => [k, 700 + i]));
+  const priorityOf = (problem: string, item: string) => (problem === 'Bathroom or room flooding' ? 3 : item.toLowerCase().includes('seat') ? 1 : 2);
+  return [...TRADES].sort((a, b) => a.name.localeCompare(b.name)).map((t) => {
+    const mine = rows.filter((r) => r.trade === t.name);
+    return {
+      ...t, is_active: true,
+      catalogue_items: [...new Set(mine.map((r) => r.item))].sort().map((name) => ({ id: itemId.get(`${t.name}|${name}`)!, name, shown_in: mine.find((r) => r.item === name)!.shown_in })),
+      items: mine.map((r, n) => ({
+        id: t.id * 1000 + n, name: r.problem, is_active: true, default_priority: priorityOf(r.problem, r.item),
+        jobs_total: 9, item_id: itemId.get(`${t.name}|${r.item}`)!,
+        urgent: r.urgent, asks_description: r.item.startsWith('Other'),
+      })).sort((x, y) => x.name.localeCompare(y.name)),
+    };
+  });
+})();
+/** The flooding problem the design opens in the side form. */
+export const N3_OPEN = N3_TRADES.flatMap((t) => t.items).find((i) => i.name === 'Bathroom or room flooding')!.id;
 export const N3: Handler[] = [shell(JEREMY, 3), (path) => {
   if (path === '/trades/') return N3_TRADES;
   if (path === '/priorities/') return N4_PRIORITIES;

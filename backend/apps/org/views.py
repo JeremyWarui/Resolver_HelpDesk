@@ -6,8 +6,7 @@ campus is a post, and `accounts.CampusRosterView` answers that. Nothing here
 reads a user, so `org` depends on no other app.
 """
 
-from django.db.models import Count, Prefetch, ProtectedError, Q
-from django.utils import timezone
+from django.db.models import Count, Prefetch, ProtectedError
 from rest_framework import generics, mixins, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -16,9 +15,9 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import MultiPartParser
 from rest_framework.views import APIView
 
-from apps.common.roles import IsAdminGroup, IsAdminOrManagerReadOnly, IsAdminOrReadOnly
+from apps.common.roles import IsAdminGroup, IsAdminOrManagerReadOnly, IsAdminOrReadOnly, IsDeskRole
 from apps.org.catalogue import CatalogueError, import_csv
-from apps.org.models import Campus, ServiceItem, Trade
+from apps.org.models import Campus, Item, ServiceItem, Trade
 from apps.tickets.models import Ticket
 from apps.org.serializers import (
     CampusSerializer,
@@ -29,14 +28,8 @@ from apps.org.serializers import (
 
 
 def with_job_counts(items):
-    """Each issue with how many jobs have used it, ever and this financial year."""
-    from apps.analytics.metrics import fy_bounds, fy_of  # deferred: analytics reads tickets, which read org
-
-    start, _ = fy_bounds(fy_of(timezone.now()))
-    return items.annotate(
-        jobs_total=Count("tickets"),
-        jobs_this_year=Count("tickets", filter=Q(tickets__created_at__gte=start)),
-    )
+    """Each problem with how many jobs have used it: the side form offers Delete only for an unused one."""
+    return items.annotate(jobs_total=Count("tickets"))
 
 
 # PATCH, never PUT: every form sends only what it changed.
@@ -73,23 +66,19 @@ class RetireInsteadOfDelete:
             )
 
 
-class TradeViewSet(
-    RetireInsteadOfDelete,
-    mixins.ListModelMixin,
-    mixins.CreateModelMixin,
-    mixins.UpdateModelMixin,
-    mixins.DestroyModelMixin,
-    viewsets.GenericViewSet,
-):
-    http_method_names = NO_PUT
+class TradeViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    """The five kinds of work, each with its items and every problem, for the admin's catalogue. Read only: the
+    set is fixed. Items come from the catalogue's import; problems from it or from `/service-items/`."""
+
     serializer_class = TradeSerializer
-    permission_classes = [IsAdminOrReadOnly]
+    permission_classes = [IsDeskRole]
     # A bare list, not a page: five trades exist and the set is fixed.
     pagination_class = None
 
     def get_queryset(self):
         return Trade.objects.prefetch_related(
-            Prefetch("service_items", queryset=with_job_counts(ServiceItem.objects.all()))
+            Prefetch("service_items", queryset=with_job_counts(ServiceItem.objects.select_related("item"))),
+            Prefetch("catalogue_items", queryset=Item.objects.prefetch_related("facility_types")),
         ).order_by("name")
 
 

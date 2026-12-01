@@ -1,4 +1,6 @@
 code,trade,item,problem,shown_in,notes
+PLUMB-18-01,Plumbing,Leaks & flooding,Bathroom or room flooding,"Hostel, Office block, Building, Staff quarters",Safety risk; HOS to set High or Critical
+PLUMB-18-02,Plumbing,Leaks & flooding,"Water leaking, source not known","Hostel, Office block, Building, Staff quarters",
 PLUMB-01-01,Plumbing,Hand wash basin,Leaking,"Hostel, Office block, Building, Staff quarters",
 PLUMB-01-02,Plumbing,Hand wash basin,"Leaking underneath (bottle trap, waste connector, flexible tube)","Hostel, Office block, Building, Staff quarters",
 PLUMB-01-03,Plumbing,Hand wash basin,Blocked,"Hostel, Office block, Building, Staff quarters",
@@ -69,8 +71,6 @@ PLUMB-16-03,Plumbing,Water tank,Noisy,"Hostel, Office block, Building, Staff qua
 PLUMB-17-01,Plumbing,"Walls, ceilings & ducts",Water leaking on walls,"Hostel, Office block, Building, Staff quarters",
 PLUMB-17-02,Plumbing,"Walls, ceilings & ducts",Leaking from ceiling,"Hostel, Office block, Building, Staff quarters",Usually a bathroom or pipe on the floor above
 PLUMB-17-03,Plumbing,"Walls, ceilings & ducts",Leaking service duct,"Hostel, Office block, Building, Staff quarters",
-PLUMB-18-01,Plumbing,Leaks & flooding,Bathroom or room flooding,"Hostel, Office block, Building, Staff quarters",Safety risk; HOS to set High or Critical
-PLUMB-18-02,Plumbing,Leaks & flooding,"Water leaking, source not known","Hostel, Office block, Building, Staff quarters",
 PLUMB-19-01,Plumbing,Other plumbing,Describe the problem,"Hostel, Office block, Building, Staff quarters",Catch-all; review entries quarterly
 ELEC-01-01,Electrical,Main room light,Blown,"Hostel, Office block, Building, Staff quarters",
 ELEC-01-02,Electrical,Main room light,Flickering,"Hostel, Office block, Building, Staff quarters",

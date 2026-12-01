@@ -53,6 +53,15 @@ export interface Trade {
   code: string;
   is_active: boolean;
   items?: ServiceItem[];
+  /** On `/trades/`, the admin's: its catalogue items and where each is shown. */
+  catalogue_items?: CatalogueItem[];
+}
+
+/** A thing that breaks, with problems under it, offered at `shown_in` (facility type codes). */
+export interface CatalogueItem {
+  id: number;
+  name: string;
+  shown_in: FacilityTypeValue[];
 }
 
 /** One fault a requester can report, as the admin's catalogue reads it. A new
@@ -60,16 +69,16 @@ export interface Trade {
  *  sets each job's own when assigning it. */
 export interface ServiceItem {
   id: number;
-  trade: number;
   name: string;
   is_active: boolean;
-  /** Shown to a requester picking it. */
-  hint: string;
-  default_priority: number | null;
-  jobs_this_year: number;
-  jobs_total: number;
-  /** The item it is a problem of ("Hand wash basin"); null for an issue from before the catalogue. */
-  item: string | null;
+  /** On `/trades/`, the admin's. */
+  default_priority?: number | null;
+  /** On `/trades/`, the admin's: how many jobs have used it; only an unused one may be deleted. */
+  jobs_total?: number;
+  /** On `/catalog/`: the item it is a problem of ("Hand wash basin"); null for an issue from before the catalogue. */
+  item?: string | null;
+  /** On `/trades/`, the admin's: the id of that item, which the admin may move it to. */
+  item_id?: number | null;
   /** On `/catalog/`: the facility type codes it is offered at; null, offered everywhere. */
   shown_in?: string[] | null;
   /** A job on it is marked Urgent and its section head told at once. */

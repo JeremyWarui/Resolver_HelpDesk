@@ -1,7 +1,7 @@
 """Campus and catalogue routes, included by resolver/api_urls.py under /api/v1/.
 
-A router because all three are plain table CRUD, which is what ModelViewSet
-is for. `catalog/` is not, so it is a path.
+The viewsets sit on a router; `catalog/` and the catalogue's import and
+counts are views of their own, so they are paths.
 """
 
 from django.urls import path

@@ -46,6 +46,8 @@ function seedKey() {
     .filter((d) => d.isDirectory() && existsSync(join(apps, d.name, 'migrations')))
     .flatMap((d) => readdirSync(join(apps, d.name, 'migrations')).filter((f) => f.endsWith('.py')).map((f) => join(apps, d.name, 'migrations', f)))
     .concat(join(apps, 'common', 'management', 'commands', 'seed.py'))
+    // The seed imports the issue catalogue.
+    .concat(join(apps, 'org', 'catalogue.py'), join(apps, 'org', 'data', 'issue_catalogue.csv'))
     .sort();
   for (const source of sources) hash.update(source).update(readFileSync(source));
   hash.update(password).update(new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' }));

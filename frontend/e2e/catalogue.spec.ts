@@ -1,63 +1,117 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loginAsAdmin, uniqueSuffix } from './helpers';
 
-// Service Catalogue CRUD, end to end against the real backend.
-//
-// Two levels, matching `org`: Trade → ServiceItem. Nothing sits above a trade —
-// Maintenance is the only section there is.
-//
-// Self-cleaning: the item goes first, then the trade it hung off. Neither has
-// tickets against it, so neither trips the PROTECT on Ticket.service_item.
+// The Service Catalogue end to end against the real backend: kinds of work → items → problems.
 
-const rows = (page: Page) => page.getByRole('table', { name: 'Service catalogue' }).locator('[role="row"]').filter({ has: page.getByRole('cell') });
+const table = (page: Page) => page.getByRole('table', { name: 'Service catalogue' });
+const rows = (page: Page) => table(page).locator('[role="row"]').filter({ has: page.getByRole('cell') });
+const search = (page: Page) => page.getByRole('searchbox', { name: 'Search the catalogue' });
 const chip = (page: Page, name: string) => page.getByRole('group', { name: 'Show' }).getByRole('button', { name: new RegExp(`^${name}`) });
 
-test('catalogue CRUD: a kind of work, an issue under it with a default priority, edit, delete', async ({ page }) => {
-  const suffix = uniqueSuffix();
-  const tradeName = `E2E Trade ${suffix}`;
-  const tradeNameEdited = `${tradeName} v2`;
-  const itemName = `E2E Item ${suffix}`;
-
+test('a problem added under an item opens at its priority, marked Urgent, then is renamed and deleted', async ({ page }) => {
+  const name = `E2E problem ${uniqueSuffix()}`;
   await loginAsAdmin(page);
   await page.goto('/dashboard/catalogue');
 
-  await page.getByRole('button', { name: 'Add kind of work' }).click();
-  const newTrade = page.getByRole('dialog', { name: 'New kind of work' });
-  await newTrade.getByLabel('Name').fill(tradeName);
-  await newTrade.getByLabel('Code').fill(`T${suffix.slice(-4)}`);
-  await newTrade.getByRole('button', { name: 'Add kind of work' }).click();
-  await expect(newTrade).toBeHidden();
+  await page.getByRole('button', { name: 'Add problem' }).click();
+  const form = page.getByRole('dialog', { name: 'New problem' });
+  await form.getByRole('combobox', { name: 'Kind of work' }).click();
+  await page.getByRole('option', { name: 'Plumbing' }).click();
+  await form.getByRole('combobox', { name: 'Item' }).click();
+  await page.getByRole('option', { name: 'Shower', exact: true }).click();
+  await form.getByLabel('Problem').fill(name);
+  await expect(form).toContainText(`${name} · Shower`);
+  await form.getByRole('radio', { name: 'High' }).click();
+  await form.getByRole('switch', { name: 'Urgent' }).click();
+  await form.getByRole('button', { name: 'Add problem' }).click();
+  await expect(form).toBeHidden();
 
-  // An issue under it, opening jobs at High.
-  await page.getByRole('button', { name: 'Add issue' }).click();
-  const newItem = page.getByRole('dialog', { name: 'New issue' });
-  await newItem.getByRole('combobox', { name: 'Kind of work' }).click();
-  await page.getByRole('option', { name: tradeName }).click();
-  await newItem.getByLabel('Issue name').fill(itemName);
-  await newItem.getByRole('radio', { name: 'High' }).click();
-  await newItem.getByRole('button', { name: 'Add issue' }).click();
-  await expect(newItem).toBeHidden();
-  await chip(page, tradeName).click();
-  await expect(rows(page).filter({ hasText: itemName })).toContainText('High');
+  await chip(page, 'Plumbing').click();
+  await search(page).fill(name);
+  const row = rows(page).filter({ hasText: name });
+  await expect(row).toContainText('High');
+  await expect(row).toContainText('Urgent');
+  await expect(table(page).getByRole('rowheader')).toContainText('Shower');
 
-  // Rename the kind of work, under its own chip.
-  await chip(page, 'Kinds of work').click();
-  await rows(page).filter({ hasText: tradeName }).click();
-  const editTrade = page.getByRole('dialog', { name: tradeName });
-  await editTrade.getByLabel('Name').fill(tradeNameEdited);
-  await editTrade.getByRole('button', { name: 'Save changes' }).click();
-  await expect(rows(page).filter({ hasText: tradeNameEdited })).toBeVisible();
-
-  // Delete the issue, which no job has used, then the kind of work.
-  await chip(page, tradeNameEdited).click();
-  await rows(page).filter({ hasText: itemName }).click();
-  await page.getByRole('dialog', { name: itemName }).getByRole('button', { name: 'Delete' }).click();
+  await row.click();
+  const edit = page.getByRole('dialog', { name });
+  await edit.getByLabel('Problem').fill(`${name} v2`);
+  await edit.getByRole('button', { name: 'Save changes' }).click();
+  await search(page).fill(`${name} v2`);
+  await rows(page).filter({ hasText: `${name} v2` }).click();
+  await page.getByRole('dialog', { name: `${name} v2` }).getByRole('button', { name: 'Delete' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
-  await expect(rows(page).filter({ hasText: itemName })).toHaveCount(0);
+  await expect(rows(page).filter({ hasText: name })).toHaveCount(0);
+});
 
-  await chip(page, 'Kinds of work').click();
-  await rows(page).filter({ hasText: tradeNameEdited }).click();
-  await page.getByRole('dialog', { name: tradeNameEdited }).getByRole('button', { name: 'Delete' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
-  await expect(rows(page).filter({ hasText: tradeNameEdited })).toHaveCount(0);
+/** Imports a Painting item of two problems and an "Other" item of one, and returns their names. */
+async function importItems(page: Page) {
+  const item = `E2E item ${uniqueSuffix()}`;
+  const other = `Other ${item}`;
+  const csv = `code,trade,item,problem,shown_in,notes\nE2E-1,Painting,${item},Peeling,"Hostel, Building",\nE2E-2,Painting,${item},Stained,"Hostel, Building",\nE2E-3,Painting,${other},Something else,Hostel,\n`;
+  await page.getByLabel('Catalogue CSV').setInputFiles({ name: 'catalogue.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await expect(page.getByText('3 problems and 2 items added')).toBeVisible();
+  return { item, other };
+}
+const heading = (page: Page, item: string) => table(page).getByRole('button', { name: new RegExp(`^${item}`) });
+
+test('importing the CSV adds its items, an item folds its problems away, and an Other item is To review', async ({ page }) => {
+  await loginAsAdmin(page);
+  await page.goto('/dashboard/catalogue');
+  const { item, other } = await importItems(page);
+
+  await chip(page, 'Painting').click();
+  await search(page).fill(item);
+  const head = heading(page, item);
+  await expect(head).toContainText('Hostel');
+  await expect(head).toContainText('Building');
+  await expect(rows(page).filter({ hasText: /Peeling|Stained/ })).toHaveCount(2);
+
+  // A fold made while searching holds for that search; another search opens the group again.
+  await head.click();
+  await expect(head).toHaveAttribute('aria-expanded', 'false');
+  await expect(rows(page).filter({ hasText: 'Stained' })).toHaveCount(0);
+  await search(page).fill('Stained');
+  await expect(head).toHaveAttribute('aria-expanded', 'true');
+
+  await search(page).fill('');
+  await chip(page, 'To review').click();
+  await expect(heading(page, other)).toBeVisible();
+  await expect(heading(page, item)).toHaveCount(0);
+});
+
+test('the side form follows the row clicked, keeps the priority it was given, and sets where the item is shown', async ({ page }) => {
+  await loginAsAdmin(page);
+  await page.goto('/dashboard/catalogue');
+  const { item } = await importItems(page);
+  await chip(page, 'Painting').click();
+  await search(page).fill(item);
+
+  await rows(page).filter({ hasText: 'Peeling' }).click();
+  const peeling = page.getByRole('dialog', { name: 'Peeling' });
+  await peeling.getByRole('radio', { name: 'High' }).click();
+  await peeling.getByRole('button', { name: 'Save changes' }).click();
+  await expect(peeling).toBeHidden();
+  await expect(rows(page).filter({ hasText: 'Peeling' })).toContainText('High');
+
+  // Another row clicked while a form is open opens that row's own values.
+  await rows(page).filter({ hasText: 'Peeling' }).click();
+  await page.getByRole('dialog', { name: 'Peeling' }).getByRole('radio', { name: 'Critical' }).click();
+  await rows(page).filter({ hasText: 'Stained' }).click();
+  const stained = page.getByRole('dialog', { name: 'Stained' });
+  await expect(stained.getByLabel('Problem')).toHaveValue('Stained');
+  await expect(stained.getByRole('radio', { name: 'Critical' })).toHaveAttribute('aria-checked', 'false');
+
+  await stained.getByRole('group', { name: 'Shown in' }).getByRole('button', { name: 'Building' }).click();
+  await stained.getByRole('button', { name: 'Save changes' }).click();
+  await expect(stained).toBeHidden();
+  await expect(heading(page, item)).not.toContainText('Building');
+
+  // Opened straight from its address and saved untouched, the problem keeps its priority.
+  await rows(page).filter({ hasText: 'Peeling' }).click();
+  await page.reload();
+  await page.getByRole('dialog', { name: 'Peeling' }).getByRole('button', { name: 'Save changes' }).click();
+  await chip(page, 'Painting').click();
+  await search(page).fill(item);
+  await expect(rows(page).filter({ hasText: 'Peeling' })).toContainText('High');
 });

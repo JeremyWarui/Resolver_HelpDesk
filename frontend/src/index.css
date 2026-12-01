@@ -75,6 +75,7 @@
   /* Priority pills */
   --pill-low-bg: #f4f4f5;         --pill-low: #52525c;
   --pill-medium-bg: #fef3c7;      --pill-medium: #92400e;
+  --chip-warn-bg: #fffbeb;        --chip-warn-border: #fde68a;
   --pill-high-bg: #ffedd5;        --pill-high: #c2410c;
   --pill-critical-bg: #fee2e2;    --pill-critical: #b91c1c;
 
@@ -212,6 +213,7 @@
   --color-pill-overdue-bg: var(--pill-overdue-bg);   --color-pill-overdue: var(--pill-overdue);
   --color-pill-low-bg: var(--pill-low-bg);           --color-pill-low: var(--pill-low);
   --color-pill-medium-bg: var(--pill-medium-bg);     --color-pill-medium: var(--pill-medium);
+  --color-chip-warn-bg: var(--chip-warn-bg);         --color-chip-warn-border: var(--chip-warn-border);
   --color-pill-high-bg: var(--pill-high-bg);         --color-pill-high: var(--pill-high);
   --color-pill-critical-bg: var(--pill-critical-bg); --color-pill-critical: var(--pill-critical);
 
