@@ -10,24 +10,25 @@ async function openReports(page: Page, label = 'Reports') {
   await expect(page.locator('header h1')).toHaveText(label);
 }
 
-async function download(page: Page, name: 'Excel' | 'PDF') {
+/** A download by its button: the role's own report ("Download Excel report"), or management's ("Download the Excel"). */
+async function download(page: Page, name: 'Excel' | 'PDF', button = `Download ${name} report`) {
   const pending = page.waitForEvent('download');
-  await page.getByRole('button', { name: `Download ${name} report` }).click();
+  await page.getByRole('button', { name: button }).click();
   const file = await pending;
   const path = await file.path();
   return { name: file.suggestedFilename(), bytes: readFileSync(path!) };
 }
 
-test('the manager downloads both the workbook and the PDF for every campus', async ({ page }) => {
+test('the manager downloads the management workbook and the PDF for management for every campus', async ({ page }) => {
   await login(page, USERS.manager);
   await openReports(page);
 
-  const xlsx = await download(page, 'Excel');
-  expect(xlsx.name).toMatch(/^helpdesk-report-every-campus-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.xlsx$/);
+  const xlsx = await download(page, 'Excel', 'Download the Excel');
+  expect(xlsx.name).toMatch(/^service-quality-every-campus-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.xlsx$/);
   // An .xlsx is a zip archive.
   expect(xlsx.bytes.subarray(0, 2).toString()).toBe('PK');
 
-  const pdf = await download(page, 'PDF');
+  const pdf = await download(page, 'PDF', 'Download the PDF for management');
   expect(pdf.name).toMatch(/\.pdf$/);
   expect(pdf.bytes.subarray(0, 4).toString()).toBe('%PDF');
 });
