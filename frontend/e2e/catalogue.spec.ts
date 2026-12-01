@@ -107,11 +107,15 @@ test('the side form follows the row clicked, keeps the priority it was given, an
   await expect(stained).toBeHidden();
   await expect(heading(page, item)).not.toContainText('Building');
 
-  // Opened straight from its address and saved untouched, the problem keeps its priority.
+  // Opened straight from its address and saved untouched, the problem keeps its priority, and stays in view
+  // under its own chip and open item.
   await rows(page).filter({ hasText: 'Peeling' }).click();
   await page.reload();
+  await expect(chip(page, 'Painting')).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('dialog', { name: 'Peeling' }).getByRole('button', { name: 'Save changes' }).click();
-  await chip(page, 'Painting').click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(chip(page, 'Painting')).toHaveAttribute('aria-pressed', 'true');
+  await expect(heading(page, item)).toHaveAttribute('aria-expanded', 'true');
   await search(page).fill(item);
   await expect(rows(page).filter({ hasText: 'Peeling' })).toContainText('High');
 });

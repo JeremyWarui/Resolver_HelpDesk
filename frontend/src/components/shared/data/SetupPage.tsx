@@ -58,6 +58,13 @@ export function SetupPage<T>({ label, rows, rowKey, chips, search, columns, empt
   // A fold holds only under the search it was made in: a new search opens every group again.
   const folds = toggled.q === q.trim() ? toggled.open : {};
   const opensAs = (name: string) => !!q.trim() || name === firstGroup || (row != null && groupBy!.of(row) === name);
+  // A record opened keeps its chip and its group open once its form closes, as a click on them would.
+  const [held, setHeld] = useState<number | null>(null);
+  if (row && held !== rowKey(row)) {
+    setHeld(rowKey(row));
+    if (picked == null) setChip(chip);
+    if (groupBy && folds[groupBy.of(row)] == null) setToggled({ q: q.trim(), open: { ...folds, [groupBy.of(row)]: true } });
+  }
   const groups: FigureGroups<T> | undefined = groupBy && {
     ...groupBy,
     isOpen: (name) => folds[name] ?? opensAs(name),
