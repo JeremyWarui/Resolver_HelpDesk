@@ -962,10 +962,10 @@ class Command(BaseCommand):
         while created < total:
             # Every third card is from the last few days, so a small demo still has live work.
             age_minutes = recent_age_minutes(rng) if index % 3 == 0 else demo_age_minutes(rng)
-            # Every twelfth recent card lands in an unstaffed trade, so the
-            # "routed but nobody to assign" state shows without piling up.
+            # Every fourth recent card (each a multiple of three) lands in an unstaffed trade, so
+            # work waiting for a technician shows on the dashboard without piling up.
             unstaffed = (
-                index % 12 == 5 and unstaffed_pairs
+                index % 12 == 3 and unstaffed_pairs
                 and age_minutes < SETTLED_AFTER_DAYS * 24 * 60
             )
             pool = unstaffed_pairs if unstaffed else staffed_pairs

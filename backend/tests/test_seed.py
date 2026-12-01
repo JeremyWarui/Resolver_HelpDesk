@@ -167,3 +167,10 @@ def test_every_demo_trail_runs_in_the_order_the_app_writes_it(seeded):
             assert started and ticket.resolved_at > started, ticket.ticket_no
             late = TicketComment.objects.filter(ticket=ticket, created_at__gt=ticket.resolved_at)
             assert not late.exists(), ticket.ticket_no
+
+
+def test_the_demo_has_work_waiting_for_a_technician(seeded):
+    # The dashboard's Waiting stage is drawn from these; a demo without any never shows it.
+    waiting = Ticket.objects.filter(status="open")
+    assert waiting.exists()
+    assert all(t.assigned_to_id is None for t in waiting)
