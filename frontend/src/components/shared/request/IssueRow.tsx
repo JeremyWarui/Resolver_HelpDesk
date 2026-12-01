@@ -5,34 +5,44 @@ import { useEffect, useRef } from 'react';
 import { Camera, Copy, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { jobsIn, type Gap, type IssueDraft } from '@/components/shared/request/draft';
 import { FACILITY_TILES, type FacilityTypeValue } from '@/constants/catalogue';
-import type { CatalogItem } from '@/lib/api/catalogue';
+import { IssuePicker, type Problem } from '@/components/shared/request/IssuePicker';
 import { FIELD } from '@/components/shared/forms/field';
 
 /** The columns an issue row shares with the labels over it. */
 export const ISSUE_GRID = 'sm:grid sm:grid-cols-[24px_minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1.5fr)_100px] sm:gap-x-2.5';
 
 
-export function IssueRow({ n, issue, items, type, gap, onChange, onCopy, onRemove }: {
+export function IssueRow({ n, issue, problems, tradeId, facilityName, counts, focus, type, gap, onChange, onPick, onCopy, onRemove }: {
   /** Its number in the section. */
   n: number;
   issue: IssueDraft;
-  items: CatalogItem[];
+  /** Every active problem, of every kind of work, and the kind of work this row is in. */
+  problems: Problem[];
+  tradeId: number;
+  facilityName: string | null;
+  /** Jobs raised at the facility on each problem. */
+  counts: Record<string, number> | undefined;
+  /** Opened by Enter on the row before: its issue field takes the focus. */
+  focus: boolean;
   /** The facility's type, which names the location field. */
   type: FacilityTypeValue | null;
   /** What this row still needs before the request can go; outlined and focused. */
   gap: Gap | null;
   onChange: (issue: IssueDraft) => void;
+  onPick: (problem: Problem, next: boolean) => void;
   onCopy: () => void;
   onRemove: () => void;
 }) {
   const photos = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLButtonElement>(null);
   const place = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (gap) (gap.field === 'issue' ? picker : place).current?.focus(); }, [gap]);
+  const said = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (gap) ({ issue: picker, where: place, description: said, facility: picker }[gap.field]).current?.focus(); }, [gap]);
+  useEffect(() => { if (focus) picker.current?.click(); }, [focus]);
+  const describe = problems.find((p) => p.id === issue.itemId)?.asks_description ?? false;
   const jobs = jobsIn(issue, type);
   const tile = type ? FACILITY_TILES[type] : null;
   const where = tile?.where ?? 'Where';
@@ -45,14 +55,8 @@ export function IssueRow({ n, issue, items, type, gap, onChange, onCopy, onRemov
       gap && 'ring-2 ring-destructive sm:rounded-md')}>
       <div className="flex items-center gap-2 sm:contents">
         <span className="w-4 shrink-0 text-xs tabular-nums text-text-muted sm:w-auto sm:text-center">{n}</span>
-        <Select value={issue.itemId == null ? '' : String(issue.itemId)} onValueChange={(v) => set({ itemId: Number(v) })}>
-          <SelectTrigger ref={picker} aria-label={`Issue for row ${n}`} aria-invalid={gap?.field === 'issue' || undefined} className={cn(FIELD, 'w-full min-w-0 flex-1 px-2.5')}>
-            <SelectValue placeholder="Choose an issue" />
-          </SelectTrigger>
-          <SelectContent>
-            {items.map((item) => <SelectItem key={item.id} value={String(item.id)} title={item.hint || undefined}>{item.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
+        <IssuePicker ref={picker} problems={problems} tradeId={tradeId} facilityName={facilityName} facilityType={type} counts={counts}
+          value={issue.itemId} label={`Issue for row ${n}`} invalid={gap?.field === 'issue'} onPick={onPick} />
       </div>
 
       <div className="flex gap-2 pl-6 sm:contents">
@@ -78,7 +82,8 @@ export function IssueRow({ n, issue, items, type, gap, onChange, onCopy, onRemov
         </span>
       </div>
 
-      <Input aria-label={`Description for row ${n}`} placeholder={type === 'residential' ? "House no. if known, and what's wrong" : 'Description (optional)'} value={issue.description}
+      <Input ref={said} aria-label={`Description for row ${n}`} aria-required={describe || undefined} aria-invalid={gap?.field === 'description' || undefined}
+        placeholder={describe ? 'Describe the problem (needed)' : type === 'residential' ? "House no. if known, and what's wrong" : 'Description (optional)'} value={issue.description}
         onChange={(e) => set({ description: e.target.value })} className={cn(FIELD, 'ml-6 w-[calc(100%-24px)] px-2.5 sm:ml-0 sm:w-full')} />
     </div>
   );

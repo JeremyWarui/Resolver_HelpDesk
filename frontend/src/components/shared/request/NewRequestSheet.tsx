@@ -17,7 +17,8 @@ import { FIELD } from '@/components/shared/forms/field';
 import { RequestSent, type SectionLine } from '@/components/shared/request/RequestSent';
 import { ReviewJobs } from '@/components/shared/request/ReviewJobs';
 import { formatPhoneLocal } from '@/utils/phone';
-import { isBlank, missing, newTrade, tally, toJobs, type Gap, type TradeDraft } from '@/components/shared/request/draft';
+import { isBlank, missing, newTrade, tally, toJobs, type Gap, type TradeDraft, moveIssue, type IssueDraft } from '@/components/shared/request/draft';
+import type { Problem } from '@/components/shared/request/IssuePicker';
 import { ConfirmDialog } from '@/components/shared/feedback/ConfirmDialog';
 import { useCatalog, useCampusFacilities } from '@/hooks/useCatalogue';
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
@@ -79,6 +80,10 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
   }
 
   const tradeOf = (id: number) => catalog.find((t) => t.id === id);
+  /** Every active problem, of every kind of work: the issue search reaches across them. */
+  const problems: Problem[] = catalog.flatMap((t) => t.items.filter((i) => i.is_active)
+    .map((i) => ({ ...i, tradeId: t.id, tradeName: t.name, tradeCode: t.code })));
+  const describe = (itemId: number) => problems.find((p) => p.id === itemId)?.asks_description ?? false;
   const { jobs, facilities: places } = tally(trades);
   const shown = onPhone ?? trades[0]?.tradeId ?? null;
 
@@ -89,6 +94,12 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
   };
   // Any change clears the gap Review found; the next Review looks again.
   const update = (draft: TradeDraft) => { setTrades(trades.map((t) => (t.tradeId === draft.tradeId ? draft : t))); setProblem(null); };
+  /** An issue picks a problem from another kind of work: it moves to that kind of work's section. */
+  const move = (from: number, blockKey: number, issue: IssueDraft, to: number) => {
+    setTrades(moveIssue(trades, from, blockKey, issue, to));
+    setOnPhone(to);
+    setProblem(null);
+  };
   const remove = (tradeId: number) => {
     setTrades(trades.filter((t) => t.tradeId !== tradeId));
     setProblem(null);
@@ -106,7 +117,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
 
   /** To the check, or to the first thing still missing: its section shown and open, the field outlined and focused. */
   function review() {
-    const gap = missing(trades);
+    const gap = missing(trades, describe);
     setProblem(gap);
     if (!gap) return setStep('review');
     setOnPhone(gap.tradeId);
@@ -197,9 +208,9 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
                   {trades.map((t) => {
                     const trade = tradeOf(t.tradeId);
                     return trade && (
-                      <TradeSection key={t.tradeId} draft={t} trade={trade} facilities={facilities} tenant={user?.full_name ?? ''} shownOnPhone={t.tradeId === shown}
+                      <TradeSection key={t.tradeId} draft={t} trade={trade} facilities={facilities} problems={problems} tenant={user?.full_name ?? ''} shownOnPhone={t.tradeId === shown}
                         gap={problem?.tradeId === t.tradeId ? problem : null}
-                        onChange={update} onRemove={() => remove(t.tradeId)} />
+                        onChange={update} onMove={(blockKey, issue, to) => move(t.tradeId, blockKey, issue, to)} onRemove={() => remove(t.tradeId)} />
                     );
                   })}
                   <AddKind trades={catalog.filter((t) => !trades.some((d) => d.tradeId === t.id))} none={trades.length === 0} onAdd={add} />

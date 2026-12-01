@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { apiGet, login, USERS, PLUMBING, NRB_HOSTEL, NRB_OFFICE_BLOCK, startRequest, fillFacility } from './helpers';
+import { apiGet, login, USERS, PLUMBING, NRB_HOSTEL, NRB_OFFICE_BLOCK, startRequest, fillFacility, raiseCard, uniqueSuffix } from './helpers';
 
 // The request sheet on a short laptop screen: however much is written on it,
 // its body scrolls and its footer stays in reach. And the location field,
@@ -102,3 +102,60 @@ test('closing a request asks before throwing its jobs away; an empty one closes 
   await ask.getByRole('button', { name: 'Discard' }).click();
   await expect(sheet).toBeHidden();
 });
+
+test('the issue field searches problem and item, offers the most reported first, and Enter opens the next row', async ({ page, request }) => {
+  // Two jobs on the same problem at the office block make it the most reported there.
+  await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}-a`, `Room ${uniqueSuffix()}-b`]);
+  await login(page, USERS.requester);
+  const plumbing = await startRequest(page, PLUMBING.trade);
+  await plumbing.getByRole('button', { name: 'Facility', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Facility' }).fill(NRB_OFFICE_BLOCK);
+  await page.getByRole('option').filter({ has: page.getByText(NRB_OFFICE_BLOCK, { exact: true }) }).click();
+  await plumbing.getByRole('textbox', { name: /^Office for row 1$/ }).fill('Office 7');
+
+  await plumbing.getByRole('button', { name: 'Issue for row 1', exact: true }).click();
+  const reported = page.getByRole('group', { name: `Most reported at ${NRB_OFFICE_BLOCK}` });
+  await expect(reported.getByRole('option').filter({ hasText: `${PLUMBING.item} · ${PLUMBING.of}` })).toContainText(/\d+ here/);
+
+  // The problem and its item are searched together.
+  await page.getByRole('combobox', { name: 'Issue for row 1' }).fill('basin tap');
+  await expect(page.getByRole('option').first()).toContainText('Hand wash basin');
+  await page.getByRole('combobox', { name: 'Issue for row 1' }).fill(PLUMBING.item);
+  await page.keyboard.press('Enter');
+
+  // Enter picks it and opens the next row, its place carried over and its issue field open.
+  await expect(plumbing.getByRole('button', { name: 'Issue for row 1', exact: true })).toContainText(PLUMBING.item);
+  await expect(page.getByRole('combobox', { name: 'Issue for row 2' })).toBeFocused();
+  await expect(plumbing.getByRole('textbox', { name: /^Office for row 2$/ })).toHaveValue('Office 7');
+
+  // An Urgent problem says so; the requester never picks a priority.
+  await page.getByRole('combobox', { name: 'Issue for row 2' }).fill('room flooding');
+  await expect(page.getByRole('option').filter({ hasText: 'Bathroom or room flooding' }).first()).toContainText('Urgent');
+  await page.keyboard.press('Escape');
+});
+
+test('a problem from another kind of work moves the row there, and an Other problem needs a description', async ({ page }) => {
+  await login(page, USERS.requester);
+  const plumbing = await startRequest(page, PLUMBING.trade);
+  await fillFacility(page, plumbing, 0, NRB_OFFICE_BLOCK, [[1, PLUMBING.item, 'Office 2', '']]);
+  await plumbing.getByRole('button', { name: 'Add issue' }).click();
+  await plumbing.getByRole('textbox', { name: /^Office for row 2$/ }).fill('Office 3');
+
+  // A carpentry problem, picked from the plumbing row, carries its kind of work and moves the row.
+  await plumbing.getByRole('button', { name: 'Issue for row 2', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Issue for row 2' }).fill('Key not opening');
+  await page.getByRole('option').filter({ hasText: 'Key not opening · Door lock' }).first().click();
+  const carpentry = page.getByRole('dialog', { name: 'New Ticket' }).getByRole('region', { name: 'Carpentry' });
+  await expect(carpentry.getByRole('button', { name: 'Issue for row 1', exact: true })).toContainText('Key not opening');
+  await expect(carpentry.getByRole('textbox', { name: /^Office for row 1$/ })).toHaveValue('Office 3');
+  await expect(plumbing.getByRole('button', { name: 'Issue for row 2', exact: true })).toHaveCount(0);
+
+  // "Other": the description becomes needed for that row, and Review stops at it.
+  await plumbing.getByRole('button', { name: 'Issue for row 1', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Issue for row 1' }).fill('Describe the problem');
+  await page.getByRole('option').filter({ hasText: 'Describe the problem · Other plumbing' }).first().click();
+  await page.getByRole('dialog', { name: 'New Ticket' }).getByRole('button', { name: 'Review and submit' }).click();
+  await expect(page.getByRole('dialog', { name: 'New Ticket' }).locator('footer')).toContainText('Say what is wrong where the issue is "Other".');
+  await expect(plumbing.getByRole('textbox', { name: 'Description for row 1' })).toBeFocused();
+});
+

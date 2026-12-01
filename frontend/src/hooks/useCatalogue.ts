@@ -5,13 +5,7 @@
 // must send the FK rather than the code.
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  getCatalog,
-  getCampusFacilities,
-  getTrades,
-  getFacilityTypes,
-  type CatalogTrade,
-} from '@/lib/api/catalogue';
+import { getCatalog, getCampusFacilities, getTrades, getFacilityTypes, type CatalogTrade, getCatalogCounts } from '@/lib/api/catalogue';
 import { rows } from '@/lib/api/client';
 import type { CodeRef, Facility, Trade } from '@/types';
 
@@ -25,6 +19,16 @@ export function useCatalog() {
     queryFn: getCatalog,
     staleTime: 5 * 60 * 1000,
   });
+}
+
+/** How many jobs were raised on each problem at a facility; nothing until one is picked. */
+export function useCatalogCounts(facilityId: number | null) {
+  return useQuery({
+    queryKey: ['catalog', 'counts', facilityId],
+    queryFn: () => getCatalogCounts(facilityId!),
+    enabled: facilityId != null,
+    staleTime: 5 * 60 * 1000,
+  }).data;
 }
 
 /** A trade's icon code by its name, as the catalogue spells it; for figures keyed by trade name. */

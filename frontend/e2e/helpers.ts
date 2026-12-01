@@ -34,14 +34,14 @@ export const USERS = {
   technicianOtherTrade: 'anthony.gitau@ksg.ac.ke',
 } as const;
 
-/** The trade `USERS.technician` is linked to, and one of its seeded items. */
-export const PLUMBING = { trade: 'Plumbing', item: 'Leaking tap or pipe' };
+/** The trade `USERS.technician` is linked to, and one of its catalogue problems, offered at an office block and a hostel. */
+export const PLUMBING = { trade: 'Plumbing', item: 'Tap dripping', of: 'Hand wash basin' };
 
 /** A trade `USERS.technicianOtherTrade` holds and `USERS.technician` does not.
  *  Anthony Gitau is (Nairobi, Carpentry) and (Nairobi, Painting); Esther
  *  Wairimu is (Nairobi, Plumbing) only. Routing a ticket through this pair
  *  runs pairwise scope in the direction the other specs do not. */
-export const CARPENTRY = { trade: 'Carpentry', item: 'Repair door or door frame' };
+export const CARPENTRY = { trade: 'Carpentry', item: 'Key not opening', of: 'Door lock' };
 
 /** A Nairobi office block from the seed — the facility dropdown must offer it. */
 export const NRB_OFFICE_BLOCK = 'Administration Block';
@@ -174,11 +174,19 @@ export async function fillFacility(page: Page, section: Locator, nth: number, fa
   await page.getByRole('option').filter({ has: page.getByText(facility, { exact: true }) }).click();
   for (const [i, [n, issue, where, description]] of issues.entries()) {
     if (i > 0) await section.getByRole('button', { name: 'Add issue' }).nth(nth).click();
-    await section.getByRole('combobox', { name: `Issue for row ${n}` }).click();
-    await page.getByRole('option', { name: issue, exact: true }).click();
+    await pickIssue(page, section, n, issue);
     await section.getByRole('textbox', { name: new RegExp(`^(Room|Office|Area|Tenant|Item|Spot) for row ${n}$`) }).fill(where);
     if (description) await section.getByRole('textbox', { name: `Description for row ${n}` }).fill(description);
   }
+}
+
+/** Picks `problem` for row `n` as a person would: opens the issue field, types it, and takes its option, under `item` when given. */
+export async function pickIssue(page: Page, section: Locator, n: number, problem: string, item?: string) {
+  await section.getByRole('button', { name: `Issue for row ${n}`, exact: true }).click();
+  await page.getByRole('combobox', { name: `Issue for row ${n}` }).fill(problem);
+  // An option reads "Problem · Item"; an issue from before the catalogue has no item.
+  const options = page.getByRole('option').filter({ hasText: item ? `${problem} · ${item}` : problem });
+  await options.first().click();
 }
 
 /** Opens the request sheet and adds a kind of work to it; returns its section. */

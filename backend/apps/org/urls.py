@@ -10,6 +10,8 @@ from rest_framework.routers import SimpleRouter
 from apps.org.views import (
     CampusViewSet,
     CatalogTreeView,
+    CatalogCountsView,
+    CatalogueImportView,
     ServiceItemViewSet,
     TradeViewSet,
 )
@@ -21,4 +23,6 @@ router.register("service-items", ServiceItemViewSet, basename="serviceitem")
 
 urlpatterns = router.urls + [
     path("catalog/", CatalogTreeView.as_view(), name="catalog-tree"),
+    path("catalogue/import/", CatalogueImportView.as_view(), name="catalogue-import"),
+    path("catalog/counts/", CatalogCountsView.as_view(), name="catalog-counts"),
 ]

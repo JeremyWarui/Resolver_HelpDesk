@@ -126,6 +126,7 @@ class TicketReadSerializer(serializers.ModelSerializer):
             "assigned_to",
             "facility",
             "location_detail",
+            "urgent",
             "handover_note",
             "description",
             "status",
@@ -221,6 +222,7 @@ def raise_ticket(user, job, *, contact_phone, job_card=None, ticket_no=None):
         service_item=job["service_item"],
         trade=job["service_item"].trade,
         priority=priority,
+        urgent=job["service_item"].urgent,
         facility=location["facility"],
         location_detail=location["detail"],
         description=job.get("description", ""),
@@ -256,10 +258,21 @@ class JobInputSerializer(serializers.Serializer):
     service_item = serializers.PrimaryKeyRelatedField(
         queryset=ServiceItem.objects.filter(
             is_active=True, trade__is_active=True
-        ).select_related("trade")
+        ).select_related("trade", "item")
     )
     location = LocationInputSerializer()
     description = serializers.CharField(required=False, allow_blank=True, default="")
+
+    def validate(self, attrs):
+        """An "Other" problem says what is wrong; a catalogue problem is offered at the facility's type."""
+        problem, facility = attrs["service_item"], attrs["location"]["facility"]
+        if problem.asks_description and not attrs["description"].strip():
+            raise serializers.ValidationError({"description": "Say what is wrong: this problem needs a description."})
+        if problem.item and not problem.item.facility_types.filter(pk=facility.facility_type_id).exists():
+            raise serializers.ValidationError(
+                {"service_item": f"{problem.name} is not offered at a {facility.facility_type.name.lower()}."}
+            )
+        return attrs
 
 
 class JobsSerializer(serializers.Serializer):

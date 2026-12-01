@@ -73,11 +73,12 @@ export interface Gap {
   tradeId: number;
   /** The facility block's key for `facility`, the issue's key otherwise. */
   key: number;
-  field: 'facility' | 'issue' | 'where';
+  field: 'facility' | 'issue' | 'where' | 'description';
 }
 
-/** The first gap in the order the request is written; null when nothing stops it. */
-export function missing(trades: TradeDraft[]): Gap | null {
+/** The first gap in the order the request is written; null when nothing stops it.
+ *  `describe` says whether a problem needs a description: an "Other" one does. */
+export function missing(trades: TradeDraft[], describe: (itemId: number) => boolean = () => false): Gap | null {
   for (const trade of trades) {
     for (const block of trade.facilities) {
       if (block.facilityId == null) return { text: 'Pick a facility for every block.', tradeId: trade.tradeId, key: block.key, field: 'facility' };
@@ -87,10 +88,45 @@ export function missing(trades: TradeDraft[]): Gap | null {
           const where = block.typeCode ? FACILITY_TILES[block.typeCode].where.toLowerCase() : 'place';
           return { text: `Fill in the ${where} for every issue.`, tradeId: trade.tradeId, key: issue.key, field: 'where' };
         }
+        if (describe(issue.itemId) && !issue.description.trim()) {
+          return { text: 'Say what is wrong where the issue is "Other".', tradeId: trade.tradeId, key: issue.key, field: 'description' };
+        }
       }
     }
   }
   return null;
+}
+
+/**
+ * An issue moved to another kind of work, for a problem picked from it: out of its block (which keeps a
+ * blank row if it empties), into the other kind of work's block at the same facility, made if there is none.
+ */
+export function moveIssue(trades: TradeDraft[], from: number, blockKey: number, issue: IssueDraft, to: number): TradeDraft[] {
+  const block = trades.find((t) => t.tradeId === from)?.facilities.find((b) => b.key === blockKey);
+  if (!block) return trades;
+  const left = trades.map((t) => (t.tradeId !== from ? t : {
+    ...t,
+    facilities: t.facilities.map((b) => (b.key !== blockKey ? b : {
+      ...b, issues: b.issues.length > 1 ? b.issues.filter((i) => i.key !== issue.key) : [newIssue()],
+    })),
+  }));
+  const target = left.find((t) => t.tradeId === to);
+  const moved = { ...issue, key: key() };
+  if (!target) {
+    return [...left, { tradeId: to, open: true, facilities: [{ key: key(), typeCode: block.typeCode, facilityId: block.facilityId, issues: [moved] }] }];
+  }
+  const same = target.facilities.find((b) => b.facilityId === block.facilityId)
+    ?? target.facilities.find((b) => b.facilityId == null && b.issues.every((i) => i.itemId == null));
+  return left.map((t) => (t.tradeId !== to ? t : {
+    ...t,
+    open: true,
+    facilities: same
+      ? t.facilities.map((b) => (b.key !== same.key ? b : {
+        ...b, facilityId: block.facilityId, typeCode: block.typeCode,
+        issues: [...b.issues.filter((i) => i.itemId != null || i.where.trim() || i.description.trim()), moved],
+      }))
+      : [...t.facilities, { key: key(), typeCode: block.typeCode, facilityId: block.facilityId, issues: [moved] }],
+  }));
 }
 
 /** The card's jobs in order, each with the photos taken for its issue. At Staff Quarters the place is the tenant's name. */

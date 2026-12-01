@@ -11,10 +11,11 @@ const tiles = (page: Page) => page.getByRole('region', { name: 'Report a fault: 
 async function issuesOffered(page: Page, trade: string): Promise<string[]> {
   const section = page.getByRole('dialog', { name: 'New Ticket' }).getByRole('region', { name: trade });
   await expect(section).toBeVisible();
-  await section.getByRole('combobox', { name: 'Issue for row 1' }).click();
+  await section.getByRole('button', { name: 'Issue for row 1', exact: true }).click();
   const options = page.getByRole('option');
   await expect(options.first()).toBeVisible();
-  const names = await options.allInnerTexts();
+  // An option reads "Problem · Item"; the problem is what a job is raised on.
+  const names = (await options.allInnerTexts()).map((t) => t.split(' · ')[0].trim());
   await page.keyboard.press('Escape');
   return names;
 }

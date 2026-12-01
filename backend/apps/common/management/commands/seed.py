@@ -14,6 +14,7 @@ from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.core.files.base import ContentFile
+from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.db.models import Q
@@ -534,6 +535,8 @@ class Command(BaseCommand):
                 self._mark_old_notifications_read()
                 self._stamp_updated_at()
                 self._seed_system_feedback()
+            # The issue catalogue, as the admin imports it; the demo's own issues, older, are turned off by it.
+            call_command("import_catalogue", stdout=self.stdout)
 
         self._print_demo_logins()
         self.stdout.write(self.style.SUCCESS("Seed complete."))

@@ -12,8 +12,14 @@ from rest_framework import generics, mixins, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.common.roles import IsAdminOrManagerReadOnly, IsAdminOrReadOnly
+from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import MultiPartParser
+from rest_framework.views import APIView
+
+from apps.common.roles import IsAdminGroup, IsAdminOrManagerReadOnly, IsAdminOrReadOnly
+from apps.org.catalogue import CatalogueError, import_csv
 from apps.org.models import Campus, ServiceItem, Trade
+from apps.tickets.models import Ticket
 from apps.org.serializers import (
     CampusSerializer,
     CatalogTradeSerializer,
@@ -120,8 +126,51 @@ class CatalogTreeView(generics.ListAPIView):
             .prefetch_related(
                 Prefetch(
                     "service_items",
-                    queryset=ServiceItem.objects.filter(is_active=True),
+                    queryset=ServiceItem.objects.filter(is_active=True).select_related("item")
+                    .prefetch_related("item__facility_types"),
                 )
             )
             .order_by("name")
         )
+
+
+class CatalogueImportView(APIView):
+    """POST /catalogue/import/: the admin imports the issue catalogue from a CSV (`file`), all or nothing.
+
+    Answers with what was added; a file that cannot be imported is a 400 naming the row.
+    """
+
+    permission_classes = [IsAuthenticated, IsAdminGroup]
+    parser_classes = [MultiPartParser]
+
+    def post(self, request):
+        upload = request.FILES.get("file")
+        if upload is None:
+            raise ValidationError({"file": "Choose the catalogue CSV to import."})
+        try:
+            text = upload.read().decode("utf-8-sig")
+            return Response(import_csv(text))
+        except UnicodeDecodeError as error:
+            raise ValidationError({"file": "The file is not a CSV saved as UTF-8."}) from error
+        except CatalogueError as error:
+            raise ValidationError({"file": str(error)}) from error
+
+
+class CatalogCountsView(APIView):
+    """GET /catalog/counts/?facility=<id>: how many jobs were raised on each problem at that facility, ever,
+    so the request sheet offers the most reported first. Not a figure of anyone's work: any signed-in user.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        raw = request.query_params.get("facility", "")
+        if not (raw.isascii() and raw.isdigit() and len(raw) <= 9):
+            raise ValidationError({"facility": "Name the facility by its id."})
+        rows = (
+            Ticket.objects.filter(facility_id=int(raw), service_item__is_active=True)
+            .values("service_item_id")
+            .annotate(here=Count("id"))
+            .order_by()
+        )
+        return Response({str(r["service_item_id"]): r["here"] for r in rows})

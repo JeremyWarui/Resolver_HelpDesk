@@ -315,6 +315,27 @@ export const S5: Handler[] = [shell(CAROLINE, 4), requesterShell];
 /** N1: the same, with the phone on her profile filling the card's contact. */
 export const N1: Handler[] = [shell({ ...CAROLINE, phone: '+254712345678' }, 4), requesterShell];
 
+// ── S5d: the issue field searching the catalogue at Mekatilili ──
+
+const HOSTEL_ROOMS = ['hostel', 'office_block', 'building', 'residential'];
+const problem = (id: number, name: string, item: string, extra: { urgent?: boolean } = {}) => ({
+  id, name, item, is_active: true, hint: '', shown_in: HOSTEL_ROOMS, urgent: false, asks_description: false, ...extra,
+});
+const S5D_CATALOG = CATALOG.map((t) => (t.code !== 'PLUMB' ? t : {
+  ...t,
+  items: [
+    problem(401, 'Tap dripping', 'Hand wash basin'), problem(402, 'Tap loose', 'Hand wash basin'), problem(403, 'Tap blocked', 'Hand wash basin'),
+    problem(404, 'Shower tap leaking', 'Shower'), problem(405, 'Hot water tap dry', 'Hot water'),
+    problem(406, 'Tap faulty or dripping', 'Laundry sink'), problem(407, 'Bathroom or room flooding', 'Leaks & flooding', { urgent: true }),
+  ],
+}));
+export const S5D: Handler[] = [shell({ ...CAROLINE, phone: '+254712345678' }, 4), (path, q) => {
+  if (path === '/catalog/') return S5D_CATALOG;
+  // How often each was raised at Mekatilili.
+  if (path === '/catalog/counts/') return q.get('facility') === '11' ? { 401: 38, 404: 14 } : {};
+  return undefined;
+}, requesterShell];
+
 /** One job on Caroline's card, as her job card lists it. */
 const cardJob = (n: number, issue: string, trade: typeof PLUMBING, facility: string, detail: string, status: Ticket['status'], who: User | null, extra: Partial<Ticket> = {}) =>
   job(`JC-NRB-00042/${n}`, issue, facility, detail, { id: 4200 + n, trade, status, assigned_to: who, created_at: at('21:40'), ...extra } as Partial<Ticket>);

@@ -8,7 +8,7 @@ import type { Facility } from '@/types';
 // It takes no campus: all five trades run at every campus, so there is nothing
 // for a campus to narrow.
 
-export type CatalogItem = Pick<ServiceItem, 'id' | 'name' | 'is_active' | 'hint'>;
+export type CatalogItem = Pick<ServiceItem, 'id' | 'name' | 'is_active' | 'hint' | 'item' | 'shown_in' | 'urgent' | 'asks_description'>;
 
 export type CatalogTrade = Trade & { items: CatalogItem[] };
 
@@ -18,6 +18,12 @@ export type CatalogTrade = Trade & { items: CatalogItem[] };
 export async function getFacilityTypes(): Promise<CodeRef[]> {
   const { data } = await apiClient.get('/facility-types/');
   return rows<CodeRef>(data);
+}
+
+/** How many jobs were raised on each problem at one facility, by the problem's id: the sheet offers the most reported first. */
+export async function getCatalogCounts(facilityId: number): Promise<Record<string, number>> {
+  const { data } = await apiClient.get<Record<string, number>>('/catalog/counts/', { params: { facility: facilityId } });
+  return data;
 }
 
 export async function getCatalog(): Promise<CatalogTrade[]> {

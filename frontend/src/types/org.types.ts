@@ -68,4 +68,12 @@ export interface ServiceItem {
   default_priority: number | null;
   jobs_this_year: number;
   jobs_total: number;
+  /** The item it is a problem of ("Hand wash basin"); null for an issue from before the catalogue. */
+  item: string | null;
+  /** On `/catalog/`: the facility type codes it is offered at; null, offered everywhere. */
+  shown_in?: string[] | null;
+  /** A job on it is marked Urgent and its section head told at once. */
+  urgent: boolean;
+  /** An "Other" problem: the requester must describe it. */
+  asks_description: boolean;
 }

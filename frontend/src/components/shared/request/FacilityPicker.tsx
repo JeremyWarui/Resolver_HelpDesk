@@ -2,6 +2,7 @@
 // grouped by type. Picking one sets the facility and so its type.
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { marked } from '@/components/shared/request/match';
 import { ChevronDown, MapPin, Search } from 'lucide-react';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
@@ -17,13 +18,6 @@ const DAY = 86_400_000;
 function usedAgo(iso: string): string {
   const days = Math.floor((Date.now() - new Date(iso).getTime()) / DAY);
   return days <= 0 ? 'used today' : days === 1 ? 'used yesterday' : `used ${days} days ago`;
-}
-
-/** The name, with the part that matches what was typed marked. */
-function marked(name: string, q: string): ReactNode {
-  const at = q ? name.toLowerCase().indexOf(q.toLowerCase()) : -1;
-  if (at < 0) return name;
-  return <>{name.slice(0, at)}<mark className="rounded-xs bg-highlight font-bold text-inherit">{name.slice(at, at + q.length)}</mark>{name.slice(at + q.length)}</>;
 }
 
 export function FacilityPicker({ facilities, value, onPick }: {

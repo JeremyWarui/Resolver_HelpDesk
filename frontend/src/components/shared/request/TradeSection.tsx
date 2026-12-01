@@ -7,14 +7,17 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import { FacilityBlock } from '@/components/shared/request/FacilityBlock';
-import { newFacility, tally, type Gap, type TradeDraft } from '@/components/shared/request/draft';
+import { newFacility, tally, type Gap, type IssueDraft, type TradeDraft } from '@/components/shared/request/draft';
+import type { Problem } from '@/components/shared/request/IssuePicker';
 import type { CatalogTrade } from '@/lib/api/catalogue';
 import type { Facility } from '@/types';
 
-export function TradeSection({ draft, trade, facilities, tenant, shownOnPhone, gap, onChange, onRemove }: {
+export function TradeSection({ draft, trade, facilities, problems, tenant, shownOnPhone, gap, onChange, onMove, onRemove }: {
   draft: TradeDraft;
   trade: CatalogTrade;
   facilities: Facility[];
+  /** Every active problem, of every kind of work. */
+  problems: Problem[];
   /** The requester, the tenant a Staff Quarters job starts with. */
   tenant: string;
   /** The kind of work a phone has picked; the others wait their turn. */
@@ -22,10 +25,11 @@ export function TradeSection({ draft, trade, facilities, tenant, shownOnPhone, g
   /** What stops the request going, when it is in this section. */
   gap: Gap | null;
   onChange: (draft: TradeDraft) => void;
+  /** An issue in block `blockKey` takes a problem from another kind of work, and moves there. */
+  onMove: (blockKey: number, issue: IssueDraft, tradeId: number) => void;
   onRemove: () => void;
 }) {
   const { jobs, facilities: places } = tally([draft]);
-  const items = trade.items.filter((i) => i.is_active);
   const setBlocks = (blocks: TradeDraft['facilities']) => onChange({ ...draft, facilities: blocks });
   // Issues are numbered through the section: each block starts after the ones above it.
   const starts = draft.facilities.map((_, i) => 1 + draft.facilities.slice(0, i).reduce((sum, b) => sum + b.issues.length, 0));
@@ -53,7 +57,9 @@ export function TradeSection({ draft, trade, facilities, tenant, shownOnPhone, g
               block={block}
               facilities={facilities}
               tenant={tenant}
-              items={items}
+              problems={problems}
+              tradeId={trade.id}
+              onMove={(issue, to) => onMove(block.key, issue, to)}
               first={i === 0}
               start={starts[i]}
               gap={gap}

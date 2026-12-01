@@ -18,11 +18,21 @@ class CampusSerializer(serializers.ModelSerializer):
 
 
 class CatalogItemSerializer(serializers.ModelSerializer):
-    """An issue as a requester picks it. Flat: `trade` is the id, since the tree nests these under it already."""
+    """A problem as a requester picks it. Flat: `trade` is the id, since the tree nests these under it already.
+
+    `item` is its item's name and `shown_in` the facility type codes it is offered at; an issue from before
+    the catalogue has neither, and is offered everywhere.
+    """
+
+    item = serializers.CharField(source="item.name", default=None, read_only=True)
+    shown_in = serializers.SerializerMethodField()
 
     class Meta:
         model = ServiceItem
-        fields = ["id", "trade", "name", "is_active", "hint"]
+        fields = ["id", "trade", "name", "is_active", "hint", "item", "shown_in", "urgent", "asks_description"]
+
+    def get_shown_in(self, problem):
+        return [t.code for t in problem.item.facility_types.all()] if problem.item else None
 
 
 class ServiceItemSerializer(serializers.ModelSerializer):
@@ -33,10 +43,15 @@ class ServiceItemSerializer(serializers.ModelSerializer):
 
     jobs_this_year = serializers.IntegerField(read_only=True, default=0)
     jobs_total = serializers.IntegerField(read_only=True, default=0)
+    item = serializers.CharField(source="item.name", default=None, read_only=True)
 
     class Meta:
         model = ServiceItem
-        fields = ["id", "trade", "name", "is_active", "hint", "default_priority", "jobs_this_year", "jobs_total"]
+        fields = [
+            "id", "trade", "name", "is_active", "hint", "default_priority", "jobs_this_year", "jobs_total",
+            "item", "urgent", "asks_description",
+        ]
+        read_only_fields = ["asks_description"]
 
 
 class CatalogTradeSerializer(serializers.ModelSerializer):

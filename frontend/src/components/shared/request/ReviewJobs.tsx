@@ -1,3 +1,4 @@
+import { problemLabel } from '@/components/shared/request/match';
 import { Camera, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
@@ -36,7 +37,8 @@ export function ReviewJobs({ trades, catalog, facilities, campus, onEdit }: {
         // A bare number is named by what the facility's places are called: "12" in a hostel is Room 12.
         const places = placesIn(issue, f.typeCode).map((p) => (label && /^\d/.test(p) ? `${label} ${p}` : p));
         if (places.length > 1) splits.push(`${list(places)} became ${count(places.length)} jobs, so each room is tracked on its own.`);
-        const item = trade?.items.find((i) => i.id === issue.itemId)?.name ?? '';
+        const found = trade?.items.find((i) => i.id === issue.itemId);
+        const item = found ? problemLabel(found) : '';
         return places.map((place) => ({
           n: ++n, issue: item, facility, description: issue.description.trim(), photos: issue.files.length,
           where: f.typeCode === 'residential' ? `Tenant: ${place}` : place,

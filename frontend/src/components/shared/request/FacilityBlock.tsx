@@ -1,21 +1,24 @@
 // One facility in a kind of work, and the issues in it: the facility picked
 // from one searchable field, then a row per issue.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MapPin, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { FacilityPicker } from '@/components/shared/request/FacilityPicker';
 import { ISSUE_GRID, IssueRow } from '@/components/shared/request/IssueRow';
-import { newIssue, type FacilityDraft, type Gap } from '@/components/shared/request/draft';
-import type { CatalogItem } from '@/lib/api/catalogue';
+import { newIssue, type FacilityDraft, type Gap, type IssueDraft } from '@/components/shared/request/draft';
+import type { Problem } from '@/components/shared/request/IssuePicker';
+import { useCatalogCounts } from '@/hooks/useCatalogue';
 import type { Facility } from '@/types';
 
-export function FacilityBlock({ block, facilities, items, first, start, tenant, gap, onChange, onRemove }: {
+export function FacilityBlock({ block, facilities, problems, tradeId, first, start, tenant, gap, onChange, onMove, onRemove }: {
   block: FacilityDraft;
   /** Every facility at the requester's campus. */
   facilities: Facility[];
-  items: CatalogItem[];
+  /** Every active problem, of every kind of work, and the kind of work this block is in. */
+  problems: Problem[];
+  tradeId: number;
   /** The first block in its section carries the column labels. */
   first: boolean;
   /** The number of its first issue in the section. */
@@ -25,8 +28,13 @@ export function FacilityBlock({ block, facilities, items, first, start, tenant, 
   /** What stops the request going: outlined and focused here when it is this block's facility or one of its issues. */
   gap: Gap | null;
   onChange: (block: FacilityDraft) => void;
+  /** A problem from another kind of work was picked: the issue moves there. */
+  onMove: (issue: IssueDraft, tradeId: number) => void;
   onRemove: () => void;
 }) {
+  const counts = useCatalogCounts(block.facilityId);
+  // The row Enter opened, whose issue field takes the focus.
+  const [focusKey, setFocusKey] = useState<number | null>(null);
   const chosen = facilities.find((f) => f.id === block.facilityId);
   const picker = useRef<HTMLSpanElement>(null);
   const noFacility = gap?.field === 'facility' && gap.key === block.key ? gap : null;
@@ -37,11 +45,20 @@ export function FacilityBlock({ block, facilities, items, first, start, tenant, 
   const fresh = (from: Parameters<typeof newIssue>[0] = {}) => newIssue({ ...(quarters ? { where: tenant } : {}), ...from });
   const pick = (facility: Facility) => {
     const toQuarters = facility.facility_type_code === 'residential';
+    // An issue the facility's type is not offered at is cleared, to be picked again.
+    const offered = (itemId: number | null) => {
+      const shown = problems.find((p) => p.id === itemId)?.shown_in;
+      return itemId == null || !shown || shown.includes(facility.facility_type_code);
+    };
     onChange({
       ...block,
       facilityId: facility.id,
       typeCode: facility.facility_type_code,
-      issues: block.issues.map((i) => (toQuarters && !i.where ? { ...i, where: tenant } : i)),
+      issues: block.issues.map((i) => ({
+        ...i,
+        ...(toQuarters && !i.where ? { where: tenant } : {}),
+        ...(offered(i.itemId) ? {} : { itemId: null }),
+      })),
     });
   };
 
@@ -69,10 +86,23 @@ export function FacilityBlock({ block, facilities, items, first, start, tenant, 
           key={issue.key}
           n={start + i}
           issue={issue}
-          items={items}
+          problems={problems}
+          tradeId={tradeId}
+          facilityName={chosen?.name ?? null}
+          counts={counts}
+          focus={focusKey === issue.key}
           type={block.typeCode}
           gap={gap?.field !== 'facility' && gap?.key === issue.key ? gap : null}
           onChange={(next) => setIssues(block.issues.map((x) => (x.key === issue.key ? next : x)))}
+          onPick={(problem, next) => {
+            if (problem.tradeId !== tradeId) return onMove({ ...issue, itemId: problem.id }, problem.tradeId);
+            const picked = block.issues.map((x) => (x.key === issue.key ? { ...x, itemId: problem.id } : x));
+            if (!next) return setIssues(picked);
+            // Enter opens the next row with the place carried over.
+            const after = fresh({ where: issue.where });
+            setIssues([...picked.slice(0, i + 1), after, ...picked.slice(i + 1)]);
+            setFocusKey(after.key);
+          }}
           onCopy={() => setIssues([...block.issues.slice(0, i + 1), fresh({ itemId: issue.itemId, description: issue.description }), ...block.issues.slice(i + 1)])}
           onRemove={() => (block.issues.length > 1 ? setIssues(block.issues.filter((x) => x.key !== issue.key)) : onRemove())}
         />

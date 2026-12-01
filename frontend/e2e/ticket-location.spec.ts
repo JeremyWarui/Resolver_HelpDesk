@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login, PLUMBING, USERS, startRequest, sendRequest } from './helpers';
+import { login, PLUMBING, USERS, startRequest, sendRequest, pickIssue } from './helpers';
 
 // Every location is a facility off the register plus one line saying where in
 // it. The request is not reviewed until each issue has an issue and both, and
@@ -13,8 +13,8 @@ test('review takes the requester to what is missing: the facility, the issue, th
 
   // Nothing to review until a row has its issue.
   await expect(review).toBeDisabled();
-  await plumbing.getByRole('combobox', { name: 'Issue for row 1' }).click();
-  await page.getByRole('option', { name: PLUMBING.item, exact: true }).click();
+  // A water tank problem, which the catalogue offers at equipment.
+  await pickIssue(page, plumbing, 1, 'Overflowing', 'Water tank');
   await review.click();
   await expect(footer).toContainText('Pick a facility for every block.');
   await expect(plumbing.getByRole('button', { name: 'Facility', exact: true })).toBeFocused();
@@ -29,7 +29,7 @@ test('review takes the requester to what is missing: the facility, the issue, th
   await plumbing.getByRole('textbox', { name: 'Item for row 1' }).fill('Generator house east side');
   await review.click();
   await expect(footer).toContainText('Pick an issue for every row.');
-  const issue2 = plumbing.getByRole('combobox', { name: 'Issue for row 2' });
+  const issue2 = plumbing.getByRole('button', { name: 'Issue for row 2', exact: true });
   await expect(issue2).toBeFocused();
   await expect(issue2).toHaveAttribute('aria-invalid', 'true');
   await plumbing.getByRole('button', { name: 'Remove row 2' }).click();
