@@ -56,7 +56,7 @@ export default function ServiceQualityPage() {
     { header: 'Requests', track: '60px', right: true, cell: (r) => r.requests },
     { header: 'Resolved', track: '60px', right: true, cell: (r) => r.resolved },
     { header: 'Within target', track: '96px', right: true, cell: (r) => <Share pct={r.within_pct} /> },
-    { header: 'Open late', track: '60px', right: true, cell: (r) => <span className={cn('font-semibold', r.open_late ? 'text-tone-red' : 'text-text-faint')}>{r.open_late}</span> },
+    { header: 'Open late', track: '60px', right: true, cell: (r) => <span className={cn('font-semibold', r.open_late ? 'text-tone-red' : 'text-text-muted')}>{r.open_late}</span> },
     {
       header: 'Rating', track: '80px', right: true, cell: (r) => (r.rating_avg == null ? '—' : (
         <span className="inline-flex items-center gap-1.5"><b className="font-bold">{r.rating_avg.toFixed(1)}</b><Star className="size-3.25 text-tone-gold" aria-hidden /><span className="text-xs text-text-muted">({r.rating_count})</span></span>

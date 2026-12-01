@@ -19,7 +19,9 @@
   --text: #18181b;
   --text-body: #3f3f46;
   --text-label: #52525c;
-  --text-muted: #71717b;
+  /* 4.5:1 or better on white, row-group and subtle, as helper text must be */
+  --text-muted: #6f6f79;
+  /* Decoration only (a separator, a dash for nothing): too light for text that means something */
   --text-faint: #c4c4c8;
 
   --action: #2b7fff;
