@@ -13,6 +13,11 @@ function watch(page: Page) {
     }
   });
   page.on('pageerror', (e) => failures.push(`pageerror: ${e.message}`));
+  // The fonts are served from the app itself; nothing goes to a third party for them.
+  page.on('request', (r) => {
+    const host = new URL(r.url()).hostname;
+    if (host.endsWith('googleapis.com') || host.endsWith('gstatic.com')) failures.push(`third-party font: ${r.url()}`);
+  });
   return failures;
 }
 
