@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import { loginAsAdmin, uniqueSuffix } from './helpers';
 
@@ -44,11 +45,15 @@ test('a problem added under an item opens at its priority, marked Urgent, then i
   await expect(rows(page).filter({ hasText: name })).toHaveCount(0);
 });
 
-/** Imports a Painting item of two problems and an "Other" item of one, and returns their names. */
+/** The catalogue the seed imported. The file is the master, so an import leaves none of it out. */
+const CATALOGUE = readFileSync(new URL('../../backend/apps/org/data/issue_catalogue.csv', import.meta.url), 'utf8');
+
+/** Imports the catalogue with a Painting item of two problems and an "Other" item of one, and returns their names. */
 async function importItems(page: Page) {
-  const item = `E2E item ${uniqueSuffix()}`;
+  const run = uniqueSuffix();
+  const item = `E2E item ${run}`;
   const other = `Other ${item}`;
-  const csv = `code,trade,item,problem,shown_in,notes\nE2E-1,Painting,${item},Peeling,"Hostel, Building",\nE2E-2,Painting,${item},Stained,"Hostel, Building",\nE2E-3,Painting,${other},Something else,Hostel,\n`;
+  const csv = `${CATALOGUE.trimEnd()}\nE2E-${run}-1,Painting,${item},Peeling,"Hostel, Building",\nE2E-${run}-2,Painting,${item},Stained,"Hostel, Building",\nE2E-${run}-3,Painting,${other},Something else,Hostel,\n`;
   await page.getByLabel('Catalogue CSV').setInputFiles({ name: 'catalogue.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await expect(page.getByText('3 problems and 2 items added')).toBeVisible();
   return { item, other };

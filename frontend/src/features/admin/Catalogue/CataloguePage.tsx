@@ -61,8 +61,8 @@ export function CatalogueLine() {
  * The Service Catalogue (N3): a chip per kind of work and one for the "Other"
  * problems to review each quarter; the problems grouped under their items,
  * each item with where it is shown; a problem edited in the side form. The
- * catalogue grows by its CSV import; retiring takes a problem out of New
- * Ticket, and deleting works only for one no job has used.
+ * CSV import brings the catalogue in line with its file; retiring takes a
+ * problem out of New Ticket, and deleting works only for one no job has used.
  */
 export default function CataloguePage() {
   const { trades, loading, invalidate } = useTrades();
@@ -126,8 +126,12 @@ export function CatalogueActions() {
     setBusy(true);
     try {
       const done = await importCatalogue(chosen);
-      const off = done.retired ? `; ${plural(done.retired, 'older issue')} turned off` : '';
-      toast.success(`${plural(done.problems_added, 'problem')} and ${plural(done.items_added, 'item')} added; ${done.problems_matched} already there${off}.`);
+      const changed = done.problems_updated ? `; ${plural(done.problems_updated, 'problem')} changed to match the file` : '';
+      const off = [
+        done.dropped && `${plural(done.dropped, 'problem')} no longer in it turned off`,
+        done.retired && `${plural(done.retired, 'older issue')} turned off`,
+      ].filter(Boolean).map((t) => `; ${t}`).join('');
+      toast.success(`${plural(done.problems_added, 'problem')} and ${plural(done.items_added, 'item')} added${changed}; ${done.problems_matched} already matched${off}.`);
       invalidate();
     } catch (error) {
       handleDRFError(error, { fallbackMessage: 'The catalogue could not be imported' });

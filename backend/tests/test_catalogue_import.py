@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.urls import reverse
 
 from apps.org.catalogue import CatalogueError, import_csv
@@ -48,32 +48,37 @@ def test_importing_again_matches_every_row_and_adds_nothing(types, trades):
 
     report = import_csv(REAL.read_text(encoding="utf-8-sig"))
 
-    assert report == {"items_added": 0, "problems_added": 0, "problems_matched": 205, "retired": 0}
+    assert report == {"items_added": 0, "problems_added": 0, "problems_updated": 0, "problems_matched": 205, "dropped": 0, "retired": 0}
 
 
-def test_a_row_matches_without_case_or_spacing_and_leaves_where_its_item_is_shown(types, plumbing):
+def test_a_row_matches_its_problem_by_code_and_the_file_names_it_and_shows_its_item(types, plumbing):
     import_csv(HEADER + 'P1,Plumbing,Hand wash basin,Tap dripping,"Hostel, Building",\n')
 
-    report = import_csv(HEADER + 'P1,plumbing, hand  wash basin ,tap DRIPPING,Office block,\n')
+    report = import_csv(HEADER + 'P1,plumbing, hand  wash basin ,Tap  dripping fast,Office block,\n')
 
-    assert (report["problems_added"], report["problems_matched"]) == (0, 1)
-    assert sorted(Item.objects.get().facility_types.values_list("code", flat=True)) == ["building", "hostel"]
+    assert (report["items_added"], report["problems_added"], report["problems_updated"]) == (0, 0, 1)
+    assert ServiceItem.objects.get().name == "Tap dripping fast"
+    assert list(Item.objects.get().facility_types.values_list("code", flat=True)) == ["office_block"]
 
 
-def test_nothing_is_deleted_and_older_issues_are_turned_off_their_jobs_keep_them(
+def test_a_problem_the_file_drops_and_older_issues_are_turned_off_and_their_jobs_keep_them(
     types, plumbing, requester, nrb, priorities
 ):
     old = factories.make_service_item(plumbing, "Leaking tap or pipe")
     job = factories.make_ticket(requester, nrb, plumbing, service_item=old)
-    import_csv(HEADER + "P1,Plumbing,Hand wash basin,Tap dripping,Hostel,\n")
+    assert import_csv(HEADER + "P1,Plumbing,Hand wash basin,Tap dripping,Hostel,\n")["retired"] == 1
+    tap = ServiceItem.objects.get(name="Tap dripping")
+    tap_job = factories.make_ticket(requester, nrb, plumbing, service_item=tap)
 
-    report = import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\n")
+    report = import_csv(HEADER + "P2,Plumbing,Shower,Leaking,Hostel,\n")
 
     old.refresh_from_db()
-    assert report["retired"] == 0 and old.is_active is False
-    assert ServiceItem.objects.filter(name="Tap dripping").exists()  # not in the second file, still there
+    tap.refresh_from_db()
     job.refresh_from_db()
-    assert job.service_item == old
+    tap_job.refresh_from_db()
+    assert (report["dropped"], report["retired"]) == (1, 0) and (old.is_active, tap.is_active) == (False, False)
+    assert (job.service_item_id, tap_job.service_item_id) == (old.pk, tap.pk)
+    assert ServiceItem.objects.count() == 3  # turned off, never deleted
 
 
 def test_a_safety_risk_note_marks_a_new_problem_urgent_and_an_other_item_asks_for_a_description(types, plumbing):
@@ -97,10 +102,18 @@ def test_the_admins_choice_of_urgent_survives_another_import(types, plumbing):
 
 
 @pytest.mark.parametrize("text, said", [
-    ("trade,item\n", "no problem, shown_in column"),
-    (HEADER + "P1,Plumbing,,Leaking,Hostel,\n", "Row 2 needs a kind of work, an item and a problem"),
+    ("trade,item\n", "no code, problem, shown_in column"),
+    (HEADER + "P1,Plumbing,,Leaking,Hostel,\n", "Row 2 needs a code, a kind of work, an item and a problem"),
+    (HEADER + ",Plumbing,Basin,Leaking,Hostel,\n", "Row 2 needs a code"),
+    (HEADER + "P1,Plumbing,Basin,Leaking,Hostel,\np1,Plumbing,Basin,Dripping,Hostel,\n", "Row 3 has the code p1, which row 2 has"),
+    (HEADER + "P1,Plumbing,Basin,,Hostel,\n", "Row 2 needs a code, a kind of work, an item and a problem"),
     (HEADER + "P1,Plumbing,Basin,Leaking,Garage,\n", "Row 2 is shown in garage"),
     (HEADER + "P1,Welding,Gate,Broken,Hostel,\n", "Row 2's kind of work, Welding"),
+    (HEADER + "P1,Plumbing,Basin,Leaking,,\n", "Row 2 needs where the item is shown"),
+    (HEADER + "P1,Plumbing,Basin,Leak\x00ing,Hostel,\n", "Row 2 holds a character a CSV cannot"),
+    (HEADER + f"P1,Plumbing,Basin,{'x' * 201},Hostel,\n", "Row 2's problem is longer than 200 characters"),
+    (HEADER + f"P1,Plumbing,{'x' * 201},Leaking,Hostel,\n", "Row 2's item is longer than 200 characters"),
+    (HEADER + f"{'P' * 41},Plumbing,Basin,Leaking,Hostel,\n", "Row 2's code is longer than 40 characters"),
 ])
 def test_a_file_that_cannot_be_imported_says_which_row_and_changes_nothing(types, plumbing, text, said):
     with pytest.raises(CatalogueError, match=said):
@@ -305,14 +318,14 @@ def test_a_problem_cannot_be_renamed_to_a_name_its_item_already_has(api, admin_u
     assert response.status_code == 400
 
 
-def test_a_new_import_leaves_where_the_admin_shows_an_item(api, admin_user, types, plumbing):
+def test_an_import_shows_each_item_where_the_file_says_over_the_admins_change(api, admin_user, types, plumbing):
     import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\n")
     api.force_authenticate(admin_user)
     api.patch(reverse("serviceitem-detail", args=[ServiceItem.objects.get().pk]), {"shown_in": ["building"]}, format="json")
 
     import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\nP2,Plumbing,Shower,No water,Hostel,\n")
 
-    assert list(Item.objects.get().facility_types.values_list("code", flat=True)) == ["building"]
+    assert list(Item.objects.get().facility_types.values_list("code", flat=True)) == ["hostel"]
 
 
 def test_rows_that_name_a_place_twice_still_agree(types, plumbing):
@@ -379,3 +392,232 @@ def test_a_problem_jobs_have_used_stays_in_its_kind_of_work(api, admin_user, req
     assert api.patch(url, {"item_id": Item.objects.get(name="Toilet").pk}, format="json").status_code == 200
     leak.refresh_from_db()
     assert leak.trade == plumbing
+
+
+def test_a_problem_imported_before_codes_takes_its_code_by_item_and_name(types, plumbing):
+    import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\n")
+    ServiceItem.objects.update(code=None)
+
+    report = import_csv(HEADER + "PLUMB-07-01,Plumbing,Shower,Leaking,Hostel,\n")
+
+    assert (report["problems_added"], report["problems_updated"]) == (0, 1)
+    assert ServiceItem.objects.get().code == "PLUMB-07-01"
+
+
+def test_a_row_moves_its_problem_to_another_item_and_kind_of_work_while_no_job_has_used_it(types, plumbing, electrical):
+    import_csv(HEADER + "P1,Plumbing,Shower,Hot water not working,Hostel,\n")
+
+    import_csv(HEADER + "P1,Electrical,Water heater / boiler,Not heating,Hostel,\n")
+
+    moved = ServiceItem.objects.get()
+    assert (moved.name, moved.item.name, moved.trade) == ("Not heating", "Water heater / boiler", electrical)
+
+
+def test_a_row_cannot_move_a_used_problem_to_another_kind_of_work(types, plumbing, electrical, requester, nrb, priorities):
+    import_csv(HEADER + "P1,Plumbing,Shower,Hot water not working,Hostel,\n")
+    factories.make_ticket(requester, nrb, plumbing, service_item=ServiceItem.objects.get())
+
+    with pytest.raises(CatalogueError, match="Row 2 moves Hot water not working to Electrical"):
+        import_csv(HEADER + "P1,Electrical,Water heater / boiler,Not heating,Hostel,\n")
+
+    assert ServiceItem.objects.get().trade == plumbing and not Item.objects.filter(name="Water heater / boiler").exists()
+
+
+def test_a_row_cannot_rename_a_problem_to_one_its_item_has_already(types, plumbing):
+    import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\n")
+    ServiceItem.objects.create(trade=plumbing, item=Item.objects.get(), name="Dripping")
+
+    with pytest.raises(CatalogueError, match="Row 2 names Dripping under Shower"):
+        import_csv(HEADER + "P1,Plumbing,Shower,Dripping,Hostel,\n")
+
+
+def test_an_import_leaves_what_the_admin_sets_and_the_problems_the_admin_added(api, admin_user, types, plumbing, priorities):
+    import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\n")
+    leak = ServiceItem.objects.get()
+    api.force_authenticate(admin_user)
+    api.patch(reverse("serviceitem-detail", args=[leak.pk]), {"is_active": False, "urgent": True, "default_priority": priorities[3].pk}, format="json")
+    assert api.post(reverse("serviceitem-list"), {"item_id": leak.item_id, "name": "No hot water"}, format="json").status_code == 201
+
+    import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\n")
+
+    leak.refresh_from_db()
+    assert (leak.is_active, leak.urgent, leak.default_priority) == (False, True, priorities[3])
+    assert ServiceItem.objects.get(name="No hot water").is_active
+
+
+def test_a_file_naming_one_problem_twice_is_refused_by_the_api_as_a_bad_file(api, admin_user, types, plumbing):
+    api.force_authenticate(admin_user)
+    text = HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\nP2,Plumbing, tap ,LEAKING,Hostel,\n"
+    upload = SimpleUploadedFile("catalogue.csv", text.encode(), content_type="text/csv")
+
+    response = api.post(reverse("catalogue-import"), {"file": upload}, format="multipart")
+
+    assert response.status_code == 400 and "Row 3 has tap: LEAKING, which row 2 has already" in str(response.json())
+    assert not ServiceItem.objects.exists()
+
+
+def test_a_problem_the_file_numbers_anew_takes_its_new_code(types, plumbing):
+    import_csv(HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\n")
+
+    report = import_csv(HEADER + "P9,Plumbing,Tap,Leaking,Hostel,\n")
+
+    assert (report["problems_added"], report["problems_updated"], report["dropped"]) == (0, 1, 0)
+    assert ServiceItem.objects.get().code == "P9"
+
+
+def test_two_problems_may_swap_their_names_in_one_file(types, plumbing):
+    import_csv(HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\nP2,Plumbing,Tap,Dripping,Hostel,\n")
+
+    import_csv(HEADER + "P1,Plumbing,Tap,Dripping,Hostel,\nP2,Plumbing,Tap,Leaking,Hostel,\n")
+
+    assert dict(ServiceItem.objects.values_list("code", "name")) == {"P1": "Dripping", "P2": "Leaking"}
+
+
+def test_a_problem_the_file_dropped_comes_back_on_when_it_is_listed_again(api, admin_user, types, plumbing):
+    both = HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\nP2,Plumbing,Tap,Dripping,Hostel,\n"
+    import_csv(both)
+    import_csv(HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\n")
+    assert not ServiceItem.objects.get(code="P2").is_active
+
+    report = import_csv(both)
+
+    assert report["problems_updated"] == 1 and ServiceItem.objects.get(code="P2").is_active
+    # One the admin turns off stays off, listed or not.
+    api.force_authenticate(admin_user)
+    api.patch(reverse("serviceitem-detail", args=[ServiceItem.objects.get(code="P2").pk]), {"is_active": False}, format="json")
+    import_csv(HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\n")
+    import_csv(both)
+    assert not ServiceItem.objects.get(code="P2").is_active
+
+
+def test_the_catalogue_imported_before_codes_takes_every_code_and_nothing_else_changes(types, trades):
+    import_csv(REAL.read_text(encoding="utf-8-sig"))
+    ServiceItem.objects.update(code=None)
+    before = set(ServiceItem.objects.values_list("pk", "name", "item_id", "trade_id", "is_active"))
+
+    report = import_csv(REAL.read_text(encoding="utf-8-sig"))
+
+    assert report == {"items_added": 0, "problems_added": 0, "problems_updated": 205, "problems_matched": 0, "dropped": 0, "retired": 0}
+    assert set(ServiceItem.objects.values_list("pk", "name", "item_id", "trade_id", "is_active")) == before
+    assert not ServiceItem.objects.filter(code__isnull=True).exists()
+
+
+def test_a_file_with_no_rows_is_refused_and_turns_nothing_off(types, plumbing):
+    import_csv(HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\n")
+
+    with pytest.raises(CatalogueError, match="The file lists no problems"):
+        import_csv(HEADER)
+
+    assert ServiceItem.objects.get().is_active
+
+
+def test_a_row_shown_at_a_facility_type_not_set_up_is_refused(plumbing):
+    factories.make_facility_type("hostel", "Hostel")
+
+    with pytest.raises(CatalogueError, match="Row 2 is shown at a facility type Resolver has not set up: grounds"):
+        import_csv(HEADER + "P1,Plumbing,Tap,Leaking,Grounds,\n")
+
+
+def test_a_row_moving_a_problem_into_an_other_item_asks_for_a_description(types, plumbing):
+    import_csv(HEADER + "P1,Plumbing,Tap,Smells,Hostel,\n")
+
+    import_csv(HEADER + "P1,Plumbing,Other plumbing,Smells,Hostel,\n")
+
+    assert ServiceItem.objects.get().asks_description is True
+
+
+@pytest.mark.parametrize("off_first", [False, True], ids=["dropped while on", "dropped while the admin had it off"])
+def test_a_problem_the_file_left_out_that_the_admin_turns_on_stays_on(api, admin_user, types, plumbing, off_first):
+    both = HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\nP2,Plumbing,Tap,Dripping,Hostel,\n"
+    only_p1 = HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\n"
+    import_csv(both)
+    drip = ServiceItem.objects.get(name="Dripping")
+    api.force_authenticate(admin_user)
+    if off_first:
+        api.patch(reverse("serviceitem-detail", args=[drip.pk]), {"is_active": False}, format="json")
+    import_csv(only_p1)
+
+    api.patch(reverse("serviceitem-detail", args=[drip.pk]), {"is_active": True}, format="json")
+    import_csv(only_p1)
+
+    drip.refresh_from_db()
+    assert drip.is_active
+
+
+def test_editing_a_dropped_problem_without_turning_it_on_keeps_it_coming_back(api, admin_user, types, plumbing, priorities):
+    both = HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\nP2,Plumbing,Tap,Dripping,Hostel,\n"
+    import_csv(both)
+    import_csv(HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\n")
+    drip = ServiceItem.objects.get(name="Dripping")
+    api.force_authenticate(admin_user)
+    api.patch(reverse("serviceitem-detail", args=[drip.pk]), {"is_active": False, "default_priority": priorities[2].pk}, format="json")
+
+    import_csv(both)
+
+    drip.refresh_from_db()
+    assert drip.is_active
+
+
+def test_a_problem_may_take_a_name_another_gives_up_in_the_same_file(types, plumbing):
+    import_csv(HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\nP2,Plumbing,Tap,Dripping,Hostel,\n")
+
+    import_csv(HEADER + "P1,Plumbing,Tap,Dripping,Hostel,\nP2,Plumbing,Tap,Dripping fast,Hostel,\n")
+
+    assert dict(ServiceItem.objects.values_list("code", "name")) == {"P1": "Dripping", "P2": "Dripping fast"}
+
+
+def test_a_field_too_large_to_read_is_refused_by_its_row(types, plumbing):
+    with pytest.raises(CatalogueError, match="Row 2 cannot be read as CSV"):
+        import_csv(HEADER + f"P1,Plumbing,Basin,{'x' * 140000},Hostel,\n")
+
+
+def test_a_file_not_saved_as_utf8_is_refused_by_the_api_and_the_command(api, admin_user, types, plumbing, tmp_path):
+    text = (HEADER + "P1,Plumbing,Caf\u00e9 sink,Leaking,Hostel,\n").encode("latin-1")
+    api.force_authenticate(admin_user)
+
+    response = api.post(reverse("catalogue-import"), {"file": SimpleUploadedFile("c.csv", text)}, format="multipart")
+
+    assert response.status_code == 400 and "UTF-8" in str(response.json())
+    path = tmp_path / "c.csv"
+    path.write_bytes(text)
+    with pytest.raises(CommandError, match="UTF-8"):
+        call_command("import_catalogue", str(path))
+    assert not ServiceItem.objects.exists()
+
+
+BOTH = HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\nP2,Plumbing,Tap,Dripping,Hostel,\n"
+ONLY_P1 = HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\n"
+
+
+def test_a_problem_the_admin_turns_on_then_off_after_the_file_left_it_out_stays_off_when_listed(api, admin_user, types, plumbing):
+    import_csv(BOTH)
+    import_csv(ONLY_P1)
+    drip = ServiceItem.objects.get(code="P2")
+    api.force_authenticate(admin_user)
+    url = reverse("serviceitem-detail", args=[drip.pk])
+    api.patch(url, {"is_active": True}, format="json")
+    api.patch(url, {"is_active": False}, format="json")
+
+    import_csv(BOTH)
+
+    drip.refresh_from_db()
+    assert not drip.is_active
+
+
+def test_a_problem_listed_again_and_then_left_out_again_is_turned_off_again(types, plumbing):
+    import_csv(BOTH)
+    import_csv(ONLY_P1)
+    import_csv(BOTH)
+    assert ServiceItem.objects.get(code="P2").is_active
+
+    report = import_csv(ONLY_P1)
+
+    assert report["dropped"] == 1 and not ServiceItem.objects.get(code="P2").is_active
+
+
+def test_the_command_says_what_is_wrong_with_a_bad_file(types, plumbing, tmp_path):
+    path = tmp_path / "c.csv"
+    path.write_text("trade\n", encoding="utf-8")
+
+    with pytest.raises(CommandError, match="column"):
+        call_command("import_catalogue", str(path), stdout=io.StringIO())

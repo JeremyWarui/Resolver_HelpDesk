@@ -126,7 +126,7 @@ class CatalogTreeView(generics.ListAPIView):
 class CatalogueImportView(APIView):
     """POST /catalogue/import/: the admin imports the issue catalogue from a CSV (`file`), all or nothing.
 
-    Answers with what was added; a file that cannot be imported is a 400 naming the row.
+    Answers with what it did; a file that cannot be imported is a 400 naming the row.
     """
 
     permission_classes = [IsAuthenticated, IsAdminGroup]

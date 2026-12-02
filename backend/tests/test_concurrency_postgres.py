@@ -427,3 +427,40 @@ def test_a_held_email_waits_for_an_undo_already_under_way(
     assert "error" not in emailed
     assert outbox.outbox == []
     assert not Notification.objects.filter(pk__in=held).exists()
+
+
+def test_three_catalogue_imports_at_once_each_finish_and_add_it_once(plumbing):
+    from apps.org.catalogue import import_csv
+    from apps.org.models import Item, ServiceItem
+
+    factories.make_facility_type("hostel", "Hostel")
+    text = "code,trade,item,problem,shown_in,notes\n" + "".join(
+        f"P{i},Plumbing,Item {i % 5},Problem {i},Hostel,\n" for i in range(60)
+    )
+
+    outs = at_once(*[lambda: import_csv(text)] * 3)
+
+    assert [o.get("error") for o in outs] == [None, None, None]
+    assert (ServiceItem.objects.count(), Item.objects.count()) == (60, 5)
+
+
+def test_a_job_raised_during_a_catalogue_import_does_not_wait_for_it(requester, nrb, plumbing, priorities):
+    from apps.org.catalogue import import_csv
+    from apps.org.models import ServiceItem
+
+    factories.make_facility_type("building", "Building")
+    header = "code,trade,item,problem,shown_in,notes\n"
+    import_csv(header + "P1,Plumbing,Tap,Leaking,Building,\nP2,Plumbing,Tap,Dripping,Building,\n")
+    leak, block = ServiceItem.objects.get(code="P1"), factories.make_facility(nrb)
+
+    def raise_one():
+        with transaction.atomic():
+            factories.make_ticket(requester, nrb, plumbing, service_item=leak, facility=block)
+        return "raised"
+
+    with transaction.atomic():
+        # The import renames the problem the job is on and holds its locks until this block ends.
+        import_csv(header + "P1,Plumbing,Tap,Leaking badly,Building,\nP3,Plumbing,Tap,Dripping fast,Building,\n")
+        thread, out = in_thread(raise_one)
+        thread.join(timeout=10)
+        assert out == {"value": "raised"}

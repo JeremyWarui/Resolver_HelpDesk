@@ -45,7 +45,7 @@ export const getTrades = () => apiClient.get<Trade[]>(`/trades/`);
 // ── The catalogue's import ─────────────────────────────────────────────────
 
 /** What an import did. */
-export interface CatalogueImport { items_added: number; problems_added: number; problems_matched: number; retired: number }
+export interface CatalogueImport { items_added: number; problems_added: number; problems_updated: number; problems_matched: number; dropped: number; retired: number }
 
 /** The maintenance team's CSV, imported all or nothing. */
 export async function importCatalogue(file: File): Promise<CatalogueImport> {

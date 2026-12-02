@@ -71,6 +71,9 @@ class ServiceItemSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def update(self, instance, validated_data):
         shown = validated_data.pop("shown_in", None)
+        if validated_data.get("is_active", instance.is_active) != instance.is_active:
+            # The admin's own on or off, which a file listing the problem again leaves alone.
+            validated_data["dropped"] = False
         problem = super().update(instance, validated_data)
         if shown is not None:
             problem.item.facility_types.set(shown)

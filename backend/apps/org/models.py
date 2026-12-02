@@ -108,6 +108,12 @@ class ServiceItem(models.Model):
     urgent = models.BooleanField(default=False)
     # An "Other ..." problem: the requester must say what is wrong.
     asks_description = models.BooleanField(default=False)
+    # The catalogue CSV's code ("PLUMB-01-02"), which a re-import matches on; empty for one the admin added.
+    code = models.CharField(max_length=40, null=True, blank=True)
+    # The last catalogue file left it out; only the import that first does so turns it off.
+    unlisted = models.BooleanField(default=False)
+    # Turned off by that import, not the admin; the file listing it again turns it back on.
+    dropped = models.BooleanField(default=False)
 
     @property
     def label(self):
@@ -125,6 +131,7 @@ class ServiceItem(models.Model):
             models.UniqueConstraint(
                 fields=["trade", "name"], condition=models.Q(item__isnull=True), name="unique_service_item_per_trade",
             ),
+            models.UniqueConstraint(fields=["code"], condition=models.Q(code__isnull=False), name="unique_problem_code"),
         ]
 
     def __str__(self):
