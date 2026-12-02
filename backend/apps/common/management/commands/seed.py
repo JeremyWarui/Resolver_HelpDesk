@@ -1104,7 +1104,7 @@ class Command(BaseCommand):
             colour = rng.choice(["#8b5e34", "#4a5568", "#7b3f3f", "#3f5a4a"])
             image = Image.new("RGB", (640, 480), colour)
             ImageDraw.Draw(image).text(
-                (24, 24), f"{ticket.ticket_no}\n{ticket.service_item.name}"
+                (24, 24), f"{ticket.ticket_no}\n{ticket.service_item.label}"
             )
             buffer = io.BytesIO()
             image.save(buffer, format="JPEG", quality=70, optimize=True)

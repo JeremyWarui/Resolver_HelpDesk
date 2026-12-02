@@ -31,7 +31,7 @@ test('the register holds every facility, not just the first server page', async 
   expect(count).toBeLessThan(facilities);
 });
 
-// The search must match what the Title column renders (`service_item.name`),
+// The search must match what the Title column renders (`service_item`),
 // or a service name plainly visible in the table matches no row. The term is read off a visible row so this does not depend on which
 // items the seed dealt out.
 test('searching a service name shown in the table finds its row', async ({ page }) => {

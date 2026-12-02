@@ -35,7 +35,7 @@ export function JobList({ groups, totals, note, selected, onTick, onOpen }: {
     >
       {box(t)}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm leading-natural font-medium">{t.service_item?.name ?? t.description}</span>
+        <span className="block truncate text-sm leading-natural font-medium">{t.service_item}</span>
         <span className="block text-xs leading-natural text-text-muted">{sub}</span>
       </span>
       <JobStatus ticket={t} />

@@ -48,6 +48,7 @@ from django.db.models.functions import (
 )
 from django.utils import timezone
 
+from apps.org.models import problem_label
 from apps.tickets.constants import (
     ACTIVE_STATUSES,
     ESCALATED_LEVELS,
@@ -97,7 +98,7 @@ DIMENSIONS = {
     "facility": (F("facility__id"), F("facility__name"), None),
     "facility_type": (F("facility__facility_type__id"), F("facility__facility_type__name"), None),
     "campus": (F("requester_campus__id"), F("requester_campus__name"), None),
-    "service_item": (F("service_item__id"), F("service_item__name"), None),
+    "service_item": (F("service_item__id"), problem_label(), None),
     "technician": (F("assigned_to__id"), _TECHNICIAN_NAME, "assigned_to"),
     "status": (F("status"), F("status"), None),
     "priority": (F("priority__rank"), F("priority__name"), None),

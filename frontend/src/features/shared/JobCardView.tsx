@@ -143,7 +143,7 @@ function JobRow({ job, others, onOpen }: { job: Ticket; others: number; onOpen: 
     <div role="row" tabIndex={0} onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}
       className={cn(ROW, 'box-content h-11 cursor-pointer border-t border-divider text-ui hover:bg-row-group focus-visible:bg-row-group focus-visible:outline-none')}>
       <span role="cell" className="font-mono text-xs text-text-body">{n}</span>
-      <span role="cell" className="truncate font-medium">{job.service_item?.name ?? job.description}</span>
+      <span role="cell" className="truncate font-medium">{job.service_item}</span>
       <span role="cell" className="truncate text-text-body">{where}</span>
       <span role="cell"><Pill tone={job.status} /></span>
       <span role="cell" className="truncate text-text-muted">{job.assigned_to?.full_name ?? 'Not assigned yet'}</span>

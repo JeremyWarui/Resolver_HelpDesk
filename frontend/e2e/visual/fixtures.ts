@@ -43,7 +43,7 @@ function job(no: string, issue: string, facility: string, detail: string, option
   const { minutes = 12, by = CAROLINE, trade = PLUMBING, pri = 'Medium', ...rest } = options;
   return {
     id: nextId++, ticket_no: no, job_card_no: no.includes('/') ? no.slice(0, no.indexOf('/')) : null,
-    description: issue, status: 'open', priority: priority(pri), trade, service_item: { id: 1, name: issue },
+    description: issue, status: 'open', priority: priority(pri), trade, service_item: issue,
     raised_by: by, requester_campus: NAIROBI, facility, location_detail: detail, assigned_to: null,
     current_level: 'technician', is_breaching: false, created_at: ago(minutes), updated_at: ago(minutes),
     ...rest,
@@ -162,7 +162,7 @@ const S2_DETAIL = {
   ...(ROWS_42[1] as object),
   description: 'Drips all night.',
   priority: { ...priority('Medium'), resolution_minutes: 1440 },
-  service_item: { id: 1, name: 'Leaking tap or pipe', trade: PLUMBING },
+  service_item: 'Leaking tap or pipe',
   created_at: at('08:45'), clock_started_at: at('08:45'), resolved_at: at('11:25'), updated_at: at('11:25'),
   resolution_due_at: at('20:45'), sla_outcome: 'met', viewer_is_requester: false, feedback: null,
   location: { facility_type: { id: 1, name: 'Hostel' }, facility: { id: 1, name: 'Mekatilili' }, detail: 'Room 12' },
@@ -224,7 +224,7 @@ const S3_DETAIL = {
   description: 'Drips all night.',
   contact_phone: '+254712345678',
   priority: { ...priority('Medium'), resolution_minutes: 495 },
-  service_item: { id: 1, name: 'Leaking tap or pipe', trade: PLUMBING },
+  service_item: 'Leaking tap or pipe',
   created_at: at('08:45'), clock_started_at: at('08:45'), updated_at: at('10:40'),
   sla_outcome: null, viewer_is_requester: false, feedback: null,
   location: { facility_type: { id: 1, name: 'Hostel' }, facility: { id: 1, name: 'Mekatilili' }, detail: 'Room 12' },

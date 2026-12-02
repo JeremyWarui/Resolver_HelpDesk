@@ -149,7 +149,7 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
         </div>
         <div className="flex flex-col gap-2">
           <h2 id={titleId} className="text-xl leading-natural font-extrabold tracking-[-0.02em]">
-            {ticket.service_item?.name ?? ticket.description}
+            {ticket.service_item}
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             <Pill tone={ticket.status} />

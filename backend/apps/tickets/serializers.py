@@ -53,11 +53,6 @@ class _TradeMinSerializer(serializers.Serializer):
     code = serializers.CharField()
 
 
-class _ServiceItemMinSerializer(serializers.Serializer):
-    id = serializers.IntegerField()
-    name = serializers.CharField()
-
-
 class _CampusMinSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     code = serializers.CharField()
@@ -93,7 +88,8 @@ class TicketReadSerializer(serializers.ModelSerializer):
     detail shape.
     """
 
-    service_item = _ServiceItemMinSerializer(read_only=True)
+    # The issue as a reader names it: "Loose · Door handle".
+    service_item = serializers.CharField(source="service_item.label", read_only=True)
     trade = _TradeMinSerializer(read_only=True)
     priority = _PriorityMinSerializer(read_only=True)
     assigned_to = UserMinSerializer(read_only=True, allow_null=True)
@@ -270,7 +266,7 @@ class JobInputSerializer(serializers.Serializer):
             raise serializers.ValidationError({"description": "Say what is wrong: this problem needs a description."})
         if problem.item and not problem.item.facility_types.filter(pk=facility.facility_type_id).exists():
             raise serializers.ValidationError(
-                {"service_item": f"{problem.name} is not offered at a {facility.facility_type.name.lower()}."}
+                {"service_item": f"{problem.label} is not offered at a {facility.facility_type.name.lower()}."}
             )
         return attrs
 
@@ -433,7 +429,7 @@ class TicketFeedbackRowSerializer(serializers.ModelSerializer):
     — the tab is a list of ratings, not of tickets.
     """
 
-    service_item = serializers.CharField(source="service_item.name", read_only=True)
+    service_item = serializers.CharField(source="service_item.label", read_only=True)
     campus = serializers.CharField(source="requester_campus.name", read_only=True)
     trade = serializers.CharField(source="trade.name", read_only=True)
     assigned_to = UserMinSerializer(read_only=True, allow_null=True)

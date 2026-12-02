@@ -80,7 +80,7 @@ def build(qs, window: dict, facility_rows: int | None = FACILITY_ROWS, case_rows
     facilities = Facility.objects.select_related("campus", "facility_type").in_bulk(
         set(shown) | {c["facility_id"] for c in cases}
     )
-    items = dict(ServiceItem.objects.filter(pk__in={c["service_item_id"] for c in cases}).values_list("pk", "name"))
+    items = {p.pk: p.label for p in ServiceItem.objects.select_related("item").filter(pk__in={c["service_item_id"] for c in cases})}
     trend = metrics.monthly_by(qs.filter(facility_id__in=shown), window["to"], TREND_MONTHS, "facility")
     jobs = sum(r["total"] for r in by_facility)
     busiest = by_facility[0] if by_facility else None

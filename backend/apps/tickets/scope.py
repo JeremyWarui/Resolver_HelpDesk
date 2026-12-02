@@ -22,7 +22,7 @@ def ticket_base_qs():
     return Ticket.objects.select_related(
         "trade",
         "priority",
-        "service_item",
+        "service_item__item",
         "assigned_to",
         "raised_by",
         "requester_campus",

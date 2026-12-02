@@ -159,7 +159,7 @@ function History({ facility, onClose }: { facility: FacilityRow; onClose: () => 
           {tickets.map((t) => (
             <li key={t.id} className="flex flex-col gap-1 border-b border-divider px-4.5 py-3">
               <span className="flex items-center gap-2">
-                <span className="flex-1 text-ui font-semibold">{t.service_item?.name ?? t.description}</span>
+                <span className="flex-1 text-ui font-semibold">{t.service_item}</span>
                 <Pill tone={t.status} />
               </span>
               <span className="text-xs text-text-muted">{t.ticket_no}{t.location_detail ? ` · ${t.location_detail}` : ''} · {shortDateTime(t.created_at)}</span>

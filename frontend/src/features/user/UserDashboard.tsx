@@ -162,7 +162,7 @@ function RateYourFixes({ jobs, total, loading }: { jobs: Ticket[]; total: number
         : jobs.map((t) => (
           <div key={t.id} className="flex flex-col gap-1.5 border-t border-divider px-4 py-3">
             <div className="flex items-center gap-2">
-              <span className="flex-1 truncate text-ui font-semibold">{t.service_item?.name ?? t.description}</span>
+              <span className="flex-1 truncate text-ui font-semibold">{t.service_item}</span>
               <span className="font-mono text-xs text-text-body">{t.ticket_no}</span>
             </div>
             <span className="truncate text-detail text-text-muted">{[where(t), t.assigned_to?.full_name].filter(Boolean).join(' · ')}</span>

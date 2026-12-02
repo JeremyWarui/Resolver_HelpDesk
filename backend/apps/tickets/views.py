@@ -79,6 +79,7 @@ from apps.analytics import metrics, sections
 from apps.analytics.overview import EVERY_CAMPUS_ROLES
 from apps.common.pagination import AppendOnlyFeedPagination
 from apps.common.roles import IsAdminGroup, TICKET_SUPERVISOR_ROLES, resolve_role
+from apps.org.models import problem_label
 from apps.notifications import mailing
 from apps.notifications.notify import emit_ticket_created, emit_comment_added
 from apps.accounts.identity import display_name
@@ -186,7 +187,7 @@ def _supervisor_fetch(request):
     def fetch(pk):
         return get_ticket_for_request_or_403(
             request, pk, allow_requester=False, supervisor_only=True, lock=True,
-            qs=Ticket.objects.select_related("assigned_to", "priority", "trade", "requester_campus", "job_card"),
+            qs=Ticket.objects.select_related("assigned_to", "priority", "trade", "requester_campus", "job_card", "service_item__item"),
         )
     return fetch
 
@@ -453,7 +454,8 @@ class TicketListView(generics.ListAPIView):
 
     permission_classes = [IsAuthenticated]
     filter_backends = [SearchFilter, TicketOrdering]
-    search_fields = ["ticket_no", "service_item__name", "description", "facility__name", "location_detail"]
+    # `issue` is the label the Title column shows ("Loose · Door handle"), annotated in get_queryset.
+    search_fields = ["ticket_no", "issue", "description", "facility__name", "location_detail"]
     ordering_fields = ["ticket_no", "trade__name", "status", "created_at", "updated_at"]
     ordering = ["-updated_at"]
     serializer_class = TicketReadSerializer
@@ -497,7 +499,7 @@ class TicketListView(generics.ListAPIView):
         if params.get("overdue") == "1":
             qs = qs.filter(q_overdue())
 
-        return qs
+        return qs.annotate(issue=problem_label())
 
 
 def _announce_jobs(card, tickets):
@@ -740,7 +742,7 @@ class TicketFeedbackListView(generics.ListAPIView):
         if self.request.query_params.get("commented") == "1":
             qs = qs.exclude(rating_comment="")
         return qs.select_related(
-            "service_item", "requester_campus", "trade", "assigned_to", "raised_by", "facility"
+            "service_item__item", "requester_campus", "trade", "assigned_to", "raised_by", "facility"
         ).order_by("-rated_at", "-id")
 
 

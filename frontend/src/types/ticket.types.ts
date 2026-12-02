@@ -116,11 +116,8 @@ export interface Ticket {
   /** Detail only: a phone number is for whoever opens the ticket, not for a
    *  table. Stored E.164, rendered locally. */
   contact_phone?: string;
-  service_item?: {
-    id: number;
-    name: string;
-    trade: CodeRef;
-  } | null;
+  /** The issue as a reader names it: "Loose · Door handle". */
+  service_item: string;
 }
 
 /** One line of a job card. The server derives the trade, the campus and the priority. */

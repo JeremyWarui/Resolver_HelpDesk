@@ -68,7 +68,7 @@ def _supervisor_ids(ticket) -> list[int]:
 def _service(ticket) -> str:
     """What the ticket is about, as a reader names it."""
     item = getattr(ticket, "service_item", None)
-    return item.name if item else f"ticket {ticket.ticket_no}"
+    return item.label if item else f"ticket {ticket.ticket_no}"
 
 
 def _name(user, fallback="Someone") -> str:

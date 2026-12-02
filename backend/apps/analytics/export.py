@@ -216,7 +216,7 @@ def _ticket_rows(qs, window):
     tickets = (
         measured(raised_in(qs, window))
         .select_related(
-            "requester_campus", "trade", "service_item", "facility",
+            "requester_campus", "trade", "service_item__item", "facility",
             "raised_by", "assigned_to", "priority",
         )
         .order_by("created_at")
@@ -228,7 +228,7 @@ def _ticket_rows(qs, window):
                 "ticket_no": t.ticket_no,
                 "campus": t.requester_campus.name,
                 "trade": t.trade.name,
-                "service": t.service_item.name,
+                "service": t.service_item.label,
                 "facility": t.facility.name,
                 "where": t.location_detail,
                 "raised_by": display_name(t.raised_by),
@@ -252,7 +252,7 @@ def _ticket_rows(qs, window):
 
 def _live(qs):
     return qs.filter(status__in=ACTIVE_STATUSES).select_related(
-        "requester_campus", "service_item", "facility", "assigned_to",
+        "requester_campus", "service_item__item", "facility", "assigned_to",
     )
 
 
@@ -270,7 +270,7 @@ def _waiting(qs, now):
     live = _live(qs)
     rows = [
         {
-            "ticket_no": t.ticket_no, "campus": t.requester_campus.name, "service": t.service_item.name,
+            "ticket_no": t.ticket_no, "campus": t.requester_campus.name, "service": t.service_item.label,
             "facility": t.facility.name, "status": STATUS_LABELS[t.status], "status_code": t.status,
             "waiting_on": waiting_on(t), "since": local(t.clock_started_at),
             "days": (now - t.clock_started_at).days,
@@ -285,7 +285,7 @@ def _watchlist(qs, now):
     late = _live(qs).filter(q_overdue(now))
     rows = [
         {
-            "ticket_no": t.ticket_no, "campus": t.requester_campus.name, "service": t.service_item.name,
+            "ticket_no": t.ticket_no, "campus": t.requester_campus.name, "service": t.service_item.label,
             "facility": t.facility.name, "due": local(t.resolution_due_at),
             "days_late": (now - t.resolution_due_at).days, "level": LEVEL_LABELS[t.current_level],
             "level_code": t.current_level,

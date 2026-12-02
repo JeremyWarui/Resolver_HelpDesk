@@ -6,6 +6,24 @@ per campus, so neither has a table.
 """
 
 from django.db import models
+from django.db.models import Case, CharField, F, Value, When
+from django.db.models.functions import Concat
+
+# Between a problem and its item wherever a job's issue is named: "Loose · Door handle".
+LABEL_SEP = " · "
+
+
+def problem_label(path="service_item"):
+    """A problem's label as a database expression, from the model at the end of `path`.
+
+    `ServiceItem.label` in SQL, for grouping and searching; an issue from before the catalogue has no item.
+    """
+    name, item = F(f"{path}__name"), F(f"{path}__item__name")
+    return Case(
+        When(**{f"{path}__item__isnull": True}, then=name),
+        default=Concat(name, Value(LABEL_SEP), item, output_field=CharField()),
+        output_field=CharField(),
+    )
 
 
 class Campus(models.Model):
@@ -90,6 +108,11 @@ class ServiceItem(models.Model):
     urgent = models.BooleanField(default=False)
     # An "Other ..." problem: the requester must say what is wrong.
     asks_description = models.BooleanField(default=False)
+
+    @property
+    def label(self):
+        """What a job's issue is called everywhere: "Loose · Door handle", since problem names repeat across items."""
+        return f"{self.name}{LABEL_SEP}{self.item.name}" if self.item_id else self.name
 
     class Meta:
         app_label = "org"

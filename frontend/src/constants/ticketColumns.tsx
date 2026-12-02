@@ -42,7 +42,7 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
   issue: {
     id: 'issue', header: 'Issue', track: 'minmax(0,1.2fr)',
     cell: ({ row }) => {
-      const text = row.original.service_item?.name ?? row.original.description;
+      const text = row.original.service_item;
       return <span className="block truncate font-medium" title={text}>{text}</span>;
     },
   },
