@@ -132,7 +132,11 @@ def views_as_requester(request, ticket):
 
 
 class TicketStatusView(APIView):
-    """POST /tickets/{pk}/status/ — move a ticket, if this caller is allowed to."""
+    """POST /tickets/{pk}/status/ — move a ticket, if this caller is allowed to.
+
+    The work moves (start, hold, resume, resolve) are the assigned technician's alone; a supervisor assigns,
+    sets priority and escalates instead. The requester closes or reopens their own.
+    """
 
     permission_classes = [IsAuthenticated]
 
@@ -151,9 +155,8 @@ class TicketStatusView(APIView):
         is_assigned_tech = (
             role == "technician" and ticket.assigned_to_id == request.user.pk
         )
-        is_supervisor = role in TICKET_SUPERVISOR_ROLES
         is_requester = ticket.raised_by_id == request.user.pk
-        if not (is_supervisor or is_assigned_tech):
+        if not is_assigned_tech:
             if not (
                 is_requester
                 and data["status"] in self.REQUESTER_TARGETS

@@ -314,19 +314,6 @@ def test_a_reopen_from_closed_reaches_the_hos_and_the_last_technician(
     assert len(_inbox(nrb_electrician)) == 1
 
 
-def test_a_reopen_by_the_hos_tells_the_technician_not_the_hos(
-    api, working, nrb_electrician, nrb_hos
-):
-    _move(api, nrb_electrician, working, "resolved", reason="done")
-    Notification.objects.all().delete()
-
-    _move(api, nrb_hos, working, "open")
-
-    assert _inbox(nrb_hos) == []
-    [message] = _inbox(nrb_electrician)
-    assert "reopened" in message.title
-
-
 def test_the_requesters_log_hides_the_handover_note_and_staff_see_it(
     api, nrb_hos, nrb_electrician, nrb_electrical_ticket, requester
 ):

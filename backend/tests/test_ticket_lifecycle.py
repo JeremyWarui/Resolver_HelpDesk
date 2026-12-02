@@ -247,9 +247,15 @@ def test_technician_may_not_progress_someone_elses_ticket(
     assert _post_status(api, assigned_ticket, "in_progress").status_code == 403
 
 
-def test_hos_may_progress_any_ticket_at_their_campus(api, assigned_ticket, nrb_hos):
-    api.force_authenticate(nrb_hos)
+@pytest.mark.parametrize("who", ["nrb_hos", "nrb_hod", "admin_user"])
+def test_only_the_assigned_technician_moves_a_job_through_its_work(api, assigned_ticket, nrb_electrician, who, request):
+    api.force_authenticate(request.getfixturevalue(who))
+    assert _post_status(api, assigned_ticket, "in_progress").status_code == 403
+
+    api.force_authenticate(nrb_electrician)
     assert _post_status(api, assigned_ticket, "in_progress").status_code == 200
+    api.force_authenticate(request.getfixturevalue(who))
+    assert _post_status(api, assigned_ticket, "resolved").status_code == 403
 
 
 def test_requester_may_close_their_own_resolved_ticket(
