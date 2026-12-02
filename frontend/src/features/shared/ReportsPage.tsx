@@ -159,8 +159,7 @@ export function ReportsActions() {
         </Select>
       )}
       <RangeSelector value={period} onChange={setPeriod} fiscal />
-      <ReportDownloads role={role} kind={quality ? 'management' : 'report'}
-        params={{ ...periodParams(period), campus: campus ?? undefined, trade: quality ? trade ?? undefined : undefined }} />
+      <ReportDownloads role={role} params={{ ...periodParams(period), campus: campus ?? undefined }} trade={quality ? trade ?? undefined : undefined} />
     </div>
   );
 }

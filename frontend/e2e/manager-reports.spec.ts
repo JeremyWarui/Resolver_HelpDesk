@@ -78,9 +78,10 @@ test('a campus and a trade narrow every figure, stay in the address, and name bo
   await expectRows(page, 'By section', narrowed.sections);
 
   const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  for (const [button, extension] of [['Download the Excel', 'xlsx'], ['Download the PDF for management', 'pdf']] as const) {
+  for (const [item, extension] of [['Service quality, Excel', 'xlsx'], ['Service quality, PDF for management', 'pdf']] as const) {
     const pending = page.waitForEvent('download');
-    await page.getByRole('button', { name: button }).click();
+    await page.getByRole('button', { name: 'Download', exact: true }).click();
+    await page.getByRole('menuitem', { name: item }).click();
     const name = (await pending).suggestedFilename();
     expect(name).toMatch(new RegExp(`^service-quality-${slug(campus.label)}-campus-${slug(trade.label)}-.*\\.${extension}$`));
   }
