@@ -1,7 +1,7 @@
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
-export interface DayBar {
+interface DayBar {
   /** Its label under the pair: "Nov 19", "Week 2". */
   label: string;
   raised: number;

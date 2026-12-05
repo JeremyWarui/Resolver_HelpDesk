@@ -11,7 +11,6 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from apps.accounts.identity import display_name
-from apps.tickets.lifecycle import can_take
 from apps.org.models import ServiceItem
 from apps.tickets.phone import (
     CONTACT_PHONE_HELP,
@@ -36,9 +35,7 @@ User = get_user_model()
 
 
 class _PriorityMinSerializer(serializers.Serializer):
-    id = serializers.IntegerField()
     name = serializers.CharField()
-    rank = serializers.IntegerField()
 
 
 class _PriorityTargetSerializer(_PriorityMinSerializer):
@@ -55,38 +52,11 @@ class _TradeMinSerializer(serializers.Serializer):
 
 class _CampusMinSerializer(serializers.Serializer):
     id = serializers.IntegerField()
-    code = serializers.CharField()
     name = serializers.CharField()
-
-
-class _FacilityTypeMinSerializer(serializers.Serializer):
-    id = serializers.IntegerField()
-    name = serializers.CharField()
-    code = serializers.CharField()
-
-
-class _FacilityMinSerializer(serializers.Serializer):
-    id = serializers.IntegerField()
-    name = serializers.CharField()
-
-
-class _TicketLocationSerializer(serializers.Serializer):
-    """The ticket's location columns, nested for the client (`source="*"`)."""
-
-    facility_type = _FacilityTypeMinSerializer(
-        source="facility.facility_type", read_only=True
-    )
-    facility = _FacilityMinSerializer(read_only=True)
-    detail = serializers.CharField(source="location_detail", read_only=True)
 
 
 class TicketReadSerializer(serializers.ModelSerializer):
-    """A ticket as a list row: what a table cell renders, and nothing else.
-
-    Every field here earns a column. The SLA machinery behind "late" and the
-    facility type are what a reader opens the ticket for, so they sit on the
-    detail shape.
-    """
+    """A ticket as a list row: what a table cell renders."""
 
     # The issue as a reader names it: "Loose · Door handle".
     service_item = serializers.CharField(source="service_item.label", read_only=True)
@@ -137,7 +107,6 @@ class TicketReadSerializer(serializers.ModelSerializer):
             "is_breaching",
             "rating",
             "created_at",
-            "updated_at",
             "resolved_at",
         ]
         read_only_fields = fields
@@ -155,35 +124,20 @@ class TicketDetailReadSerializer(TicketReadSerializer):
     """
 
     priority = _PriorityTargetSerializer(read_only=True)
-    feedback = serializers.SerializerMethodField()
-    location = _TicketLocationSerializer(source="*", read_only=True)
     # "met" | "missed" | "overdue" | null, from `tickets/sla.py`, so the
     # detail never judges a deadline itself.
     sla_outcome = serializers.SerializerMethodField()
 
     class Meta(TicketReadSerializer.Meta):
         fields = TicketReadSerializer.Meta.fields + [
-            "feedback",
             "sla_outcome",
             "contact_phone",
-            "location",
             "pending_reason",
-            "pending_reason_note",
         ]
         read_only_fields = fields
 
     def get_sla_outcome(self, ticket):
         return sla_outcome(ticket)
-
-    def get_feedback(self, ticket):
-        """The submitted rating, or None when the requester has not rated it."""
-        if ticket.rated_at is None:
-            return None
-        return {
-            "rating": ticket.rating,
-            "comment": ticket.rating_comment,
-            "created_at": ticket.rated_at,
-        }
 
 
 class LocationInputSerializer(serializers.Serializer):
@@ -195,7 +149,7 @@ class LocationInputSerializer(serializers.Serializer):
     detail = serializers.CharField(max_length=200, trim_whitespace=True)
 
 
-def raise_ticket(user, job, *, contact_phone, job_card=None, ticket_no=None):
+def raise_ticket(user, job, *, contact_phone, job_card, ticket_no):
     """Write one ticket and its `created` log row. The caller holds the transaction.
 
     `job` is validated input: `service_item`, `location` and `description`.
@@ -412,11 +366,7 @@ class TicketCommentSerializer(serializers.ModelSerializer):
 
 
 class TicketFeedbackSerializer(serializers.Serializer):
-    """A rating, as the requester submits it.
-
-    Not a ModelSerializer: rating and comment are two columns on the Ticket,
-    and the caller decides when they may be written.
-    """
+    """A rating, as the requester submits it."""
 
     rating = serializers.IntegerField(min_value=1, max_value=5)
     comment = serializers.CharField(required=False, allow_blank=True, default="")
@@ -430,11 +380,9 @@ class TicketFeedbackRowSerializer(serializers.ModelSerializer):
     """
 
     service_item = serializers.CharField(source="service_item.label", read_only=True)
-    campus = serializers.CharField(source="requester_campus.name", read_only=True)
-    trade = serializers.CharField(source="trade.name", read_only=True)
     assigned_to = UserMinSerializer(read_only=True, allow_null=True)
     requester = serializers.SerializerMethodField()
-    facility = serializers.CharField(source="facility.name", read_only=True, default="")
+    facility = serializers.CharField(source="facility.name", read_only=True)
     comment = serializers.CharField(source="rating_comment", read_only=True)
     created_at = serializers.DateTimeField(source="rated_at", read_only=True)
 
@@ -444,12 +392,9 @@ class TicketFeedbackRowSerializer(serializers.ModelSerializer):
             "id",
             "ticket_no",
             "service_item",
-            "campus",
-            "trade",
             "assigned_to",
             "requester",
             "facility",
-            "resolved_at",
             "rating",
             "comment",
             "created_at",
@@ -462,9 +407,8 @@ class TicketFeedbackRowSerializer(serializers.ModelSerializer):
 
 
 class TicketAttachmentSerializer(serializers.ModelSerializer):
-    """An attachment, with a signed link to it and the size of the stored file."""
+    """An attachment, with a signed link to it."""
 
-    uploaded_by = UserMinSerializer(read_only=True)
     url = serializers.SerializerMethodField()
 
     class Meta:
@@ -473,10 +417,8 @@ class TicketAttachmentSerializer(serializers.ModelSerializer):
             "id",
             "original_name",
             "mime_type",
-            "stored_size",
             "stage",
             "url",
-            "uploaded_by",
             "created_at",
         ]
         read_only_fields = fields

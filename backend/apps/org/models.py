@@ -79,6 +79,11 @@ class Item(models.Model):
     def __str__(self):
         return f"{self.trade.name} → {self.name}"
 
+    @property
+    def asks_description(self):
+        """An "Other ..." item: a problem under it asks the requester to say what is wrong."""
+        return self.name.lower().startswith("other")
+
 
 class ServiceItem(models.Model):
     """A problem ("Tap dripping"), the only routing decision a requester makes.
@@ -114,6 +119,10 @@ class ServiceItem(models.Model):
     unlisted = models.BooleanField(default=False)
     # Turned off by that import, not the admin; the file listing it again turns it back on.
     dropped = models.BooleanField(default=False)
+
+    def stays_in_its_trade(self, trade_id):
+        """True when a move to `trade_id` is refused: jobs keep the kind of work they were raised under."""
+        return trade_id != self.trade_id and self.tickets.exists()
 
     @property
     def label(self):

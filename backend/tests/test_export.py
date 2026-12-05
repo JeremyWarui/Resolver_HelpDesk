@@ -128,10 +128,7 @@ def test_a_technician_workbook_is_their_own_jobs_without_colleagues(
     wb = _workbook(api, nrb_electrician)
     assert wb.sheetnames == TECHNICIAN_SHEETS
     assert _sheet(wb, "2 Areas of work") == [{"Trade": "Electrical", "Campus": "Nairobi"}]
-    assert {t["Assigned to"] for t in _sheet(wb, "3 Jobs")} == {
-        f"{nrb_electrician.first_name} {nrb_electrician.last_name}".strip()
-        or nrb_electrician.username
-    }
+    assert {t["Assigned to"] for t in _sheet(wb, "3 Jobs")} == {display_name(nrb_electrician)}
 
 
 def _pct(value):
@@ -153,10 +150,7 @@ def test_the_workbook_says_what_the_reports_page_says(api, nrb_electrician, work
     assert summary["Resolved on time"] == _pct(totals["resolution_sla_pct"])
     assert summary["Average rating (of 5)"] == totals["rating_avg"]
     assert summary["Jobs finished"] == totals["settled"]
-    if totals["resolution_seconds_avg"] is not None:
-        assert summary["Time to resolve"] == timedelta(
-            seconds=totals["resolution_seconds_avg"]
-        )
+    assert summary["Time to resolve"] == timedelta(seconds=totals["resolution_seconds_avg"])
 
     rows = list(wb["4 By issue"].iter_rows(values_only=True))
     sheet = {r[0]: dict(zip(rows[0], r)) for r in rows[1:]}
@@ -307,7 +301,7 @@ def test_trend_days_are_kenyan_days(api, manager, nrb, electrical, requester, pr
 # ─── Other figures on /analytics/ ───────────────────────────────────────────
 
 
-def test_analytics_reports_completion_escalation_split_and_rated_share(
+def test_analytics_reports_completion_and_escalation_split(
     api, manager, worked
 ):
     nrb_job, msa_job, open_job = worked
@@ -321,7 +315,6 @@ def test_analytics_reports_completion_escalation_split_and_rated_share(
 
     assert totals["completion_pct"] == pytest.approx(100 / 3, abs=0.1)
     assert (totals["escalated_hos"], totals["escalated_hod"]) == (1, 1)
-    assert (totals["closed"], totals["rated_pct"]) == (1, 100.0)
 
 
 def test_a_technicians_headline_is_about_their_own_work(api, nrb_electrician, worked):
@@ -755,8 +748,7 @@ def test_the_watchlist_is_overdue_work_most_late_first(api, manager, requester, 
 
     assert [r["Ticket"] for r in rows] == [badly.ticket_no, slightly.ticket_no]
     assert (rows[0]["Days late"], rows[0]["Level"], rows[0]["With"]) == (2, "HOD", "Not assigned")
-    assert rows[1]["With"] == f"{nrb_electrician.first_name} {nrb_electrician.last_name}".strip() or \
-        nrb_electrician.username
+    assert rows[1]["With"] == display_name(nrb_electrician)
 
 
 def test_the_indicators_read_the_period_and_the_year_to_date(api, manager, worked):

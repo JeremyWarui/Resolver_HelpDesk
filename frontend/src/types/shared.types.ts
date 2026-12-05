@@ -1,20 +1,8 @@
 import type { ReactNode } from 'react';
 import type { Ticket } from './ticket.types';
 
-// Types shared by the component layer: permissions, filter pills and the
+// Types shared by the component layer: filter pills, system feedback and the
 // notification feed.
-
-/**
- * What a role may do to a ticket it can already see. Guards the buttons on the
- * ticket detail; the API is the authoritative layer.
- *
- * Actions only. Which *sections* a role reaches is `ROLE_NAV`.
- */
-export interface PermissionMap {
-  canAssignTicket: boolean;
-  canReopenTicket: boolean;
-}
-    // A technician's trades at their campus — who has each, and when it is due
 
 export interface FilterPill {
   key: string;
@@ -65,8 +53,6 @@ export interface AppNotification {
   title: string;
   body: string;
   ticket_id: number | null;
-  /** Who acted; null for a message nobody sent, such as an escalation. */
-  actor_name: string | null;
   /** What they wrote: a handover, progress, hold or resolution note, or a
    *  comment. Empty when they wrote nothing. */
   note: string;
@@ -82,7 +68,7 @@ export interface AppNotification {
 }
 
 /** One job a card's message is about: "/1 Leaking tap, Room 12 · “Replaced the washer.”" */
-export interface NotificationJob {
+interface NotificationJob {
   /** The number after the card's slash, "/1". */
   no: string;
   item: string;

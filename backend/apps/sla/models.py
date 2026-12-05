@@ -22,12 +22,8 @@ PRIORITY_LEVELS = [
 class Priority(models.Model):
     """A named priority level with its SLA targets and escalation thresholds.
 
-    Priorities are system-wide and are **not** a property of the service
-    catalogue. A ticket opens at the default (lowest rank) and the HOS sets the
-    real priority when they assign it.
-
-    Escalation is technician to HOS to HOD and nothing else, so the two
-    thresholds are columns here.
+    A ticket opens at its issue's default priority, or the lowest rank when the issue sets none; the HOS sets
+    the real one on assigning it.
     """
 
     # Unique because the trail records a priority change by name
@@ -66,10 +62,7 @@ class Priority(models.Model):
 
     @classmethod
     def default(cls):
-        """The priority a ticket opens at — lowest rank, i.e. Low.
-
-        Raises if no priorities are seeded: a ticket cannot exist without one.
-        """
+        """The lowest rank: what a job opens at when its issue names no default. Raises if no priorities are seeded."""
         priority = cls.objects.order_by("rank").first()
         if priority is None:
             raise RuntimeError(

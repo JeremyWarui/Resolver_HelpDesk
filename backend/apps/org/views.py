@@ -1,9 +1,7 @@
 """
 Campus and catalogue endpoints, admin-writable.
 
-Query params narrow a list, never widen it. Structure only: who staffs a
-campus is a post, and `accounts.CampusRosterView` answers that. Nothing here
-reads a user, so `org` depends on no other app.
+Query params narrow a list, never widen it. Who staffs a campus is `accounts.CampusRosterView`.
 """
 
 from django.db.models import Count, Prefetch, ProtectedError
@@ -15,7 +13,8 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import MultiPartParser
 from rest_framework.views import APIView
 
-from apps.common.roles import IsAdminGroup, IsAdminOrManagerReadOnly, IsAdminOrReadOnly, IsDeskRole
+from apps.common.params import is_an_id
+from apps.common.roles import IsAdminGroup, IsAdminOrManagerReadOnly, IsDeskRole
 from apps.org.catalogue import CatalogueError, import_csv
 from apps.org.models import Campus, Item, ServiceItem, Trade
 from apps.tickets.models import Ticket
@@ -91,20 +90,16 @@ class ServiceItemViewSet(
 ):
     """Admin writes to service items. They are read through `/catalog/` and `/trades/`."""
 
-    http_method_names = NO_PUT
+    http_method_names = ["post", "patch", "delete", "options"]
     serializer_class = ServiceItemSerializer
-    permission_classes = [IsAdminOrReadOnly]
+    permission_classes = [IsAdminGroup]
 
     def get_queryset(self):
         return with_job_counts(ServiceItem.objects.all())
 
 
 class CatalogTreeView(generics.ListAPIView):
-    """What the ticket wizard may offer: active trades and their active items.
-
-    `Ticket.service_item` is PROTECTed, so retiring is the only way to remove
-    one. The admin lists stay unfiltered, or a retired row could never return.
-    """
+    """What the request sheet may offer: active trades and their active problems."""
 
     serializer_class = CatalogTradeSerializer
     permission_classes = [IsAuthenticated]
@@ -129,7 +124,7 @@ class CatalogueImportView(APIView):
     Answers with what it did; a file that cannot be imported is a 400 naming the row.
     """
 
-    permission_classes = [IsAuthenticated, IsAdminGroup]
+    permission_classes = [IsAdminGroup]
     parser_classes = [MultiPartParser]
 
     def post(self, request):
@@ -154,7 +149,7 @@ class CatalogCountsView(APIView):
 
     def get(self, request):
         raw = request.query_params.get("facility", "")
-        if not (raw.isascii() and raw.isdigit() and len(raw) <= 9):
+        if not is_an_id(raw):
             raise ValidationError({"facility": "Name the facility by its id."})
         rows = (
             Ticket.objects.filter(facility_id=int(raw), service_item__is_active=True)

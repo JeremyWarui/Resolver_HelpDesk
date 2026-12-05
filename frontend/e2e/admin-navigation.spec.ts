@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { loginAsAdmin } from './helpers';
+import { login, USERS } from './helpers';
 
 // Every admin sidebar item must change both the URL and the rendered page,
 // My Requests included: it is a section with its own address, in the rail's
@@ -20,7 +20,7 @@ const SIDEBAR_ITEMS: Array<{ label: string; path: string; title: string }> = [
 const headerTitle = (page: Page) => page.locator('header h1');
 
 test('admin sidebar navigates to every section', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await expect(headerTitle(page)).toHaveText('Dashboard');
 
   for (const { label, path, title } of SIDEBAR_ITEMS) {
@@ -31,7 +31,7 @@ test('admin sidebar navigates to every section', async ({ page }) => {
 });
 
 test('My Requests is a section of its own, lit while open, and any sidebar item leaves it', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await expect(headerTitle(page)).toHaveText('Dashboard');
 
   const myRequests = page.getByRole('link', { name: 'My Requests' });
@@ -53,7 +53,7 @@ test('My Requests is a section of its own, lit while open, and any sidebar item 
 test('a menu page’s code is fetched ahead, and the top bar runs while the page loads', async ({ page }) => {
   const code: string[] = [];
   page.on('request', (r) => { if (r.resourceType() === 'script') code.push(r.url()); });
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await expect.poll(() => code.some((url) => url.includes('SLARulesPage')), { timeout: 15_000 }).toBe(true);
   const fetched = code.length;
 

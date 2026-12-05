@@ -6,6 +6,7 @@ import { placesIn, type TradeDraft } from '@/components/shared/request/draft';
 import { FACILITY_TILES } from '@/constants/catalogue';
 import type { CatalogTrade } from '@/lib/api/catalogue';
 import type { Facility } from '@/types';
+import { plural } from '@/utils/format';
 
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 const count = (n: number) => WORDS[n] ?? String(n);
@@ -56,7 +57,7 @@ export function ReviewJobs({ trades, catalog, facilities, campus, onEdit }: {
             <TradeBadge code={trade.code} />
             <h3 className="text-sm font-bold">{trade.name}</h3>
             <span className="truncate text-detail text-text-muted">
-              {rows.length} job{rows.length === 1 ? '' : 's'} · goes to the {trade.name} section{campus && `, ${campus}`}
+              {plural(rows.length, 'job')} · goes to the {trade.name} section{campus && `, ${campus}`}
             </span>
             <span className="flex-1" />
             <Button variant="ghost" className="h-7 text-link" onClick={onEdit} aria-label={`Edit ${trade.name}`}>Edit</Button>

@@ -13,13 +13,12 @@ export interface StatCardProps {
   /** Paints the value amber: a count that wants attention, short of bad news. */
   warn?: boolean;
   loading?: boolean;
-  className?: string;
 }
 
 /** One figure: an icon on its tint, a label, the value and a line of detail. */
-export function StatCard({ icon: Icon, tone, label, value, detail, alert = false, warn = false, loading = false, className }: StatCardProps) {
+export function StatCard({ icon: Icon, tone, label, value, detail, alert = false, warn = false, loading = false }: StatCardProps) {
   return (
-    <div role="group" aria-label={label} className={cn('flex min-w-0 flex-col gap-2.5 rounded-lg border border-card-border bg-card px-4.5 py-4 shadow-card', className)}>
+    <div role="group" aria-label={label} className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-card-border bg-card px-4.5 py-4 shadow-card">
       <div className="flex items-center gap-2.5">
         <span className={cn('inline-flex size-8 shrink-0 items-center justify-center rounded-lg', TONE[tone].tile)}>
           <Icon className="size-4" aria-hidden />

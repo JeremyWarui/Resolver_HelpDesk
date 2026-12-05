@@ -1,6 +1,6 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
-/** A compact period select for a panel's header. */
+/** A compact select for a panel's or a page's header: a period, or the campus or trade a report covers. */
 export default function PeriodPicker({ label, value, onChange, options }: {
   /** Names the control for a screen reader, since it sits beside a title. */
   label: string;

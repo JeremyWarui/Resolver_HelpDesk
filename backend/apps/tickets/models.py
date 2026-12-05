@@ -27,7 +27,7 @@ class JobCard(models.Model):
     card has no state of its own: its progress is read off its jobs.
     """
 
-    # Null only between the insert and the update that follows it, as on Ticket.
+    # Null only between the insert and the update that follows it.
     card_no = models.CharField(max_length=24, unique=True, null=True, blank=True)
     raised_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -63,16 +63,12 @@ class Ticket(models.Model):
     """A service request: one job, at one place, for one trade.
 
     No history and no derived figures on this row. Every change of state goes
-    through `tickets.lifecycle`, never a direct write from a view. A ticket
-    raised on a job card is numbered `<card_no>/<n>`; one raised alone keeps
-    the `TKT-` number.
+    through `tickets.lifecycle`, never a direct write from a view. A ticket is
+    numbered `<card_no>/<n>` on its job card before it is saved.
     """
 
-    # Null only between the insert and the update that follows it: the number
-    # is built from the pk, and an empty string would collide on the unique
-    # index the moment two tickets were raised at once.
     ticket_no = models.CharField(max_length=24, unique=True, null=True, blank=True)
-    # The sheet this job was raised on, if any. Tickets raised alone have none.
+    # The sheet this job was raised on; a `TKT-` ticket raised alone has none.
     job_card = models.ForeignKey(
         JobCard,
         null=True,
@@ -95,8 +91,7 @@ class Ticket(models.Model):
         on_delete=models.PROTECT,
         related_name="tickets",
     )
-    # Denormalised from service_item.trade: technician scope matches on the
-    # (campus, trade) pair, so a null here empties their queryset.
+    # Copied from service_item.trade: technician scope matches on the (campus, trade) pair.
     trade = models.ForeignKey(
         "org.Trade",
         on_delete=models.PROTECT,
@@ -155,8 +150,7 @@ class Ticket(models.Model):
         help_text="Optional free text alongside the code.",
     )
 
-    # The requester's verdict on the finished job, submitted once the ticket is
-    # settled. `rated_at` is the flag: a rating is never removed or revised.
+    # The requester's verdict on the finished job. `rated_at` marks it rated; a reopen clears all three.
     rating = models.PositiveSmallIntegerField(
         null=True,
         blank=True,
@@ -203,22 +197,12 @@ class Ticket(models.Model):
                 fields=["requester_campus", "trade"],
                 name="ticket_campus_trade_idx",
             ),
-            # q_overdue, and the SLA sweep behind it.
+            # q_overdue.
             models.Index(
                 fields=["status", "resolution_due_at"],
                 name="ticket_resolution_due_idx",
             ),
         ]
-
-    def save(self, *args, **kwargs):
-        """Allocate the ticket number on the first save."""
-        if self.ticket_no:
-            return super().save(*args, **kwargs)
-        # Two writes: the number contains the pk, which only the insert knows.
-        with transaction.atomic():
-            super().save(*args, **kwargs)
-            self.ticket_no = f"TKT-{self.requester_campus.code.upper()}-{self.pk:05d}"
-            super().save(update_fields=["ticket_no"])
 
     def __str__(self):
         return f"{self.ticket_no} ({self.status})"
@@ -227,9 +211,7 @@ class Ticket(models.Model):
 class TicketLog(models.Model):
     """The ticket's history. Append-only, and never edited or deleted.
 
-    Everything the Ticket row does not keep lives here: who acted, what
-    changed, and why. Snapshots the acting user, and for an escalation the
-    person the ticket climbed to.
+    Who acted, what changed and why; for an escalation, who it climbed to (`level_user`).
     """
 
     EVENT_TYPES = [
@@ -354,12 +336,7 @@ class BulkAssignment(models.Model):
 
 
 class TicketComment(models.Model):
-    """A comment on a ticket: the staff working log, not a conversation.
-
-    There is no visibility flag: every row is staff-facing. The requester never
-    posts, and reads the thread only while the ticket is pending or resolved.
-    Who may read and post is decided in `tickets.views.TicketCommentListCreateView`.
-    """
+    """The staff working log on a ticket. Who may read and post is decided in `TicketCommentListCreateView`."""
 
     ticket = models.ForeignKey(
         Ticket,

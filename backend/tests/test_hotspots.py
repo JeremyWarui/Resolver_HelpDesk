@@ -1,4 +1,4 @@
-"""Facilities and recurring issues for management (M2): repeats, the busiest facilities, cases, and the grid."""
+"""Facilities and recurring issues for management: repeats, the busiest facilities, cases, and the grid."""
 
 from datetime import timedelta
 

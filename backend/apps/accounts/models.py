@@ -69,8 +69,7 @@ class CustomUser(AbstractUser):
 
     @property
     def role(self):
-        # Admin and shell convenience, and the fallback `common.roles.resolve_role`
-        # uses for requests with no token. Gate access through resolve_role.
+        # The role the database holds. Requests read it through `common.roles.resolve_role`, which trusts the token first.
         assignment = self.assignment
         return assignment.role if assignment else None
 
@@ -84,10 +83,8 @@ class CustomUser(AbstractUser):
 class RoleAssignment(models.Model):
     """A user's one role, and the campus it is scoped to.
 
-    One row per user, held for as long as they hold the post. Which roles carry
-    a campus is declared in `ROLES` above; an admin and a manager carry none
-    because they see every campus. A technician's trades are not here: they are
-    TechnicianTrade rows, because one FK cannot hold two pairs.
+    One row per user, held for as long as they hold the post. Which roles carry a campus is `CAMPUS_ROLES`.
+    A technician's trades are not here: they are TechnicianTrade rows, because one FK cannot hold two pairs.
 
     Only `accounts.posts.assign_role` writes these rows, and the trade links
     with them.

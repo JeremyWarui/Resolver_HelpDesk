@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
@@ -7,7 +7,7 @@ import { SideField, SideForm } from '@/components/shared/forms/SideForm';
 import { SwitchRow } from '@/components/shared/forms/SwitchRow';
 import { Initials } from '@/components/shared/data/Initials';
 import { CampusSelect } from '@/components/shared/forms/CampusSelect';
-import { createRoleAssignment, createUser, deactivateUser, getRoleAssignments, reactivateUser, updateUser } from '@/lib/api/users';
+import { createRoleAssignment, createUser, deactivateUser, reactivateUser, updateUser } from '@/lib/api/users';
 import { useTrades } from '@/hooks/useCatalogue';
 import { useCampuses } from '@/hooks/useOrganizations';
 import { useRefreshPeople } from '@/hooks/useRefreshPeople';
@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { handleDRFError } from '@/utils/handleDRFError';
 import { deriveIdentity } from '@/utils/identity';
 import { shortDateTime } from '@/utils/date';
+import { personColour } from '@/constants/colors';
 import { ROLE_ORDER, ROLE_SHORT, ROLES_REQUIRING_CAMPUS } from '@/constants/roles';
 import type { User, UserRole } from '@/types';
 
@@ -27,14 +28,12 @@ import type { User, UserRole } from '@/types';
  * where the person is based, and the campus a technician's, HOS's or HOD's
  * role covers. Deactivating stops sign-in; the account and its history stay.
  */
-export function UserForm({ user, lockRole, preset, colour, onClose }: {
+export function UserForm({ user, technician = false, preset, onClose }: {
   user: User | null;
-  /** Fix the role, for a page that only ever manages one: the Technicians page. */
-  lockRole?: UserRole;
+  /** Fixes the role at technician, for the Technicians page. */
+  technician?: boolean;
   /** A new account's campus and trade, from the gap it is meant to close. */
   preset?: { campusId: number; tradeId: number };
-  /** The colour of their initials, as their row has it. */
-  colour?: string;
   onClose: () => void;
 }) {
   const { trades } = useTrades();
@@ -42,21 +41,11 @@ export function UserForm({ user, lockRole, preset, colour, onClose }: {
   const refresh = useRefreshPeople();
   const [email, setEmail] = useState(user?.email ?? '');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<UserRole>(lockRole ?? user?.role ?? 'user');
+  const [role, setRole] = useState<UserRole>(technician ? 'technician' : user?.role ?? 'user');
   const [campus, setCampus] = useState(String(user?.home_campus_id ?? preset?.campusId ?? ''));
-  const [tradeIds, setTradeIds] = useState<number[]>(preset && !user ? [preset.tradeId] : []);
+  const [tradeIds, setTradeIds] = useState<number[]>(user ? user.trade_ids : preset ? [preset.tradeId] : []);
   const [active, setActive] = useState(user?.is_active !== false);
   const [saving, setSaving] = useState(false);
-
-  // The role assignment is the only source for a technician's trades.
-  useEffect(() => {
-    if (!user || user.role !== 'technician') return;
-    let live = true;
-    getRoleAssignments(user.id).then(([assignment]) => {
-      if (live && assignment) setTradeIds((had) => (had.length ? had : assignment.trade_ids ?? []));
-    }).catch(() => { /* the form still opens; the admin re-picks */ });
-    return () => { live = false; };
-  }, [user]);
 
   const name = user?.full_name ?? deriveIdentity(email)?.name ?? '';
   const first = name.split(' ')[0];
@@ -75,21 +64,21 @@ export function UserForm({ user, lockRole, preset, colour, onClose }: {
         ? (await updateUser(user.id, { email: email.trim(), campus_id: Number(campus) }), user.id)
         : (await createUser({ email: email.trim(), password, campus_id: Number(campus) })).id;
       // Always posted, never diffed: the role write also syncs a technician's trade rows.
-      const assignment = await createRoleAssignment(id, {
+      const displaced = await createRoleAssignment(id, {
         role,
         campus_id: ROLES_REQUIRING_CAMPUS.includes(role) ? Number(campus) : null,
         trade_ids: role === 'technician' ? tradeIds : undefined,
       });
       // A post holds one person, so filling it demotes whoever had it, which nothing else on screen shows.
-      if (assignment.displaced) {
-        toast.warning(`${assignment.displaced.full_name} was removed from this post`, { description: assignment.displaced.detail, duration: 10000 });
+      if (displaced) {
+        toast.warning(`${displaced.full_name} was removed from this post`, { description: displaced.detail, duration: 10000 });
       }
       if (user && active !== (user.is_active !== false)) await (active ? reactivateUser(id) : deactivateUser(id));
       toast.success(user ? 'Saved' : `${deriveIdentity(email)?.name ?? 'The account'} can now sign in`);
       refresh();
       onClose();
     } catch (error) {
-      handleDRFError(error, { fallbackMessage: 'The account could not be saved' });
+      handleDRFError(error, 'The account could not be saved');
       refresh();
     } finally {
       setSaving(false);
@@ -100,7 +89,7 @@ export function UserForm({ user, lockRole, preset, colour, onClose }: {
     <SideForm
       title={user ? user.full_name : 'New user'}
       subtitle={user ? (user.last_login ? `Last signed in ${shortDateTime(user.last_login)}` : 'Not signed in yet') : 'Their name comes from the email'}
-      lead={name ? <Initials name={name} className={cn('size-10 text-sm font-bold text-white', colour ?? 'bg-tone-teal')} /> : undefined}
+      lead={name ? <Initials name={name} className={cn('size-10 text-sm font-bold text-white', user ? personColour(user.id) : 'bg-tone-teal')} /> : undefined}
       saving={saving}
       submitLabel={user ? 'Save changes' : 'Create'}
       onSubmit={save}
@@ -114,7 +103,7 @@ export function UserForm({ user, lockRole, preset, colour, onClose }: {
           {!user && <SideField label="Password" htmlFor="user-password"><PasswordInput id="user-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 10 characters" /></SideField>}
           <div className="grid grid-cols-2 gap-3">
             <SideField label="Role" htmlFor="user-role">
-              <Select value={role} onValueChange={(v) => { setRole(v as UserRole); setTradeIds([]); }} disabled={!!lockRole}>
+              <Select value={role} onValueChange={(v) => { setRole(v as UserRole); setTradeIds([]); }} disabled={technician}>
                 <SelectTrigger id="user-role" className="h-9 w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>{ROLE_ORDER.map((r) => <SelectItem key={r} value={r}>{ROLE_SHORT[r]}</SelectItem>)}</SelectContent>
               </Select>

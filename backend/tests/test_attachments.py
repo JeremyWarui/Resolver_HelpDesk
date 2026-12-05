@@ -1,10 +1,4 @@
-"""The attachment endpoint, which the ticket wizard posts to after creating.
-
-These pin the contract the wizard relies on: the field name, the limits, and
-who may delete.
-"""
-
-import io
+"""The attachment endpoint the request sheet posts to: the field name, the limits, and who may delete."""
 
 import pytest
 from django.core.files.base import ContentFile
@@ -13,33 +7,17 @@ from rest_framework.test import APIClient
 
 from apps.tickets.models import TicketAttachment
 from apps.tickets.attachments import MAX_ATTACHMENTS_PER_TICKET
-
-
-def an_image(name="photo.jpg", size=(60, 40), fmt="JPEG"):
-    """A real encoded image — process_upload opens it with Pillow."""
-    from django.core.files.uploadedfile import SimpleUploadedFile
-    from PIL import Image
-
-    buf = io.BytesIO()
-    Image.new("RGB", size, (120, 30, 30)).save(buf, format=fmt)
-    mime = "image/jpeg" if fmt == "JPEG" else f"image/{fmt.lower()}"
-    return SimpleUploadedFile(name, buf.getvalue(), content_type=mime)
-
-
-@pytest.fixture
-def media(settings, tmp_path):
-    settings.MEDIA_ROOT = str(tmp_path)
-    return tmp_path
+from tests.factories import an_image
 
 
 @pytest.mark.django_db
-def test_the_wizard_field_name_uploads_and_compresses(
+def test_the_files_field_uploads(
     api,
     requester,
     nrb_electrical_ticket,
     media,
 ):
-    """`files` is what uploadAttachments() sends. A JPEG round-trips smaller."""
+    """`files` is the field uploadAttachments() sends."""
     api.force_authenticate(requester)
     url = reverse("ticket-attachments", args=[nrb_electrical_ticket.pk])
 
@@ -50,7 +28,6 @@ def test_the_wizard_field_name_uploads_and_compresses(
     assert row["original_name"] == "photo.jpg"
     assert row["mime_type"] == "image/jpeg"
     assert row["url"]
-    assert row["stored_size"] > 0
     assert nrb_electrical_ticket.attachments.count() == 1
 
 

@@ -20,7 +20,7 @@ from django.utils import timezone
 from apps.accounts.scope import post_holder
 from apps.notifications import mailing
 from apps.notifications.notify import emit_ticket_escalated
-from apps.tickets.constants import ACTIVE_STATUSES, LEVEL_ORDER, LEVELS, TERMINAL_STATUSES
+from apps.tickets.constants import ACTIVE_STATUSES, LEVEL_ORDER, LEVELS
 from apps.tickets.lifecycle import TransitionError
 from apps.tickets.models import EscalationRun, Ticket, TicketLog
 
@@ -29,17 +29,6 @@ logger = logging.getLogger(__name__)
 # A schedule that has missed this many of its runs has stopped, and a run that
 # has gone this many intervals without finishing has died.
 MISSED_RUNS_BEFORE_STALE = 4
-
-
-def resolve_active_holder(campus, level):
-    """The user a ticket escalates to at `level`, or None if the post is vacant.
-
-    Reads `RoleAssignment`, the only record of who holds a post. Both posts are
-    campus-scoped: an HOS and an HOD differ in rank, not in reach.
-    """
-    if level in ("hos", "hod"):
-        return post_holder(level, campus=campus)
-    return None
 
 
 def thresholds(priority):
@@ -62,9 +51,6 @@ def next_step(ticket, now):
     A vacant post is skipped, so the ticket keeps climbing until it reaches
     someone who can act on it.
     """
-    if ticket.status in TERMINAL_STATUSES:
-        return None
-
     current_order = LEVEL_ORDER[ticket.current_level]
     remaining = [
         (level, minutes)
@@ -81,7 +67,7 @@ def next_step(ticket, now):
 def _first_holder(ticket, levels):
     """The first of `levels` with someone in post, as (level, holder), or None."""
     for level in levels:
-        holder = resolve_active_holder(ticket.requester_campus, level)
+        holder = post_holder(level, campus=ticket.requester_campus)
         if holder is not None:
             return level, holder
     return None

@@ -56,10 +56,9 @@ def test_a_ticket_stores_its_facility_and_the_spot_in_it(raise_at, wamalwa):
 def test_the_detail_shape_returns_the_location(api, raise_at, requester, wamalwa):
     ticket_id = factories.job_id(raise_at({"facility": wamalwa.pk, "detail": "Room B-214"}))
 
-    location = api.get(reverse("ticket-detail", args=[ticket_id])).json()["location"]
-    assert location["facility"]["name"] == "Wamalwa"
-    assert location["facility_type"]["code"] == "hostel"
-    assert location["detail"] == "Room B-214"
+    detail = api.get(reverse("ticket-detail", args=[ticket_id])).json()
+    assert detail["facility"] == "Wamalwa"
+    assert detail["location_detail"] == "Room B-214"
 
 
 @pytest.mark.parametrize("detail", [None, "", "   "])
@@ -118,6 +117,15 @@ def test_the_admin_and_manager_read_every_campus_facilities(
     assert _facility_names(api, request.getfixturevalue(role)) == {"NRB Hall", "MSA Hall"}
 
 
+def test_a_non_numeric_campus_filter_matches_no_facility(api, admin_user, two_campuses):
+    api.force_authenticate(admin_user)
+
+    response = api.get(reverse("facility-list"), {"campus": "abc"})
+
+    assert response.status_code == 200
+    assert response.json()["results"] == []
+
+
 def test_a_facility_row_carries_its_type(
     api,
     requester,
@@ -125,8 +133,7 @@ def test_a_facility_row_carries_its_type(
     facility_types,
     admin_block,
 ):
-    """One `?campus=` call has to give the wizard the type tiles and the
-    dropdown at once."""
+    """One `?campus=` call gives the request sheet the type tiles and the list."""
     api.force_authenticate(requester)
     rows = api.get(reverse("facility-list"), {"campus": nrb.pk}).json()["results"]
 
@@ -143,10 +150,6 @@ def test_the_facility_registry_is_readable_by_everyone_and_writable_by_admins(
     nrb,
     facility_types,
 ):
-    """Read-open, write-admin, from the shared `IsAdminOrReadOnly`. Both halves
-    are asserted here.
-    """
-
     url = reverse("facility-list")
     payload = {
         "campus": nrb.pk,

@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { cn } from '@/lib/utils';
+import { openable } from '@/components/shared/data/openable';
 
 export interface FigureColumn<T> {
   header: string;
@@ -43,15 +44,17 @@ export function FigureTable<T>({ label, columns, rows, rowKey, empty, tall = fal
 }) {
   const grid = { gridTemplateColumns: columns.map((c) => c.track).join(' ') };
   const cell = (c: FigureColumn<T>) => cn('min-w-0', c.right && 'text-right tabular-nums');
-  const line = (row: T) => (
-    <div key={rowKey(row)} role="row" style={grid} aria-current={rowKey(row) === current || undefined}
-      tabIndex={onOpen ? 0 : undefined} onClick={onOpen && (() => onOpen(row))} onKeyDown={onOpen && ((e) => { if (e.key === 'Enter') onOpen(row); })}
-      className={cn('box-content grid items-center gap-3 border-t border-divider px-4 text-ui', tall ? 'min-h-13' : 'min-h-11.5',
-        onOpen && 'cursor-pointer hover:bg-row-group focus-visible:bg-row-group focus-visible:outline-none',
-        rowKey(row) === current && 'bg-row-selected shadow-current hover:bg-row-selected')}>
-      {columns.map((c) => <span key={c.header} role="cell" className={cell(c)}>{c.cell(row)}</span>)}
-    </div>
-  );
+  const line = (row: T) => {
+    const open = openable(onOpen && (() => onOpen(row)));
+    return (
+      <div key={rowKey(row)} role="row" style={grid} aria-current={rowKey(row) === current || undefined} {...open}
+        className={cn('box-content grid items-center gap-3 border-t border-divider px-4 text-ui', tall ? 'min-h-13' : 'min-h-11.5',
+          open.className,
+          rowKey(row) === current && 'bg-row-selected shadow-current hover:bg-row-selected')}>
+        {columns.map((c) => <span key={c.header} role="cell" className={cell(c)}>{c.cell(row)}</span>)}
+      </div>
+    );
+  };
   const grouped = groups && rows
     ? rows.reduce<{ name: string; rows: T[] }[]>((acc, row) => {
       const name = groups.of(row);

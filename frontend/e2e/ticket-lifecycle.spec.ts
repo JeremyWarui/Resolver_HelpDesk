@@ -1,19 +1,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { apiGet, login, myJobs, uniqueSuffix, USERS, PLUMBING, NRB_OFFICE_BLOCK, jobRows, openSearched, startRequest, fillFacility, sendRequest } from './helpers';
+import { apiGet, login, myJobs, uniqueSuffix, USERS, PLUMBING, NRB_OFFICE_BLOCK, jobRows, openSearched, resolveFromSheet, startRequest, fillFacility, sendRequest } from './helpers';
 
-// The path the whole product exists to serve: a requester raises a ticket
-// through the wizard, the technician it routes to claims it and works it, and
-// it comes back resolved.
-//
-// Worth driving in a browser rather than trusting types, because every step
-// here is a place where the frontend and backend agree only by convention:
-// the wizard posts a `location` shape the create serializer validates,
-// claim depends on `open` implying unassigned, and the Update tab's moves come
-// from `VALID_NEXT_STATUS`, a hand-maintained mirror of `ALLOWED` in lifecycle.py.
-//
-// Serial: each step needs the ticket the previous one left behind. Tickets are
-// append-only (TicketLog is immutable), so this leaves its ticket in place —
-// the `E2E` marker in the description is how you find them.
+// A requester raises a job on the request sheet; the technician it routes to claims and works it; the requester rates it.
 
 test.describe.configure({ mode: 'serial' });
 
@@ -71,10 +59,6 @@ test('a requester raises a plumbing ticket with an office-block location', async
   const card = await sendRequest(page);
   expect((await uploaded).status(), 'the photo must actually be uploaded').toBe(201);
 
-  // Create answers the card and each job's `{id, ticket_no}` and nothing
-  // else, so the caller refetches through the scoped read path rather than
-  // trusting a write response. That the ticket opens unassigned is asserted in
-  // the next test, where the Claim button only renders for `open` + no assignee.
   ticketNo = card.jobs[0].ticket_no;
   expect(ticketNo, 'the backend must allocate a ticket number').toBeTruthy();
 });
@@ -134,10 +118,7 @@ test('the assignee resolves it, and the requester sees it resolved', async ({ pa
   // resolved is offered at all.
   await expect(sheet.getByRole('radio')).toHaveText(['Hold', 'Resolve', 'Escalate']);
   // Resolve is the common move, so the tab opens on it.
-  await expect(sheet.getByRole('radio', { name: 'Resolve' })).toHaveAttribute('aria-checked', 'true');
-  await sheet.getByLabel('What was done').fill('Replaced the washer and tested the tap.');
-  await sheet.getByRole('button', { name: /^Resolve( only)?$/ }).click();
-  await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Resolved');
+  await resolveFromSheet(page, 'Replaced the washer and tested the tap.');
 
   // And the requester sees the result, the half that matters to them, on the
   // list row.
@@ -173,8 +154,8 @@ test('the assignee resolves it, and the requester sees it resolved', async ({ pa
   await expect(row).toBeHidden();
   const id = (await apiGet<{ results: { id: number; ticket_no: string }[] }>(page, `/tickets/?search=${encodeURIComponent(ticketNo)}`))
     .results.find((t) => t.ticket_no === ticketNo)!.id;
-  const job = await apiGet<{ status: string; feedback: { rating: number; comment: string } }>(page, `/tickets/${id}/`);
+  const job = await apiGet<{ status: string; rating: number | null }>(page, `/tickets/${id}/`);
   expect(job.status).toBe('closed');
-  expect(job.feedback).toMatchObject({ rating: 4, comment: said });
+  expect(job.rating).toBe(4);
 });
 

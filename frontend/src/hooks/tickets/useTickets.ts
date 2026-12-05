@@ -22,13 +22,12 @@ interface UseTicketsResult {
   tickets: Ticket[];
   totalTickets: number;
   loading: boolean;
-  refetch: () => void;
 }
 
 /** The ticket feed for the caller's scope. `params` narrow it; they never widen
  *  it, because the queryset is already role-scoped server-side. */
 export const useTickets = (params?: TicketsParams, skip = false): UseTicketsResult => {
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ['tickets', params],
     queryFn: () => getTickets(params),
     enabled: !skip,
@@ -40,34 +39,33 @@ export const useTickets = (params?: TicketsParams, skip = false): UseTicketsResu
     tickets: data?.results ?? NO_TICKETS,
     totalTickets: data?.count ?? 0,
     loading: isLoading,
-    refetch,
   };
 };
 
 /** The window's newest ratings, one page of them; `stars` narrows to those stars, `commented` to those with a comment. Scope comes from the server. */
 export const useLatestRatings = (window: FeedbackWindow, stars: number[] | null, commented = false) => {
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ['tickets', 'feedback', window.date_from, window.date_to, stars?.join(',') ?? '', commented],
     queryFn: () => getFeedback(window, stars, commented),
     staleTime: 60 * 1000,
   });
-  return { ratings: (data?.results ?? []) as TicketFeedbackRow[], loading: isLoading, error: error as Error | null };
+  return { ratings: (data?.results ?? []) as TicketFeedbackRow[], loading: isLoading };
 };
 
 /** The window's figures, over every rating in it. */
 export const useFeedbackSummary = (window: FeedbackWindow) => {
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ['tickets', 'feedback', 'summary', window.date_from, window.date_to],
     queryFn: () => getFeedbackSummary(window),
     staleTime: 60 * 1000,
   });
-  return { summary: data ?? null, loading: isLoading, error: error as Error | null };
+  return { summary: data ?? null, loading: isLoading };
 };
 
 /** The option lists for the tickets-table filters, scoped server-side — so a
  *  dropdown can never offer an id whose tickets the caller would be refused. */
 export function useTicketFilterOptions(enabled = true) {
-  const { data, isLoading, error } = useQuery({
+  const { data } = useQuery({
     queryKey: ['ticket-filter-options'],
     queryFn: getTicketFilterOptions,
     enabled,
@@ -77,7 +75,5 @@ export function useTicketFilterOptions(enabled = true) {
   return {
     trades: (data?.trades ?? []) as TicketFilterOption[],
     pendingReasons: (data?.pending_reasons ?? []) as PendingReasonOption[],
-    loading: isLoading,
-    error: error as Error | null,
   };
 }

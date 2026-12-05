@@ -36,13 +36,12 @@ import { usePermissions, useRole } from '@/lib/auth/permissions';
 import { addComment, isPhoto, reopenTicket, uploadAttachments, type TicketAttachmentRow } from '@/lib/api/tickets';
 import { useAuthStore } from '@/stores/authStore';
 import { ROLE_BASE } from '@/constants/roles';
-import { HELD_STATUSES, PANEL, REQUESTER_COMMENT_STATUSES, type PanelTab, type PanelViewer, type UpdateAction } from '@/constants/tickets';
+import { cardHref } from '@/constants/roleNav';
+import { HELD_STATUSES, PANEL, isDone, REQUESTER_COMMENT_STATUSES, type PanelTab, type PanelViewer, type UpdateAction } from '@/constants/tickets';
 import { formatPhoneLocal } from '@/utils/phone';
 import type { Ticket } from '@/types';
 
 const TAB_LABEL: Record<PanelTab, string> = { update: 'Update', activity: 'Activity', comments: 'Comments', photos: 'Photos' };
-
-const SETTLED: Ticket['status'][] = ['resolved', 'closed'];
 
 export function JobPanel({ ticketId, initial, onOpen, onClose }: {
   ticketId: number;
@@ -125,7 +124,7 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
   const tab = tabs.includes(chosenTab) ? chosenTab : tabs[0];
   const counts: Partial<Record<PanelTab, number>> = { comments: comments.length, photos: attachments.length };
 
-  const where = [ticket.location?.facility?.name ?? ticket.facility, ticket.location?.detail ?? ticket.location_detail].filter(Boolean).join(' · ');
+  const where = [ticket.facility, ticket.location_detail].filter(Boolean).join(' · ');
 
   return (
     <>
@@ -139,7 +138,7 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
           {PANEL[viewer].acts && (
             <>
               <HeaderActions ticket={ticket} viewer={viewer} canAssign={canAssignTicket && (ticket.status === 'open' || live)}
-                canReopen={canReopenTicket && asRequester && SETTLED.includes(ticket.status)} />
+                canReopen={canReopenTicket && asRequester && isDone(ticket)} />
               <span aria-hidden className="mx-0.5 h-4.5 w-px bg-chip-border" />
             </>
           )}
@@ -160,7 +159,7 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
         </div>
       </header>
 
-      {viewer === 'requester' && ticket.status === 'resolved' && !ticket.feedback && (
+      {viewer === 'requester' && ticket.status === 'resolved' && ticket.rating == null && (
         <section aria-label="Rate this fix" className="mx-4.5 mb-3 flex items-center gap-3 rounded-lg border border-divider bg-row-group px-3.5 py-3">
           <div className="flex flex-1 flex-col gap-0.5">
             <span className="text-ui font-semibold">Rate this fix</span>
@@ -276,7 +275,7 @@ function HeaderActions({ ticket, viewer, canAssign, canReopen }: {
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={copyLink}><Link2 />Copy link</DropdownMenuItem>
           {viewer === 'requester' && ticket.job_card_no && (
-            <DropdownMenuItem onSelect={() => navigate(`${ROLE_BASE[role ?? 'user']}/cards/${ticket.job_card_no}`)}><ClipboardList />Open the job card</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => navigate(cardHref(role ?? 'user', ticket.job_card_no!))}><ClipboardList />Open the job card</DropdownMenuItem>
           )}
           {canReopen && <DropdownMenuItem onSelect={() => setReopening(true)}><RotateCcw />Reopen</DropdownMenuItem>}
         </DropdownMenuContent>

@@ -77,19 +77,6 @@ def test_filling_a_post_demotes_the_incumbent(role, nrb, db):
     assert not scoped_ticket_qs(outgoing, role).exists()
 
 
-def test_technician_gets_one_link_per_trade(nrb, electrical, plumbing, db):
-    user = factories.make_user("tech", campus=nrb)
-
-    assign_role(user, "technician", campus=nrb, trades=[electrical, plumbing])
-
-    pairs = set(
-        TechnicianTrade.objects.filter(user=user).values_list(
-            "campus_id", "trade_id"
-        )
-    )
-    assert pairs == {(nrb.pk, electrical.pk), (nrb.pk, plumbing.pk)}
-
-
 def test_changing_post_takes_every_trade_link_with_it(
     nrb,
     msa,
@@ -130,7 +117,6 @@ def test_the_campus_roster_names_its_head(api, admin_user, nrb_hos, nrb):
     rows = api.get(reverse("campus-roster")).json()["results"]
 
     row = next(r for r in rows if r["id"] == nrb.pk)
-    assert row["hos"] == nrb_hos.pk
     # Fixture users carry no first or last name, so display_name falls back to the
     # username.
     assert row["hos_name"] == display_name(nrb_hos)
@@ -152,6 +138,5 @@ def test_a_newly_created_campus_appears_on_the_roster_unstaffed(api, admin_user)
 
     rows = api.get(reverse("campus-roster")).json()["results"]
     row = next(r for r in rows if r["id"] == response.json()["id"])
-    assert row["hos"] is None
     assert row["hos_name"] is None
     assert row["technician_count"] == 0

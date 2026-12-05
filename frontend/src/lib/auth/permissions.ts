@@ -5,7 +5,12 @@
 // Actions only — which sections a role reaches is `ROLE_NAV`.
 
 import { useAuthStore } from '@/stores/authStore';
-import type { PermissionMap, UserRole } from '@/types';
+import type { UserRole } from '@/types';
+
+interface PermissionMap {
+  canAssignTicket: boolean;
+  canReopenTicket: boolean;
+}
 
 /** Signed out, or a role the map does not know: refuse everything. */
 const NONE: PermissionMap = {
@@ -43,11 +48,7 @@ const ROLE_PERMISSIONS: Record<UserRole, PermissionMap> = {
   },
 };
 
-/**
- * What the signed-in role may do.
- *
- * Reads the auth store directly.
- */
+/** What the signed-in role may do. */
 export function usePermissions(): PermissionMap {
   const role = useAuthStore((s) => s.user?.role);
   return (role && ROLE_PERMISSIONS[role]) ?? NONE;

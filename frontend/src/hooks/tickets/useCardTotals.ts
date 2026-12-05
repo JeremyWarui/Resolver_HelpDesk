@@ -1,5 +1,7 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { getTickets } from '@/lib/api/tickets';
+import { isDone } from '@/constants/tickets';
+import { firstRaised } from '@/components/shared/data/groups';
 import type { CardTotals, Ticket } from '@/types';
 
 /** A card's jobs share its number as their prefix, so `?search=` finds them. `mine` asks for the caller's own, whatever their scope. */
@@ -41,9 +43,9 @@ export function useCardTotals(cardNos: string[], mine = false): Map<string, Card
       requester: jobs[0].raised_by?.full_name ?? '',
       jobs: jobs.length,
       facilities: new Set(jobs.map((t) => t.facility).filter(Boolean)).size,
-      done: jobs.filter((t) => t.status === 'resolved' || t.status === 'closed').length,
+      done: jobs.filter(isDone).length,
       rated: jobs.filter((t) => t.rating != null).length,
-      raised: jobs.reduce((first, t) => (t.created_at < first ? t.created_at : first), jobs[0].created_at),
+      raised: firstRaised(jobs),
       trades: [...new Set(jobs.map((t) => t.trade?.name).filter((n): n is string => !!n))],
     });
   }

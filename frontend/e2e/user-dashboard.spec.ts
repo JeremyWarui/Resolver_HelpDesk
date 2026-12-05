@@ -53,7 +53,6 @@ test('the dashboard reports by kind of work, follows requests by job card, and l
   await expect(page.getByRole('columnheader', { name: 'Description' })).toHaveCount(0);
 });
 
-// Arrow keys move along the stars without rating; from nothing chosen, Left lands on five.
 test('the rating stars answer the arrow keys', async ({ page }) => {
   await login(page, USERS.requester);
   const rate = page.getByRole('region', { name: 'Rate your fixes' });
@@ -69,7 +68,6 @@ test('the rating stars answer the arrow keys', async ({ page }) => {
   await expect(stars.getByRole('radio', { name: '4 stars' })).toHaveAttribute('aria-checked', 'true');
 });
 
-// "Rate N" opens the rating with no stars chosen: it cannot send until some are, and Cancel sends nothing.
 test('a rating needs its stars before it sends, and Cancel sends nothing', async ({ page }) => {
   await login(page, USERS.requester);
   // A fix waiting for a rating, on its card's page, where the section rates its resolved jobs together.

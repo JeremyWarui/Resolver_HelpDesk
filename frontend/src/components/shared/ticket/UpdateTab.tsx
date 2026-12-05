@@ -12,11 +12,12 @@ import { cn } from '@/lib/utils';
 import { Avatar } from '@/components/shared/ticket/ActivityList';
 import { relation } from '@/utils/identity';
 import { Photo } from '@/components/shared/ticket/Photo';
-import { escalateTicket, isPhoto, startWork, updateTicketStatus, uploadAttachments, type TicketAttachmentRow } from '@/lib/api/tickets';
+import { Note } from '@/components/shared/ticket/Note';
+import { isPhoto, moveJob, uploadAttachments, type TicketAttachmentRow } from '@/lib/api/tickets';
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
 import { useTicketFilterOptions } from '@/hooks/tickets/useTickets';
 import { ESCALATION_LEVEL } from '@/constants/roles';
-import { NEXT_LEVEL, UPDATE_LABEL, defaultUpdateAction, updateActions, type UpdateAction } from '@/constants/tickets';
+import { MOVED, NEXT_LEVEL, UPDATE_LABEL, defaultUpdateAction, updateActions, type UpdateAction } from '@/constants/tickets';
 import type { Ticket } from '@/types';
 
 /** The job Resolve & next goes to, and its room: after the slash on the same card, the full number off it. */
@@ -57,16 +58,9 @@ export function UpdateTab({ ticket, me, photos, next, initial, onNext }: {
     if (!ready || busy) return;
     setBusy(true);
     try {
-      if (action === 'start') await startWork(ticket.id);
-      else if (action === 'hold') await updateTicketStatus(ticket.id, 'pending', words, reason, words);
-      else if (action === 'reason') await updateTicketStatus(ticket.id, 'pending', '', reason, words);
-      else if (action === 'resume') await updateTicketStatus(ticket.id, 'in_progress', words);
-      else if (action === 'escalate') await escalateTicket(ticket.id, words);
-      else {
-        await updateTicketStatus(ticket.id, 'resolved', words);
-        if (after.length) await uploadAttachments(ticket.id, after.map((a) => a.file), 'after');
-      }
-      toast.success(DONE[action](ticket.ticket_no));
+      await moveJob(ticket.id, action, { words, reason });
+      if (action === 'resolve' && after.length) await uploadAttachments(ticket.id, after.map((a) => a.file), 'after');
+      toast.success(MOVED[action](ticket.ticket_no));
       setText(''); setReason(''); setAfter([]);
       if (goNext && next) onNext(next.id);
     } catch {
@@ -86,7 +80,7 @@ export function UpdateTab({ ticket, me, photos, next, initial, onNext }: {
             <Avatar name={requester.full_name} tone={relation(requester, ticket, me)} />
             <div className="flex flex-1 flex-col gap-1">
               <span className="text-detail"><b className="font-semibold">{requester.full_name.split(' ')[0]}</b> <span className="text-text-muted">wrote when raising it</span></span>
-              <p className="rounded-lg border border-divider bg-row-group px-3 py-2.25 text-ui leading-[1.45] whitespace-pre-wrap">{ticket.description}</p>
+              <Note>{ticket.description}</Note>
             </div>
           </div>
         )}
@@ -177,13 +171,4 @@ const SUBMIT: Record<UpdateAction, (level: string) => string> = {
   resume: () => 'Resume work',
   resolve: () => 'Resolve',
   escalate: (level) => `Escalate to ${level}`,
-};
-
-const DONE: Record<UpdateAction, (no: string) => string> = {
-  start: (no) => `Started ${no}.`,
-  hold: (no) => `${no} is on hold.`,
-  reason: (no) => `${no}: reason updated.`,
-  resume: (no) => `${no} resumed.`,
-  resolve: (no) => `${no} resolved.`,
-  escalate: (no) => `${no} escalated.`,
 };

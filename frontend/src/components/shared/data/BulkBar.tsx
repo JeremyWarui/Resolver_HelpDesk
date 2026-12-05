@@ -10,7 +10,7 @@ import { useFitTechnicians } from '@/hooks/useTechnicians';
 import { useTicketFilterOptions } from '@/hooks/tickets/useTickets';
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
 import { useAuthStore } from '@/stores/authStore';
-import { startWork, updateTicketStatus } from '@/lib/api/tickets';
+import { moveJob } from '@/lib/api/tickets';
 import { drfMessages } from '@/utils/handleDRFError';
 import { usePriorities } from '@/hooks/usePriorities';
 import { useBulkAssign } from '@/hooks/tickets/useBulkAssign';
@@ -18,6 +18,7 @@ import { useUIStore } from '@/stores/uiStore';
 import { floatingBarClass } from '@/components/shared/data/floatingBar';
 import { cn } from '@/lib/utils';
 import type { BulkResult, Ticket } from '@/types';
+import { plural } from '@/utils/format';
 
 const KEEP = 'keep';
 
@@ -100,7 +101,7 @@ function AssignBar({ jobs, onClear, onResult }: {
         placeholder="Handover note (optional)"
         className={cn(control, 'w-57.5 rounded-lg border px-2.5 text-ui outline-none placeholder:text-dark-muted focus:border-dark-muted')}
       />
-      <Button onClick={submit} disabled={!tech || busy}>{busy ? 'Assigning…' : `Assign ${n} job${n === 1 ? '' : 's'}`}</Button>
+      <Button onClick={submit} disabled={!tech || busy}>{busy ? 'Assigning…' : `Assign ${plural(n, 'job')}`}</Button>
       <Button variant="ghost" size="icon" onClick={onClear} aria-label="Clear selection" className="size-8 text-dark-muted hover:bg-dark-raised hover:text-white">
         <X />
       </Button>
@@ -138,9 +139,7 @@ function WorkBar({ jobs, onClear }: { jobs: Ticket[]; onClear: () => void }) {
     const refused: string[] = [];
     for (const t of targets) {
       try {
-        if (move === 'start') await startWork(t.id);
-        else if (move === 'hold') await updateTicketStatus(t.id, 'pending', text.trim(), reason, text.trim());
-        else await updateTicketStatus(t.id, 'resolved', text.trim());
+        await moveJob(t.id, move, { words: text.trim(), reason });
       } catch (error) {
         refused.push(`${t.ticket_no}: ${drfMessages(error).join(' ') || 'the server refused it.'}`);
       }
@@ -152,7 +151,7 @@ function WorkBar({ jobs, onClear }: { jobs: Ticket[]; onClear: () => void }) {
     setText('');
     const done = targets.length - refused.length;
     const skipped = jobs.length - targets.length;
-    if (done) toast.success(`${DONE[move]} ${done} job${done === 1 ? '' : 's'}.`);
+    if (done) toast.success(`${DONE[move]} ${plural(done, 'job')}.`);
     if (refused.length) toast.error(refused.join(' '));
     if (skipped) toast.info(`${skipped} left as ${skipped === 1 ? 'it was' : 'they were'}: ${move === 'start' ? 'already started or not yours' : 'not in progress, or not yours'}.`);
     onClear();
@@ -184,7 +183,7 @@ function WorkBar({ jobs, onClear }: { jobs: Ticket[]; onClear: () => void }) {
           <p className="text-detail text-text-muted">None of the ticked jobs is yours and in progress.</p>
         ) : (
           <Button disabled={!ready || busy} onClick={() => run(move)}>
-            {label} {fits(move).length} job{fits(move).length === 1 ? '' : 's'}
+            {label} {plural(fits(move).length, 'job')}
           </Button>
         )}
       </PopoverContent>

@@ -1,31 +1,21 @@
 import { test, expect, type Page } from '@playwright/test';
-import { apiGet, login, loginAsAdmin, USERS } from './helpers';
+import type { HotspotsEnvelope, QualityEnvelope, QualityRow } from '../src/types';
+import { apiGet, login, USERS } from './helpers';
 
 // The manager's and admin's Reports is Service quality (M1): every card,
 // sentence and row agrees with /analytics/quality/, and a campus and a trade
 // picked in the header narrow all of it, stay in the address, and name both
 // downloads. Read-only.
 
-interface Row { key: number; label: string; requests: number; resolved: number }
-interface Quality {
-  cards: { requests: number; met: number; measurable: number; late: number; overdue: number };
-  findings: { text: string }[];
-  sections: Row[];
-  campuses: Row[];
-  period_label: string;
-  previous_label: string;
-}
-
-const quality = (page: Page, query = '') => apiGet<Quality>(page, `/analytics/quality/?days=30${query}`);
+const quality = (page: Page, query = '') => apiGet<QualityEnvelope>(page, `/analytics/quality/?days=30${query}`);
 
 async function openReports(page: Page, as: 'manager' | 'admin' = 'manager') {
-  if (as === 'admin') await loginAsAdmin(page);
-  else await login(page, USERS.manager);
+  await login(page, USERS[as]);
   await page.getByRole('link', { name: 'Reports', exact: true }).click();
   await expect(page.getByRole('tab', { name: 'Service quality', selected: true })).toBeVisible();
 }
 
-async function expectRows(page: Page, table: string, rows: Row[]) {
+async function expectRows(page: Page, table: string, rows: QualityRow[]) {
   const grid = page.getByRole('table', { name: table });
   await expect(grid.getByRole('row')).toHaveCount(rows.length + 1);
   for (const r of rows) {
@@ -91,18 +81,11 @@ test('a campus and a trade narrow every figure, stay in the address, and name bo
   await expect(page).not.toHaveURL(/trade=/);
 });
 
-interface Hotspots {
-  cards: { facilities_with_jobs: number; facilities_with_repeats: number };
-  facilities: { id: number; name: string; jobs: number }[];
-  cases: { issue: string }[];
-  case_count: number;
-}
-
 test('the facilities tab reads where the work keeps coming from, and a facility opens its history', async ({ page }) => {
   await openReports(page);
   await page.getByRole('tab', { name: 'Facilities and recurring issues' }).click();
   await expect(page).toHaveURL(/tab=hotspots/);
-  const data = await apiGet<Hotspots>(page, '/analytics/hotspots/?days=30');
+  const data = await apiGet<HotspotsEnvelope>(page, '/analytics/hotspots/?days=30');
 
   await expect(page.getByRole('group', { name: 'Facilities with repeats' })).toContainText(`of ${data.cards.facilities_with_jobs} with any job`);
   const table = page.getByRole('table', { name: 'Facilities with the most jobs' });

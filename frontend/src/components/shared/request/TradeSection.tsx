@@ -11,6 +11,7 @@ import { newFacility, tally, type Gap, type IssueDraft, type TradeDraft } from '
 import type { Problem } from '@/components/shared/request/IssuePicker';
 import type { CatalogTrade } from '@/lib/api/catalogue';
 import type { Facility } from '@/types';
+import { plural } from '@/utils/format';
 
 export function TradeSection({ draft, trade, facilities, problems, tenant, shownOnPhone, gap, onChange, onMove, onRemove }: {
   draft: TradeDraft;
@@ -44,7 +45,7 @@ export function TradeSection({ draft, trade, facilities, problems, tenant, shown
         </button>
         <TradeBadge code={trade.code} />
         <span className="text-sm font-bold">{trade.name}</span>
-        <span className="text-detail text-text-muted">{jobs} job{jobs === 1 ? '' : 's'} · {places} facilit{places === 1 ? 'y' : 'ies'}</span>
+        <span className="text-detail text-text-muted">{plural(jobs, 'job')} · {plural(places, 'facility', 'facilities')}</span>
         <span className="flex-1" />
         <Button variant="ghost" size="icon" className="size-8" aria-label={`Remove ${trade.name}`} onClick={onRemove}><X className="size-3.75" /></Button>
       </div>

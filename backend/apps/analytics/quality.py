@@ -20,10 +20,8 @@ from django.utils import timezone
 from apps.org.models import Campus, Trade
 
 from . import metrics, sections
-from .sections import compared, period_label
+from .sections import compared, period_label, plural
 
-# Whose Reports page this is: the two roles that read every campus.
-QUALITY_ROLES = ("admin", "manager")
 # A section, a month or a period is judged on this many resolved jobs, so one
 # late job in a quiet trade or month is not news.
 JUDGED_FROM = 10
@@ -32,10 +30,6 @@ JUDGED_FROM = 10
 def whole(value: float) -> int:
     """A measure to the nearest whole, halves up, as the page's Math.round does."""
     return math.floor(value + 0.5)
-
-
-def _ratings(count) -> str:
-    return f"{count} rating{'' if count == 1 else 's'}"
 
 
 def _names(names) -> str:
@@ -50,8 +44,6 @@ def _rows(qs, window, dimension, sums) -> list:
     for the sentences to judge with."""
     period = {row["key"]: row for row in metrics.group(qs, window, [dimension])}
     live = {row["key"]: row for row in metrics.snapshot(qs, [dimension])}
-    attained = metrics.attainment_by(qs, window, dimension)
-    raised_late = metrics.overdue_raised_by(qs, window, [dimension])
     at = 0 if dimension == "trade" else 1
     keys = list(dict.fromkeys([*period, *live, *(pair[at] for pair in sums)]))
     model = Trade if dimension == "trade" else Campus
@@ -59,7 +51,7 @@ def _rows(qs, window, dimension, sums) -> list:
     rows = []
     for key in sorted(keys, key=lambda k: (-period.get(k, {}).get("total", 0), names.get(k) or "")):
         row, now = period.get(key, {}), live.get(key, {})
-        met, measurable = attained.get(key, (0, 0))
+        met, measurable = row.get("met", 0), row.get("measurable", 0)
         stars = [cell for pair, cell in sums.items() if pair[at] == key]
         count = sum(n for _, n in stars)
         rows.append({
@@ -69,7 +61,7 @@ def _rows(qs, window, dimension, sums) -> list:
             "resolved": row.get("settled", 0),
             "met": met,
             "measurable": measurable,
-            "raised_late": raised_late.get(key, 0),
+            "raised_late": row.get("overdue_raised", 0),
             "within_pct": metrics.whole_share(met, measurable),
             "open_late": now.get("overdue", 0),
             "rating_avg": metrics.tenths(sum(t for t, _ in stars), count),
@@ -187,7 +179,7 @@ def _satisfaction(average, count, sums) -> dict | None:
     """The period's average rating, and the trades at one campus under the line on enough ratings, the lowest named."""
     if not count:
         return None
-    text = f"Ratings average {average:.1f} from {_ratings(count)}."
+    text = f"Ratings average {average:.1f} from {plural(count, 'rating')}."
     enough = {pair: (metrics.tenths(total, n), n) for pair, (total, n) in sums.items() if n >= sections.ENOUGH}
     lowest = min((avg for avg, _ in enough.values()), default=None)
     if lowest is None or lowest >= sections.BELOW:
@@ -198,7 +190,7 @@ def _satisfaction(average, count, sums) -> dict | None:
     under = f"under the {sections.BELOW} line"
     if len(low) == 1:
         lowest_of = "" if len(enough) == 1 else f", the lowest of any trade at a campus with {sections.ENOUGH} or more"
-        text += f" {low[0][0]} averages {lowest:.1f} from {_ratings(low[0][1])}{lowest_of}, {under}."
+        text += f" {low[0][0]} averages {lowest:.1f} from {plural(low[0][1], 'rating')}{lowest_of}, {under}."
     else:
         lowest_of = "" if len(low) == len(enough) else ", the lowest"
         text += f" {_names([name for name, _ in low])} each average {lowest:.1f}{lowest_of}, {under}."
@@ -218,30 +210,25 @@ def _unrated(rated: int, resolved: int) -> dict | None:
 def build(qs, window: dict) -> dict:
     """Every figure on the Service quality tab, over `qs` (scoped, and narrowed to a campus or trade)."""
     previous = metrics.previous_window(window)
-    current = metrics.totals(qs, window)
+    current, before = metrics.totals(qs, window), metrics.totals(qs, previous)
     months = _month_labels([m | {"resolution_sla_pct": metrics.whole_share(m["met"], m["met"] + m["missed"])}
                             for m in metrics.outcomes_by_month(qs, window)], window)
-    attained, attained_before = metrics.attainment(qs, window), metrics.attainment(qs, previous)
-    within = metrics.whole_share(attained["met"], attained["measurable"])
-    was = metrics.whole_share(attained_before["met"], attained_before["measurable"])
+    within = metrics.whole_share(current["met"], current["measurable"])
+    was = metrics.whole_share(before["met"], before["measurable"])
     # Like every figure on the page, ratings are of the jobs raised in the window.
-    given_in = metrics.raised_in(qs, window)
-    stars = metrics.ratings(given_in)["stars"]
-    count = sum(s["count"] for s in stars)
-    average = metrics.tenths(sum(s["stars"] * s["count"] for s in stars), count)
-    sums = metrics.cell_rating_sums(given_in)
-    # Of the jobs the Requests card calls resolved, so its count and the share rated speak of the same jobs.
-    rated = metrics.rated_of_settled(qs, window)
+    sums = metrics.cell_rating_sums(metrics.raised_in(qs, window))
+    count = sum(n for _, n in sums.values())
+    average = metrics.tenths(sum(total for total, _ in sums.values()), count)
     trades = _rows(qs, window, "trade", sums)
     campuses = _rows(qs, window, "campus", sums)
     label, previous_label = compared(window, previous)
 
     findings = [
-        _direction(attained, attained_before, months, previous_label, metrics.overdue_raised(qs, window),
-                   metrics.overdue_raised(qs, previous)),
+        _direction(current, before, months, previous_label, current["overdue_raised"], before["overdue_raised"]),
         _below_target(trades, metrics.group(qs, window, ["trade", "campus"])),
         _satisfaction(average, count, sums),
-        _unrated(rated["rated"], rated["total"]),
+        # Of the jobs the Requests card calls resolved, so its count and the share rated speak of the same jobs.
+        _unrated(current["settled_rated"], current["settled"]),
     ]
     findings = [f for f in findings if f]
     if current["total"] and not findings:
@@ -255,8 +242,8 @@ def build(qs, window: dict) -> dict:
             "requests": current["total"],
             "resolved": current["settled"],
             "open": current["open"],
-            "met": attained["met"],
-            "measurable": attained["measurable"],
+            "met": current["met"],
+            "measurable": current["measurable"],
             "within_pct": within,
             "within_pct_before": was,
             "late": current["missed"],
@@ -265,7 +252,7 @@ def build(qs, window: dict) -> dict:
             "overdue_oldest_seconds": metrics.oldest_overdue(qs),
             "rating_avg": average,
             "rating_count": count,
-            "rated_pct": metrics.whole_share(rated["rated"], rated["total"]),
+            "rated_pct": metrics.whole_share(current["settled_rated"], current["settled"]),
         },
         "months": [{k: v for k, v in m.items() if k != "month"} for m in months],
         "sections": [_served(r) for r in trades],

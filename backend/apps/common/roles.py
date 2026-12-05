@@ -11,6 +11,9 @@ from rest_framework.permissions import SAFE_METHODS, BasePermission
 # decide who holds it.
 TICKET_SUPERVISOR_ROLES = ("admin", "hod", "hos")
 
+# The roles that see every campus.
+EVERY_CAMPUS_ROLES = ("admin", "manager")
+
 
 def resolve_role(request):
     """Return the caller's role string, or None.
@@ -54,7 +57,7 @@ class IsAdminOrManagerReadOnly(BasePermission):
             return False
         role = resolve_role(request)
         if request.method in SAFE_METHODS:
-            return role in ("admin", "manager")
+            return role in EVERY_CAMPUS_ROLES
         return role == "admin"
 
 
@@ -79,11 +82,7 @@ class IsDeskRole(BasePermission):
 
 
 class IsAdminOrReadOnly(BasePermission):
-    """Read for any authenticated caller, write for admin only.
-
-    Used on the reference data the requester UI has to read: trades, service
-    items, facilities and priorities.
-    """
+    """Read for any signed-in caller, write for the admin only: facilities and priorities."""
 
     def has_permission(self, request, view):
         if not request.user or not request.user.is_authenticated:

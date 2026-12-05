@@ -7,7 +7,7 @@ import { getTickets } from '@/lib/api/tickets';
 import { age } from '@/utils/date';
 import type { StatCardProps } from '@/components/shared/data/StatCard';
 import type { Page } from '@/lib/api/client';
-import type { Ticket, TicketsParams, Totals } from '@/types';
+import type { Ticket, TicketsParams } from '@/types';
 
 type Card = StatCardProps & { id: string };
 
@@ -42,7 +42,7 @@ export function useTicketFigures(): { cards: Card[]; loading: boolean } {
   const technicians = new Set(rows(working).map((t) => t.assigned_to?.id).filter(Boolean)).size;
   const stalled = rows(held).filter((t) => t.paused_at && now - new Date(t.paused_at).getTime() >= WEEK_MS).length;
   const atHod = rows(overdue).filter((t) => t.current_level === 'hod').length;
-  const pct = (week.data?.totals as Partial<Totals> | undefined)?.resolution_sla_pct;
+  const pct = week.data?.totals.resolution_sla_pct;
   return {
     loading: queues.some((q) => q.isLoading) || week.loading,
     cards: [

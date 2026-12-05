@@ -21,15 +21,9 @@ def ensure_requester(user):
 
 @transaction.atomic
 def assign_role(target, role, *, campus=None, trades=(), actor=None):
-    """Give a user a post, and report whoever it displaced.
+    """Give a user a post. Returns `(role_assignment, displaced_user)`. `campus` is a Campus.
 
-    Returns `(role_assignment, displaced)`. The caller reports the displaced
-    person: an admin should not have to infer a demotion from a screen that
-    stops mentioning someone.
-
-    `campus` is a model, not an id. Resolving an id is validation, and belongs
-    to the serializer that took it from a client. Raises `PostRefused` when a
-    deactivated account would take a post from someone else.
+    Raises `PostRefused` when a deactivated account would take a post someone else holds.
     """
     current = RoleAssignment.objects.filter(user=target).first()
     if current is not None and _unchanged(current, target, role, campus, trades):

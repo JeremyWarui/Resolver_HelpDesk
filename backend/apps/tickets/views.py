@@ -60,7 +60,6 @@ from apps.tickets.attachments import (
 )
 from apps.tickets.lifecycle import (
     AlreadyRated,
-    assign_ticket,
     cancel_ticket,
     claim_ticket,
     rate_ticket,
@@ -76,9 +75,9 @@ from apps.tickets.scope import (
 )
 from apps.tickets.sla import q_overdue
 from apps.analytics import metrics, sections
-from apps.analytics.overview import EVERY_CAMPUS_ROLES
 from apps.common.pagination import AppendOnlyFeedPagination
-from apps.common.roles import IsAdminGroup, TICKET_SUPERVISOR_ROLES, resolve_role
+from apps.common.params import is_an_id
+from apps.common.roles import EVERY_CAMPUS_ROLES, IsAdminGroup, TICKET_SUPERVISOR_ROLES, resolve_role
 from apps.org.models import problem_label
 from apps.notifications import mailing
 from apps.notifications.notify import emit_ticket_created, emit_comment_added
@@ -177,9 +176,7 @@ class TicketStatusView(APIView):
             )
         except TransitionError as e:
             return Response({"detail": str(e)}, status=400)
-        return Response(
-            {"ticket_no": ticket.ticket_no, "status": ticket.status}, status=200
-        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 def _supervisor_fetch(request):
@@ -226,10 +223,10 @@ class TicketBulkUndoView(APIView):
         except (BulkAssignment.DoesNotExist, DjangoValidationError, ValueError):
             return Response({"detail": "Nothing to undo."}, status=status.HTTP_404_NOT_FOUND)
         try:
-            restored = bulk.undo(record, _supervisor_fetch(request), request.user)
+            bulk.undo(record, _supervisor_fetch(request), request.user)
         except TransitionError as e:
             return Response({"detail": str(e)}, status=status.HTTP_409_CONFLICT)
-        return Response({"restored": restored})
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class TicketClaimView(APIView):
@@ -254,15 +251,7 @@ class TicketClaimView(APIView):
                 claim_ticket(ticket, request.user)
         except TransitionError as e:
             return Response({"detail": str(e)}, status=status.HTTP_409_CONFLICT)
-
-        return Response(
-            {
-                "ticket_no": ticket.ticket_no,
-                "status": ticket.status,
-                "assigned_to": request.user.pk,
-            },
-            status=200,
-        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class TicketCancelView(APIView):
@@ -281,7 +270,7 @@ class TicketCancelView(APIView):
                 cancel_ticket(ticket, request.user, serializer.validated_data["note"])
         except TransitionError as e:
             return Response({"detail": str(e)}, status=status.HTTP_409_CONFLICT)
-        return Response({"ticket_no": ticket.ticket_no, "status": ticket.status})
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class TicketEscalateView(APIView):
@@ -307,7 +296,7 @@ class TicketEscalateView(APIView):
                 escalation.escalate_now(ticket, request.user, serializer.validated_data["note"])
         except TransitionError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"ticket_no": ticket.ticket_no, "current_level": ticket.current_level})
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class TicketCommentListCreateView(generics.ListCreateAPIView):
@@ -393,16 +382,7 @@ class TicketFeedbackView(APIView):
                 return Response({"detail": str(e)}, status=409)
             except TransitionError as e:
                 return Response({"detail": str(e)}, status=400)
-
-        return Response(
-            {
-                "rating": ticket.rating,
-                "comment": ticket.rating_comment,
-                "created_at": ticket.rated_at,
-                "status": ticket.status,
-            },
-            status=201,
-        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class TicketLogListView(generics.ListAPIView):
@@ -445,7 +425,7 @@ class TicketOrdering(OrderingFilter):
 
 
 class TicketListView(generics.ListAPIView):
-    """GET /tickets/ — the role-scoped list. Tickets are raised on a job card.
+    """GET /tickets/ — the role-scoped list.
 
     `?mine=1` asks a different question from role scope, and is open to
     everyone: someone with no role at all still gets their own tickets.
@@ -456,7 +436,7 @@ class TicketListView(generics.ListAPIView):
     filter_backends = [SearchFilter, TicketOrdering]
     # `issue` is the label the Title column shows ("Loose · Door handle"), annotated in get_queryset.
     search_fields = ["ticket_no", "issue", "description", "facility__name", "location_detail"]
-    ordering_fields = ["ticket_no", "trade__name", "status", "created_at", "updated_at"]
+    ordering_fields = ["ticket_no", "trade__name", "status", "created_at", "resolution_due_at"]
     ordering = ["-updated_at"]
     serializer_class = TicketReadSerializer
 
@@ -480,16 +460,11 @@ class TicketListView(generics.ListAPIView):
             qs = qs.filter(status__in=ACTIVE_STATUSES)
         elif params.get("status"):
             qs = qs.filter(status=params["status"])
-        if params.get("campus"):
-            qs = qs.filter(requester_campus_id=params["campus"])
-        if params.get("trade"):
-            qs = qs.filter(trade_id=params["trade"])
-        # One facility's jobs: its history, as M2's side panel reads it.
-        if params.get("facility"):
-            raw = params["facility"]
-            qs = qs.filter(facility_id=int(raw)) if raw.isascii() and raw.isdigit() and len(raw) <= 9 else qs.none()
-        if params.get("assigned_to"):
-            qs = qs.filter(assigned_to_id=params["assigned_to"])
+        # An id that is not a number matches nothing. `facility` is one facility's jobs, for its history panel.
+        for param, field in (("campus", "requester_campus_id"), ("trade", "trade_id"), ("facility", "facility_id"), ("assigned_to", "assigned_to_id")):
+            raw = params.get(param)
+            if raw:
+                qs = qs.filter(**{field: int(raw)}) if is_an_id(raw) else qs.none()
         # Active only: `current_level` survives resolution, so a closed job keeps it.
         if params.get("escalated") == "1":
             qs = qs.filter(
@@ -509,7 +484,6 @@ def _announce_jobs(card, tickets):
             emit_ticket_created(ticket)
     return Response(
         {
-            "id": card.id,
             "card_no": card.card_no,
             "jobs": [{"id": t.id, "ticket_no": t.ticket_no} for t in tickets],
         },
@@ -619,9 +593,8 @@ class TicketAttachmentView(APIView):
     def get(self, request, pk):
         """List this ticket's attachments."""
         ticket = get_ticket_for_request_or_403(request, pk, read=True)
-        qs = ticket.attachments.select_related("uploaded_by")
         serializer = TicketAttachmentSerializer(
-            qs, many=True, context={"request": request}
+            ticket.attachments.all(), many=True, context={"request": request}
         )
         return Response(serializer.data)
 
@@ -742,7 +715,7 @@ class TicketFeedbackListView(generics.ListAPIView):
         if self.request.query_params.get("commented") == "1":
             qs = qs.exclude(rating_comment="")
         return qs.select_related(
-            "service_item__item", "requester_campus", "trade", "assigned_to", "raised_by", "facility"
+            "service_item__item", "assigned_to", "raised_by", "facility"
         ).order_by("-rated_at", "-id")
 
 
@@ -778,7 +751,7 @@ class TicketFeedbackSummaryView(APIView):
 
 
 class TicketFeedbackSectionsView(APIView):
-    """GET /tickets/feedback/sections/: average stars by section and campus, for the admin and manager."""
+    """GET /tickets/feedback/sections/: each trade's average at each campus, for the admin and manager."""
 
     permission_classes = [IsAuthenticated]
 

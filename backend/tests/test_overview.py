@@ -47,20 +47,6 @@ def test_the_overview_needs_a_signed_in_caller(api):
     assert api.get(reverse(URL)).status_code == 401
 
 
-def test_the_headline_compares_with_the_period_before(
-    api, manager, requester, nrb, electrical, priorities
-):
-    for late in (False, False, True):
-        _settle(factories.make_ticket(requester, nrb, electrical), late=late, days_ago=5)
-    _settle(factories.make_ticket(requester, nrb, electrical), late=True, days_ago=40)
-
-    data = _get(api, manager, days=30)
-
-    assert data["current"]["resolution_sla_pct"] == pytest.approx(66.7)
-    assert data["previous"]["resolution_sla_pct"] == 0.0
-    assert data["previous"]["resolution_seconds_avg"] is not None
-
-
 def test_a_campus_row_carries_live_work_and_staffing(
     api, manager, requester, nrb, electrical, priorities, nrb_electrician
 ):
@@ -281,14 +267,17 @@ def test_a_technician_covering_two_campuses_counts_at_each(
 
 
 def test_the_headline_reads_the_period_against_the_one_before(api, manager, requester, nrb, electrical, priorities):
-    _settle(factories.make_ticket(requester, nrb, electrical), days_ago=2)
+    for late in (False, False, True):
+        _settle(factories.make_ticket(requester, nrb, electrical), late=late, days_ago=2)
     _settle(factories.make_ticket(requester, nrb, electrical), late=True, days_ago=40)
 
     data = _get(api, manager, days=30)
 
-    assert (data["current"]["resolution_sla_pct"], data["previous"]["resolution_sla_pct"]) == (100.0, 0.0)
-    assert (data["current"]["total"], data["previous"]["total"]) == (1, 1)
-    assert (data["current"]["settled"], data["previous"]["settled"]) == (1, 1)
+    assert data["current"]["resolution_sla_pct"] == pytest.approx(66.7)
+    assert data["previous"]["resolution_sla_pct"] == 0.0
+    assert data["previous"]["resolution_seconds_avg"] is not None
+    assert (data["current"]["total"], data["previous"]["total"]) == (3, 1)
+    assert (data["current"]["settled"], data["previous"]["settled"]) == (3, 1)
     assert set(data["previous"]) == {"total", "settled", "resolution_sla_pct", "resolution_seconds_avg"}
     assert "change" not in data
 

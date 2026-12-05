@@ -44,7 +44,7 @@ test('Undo puts every job on the card back as it was', async ({ page, request })
 
   const undone = page.waitForResponse((r) => r.url().endsWith('/tickets/bulk-assign/undo/'));
   await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
-  expect((await undone).status()).toBe(200);
+  expect((await undone).status()).toBe(204);
 
   const hos = await authHeaders(request, USERS.hos);
   for (const job of card.jobs) {

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Check, Clock, Pause } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { dueWhen, span } from '@/utils/date';
+import { isDone } from '@/constants/tickets';
 import type { Ticket } from '@/types';
 
 export function TargetLine({ ticket }: { ticket: Ticket }) {
@@ -22,7 +23,7 @@ export function TargetLine({ ticket }: { ticket: Ticket }) {
   let lead: string;
   let rest = '';
 
-  if (ticket.resolved_at && (ticket.status === 'resolved' || ticket.status === 'closed')) {
+  if (ticket.resolved_at && isDone(ticket)) {
     // Settled work is judged by the server's verdict, never against the clock now.
     const missed = ticket.sla_outcome === 'missed';
     tone = missed ? 'red' : ticket.sla_outcome === 'met' ? 'green' : 'plain';

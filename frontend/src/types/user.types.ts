@@ -7,37 +7,33 @@ export type UserRole =
   | 'admin';
 
 /** Two campuses, and they are different facts. `home_campus_*` is where the
- *  person is based and routes the tickets they raise. `primary_campus_*` is
+ *  person is based and routes the tickets they raise. `primary_campus_name` is
  *  what their role oversees, and is null for a manager, an admin and a plain
  *  requester. */
 export interface User {
   id: number;
-  username: string;
   first_name: string;
-  last_name: string;
   full_name: string;
   email: string;
-  /** Admin user list only (UserAdminSerializer), not the signed-in user's own object. */
-  date_joined?: string;
   role: UserRole;
-  primary_campus_id: number | null;
   primary_campus_name: string | null;
   home_campus_id: number | null;
   home_campus_name: string | null;
-  /** Admin user list and technician roster only. A deactivated account cannot sign in. */
-  is_active?: boolean;
-  /** Admin user list and technician roster only: what keeps the account from working. */
-  problems?: AccountProblem[];
-  /** Admin user list and technician roster only: when they last signed in. */
-  last_login?: string | null;
-  /** Admin user list and technician roster only: a technician's trades, by name. */
-  trade_names?: string[];
+  /** A deactivated account cannot sign in. */
+  is_active: boolean;
+  /** What keeps the account from working. */
+  problems: AccountProblem[];
+  /** When they last signed in. */
+  last_login: string | null;
+  /** A technician's trades, by id and by name; empty for anyone else. */
+  trade_ids: number[];
+  trade_names: string[];
   /** The signed-in account's own object only: its phone, E.164, empty when none. */
   phone?: string;
 }
 
 /** Something wrong with an account that can still sign in, from `accounts/health.py`. */
-export interface AccountProblem {
+interface AccountProblem {
   code: 'no_home_campus' | 'technician_without_trade';
   label: string;
   effect: string;
@@ -58,22 +54,13 @@ export interface UpdateUserPayload {
   campus_id?: number | null;
 }
 
-export interface RoleAssignment {
+/** Who lost a supervisor post the role assignment filled. One person holds a
+ *  post, so filling it demotes the incumbent to requester; the dialog warns the admin. */
+export interface DisplacedHolder {
   id: number;
-  role: UserRole;
-  campus_id: number | null;
-  campus_name: string | null;
-  /** Technician only — the trades they work at that campus. */
-  trade_ids: number[];
-  /** Present only on the POST response, and only when this assignment took a
-   *  supervisor post off someone. One person holds a post, so filling it
-   *  demotes the incumbent to requester; the dialog warns the admin. */
-  displaced?: {
-    id: number;
-    full_name: string;
-    email: string;
-    detail: string;
-  };
+  full_name: string;
+  email: string;
+  detail: string;
 }
 
 /** POST /users/{id}/role-assignments/ — a user has one role, so this replaces
@@ -89,13 +76,11 @@ export interface CreateRoleAssignmentPayload {
   trade_ids?: number[];
 }
 
-/** A technician as `/technicians/` serves them: the user row plus the trades
- *  they work. Their scope is the (campus, trade) pair — `primary_campus_id`
- *  and one of `trade_ids` — so neither half is ever read alone. */
+/** A technician as `/technicians/` serves them: the user row, with their trades
+ *  and campuses in the caller's scope. Their scope is (campus, trade) pairs, so
+ *  neither half is ever read alone. */
 export interface Technician extends User {
   role: 'technician';
-  trade_ids: number[];
-  trade_names: string[];
-  /** Every campus they hold a (campus, trade) pair at; can be more than `primary_campus_id`. */
+  /** Every campus they hold a (campus, trade) pair at. */
   campus_ids: number[];
 }

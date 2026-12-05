@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login, loginAsAdmin, uniqueSuffix, USERS } from './helpers';
+import { login, uniqueSuffix, USERS } from './helpers';
 
 // System feedback: anyone but the admin sends it from the sidebar (N7); the
 // admin reads it with who sent it and from where, and replies, which reaches
@@ -33,7 +33,7 @@ test('a requester sends feedback from the sidebar, by kind', async ({ page }) =>
 });
 
 test('the admin reads it under New, where it was sent from, and replies', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   // The admin is who reads it, so the admin has nothing to send.
   await expect(page.getByRole('button', { name: 'Send feedback' })).toHaveCount(0);
 

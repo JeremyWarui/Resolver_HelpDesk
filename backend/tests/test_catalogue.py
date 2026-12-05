@@ -28,10 +28,7 @@ def test_a_ticket_can_be_raised_at_a_newly_added_campus(
     facility_types,
     priorities,
 ):
-    """A bare Campus row is usable the moment it exists: trades are global and
-    routing is (campus, trade), so there is nothing further to provision. This
-    drives the whole way through: add the campus, register a place on it, put
-    someone there, raise."""
+    """A new campus takes a ticket with nothing more to set up."""
     from apps.facilities.models import Facility
     from apps.org.models import Campus
 
@@ -51,12 +48,7 @@ def test_a_ticket_can_be_raised_at_a_newly_added_campus(
 
 
 def test_a_retired_service_item_leaves_the_catalogue(api, requester, electrical, socket):
-    """`is_active` has to mean something, or an admin's retire button lies.
-
-    `Ticket.service_item` is PROTECTed, so an item that has ever been used
-    cannot be deleted — deactivating it is the only way to retire one. The
-    catalogue filters on the item as well as its trade.
-    """
+    """A retired item leaves the catalogue."""
     retired = factories.make_service_item(electrical, "Rewire the whole block")
     retired.is_active = False
     retired.save(update_fields=["is_active"])
@@ -172,7 +164,7 @@ def test_a_requester_reads_neither_the_default_priority_nor_the_use(api, request
     api.force_authenticate(requester)
 
     body = api.get(reverse("catalog-tree")).json()
-    items = [i for t in (body["results"] if isinstance(body, dict) else body) for i in t["items"]]
+    items = [i for t in body["results"] for i in t["items"]]
     [item] = [i for i in items if i["id"] == socket.pk]
 
     assert not {"default_priority", "jobs_total"} & set(item)

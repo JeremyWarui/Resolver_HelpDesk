@@ -7,7 +7,6 @@ interface UseTicketDetailResult {
   ticket: Ticket | null;
   loading: boolean;
   error: Error | null;
-  refetch: () => void;
 }
 
 interface UseTicketTimelineResult {
@@ -16,7 +15,7 @@ interface UseTicketTimelineResult {
 }
 
 export function useTicketDetail(ticketId: number | null): UseTicketDetailResult {
-  const { data, isLoading, error, refetch } = useQuery<Ticket>({
+  const { data, isLoading, error } = useQuery<Ticket>({
     queryKey: ['ticket', ticketId],
     queryFn: () => getTicketById(ticketId!),
     enabled: ticketId != null,
@@ -27,7 +26,6 @@ export function useTicketDetail(ticketId: number | null): UseTicketDetailResult 
     ticket: data ?? null,
     loading: isLoading,
     error: error as Error | null,
-    refetch,
   };
 }
 
@@ -44,14 +42,14 @@ export function useTicketTimeline(ticketId: number | null): UseTicketTimelineRes
 }
 
 export function useTicketAttachments(ticketId: number | null) {
-  const { data, isLoading } = useQuery<TicketAttachmentRow[]>({
+  const { data } = useQuery<TicketAttachmentRow[]>({
     queryKey: ['ticket', ticketId, 'attachments'],
     queryFn: () => getAttachments(ticketId!),
     enabled: ticketId != null,
     staleTime: 30 * 1000,
   });
 
-  return { attachments: data ?? [], loading: isLoading };
+  return { attachments: data ?? [] };
 }
 
 export function useTicketComments(ticketId: number | null) {

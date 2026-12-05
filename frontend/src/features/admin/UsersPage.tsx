@@ -1,13 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
-import { Initials } from '@/components/shared/data/Initials';
+import { PersonCell } from '@/components/shared/data/Initials';
 import { SetupPage, type SetupChip } from '@/components/shared/data/SetupPage';
 import type { FigureColumn } from '@/components/shared/data/FigureTable';
 import { UserForm } from '@/features/shared/users/UserForm';
-import { getUsers } from '@/lib/api/users';
-import { USERS_KEY } from '@/hooks/useRefreshPeople';
+import { useUsers } from '@/hooks/useRefreshPeople';
 import { useCampuses } from '@/hooks/useOrganizations';
 import { cn } from '@/lib/utils';
-import { personColour } from '@/constants/colors';
 import { EVERY_CAMPUS_ROLES, ROLE_BADGE_STYLES, ROLE_SHORT } from '@/constants/roles';
 import type { User } from '@/types';
 
@@ -23,20 +20,8 @@ const CHIPS: SetupChip<User>[] = [
   { key: 'off', label: 'Deactivated', match: (u) => !active(u) },
 ];
 
-/** Their initials' colour, by their id, so a person keeps theirs whatever the list shows. */
-
 const COLUMNS: FigureColumn<User>[] = [
-  {
-    header: 'Person', track: 'minmax(0,1.5fr)', cell: (u) => (
-      <span className="flex min-w-0 items-center gap-2.5">
-        <Initials name={u.full_name} className={cn('size-7.5 text-xs font-bold text-white', personColour(u.id))} />
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate font-semibold">{u.full_name}</span>
-          <span className="truncate text-xs text-text-muted">{u.email}</span>
-        </span>
-      </span>
-    ),
-  },
+  { header: 'Person', track: 'minmax(0,1.5fr)', cell: (u) => <PersonCell name={u.full_name} colourKey={u.id} sub={u.email} /> },
   { header: 'Role', track: '120px', cell: (u) => <span className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-xs font-semibold', ROLE_BADGE_STYLES[u.role])}>{ROLE_SHORT[u.role]}</span> },
   { header: 'Campus', track: '110px', cell: (u) => (EVERY_CAMPUS_ROLES.includes(u.role) ? 'Every campus' : u.home_campus_name ?? '—') },
   {
@@ -53,7 +38,7 @@ const COLUMNS: FigureColumn<User>[] = [
  * panel. An account is deactivated, never deleted, so its history stays.
  */
 export default function UsersPage() {
-  const { data } = useQuery({ queryKey: USERS_KEY, queryFn: getUsers });
+  const { data } = useUsers();
   return (
     <SetupPage
       label="Users"
@@ -63,14 +48,14 @@ export default function UsersPage() {
       search={{ label: 'Search users', placeholder: 'Search name or email', text: (u) => `${u.full_name} ${u.email}` }}
       columns={COLUMNS}
       empty={{ title: 'Nobody here', body: 'Accounts show here as they are made.' }}
-      form={(user, close) => <UserForm user={user} colour={user ? personColour(user.id) : undefined} onClose={close} />}
+      form={(user, close) => <UserForm user={user} onClose={close} />}
     />
   );
 }
 
 /** The Users page's header line: "214 people across 5 campuses". */
 export function UsersLine() {
-  const { data } = useQuery({ queryKey: USERS_KEY, queryFn: getUsers });
+  const { data } = useUsers();
   const { campuses } = useCampuses();
   return <>{data ? `${data.length} people across ${campuses.length} campuses` : 'Loading…'}</>;
 }

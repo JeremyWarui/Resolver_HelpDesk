@@ -13,8 +13,8 @@ import { useTradeCodes } from '@/hooks/useCatalogue';
 import { useTickets } from '@/hooks/tickets/useTickets';
 import { useReportFilters } from '@/hooks/useReportFilters';
 import { cn } from '@/lib/utils';
-import { periodParams } from '@/constants/analytics';
 import { shortDateTime } from '@/utils/date';
+import { plural } from '@/utils/format';
 import type { HotspotsEnvelope } from '@/types';
 
 type FacilityRow = HotspotsEnvelope['facilities'][number];
@@ -31,9 +31,7 @@ const shade = (n: number, most: number) => SHADES[Math.min(SHADES.length - 1, Ma
  * the table, read only. Every figure comes from `/analytics/hotspots/`.
  */
 export default function FacilityHotspotsPage() {
-  const { period, campus, trade } = useReportFilters();
-  const { days, fy, quarter } = periodParams(period);
-  const { data, loading, error } = useHotspots({ days, fy, quarter, campus: campus ?? undefined, trade: trade ?? undefined });
+  const { data, loading, error } = useHotspots(useReportFilters().params);
   const [open, setOpen] = useState<FacilityRow | null>(null);
   const codeOf = useTradeCodes();
 
@@ -171,17 +169,15 @@ function History({ facility, onClose }: { facility: FacilityRow; onClose: () => 
   );
 }
 
-const jobs = (n: number) => `${n} job${n === 1 ? '' : 's'}`;
-
 function cards(data: HotspotsEnvelope | null): (StatCardProps & { id: string })[] {
   const c = data?.cards;
   return [
     { id: 'repeats', label: 'Facilities with repeats', value: c?.facilities_with_repeats ?? 0, detail: `of ${c?.facilities_with_jobs ?? 0} with any job`, icon: MapPin, tone: 'red' },
     { id: 'share', label: 'Repeat jobs', value: c?.repeat_pct == null ? '—' : `${c.repeat_pct}%`, warn: !!c?.repeat_pct, detail: 'same issue, same place, within 90 days', icon: Info, tone: 'amber' },
-    { id: 'busiest', label: 'Busiest facility', value: c?.busiest ? jobs(c.busiest.jobs) : '—', detail: c?.busiest ? `${c.busiest.name}, ${c.busiest.campus}` : undefined, icon: Building, tone: 'blue' },
+    { id: 'busiest', label: 'Busiest facility', value: c?.busiest ? plural(c.busiest.jobs, 'job') : '—', detail: c?.busiest ? `${c.busiest.name}, ${c.busiest.campus}` : undefined, icon: Building, tone: 'blue' },
     {
-      id: 'issue', label: 'Most frequent issue', value: c?.issue ? jobs(c.issue.jobs) : '—', icon: Wrench, tone: 'violet',
-      detail: c?.issue ? `${c.issue.name}, at ${c.issue.facilities} facilit${c.issue.facilities === 1 ? 'y' : 'ies'}` : undefined,
+      id: 'issue', label: 'Most frequent issue', value: c?.issue ? plural(c.issue.jobs, 'job') : '—', icon: Wrench, tone: 'violet',
+      detail: c?.issue ? `${c.issue.name}, at ${plural(c.issue.facilities, 'facility', 'facilities')}` : undefined,
     },
   ];
 }

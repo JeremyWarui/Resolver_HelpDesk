@@ -1,16 +1,14 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Bell } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FilterPills } from '@/components/shared/data/FilterPills';
 import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { useNotificationHistory, useNotifications } from '@/hooks/useNotifications';
-import { useRole } from '@/lib/auth/permissions';
 import { cn } from '@/lib/utils';
 import { TONE } from '@/constants/colors';
-import { ROLE_BASE } from '@/constants/roles';
 import { NOTIFICATION_FILTERS, notificationLook } from '@/constants/notifications';
 import { dayHeading, said } from '@/utils/date';
+import { plural } from '@/utils/format';
 import type { AppNotification } from '@/types';
 
 /** About one screenful of cards per page, so Load more sits near the fold:
@@ -24,9 +22,11 @@ function screenfulPageSize(): number {
  * each (S7). A message about several jobs on one card lists them, and one
  * waiting for a rating offers it. The chips filter on the server.
  */
-export default function NotificationsPage({ onTicketSelect }: {
-  /** Opens a job in the side panel. A role that opens no ticket leaves it out. */
-  onTicketSelect?: (id: number) => void;
+export default function NotificationsPage({ onTicketSelect, onCardOpen }: {
+  /** Opens a job in the side panel. */
+  onTicketSelect: (id: number) => void;
+  /** Opens one of the account's job cards. */
+  onCardOpen: (cardNo: string) => void;
 }) {
   const [filter, setFilter] = useState('all');
   const [pageSize] = useState(screenfulPageSize);
@@ -70,7 +70,7 @@ export default function NotificationsPage({ onTicketSelect }: {
           <section key={day} aria-label={day} className="flex flex-col gap-2.5 pt-1">
             <h2 className="text-xs font-bold uppercase tracking-[0.06em] text-text-quiet">{day}</h2>
             <ul className="flex flex-col gap-2.5">
-              {items.map((n) => <Message key={n.id} n={n} onRead={markRead} onTicketSelect={onTicketSelect} />)}
+              {items.map((n) => <Message key={n.id} n={n} onRead={markRead} onTicketSelect={onTicketSelect} onCardOpen={onCardOpen} />)}
             </ul>
           </section>
         ))
@@ -86,19 +86,18 @@ export default function NotificationsPage({ onTicketSelect }: {
 }
 
 /** One message: what happened, the jobs it covers, what the sender wrote, and the rating it waits for. Opening it reads it. */
-function Message({ n, onRead, onTicketSelect }: {
+function Message({ n, onRead, onTicketSelect, onCardOpen }: {
   n: AppNotification;
   onRead: (id: number) => void;
-  onTicketSelect?: (id: number) => void;
+  onTicketSelect: (id: number) => void;
+  onCardOpen: (cardNo: string) => void;
 }) {
-  const role = useRole() ?? 'user';
-  const navigate = useNavigate();
   const { icon: Icon, tone } = notificationLook(n);
   const unread = !n.read;
-  const opens = !!onTicketSelect && n.ticket_id != null;
+  const opens = n.ticket_id != null;
   const read = () => { if (unread) onRead(n.id); };
-  const openJob = () => { read(); if (opens) onTicketSelect!(n.ticket_id!); };
-  const openCard = () => { read(); navigate(`${ROLE_BASE[role]}/cards/${n.card_no}`); };
+  const openJob = () => { read(); if (opens) onTicketSelect(n.ticket_id!); };
+  const openCard = () => { read(); onCardOpen(n.card_no!); };
 
   return (
     <li
@@ -132,7 +131,7 @@ function Message({ n, onRead, onTicketSelect }: {
           <div className="mt-2 flex gap-2" onClick={(e) => e.stopPropagation()}>
             {n.card_no ? (
               <>
-                <Button size="sm" className="h-7.5" onClick={openCard}>Rate {n.to_rate} job{n.to_rate === 1 ? '' : 's'}</Button>
+                <Button size="sm" className="h-7.5" onClick={openCard}>Rate {plural(n.to_rate, 'job')}</Button>
                 <Button size="sm" variant="outline" className="h-7.5" onClick={openCard}>Open job card</Button>
               </>
             ) : opens && (

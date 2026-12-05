@@ -29,7 +29,7 @@ export function FacilityForm({ facility, onSaved, onClose }: { facility: Facilit
       onSaved();
       onClose();
     } catch (error) {
-      handleDRFError(error, { fallbackMessage: 'The facility could not be saved' });
+      handleDRFError(error, 'The facility could not be saved');
     } finally {
       setSaving(false);
     }

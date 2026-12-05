@@ -1,10 +1,4 @@
-"""
-The only place a role changes what analytics does.
-
-The figures are identical for everyone; what varies is the dimensions the
-breakdown may be drawn on. What a role's list omits is what it cannot be shown
-about other people.
-"""
+"""The breakdown dimensions each role may ask /analytics/ for."""
 
 _SUPERVISOR = ("trade", "facility", "technician")
 
@@ -16,7 +10,6 @@ ROLE_GROUP_BY = {
     "hod": _SUPERVISOR,
     "hos": _SUPERVISOR,
     "technician": ("service_item",),
-    "user": (),
 }
 
 

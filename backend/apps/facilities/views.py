@@ -10,8 +10,9 @@ from rest_framework.permissions import IsAuthenticated
 
 from django.db.models import OuterRef, Q, Subquery
 
-from apps.accounts.scope import UNSCOPED_ROLES, visible_campuses
-from apps.common.roles import IsAdminOrReadOnly, resolve_role
+from apps.accounts.scope import visible_campuses
+from apps.common.params import is_an_id
+from apps.common.roles import EVERY_CAMPUS_ROLES, IsAdminOrReadOnly, resolve_role
 from apps.facilities.models import Facility, FacilityType
 from apps.facilities.serializers import FacilitySerializer, FacilityTypeSerializer
 
@@ -61,11 +62,11 @@ class FacilityViewSet(
         )
         user = self.request.user
         role = resolve_role(self.request)
-        if role not in UNSCOPED_ROLES:
+        if role not in EVERY_CAMPUS_ROLES:
             qs = qs.filter(
                 Q(campus__in=visible_campuses(user, role)) | Q(campus_id=user.campus_id)
             )
         campus = self.request.query_params.get("campus")
         if campus:
-            qs = qs.filter(campus_id=campus)
+            qs = qs.filter(campus_id=int(campus)) if is_an_id(campus) else qs.none()
         return qs.annotate(last_used_at=Subquery(_last_raised_here(user)))

@@ -21,7 +21,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.identity import display_name, local_part
-from apps.accounts.models import TechnicianTrade
+from apps.accounts.models import ROLE_CHOICES, TechnicianTrade
 from apps.accounts.posts import assign_role
 from apps.facilities.models import FACILITY_TYPES, Facility, FacilityType
 from apps.notifications.models import Notification
@@ -35,6 +35,7 @@ from apps.notifications.notify import (
 )
 from apps.org.models import Campus, ServiceItem, Trade
 from apps.sla.models import PRIORITY_LEVELS, Priority
+from apps.sla.serializers import ORDERED_PAIRS
 from apps.system_feedback.models import SystemFeedback
 from apps.tickets.constants import (
     ALL_STATUSES,
@@ -79,121 +80,131 @@ HANDOVER_NOTES = [
     "Use the stock in store B before raising an order.",
 ]
 
-# What a requester writes in the description, by service item: their words,
-# not the catalogue's.
+# The demo's service items by trade, each with what a requester writes in the
+# description: their words, not the catalogue's.
 DESCRIPTIONS = {
-    "Repair door or door frame": [
-        "The door drags on the floor and will not close without a shove.",
-        "Frame has split by the hinge side; the door hangs loose.",
-    ],
-    "Replace lock or hinges": [
-        "Lock turns but the latch does not catch. Room cannot be secured.",
-        "Top hinge has pulled out of the frame.",
-    ],
-    "Repair furniture": [
-        "Two chairs in the room have broken legs.",
-        "Desk drawer runner snapped; the drawer falls out.",
-    ],
-    "Fit or repair shelving": [
-        "Shelf above the desk has come away from the wall.",
-        "Need two shelves fitted for files; brackets are here.",
-    ],
-    "Repair window frame": [
-        "Window will not shut fully and rain comes in.",
-        "Frame is rotten at the bottom corner; glass is loose.",
-    ],
-    "Ceiling board repair": [
-        "Ceiling board sagging after the last rains, near the light.",
-        "A board fell in the corridor; the gap shows the roof.",
-    ],
-    "Repair cracked wall": [
-        "Crack running from the window to the floor, getting wider.",
-        "Wall behind the sink is cracked and damp.",
-    ],
-    "Repair floor or tiles": [
-        "Several tiles lifted by the entrance; people are tripping.",
-        "Floor screed broken in the middle of the room.",
-    ],
-    "Repair paving or walkway": [
-        "Paving slabs sunk on the walkway to the hostel; water pools there.",
-        "Kerb broken at the car park entrance.",
-    ],
-    "Repair drainage channel": [
-        "Drain cover missing on the path, deep gap.",
-        "Channel blocked with silt; water floods the walkway when it rains.",
-    ],
-    "Plaster repair": [
-        "Plaster flaking off the wall behind the door.",
-        "Patch of plaster fell off after the socket was moved.",
-    ],
-    "Repaint room": [
-        "Room walls are marked and peeling; due a repaint.",
-        "Repaint needed after the leak repair, stains still showing.",
-    ],
-    "Touch-up paint": [
-        "Scuffs along the corridor from furniture moving.",
-        "Door frame paint chipped, bare wood showing.",
-    ],
-    "Repaint exterior wall": [
-        "Outside wall facing the road is faded and streaked.",
-        "Exterior paint blistering under the gutter.",
-    ],
-    "Varnish woodwork": [
-        "Reception counter varnish worn through.",
-        "Wooden benches outside need varnish before the rains.",
-    ],
-    "Remove graffiti or stains": [
-        "Writing on the wall by the stairs.",
-        "Water stain on the ceiling and wall from the old leak.",
-    ],
-    "Leaking tap or pipe": [
-        "Tap in the washroom will not stop dripping.",
-        "Pipe under the sink leaking into the cupboard.",
-    ],
-    "Blocked toilet, sink or drain": [
-        "Toilet blocked and overflowing; washroom closed.",
-        "Sink drains very slowly and smells.",
-    ],
-    "Faulty cistern": [
-        "Cistern keeps running after flushing.",
-        "Flush handle broken; cistern does not fill.",
-    ],
-    "Water heater fault": [
-        "No hot water in the shower block since morning.",
-        "Heater trips the power when switched on.",
-    ],
-    "No water supply": [
-        "No water in the block since last night.",
-        "Taps on the first floor dry; ground floor is fine.",
-    ],
-    "Burst pipe": [
-        "Pipe burst outside the kitchen, water everywhere.",
-        "Water spraying from the wall in the washroom.",
-    ],
-    "Faulty socket or switch": [
-        "Socket by the desk sparks when a plug goes in.",
-        "Light switch is loose and hot to touch.",
-    ],
-    "Lighting fault": [
-        "Corridor lights out on the second floor.",
-        "Tube light flickering all day in the office.",
-    ],
-    "Power outage in room": [
-        "No power in the room; the rest of the floor has power.",
-        "Sockets dead since the storm.",
-    ],
-    "Faulty air conditioner": [
-        "AC blowing warm air and dripping water.",
-        "Air conditioner makes a loud noise and switches off.",
-    ],
-    "Generator fault": [
-        "Generator did not start during the outage.",
-        "Generator runs but the changeover does not switch.",
-    ],
-    "Faulty appliance": [
-        "Kettle in the staff room trips the socket.",
-        "Fridge not cooling.",
-    ],
+    "CARP": {
+        "Repair door or door frame": [
+            "The door drags on the floor and will not close without a shove.",
+            "Frame has split by the hinge side; the door hangs loose.",
+        ],
+        "Replace lock or hinges": [
+            "Lock turns but the latch does not catch. Room cannot be secured.",
+            "Top hinge has pulled out of the frame.",
+        ],
+        "Repair furniture": [
+            "Two chairs in the room have broken legs.",
+            "Desk drawer runner snapped; the drawer falls out.",
+        ],
+        "Fit or repair shelving": [
+            "Shelf above the desk has come away from the wall.",
+            "Need two shelves fitted for files; brackets are here.",
+        ],
+        "Repair window frame": [
+            "Window will not shut fully and rain comes in.",
+            "Frame is rotten at the bottom corner; glass is loose.",
+        ],
+        "Ceiling board repair": [
+            "Ceiling board sagging after the last rains, near the light.",
+            "A board fell in the corridor; the gap shows the roof.",
+        ],
+    },
+    "MAS": {
+        "Repair cracked wall": [
+            "Crack running from the window to the floor, getting wider.",
+            "Wall behind the sink is cracked and damp.",
+        ],
+        "Repair floor or tiles": [
+            "Several tiles lifted by the entrance; people are tripping.",
+            "Floor screed broken in the middle of the room.",
+        ],
+        "Repair paving or walkway": [
+            "Paving slabs sunk on the walkway to the hostel; water pools there.",
+            "Kerb broken at the car park entrance.",
+        ],
+        "Repair drainage channel": [
+            "Drain cover missing on the path, deep gap.",
+            "Channel blocked with silt; water floods the walkway when it rains.",
+        ],
+        "Plaster repair": [
+            "Plaster flaking off the wall behind the door.",
+            "Patch of plaster fell off after the socket was moved.",
+        ],
+    },
+    "PAINT": {
+        "Repaint room": [
+            "Room walls are marked and peeling; due a repaint.",
+            "Repaint needed after the leak repair, stains still showing.",
+        ],
+        "Touch-up paint": [
+            "Scuffs along the corridor from furniture moving.",
+            "Door frame paint chipped, bare wood showing.",
+        ],
+        "Repaint exterior wall": [
+            "Outside wall facing the road is faded and streaked.",
+            "Exterior paint blistering under the gutter.",
+        ],
+        "Varnish woodwork": [
+            "Reception counter varnish worn through.",
+            "Wooden benches outside need varnish before the rains.",
+        ],
+        "Remove graffiti or stains": [
+            "Writing on the wall by the stairs.",
+            "Water stain on the ceiling and wall from the old leak.",
+        ],
+    },
+    "PLUMB": {
+        "Leaking tap or pipe": [
+            "Tap in the washroom will not stop dripping.",
+            "Pipe under the sink leaking into the cupboard.",
+        ],
+        "Blocked toilet, sink or drain": [
+            "Toilet blocked and overflowing; washroom closed.",
+            "Sink drains very slowly and smells.",
+        ],
+        "Faulty cistern": [
+            "Cistern keeps running after flushing.",
+            "Flush handle broken; cistern does not fill.",
+        ],
+        "Water heater fault": [
+            "No hot water in the shower block since morning.",
+            "Heater trips the power when switched on.",
+        ],
+        "No water supply": [
+            "No water in the block since last night.",
+            "Taps on the first floor dry; ground floor is fine.",
+        ],
+        "Burst pipe": [
+            "Pipe burst outside the kitchen, water everywhere.",
+            "Water spraying from the wall in the washroom.",
+        ],
+    },
+    "ELEC": {
+        "Faulty socket or switch": [
+            "Socket by the desk sparks when a plug goes in.",
+            "Light switch is loose and hot to touch.",
+        ],
+        "Lighting fault": [
+            "Corridor lights out on the second floor.",
+            "Tube light flickering all day in the office.",
+        ],
+        "Power outage in room": [
+            "No power in the room; the rest of the floor has power.",
+            "Sockets dead since the storm.",
+        ],
+        "Faulty air conditioner": [
+            "AC blowing warm air and dripping water.",
+            "Air conditioner makes a loud noise and switches off.",
+        ],
+        "Generator fault": [
+            "Generator did not start during the outage.",
+            "Generator runs but the changeover does not switch.",
+        ],
+        "Faulty appliance": [
+            "Kettle in the staff room trips the socket.",
+            "Fridge not cooling.",
+        ],
+    },
 }
 
 # A rating's comment matches its stars. Most people leave none.
@@ -212,7 +223,7 @@ SYSTEM_FEEDBACK = [
     ("Esther", "Wairimu", "idea",
      "Let me attach a photo when I resolve a job, to show it is done.", "/tech", "phone", "new", ""),
     ("Peter", "Kimani", "problem",
-     "The escalated list does not say how long a job has been with me.", "/hos/escalated", "computer", "new", ""),
+     "The escalated list does not say how long a job has been with me.", "/hos/tickets", "computer", "new", ""),
     ("Dennis", "Kimutai", "question",
      "Could the location list include the new lecture block?", "/user", "computer", "answered",
      "It is in the list now, under Buildings."),
@@ -285,48 +296,6 @@ TRADES = [
     ("Electrical", "ELEC"),
 ]
 
-SERVICE_ITEMS = {
-    "CARP": [
-        "Repair door or door frame",
-        "Replace lock or hinges",
-        "Repair furniture",
-        "Fit or repair shelving",
-        "Repair window frame",
-        "Ceiling board repair",
-    ],
-    "MAS": [
-        "Repair cracked wall",
-        "Repair floor or tiles",
-        "Repair paving or walkway",
-        "Repair drainage channel",
-        "Plaster repair",
-    ],
-    "PAINT": [
-        "Repaint room",
-        "Touch-up paint",
-        "Repaint exterior wall",
-        "Varnish woodwork",
-        "Remove graffiti or stains",
-    ],
-    "PLUMB": [
-        "Leaking tap or pipe",
-        "Blocked toilet, sink or drain",
-        "Faulty cistern",
-        "Water heater fault",
-        "No water supply",
-        "Burst pipe",
-    ],
-    "ELEC": [
-        "Faulty socket or switch",
-        "Lighting fault",
-        "Power outage in room",
-        "Faulty air conditioner",
-        "Generator fault",
-        "Faulty appliance",
-    ],
-}
-
-
 # campus_code → [(name, facility_type_code)]
 FACILITIES = {
     "NRB": [
@@ -397,6 +366,9 @@ FACILITIES = {
     ],
 }
 
+
+# The minute columns of a PRIORITY_LEVELS row, in its order.
+PRIORITY_MINUTES = ("response_minutes", "resolution_minutes", "escalate_to_hos_minutes", "escalate_to_hod_minutes")
 
 # campus_code → (hod_first_last, hos_first_last)
 SUPERVISORS = {
@@ -555,11 +527,6 @@ class Command(BaseCommand):
         )
         self._same_keys(PENDING_NOTES, PENDING_REASON_CODES, "hold-reason notes")
         self._same_keys(LOCATION_DETAILS, FACILITY_TYPES, "demo location details")
-        self._same_keys(
-            DESCRIPTIONS,
-            [name for names in SERVICE_ITEMS.values() for name in names],
-            "demo descriptions",
-        )
 
         # One name is one email is one account, so the pool cannot be reused.
         needed = sum(len(codes) for codes in TRADE_STAFFING.values())
@@ -570,17 +537,14 @@ class Command(BaseCommand):
                 f"more name(s); they cannot be reused."
             )
 
-        # The same two orderings `sla.serializers` refuses over the API. Seeding
-        # around the serializer must not be the way an inverted pair gets in.
-        for name, _, response, resolution, hos, hod in PRIORITY_LEVELS:
-            for earlier, later, first, second in (
-                ("response", "resolution", response, resolution),
-                ("escalate_to_hos", "escalate_to_hod", hos, hod),
-            ):
-                if first > second:
+        # The orderings `sla.serializers` refuses over the API.
+        for name, _, *minutes in PRIORITY_LEVELS:
+            level = dict(zip(PRIORITY_MINUTES, minutes))
+            for earlier, later in ORDERED_PAIRS:
+                if level[earlier] > level[later]:
                     raise CommandError(
                         f"PRIORITY_LEVELS['{name}'] is out of order: "
-                        f"{earlier} ({first}) must not exceed {later} ({second})."
+                        f"{earlier} ({level[earlier]}) must not exceed {later} ({level[later]})."
                     )
 
     @staticmethod
@@ -600,7 +564,7 @@ class Command(BaseCommand):
         roster = self._roster or []
         self.stdout.write("")
         self.stdout.write("  Demo logins (password: $SEED_DEFAULT_PASSWORD)")
-        for role in ("admin", "manager", "hod", "hos", "technician", "user"):
+        for role, _ in reversed(ROLE_CHOICES):
             rows = [row for row in roster if row[0] == role]
             if not rows:
                 continue
@@ -710,16 +674,9 @@ class Command(BaseCommand):
 
     def _seed_priorities(self):
         priorities = {}
-        for name, rank, response, resolution, hos_minutes, hod_minutes in PRIORITY_LEVELS:
+        for name, rank, *minutes in PRIORITY_LEVELS:
             priorities[name] = Priority.objects.get_or_create(
-                rank=rank,
-                defaults={
-                    "name": name,
-                    "response_minutes": response,
-                    "resolution_minutes": resolution,
-                    "escalate_to_hos_minutes": hos_minutes,
-                    "escalate_to_hod_minutes": hod_minutes,
-                },
+                rank=rank, defaults={"name": name, **dict(zip(PRIORITY_MINUTES, minutes))},
             )[0]
         self.stdout.write(f"  Priority: {len(priorities)} (a job opens at its issue's default, else Low)")
         return priorities
@@ -744,8 +701,8 @@ class Command(BaseCommand):
 
     def _seed_service_items(self, trades):
         count = 0
-        for code, names in SERVICE_ITEMS.items():
-            for name in names:
+        for code, descriptions in DESCRIPTIONS.items():
+            for name in descriptions:
                 ServiceItem.objects.get_or_create(
                     trade=trades[code], name=name
                 )
@@ -769,12 +726,8 @@ class Command(BaseCommand):
     _usernames = None
 
     def _make_user(self, first, last, password_hash, campus=None):
-        """Create a person from their name the way the app creates them from an
-        email: address first (`first.last@ksg.ac.ke`), username derived back out
-        of it, so seeded accounts are indistinguishable from registered ones.
-
-        Two seeded people sharing a name would share an address and therefore an
-        account, so that is a hard error.
+        """Create a person from their name the way the admin creates one from an email: `first.last@ksg.ac.ke`,
+        username derived back out of it. Two seeded people with one name would be one account, so that raises.
         """
         email = f"{first}.{last}@ksg.ac.ke".lower()
         username = local_part(email)
@@ -825,10 +778,6 @@ class Command(BaseCommand):
 
     def _seed_admin(self, password_hash):
         user = self._make_user("System", "Administrator", password_hash)
-        if not user.is_staff:
-            user.is_staff = True
-            user.is_superuser = True
-            user.save(update_fields=["is_staff", "is_superuser"])
         self._set_role(user, "admin")
         self.stdout.write("  admin: 1")
 
@@ -910,7 +859,7 @@ class Command(BaseCommand):
         return requesters
 
 
-    def _seed_demo_tickets(self, campuses, trades, requesters, priorities, posts, total=DEMO_TICKET_COUNT):
+    def _seed_demo_tickets(self, campuses, trades, requesters, priorities, posts, total):
         """Exactly `total` demo tickets: the repeat faults first, then job cards until the count is reached."""
         if Ticket.objects.exists():
             self.stdout.write("  Demo tickets: skipped (tickets already exist)")
@@ -1003,12 +952,12 @@ class Command(BaseCommand):
                     item=item, priority=priority, status=status,
                     technician=technician, created_at=created_at,
                     facility=facility, rng=rng,
-                    description=rng.choice(DESCRIPTIONS[item.name]),
+                    description=rng.choice(DESCRIPTIONS[trade_code][item.name]),
                     card=card, n=n,
                 )
                 self._write_history(
                     ticket, technician, created_at, rng,
-                    self._hos(posts, campus_code), now,
+                    posts[campus_code][1], now,
                 )
                 created += 1
             index += 1
@@ -1021,12 +970,6 @@ class Command(BaseCommand):
             f"  Notifications: {Notification.objects.count()}   "
             f"Comments: {TicketComment.objects.count()}"
         )
-
-    @staticmethod
-    def _hos(posts, campus_code):
-        """The HOS at a campus, or None if the post is vacant."""
-        post = posts.get(campus_code)
-        return post[1] if post else None
 
     def _seed_chronic_faults(
         self, campuses, trades, requesters_by_campus, priorities, technicians,
@@ -1049,15 +992,8 @@ class Command(BaseCommand):
         for campus_code, trade_code, item_name, facility_name in chronic:
             campus = campuses[campus_code]
             trade = trades[trade_code]
-            item = next(
-                (i for i in items_by_trade[trade_code] if i.name == item_name), None
-            )
-            facility = next(
-                (f for f in facilities_by_campus[campus_code] if f.name == facility_name),
-                None,
-            )
-            if item is None or facility is None:
-                continue
+            item = next(i for i in items_by_trade[trade_code] if i.name == item_name)
+            facility = next(f for f in facilities_by_campus[campus_code] if f.name == facility_name)
 
             candidates = technicians.get((campus.id, trade.id)) or []
             for _ in range(rng.randint(2, 3)):
@@ -1074,12 +1010,12 @@ class Command(BaseCommand):
                     item=item, priority=priority, status=status,
                     technician=technician, created_at=created_at,
                     facility=facility, rng=rng,
-                    description=rng.choice(DESCRIPTIONS[item.name]),
+                    description=rng.choice(DESCRIPTIONS[trade_code][item.name]),
                     card=self._create_card(requester, created_at), n=1,
                 )
                 self._write_history(
                     ticket, technician, created_at, rng,
-                    self._hos(posts, campus_code), now,
+                    posts[campus_code][1], now,
                 )
                 created += 1
         return created
@@ -1138,16 +1074,7 @@ class Command(BaseCommand):
 
     def _create_ticket(self, *, requester, trade, item, priority,
                        status, technician, created_at, facility, rng, description, card, n):
-        """Create job `n` on `card` and back-date it to `created_at`.
-
-        The campus is the requester's own, as the API derives it, and the
-        facility must be on it.
-        """
-        if facility.campus_id != requester.campus_id:
-            raise CommandError(
-                f"seed placed {display_name(requester)}'s ticket at "
-                f"{facility.name}, which is not on their campus."
-            )
+        """Create job `n` on `card` and back-date it to `created_at`. The campus is the requester's own."""
         response_due_at, resolution_due_at = priority.due_dates(created_at)
         ticket = Ticket.objects.create(
             job_card=card,
@@ -1393,8 +1320,9 @@ class Command(BaseCommand):
             return
 
         # Still live: a progress note, and now and then the HOS chasing it.
+        paused = Ticket.objects.filter(pk=ticket.pk).values_list("paused_at", flat=True).first()
+
         def status_at(when):
-            paused = Ticket.objects.filter(pk=ticket.pk).values_list("paused_at", flat=True).first()
             return "pending" if paused is not None and when >= paused else "in_progress"
 
         when = by_now(started_at, started_at + timedelta(minutes=rng.randint(10, 180)), now, rng)
@@ -1402,7 +1330,6 @@ class Command(BaseCommand):
             ticket, technician, when, rng.choice(PROGRESS_NOTES), status_at(when),
         )
         # A held job is always chased, after the hold began: the requester reads that one.
-        paused = Ticket.objects.filter(pk=ticket.pk).values_list("paused_at", flat=True).first()
         if hos is not None and (paused is not None or rng.random() < 0.35):
             since = paused or started_at
             when = by_now(since, since + timedelta(hours=rng.randint(4, 30)), now, rng)

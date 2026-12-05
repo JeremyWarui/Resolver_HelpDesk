@@ -6,7 +6,7 @@ from rest_framework import serializers
 
 from apps.accounts import health
 from apps.accounts.identity import display_name, identity_from_email
-from apps.accounts.models import CAMPUS_ROLES, ROLE_CHOICES, RoleAssignment, TechnicianTrade
+from apps.accounts.models import CAMPUS_ROLES, ROLE_CHOICES
 from apps.accounts.posts import PostRefused, assign_role, ensure_requester
 from apps.org.models import Campus, Trade
 from apps.org.serializers import CampusSerializer
@@ -15,38 +15,22 @@ User = get_user_model()
 
 
 class CampusRosterSerializer(CampusSerializer):
-    """A campus and who staffs it, for the admin Campuses screen.
+    """A campus and who staffs it.
 
     Staffing lives here, not in `org`: a post is a `RoleAssignment`, and `org`
     reading one would close an org → accounts → org cycle.
     """
 
-    hos = serializers.SerializerMethodField()
     hos_name = serializers.SerializerMethodField()
     technician_count = serializers.IntegerField(read_only=True)
 
     class Meta(CampusSerializer.Meta):
-        fields = CampusSerializer.Meta.fields + [
-            "hos",
-            "hos_name",
-            "technician_count",
-        ]
-
-    def get_hos(self, campus):
-        holder = self._hos(campus)
-        return holder.pk if holder else None
+        fields = CampusSerializer.Meta.fields + ["hos_name", "technician_count"]
 
     def get_hos_name(self, campus):
-        """None rather than "" when the post is vacant: an empty string reads
-        as a head whose name nobody recorded.
-        """
-        holder = self._hos(campus)
-        return display_name(holder) if holder else None
-
-    @staticmethod
-    def _hos(campus):
+        """None when the post is vacant."""
         posts = campus.hos_posts
-        return posts[0].user if posts else None
+        return display_name(posts[0].user) if posts else None
 
 
 class UserMinSerializer(serializers.Serializer):
@@ -57,42 +41,10 @@ class UserMinSerializer(serializers.Serializer):
     """
 
     id = serializers.IntegerField(read_only=True)
-    username = serializers.CharField(read_only=True)
-    first_name = serializers.CharField(read_only=True)
-    last_name = serializers.CharField(read_only=True)
     full_name = serializers.SerializerMethodField()
 
     def get_full_name(self, obj):
         return display_name(obj)
-
-
-class RoleAssignmentSerializer(serializers.ModelSerializer):
-    """`campus_id` is null for an admin and a manager: their remit is every campus."""
-
-    campus_id = serializers.IntegerField(read_only=True)
-    campus_name = serializers.CharField(source="campus.name", read_only=True)
-    trade_ids = serializers.SerializerMethodField()
-
-    class Meta:
-        model = RoleAssignment
-        fields = [
-            "id",
-            "role",
-            "campus_id",
-            "campus_name",
-            "trade_ids",
-        ]
-        read_only_fields = fields
-
-    def get_trade_ids(self, obj):
-        """Empty for every other role."""
-        if obj.role != "technician":
-            return []
-        return list(
-            TechnicianTrade.objects.filter(user_id=obj.user_id).values_list(
-                "trade_id", flat=True
-            )
-        )
 
 
 class RoleAssignmentWriteSerializer(serializers.Serializer):
@@ -160,39 +112,35 @@ class RoleAssignmentWriteSerializer(serializers.Serializer):
 
 
 class UserAdminSerializer(UserMinSerializer, serializers.ModelSerializer):
-    """Two campuses appear here and they are different facts. `home_campus_*` is
-    where the person works and routes the tickets they raise. `primary_campus_*`
-    is what their role oversees, and is null for a manager, an admin and a plain
-    requester. Never collapse the two: the ticket wizard routes off
-    `home_campus_id`.
+    """`home_campus_*` is where the person is based, which routes the tickets they raise; `primary_campus_name`
+    is what their role oversees, null for a manager, an admin and a requester.
+
+    `trade_ids` and `trade_names` read `technician_trades`: prefetch it with `__trade`.
     """
 
     role = serializers.SerializerMethodField()
-    primary_campus_id = serializers.SerializerMethodField()
     primary_campus_name = serializers.SerializerMethodField()
     home_campus_id = serializers.IntegerField(source="campus_id", read_only=True)
     home_campus_name = serializers.CharField(source="campus.name", read_only=True)
     problems = serializers.SerializerMethodField()
+    trade_ids = serializers.SerializerMethodField()
     trade_names = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = [
             "id",
-            "username",
             "first_name",
-            "last_name",
             "full_name",
             "email",
-            "date_joined",
             "last_login",
             "is_active",
             "role",
-            "primary_campus_id",
             "primary_campus_name",
             "home_campus_id",
             "home_campus_name",
             "problems",
+            "trade_ids",
             "trade_names",
         ]
         read_only_fields = fields
@@ -205,15 +153,19 @@ class UserAdminSerializer(UserMinSerializer, serializers.ModelSerializer):
         codes = health.problems(obj, obj.role, len(obj.technician_trades.all()))
         return [{"code": c, "label": health.PROBLEMS[c][0], "effect": health.PROBLEMS[c][1]} for c in codes]
 
-    def get_trade_names(self, obj):
-        """The trades a technician works, by name, once each: prefetch `technician_trades__trade`."""
-        return sorted({link.trade.name for link in obj.technician_trades.all()})
+    def get_trade_ids(self, obj):
+        return [trade.pk for trade in _trades(obj)]
 
-    def get_primary_campus_id(self, obj):
-        return obj.role_campus.pk if obj.role_campus else None
+    def get_trade_names(self, obj):
+        return [trade.name for trade in _trades(obj)]
 
     def get_primary_campus_name(self, obj):
         return obj.role_campus.name if obj.role_campus else None
+
+
+def _trades(user):
+    """The trades a technician works, once each, by name."""
+    return sorted({link.trade for link in user.technician_trades.all()}, key=lambda trade: trade.name)
 
 
 def _campus_must_exist(value):
@@ -259,11 +211,8 @@ class UserCreateSerializer(serializers.Serializer):
         return _campus_must_exist(value)
 
     def create(self, validated_data):
-        """Registration and admin-create both post through here, so there is
-        one definition of what a new account is.
-        """
         email = validated_data["email"]
-        # Two sign-ups at once can derive the same username; the second tries again.
+        # Two creates at once can derive the same username; the second tries again.
         for _ in range(3):
             username, first_name, last_name = identity_from_email(email)
             try:

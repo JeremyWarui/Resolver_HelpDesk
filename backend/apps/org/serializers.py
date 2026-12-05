@@ -31,7 +31,7 @@ class CatalogItemSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ServiceItem
-        fields = ["id", "name", "is_active", "item", "shown_in", "urgent", "asks_description"]
+        fields = ["id", "name", "item", "shown_in", "urgent", "asks_description"]
 
     def get_shown_in(self, problem):
         return [t.code for t in problem.item.facility_types.all()] if problem.item else None
@@ -86,13 +86,12 @@ class ServiceItemSerializer(serializers.ModelSerializer):
         if item is None and "shown_in" in attrs:
             raise serializers.ValidationError({"shown_in": "Only a problem under an item is shown by place."})
         if item is not None:
-            # Jobs keep the kind of work they were raised under, so a used problem stays in its own.
-            if self.instance is not None and item.trade_id != self.instance.trade_id and self.instance.tickets.exists():
+            if self.instance is not None and self.instance.stays_in_its_trade(item.trade_id):
                 raise serializers.ValidationError(
                     {"item_id": "Jobs have been raised on this problem, so it stays in its kind of work."}
                 )
             attrs["trade"] = item.trade
-            attrs["asks_description"] = item.name.lower().startswith("other")
+            attrs["asks_description"] = item.asks_description
             others = ServiceItem.objects.filter(item=item, name__iexact=attrs.get("name", getattr(self.instance, "name", "")))
             if self.instance is not None:
                 others = others.exclude(pk=self.instance.pk)
@@ -118,7 +117,7 @@ class CatalogTradeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Trade
-        fields = ["id", "name", "code", "is_active", "items"]
+        fields = ["id", "name", "code", "items"]
 
 
 class TradeSerializer(serializers.ModelSerializer):

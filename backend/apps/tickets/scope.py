@@ -27,7 +27,7 @@ def ticket_base_qs():
         "raised_by",
         "requester_campus",
         "job_card",
-        "facility__facility_type",
+        "facility",
     )
 
 

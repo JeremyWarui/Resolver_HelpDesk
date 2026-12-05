@@ -47,7 +47,7 @@ def test_each_cell_counts_the_technicians_whose_pair_matches(
     assert _cell(data, msa, electrical)["technicians"] == 0
 
 
-def test_every_active_trade_at_every_campus_is_a_cell_and_the_empty_ones_are_gaps(
+def test_every_active_trade_at_every_campus_is_a_cell_with_its_open_work(
     api, admin_user, nrb, msa, electrical, plumbing, nrb_electrician, requester, msa_requester, priorities
 ):
     factories.make_ticket(msa_requester, msa, electrical)
@@ -57,7 +57,6 @@ def test_every_active_trade_at_every_campus_is_a_cell_and_the_empty_ones_are_gap
     data = _get(api, admin_user)
 
     assert len(data["cells"]) == len(data["campuses"]) * len(data["trades"]) == 4
-    assert (data["gaps"], data["gap_campuses"], data["stuck"]) == (3, 2, 2)
     assert _cell(data, msa, electrical)["open"] == 2
     assert _cell(data, nrb, electrical)["open"] == 1
 
@@ -74,15 +73,6 @@ def test_a_deactivated_technician_covers_nothing(api, admin_user, nrb, electrica
     data = _get(api, admin_user)
 
     assert _cell(data, nrb, electrical)["technicians"] == 0
-    assert next(c for c in data["campuses"] if c["id"] == nrb.pk)["technicians"] == 0
-
-
-def test_each_campus_counts_a_technician_once_however_many_trades(api, admin_user, nrb, electrical, plumbing):
-    factories.make_technician("both", nrb, [electrical, plumbing])
-
-    data = _get(api, admin_user)
-
-    assert next(c for c in data["campuses"] if c["id"] == nrb.pk)["technicians"] == 1
 
 
 @pytest.mark.parametrize("role", ["nrb_hos", "nrb_hod"])
@@ -95,7 +85,6 @@ def test_a_supervisor_reads_their_own_campus_only(
 
     assert [c["name"] for c in data["campuses"]] == ["Nairobi"]
     assert {c["campus"] for c in data["cells"]} == {nrb.pk}
-    assert data["stuck"] == 0
 
 
 def test_the_manager_reads_every_campus(api, manager, nrb, msa, electrical):

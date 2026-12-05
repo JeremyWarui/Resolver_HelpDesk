@@ -4,10 +4,12 @@ Plain functions. The org-level builders are get_or_create, so two tests
 asking for `campus("NRB")` get the same row.
 """
 
+import io
 import secrets
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 
@@ -16,7 +18,7 @@ from apps.accounts.posts import assign_role
 from apps.facilities.models import Facility, FacilityType
 from apps.org.models import Campus, ServiceItem, Trade
 from apps.sla.models import PRIORITY_LEVELS, Priority
-from apps.tickets.models import Ticket
+from apps.tickets.models import JobCard, Ticket
 
 User = get_user_model()
 
@@ -52,6 +54,16 @@ def make_facility(campus, name="Administration Block", facility_type=None):
         name=name,
         defaults={"facility_type": facility_type or make_facility_type()},
     )[0]
+
+
+def an_image(name="photo.jpg", size=(60, 40), fmt="JPEG"):
+    """A real encoded image; process_upload opens it with Pillow."""
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", size, (120, 30, 30)).save(buf, format=fmt)
+    mime = "image/jpeg" if fmt == "JPEG" else f"image/{fmt.lower()}"
+    return SimpleUploadedFile(name, buf.getvalue(), content_type=mime)
 
 
 def a_password() -> str:
@@ -132,13 +144,22 @@ def make_ticket(raised_by, campus, trade, service_item=None, **kwargs):
     """A ticket in a specific (campus, trade) — the pair scope matches on.
 
     Opens at the default priority unless a test overrides it, mirroring
-    production: the HOS sets priority at assignment, not the requester.
+    production: the HOS sets priority at assignment, not the requester. It is
+    the one job on a card of its own, numbered `<card_no>/1`.
     """
     kwargs.setdefault("priority", Priority.default())
     kwargs.setdefault("requester_campus", campus)
     kwargs.setdefault("facility", make_facility(kwargs["requester_campus"]))
     kwargs.setdefault("description", "test ticket")
     kwargs.setdefault("contact_phone", "+254700000000")
+    if "job_card" not in kwargs:
+        kwargs["job_card"] = JobCard.objects.create(
+            raised_by=raised_by,
+            requester_campus=kwargs["requester_campus"],
+            contact_phone=kwargs["contact_phone"],
+        )
+    if "ticket_no" not in kwargs:
+        kwargs["ticket_no"] = f"{kwargs['job_card'].card_no}/1"
     # Due dates come from the same helper production uses; leaving them null would
     # quietly disable every SLA assertion downstream.
     now = timezone.now()
@@ -216,3 +237,16 @@ def assign(api, supervisor, ticket, technician, **body):
     if token:
         Notification.objects.filter(batch=token).update(held_until=None)
     return response
+
+
+def assign_ok(api, supervisor, ticket, technician, note=""):
+    """`assign`, failing the test unless the job was handed over."""
+    response = assign(api, supervisor, ticket, technician, note=note)
+    assert response.json()["jobs"][0]["ok"] is True, response.json()
+
+
+def move(api, actor, ticket, status, **extra):
+    """POST a status change as `actor`, failing the test unless it lands."""
+    api.force_authenticate(actor)
+    response = api.post(reverse("ticket-status", args=[ticket.pk]), {"status": status, **extra}, format="json")
+    assert response.status_code == 204, response.json()

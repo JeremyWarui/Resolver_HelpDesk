@@ -6,7 +6,7 @@ import type { TicketView } from '@/constants/ticketColumns';
 /** The Tickets page of the admin, HOD and HOS (S1), and the manager's every campus, read only (A4). The server scopes the figures and the rows. */
 export default function RoleTicketsPage({ view = 'tickets', onTicketSelect }: {
   view?: Extract<TicketView, 'tickets' | 'campusTickets'>;
-  onTicketSelect?: (ticketId: number) => void;
+  onTicketSelect: (ticketId: number) => void;
 }) {
   const figures = useTicketFigures();
   return (
@@ -14,7 +14,7 @@ export default function RoleTicketsPage({ view = 'tickets', onTicketSelect }: {
       <StatCardRow {...figures} />
       <DataTable
         view={view}
-        onOpen={onTicketSelect && ((t) => onTicketSelect(t.id))}
+        onOpen={(t) => onTicketSelect(t.id)}
         empty={{ title: 'No tickets yet', body: 'Jobs raised in your scope show up here.' }}
       />
     </div>

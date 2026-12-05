@@ -1,23 +1,7 @@
 """
-Every number this system reports, computed once.
-
-Four functions, and they all take the same two arguments: a Ticket queryset
-that is already scoped to the caller, and the window being reported on. What
-varies is the shape that comes back — one dict of figures, rows by dimension,
-rows by time bucket. `bottlenecks` is the exception: what is on hold is a
-snapshot of now, so it takes no window.
-
-The window is on `created_at`, so a figure means "of the tickets raised in this
-period". Two are deliberately not windowed, because the words do not mean a
-period: `open_backlog` and `overdue` describe right now, and the ticket raised
-before the window opened is the worst one to leave out of them. `bottlenecks`
-is the same, for the same reason. That does mean
-a figure like `resolution_seconds_avg` only sees the tickets raised in the
-period that are already finished, so a short window flatters a slow team; widen
-the window rather than reading it as the whole truth.
-
-Durations are reported in seconds. A `timedelta` is not JSON, and a client that
-divides for itself is a client that eventually divides differently.
+Every figure the reports show, computed once over a scoped Ticket queryset. A
+window filters on `created_at`; `open_backlog`, `overdue`, `snapshot` and
+`bottlenecks` describe now and take none. Durations are seconds.
 """
 
 import statistics
@@ -319,18 +303,7 @@ def cell_rating_sums(qs) -> dict:
     return {(r["trade_id"], r["requester_campus_id"]): (r["total"], r["count"]) for r in rows}
 
 
-def cell_ratings(qs) -> dict:
-    """The average and count of the ratings on rated tickets, per (trade id, campus id)."""
-    rows = (
-        qs.filter(rating__isnull=False)
-        .order_by()
-        .values("trade_id", "requester_campus_id")
-        .annotate(average=Avg("rating"), count=Count("id"))
-    )
-    return {(r["trade_id"], r["requester_campus_id"]): (r["average"], r["count"]) for r in rows}
-
-
-def waiting_for_rating(qs, now=None) -> dict:
+def waiting_for_rating(qs) -> dict:
     """Resolved tickets nobody has rated yet, as of now: how many, at how many
     campuses, and how many whole days the oldest has waited since it was resolved."""
     waiting = qs.filter(status="resolved", rated_at__isnull=True).order_by()
@@ -341,7 +314,7 @@ def waiting_for_rating(qs, now=None) -> dict:
     return {
         "count": figures["count"],
         "campuses": figures["campuses"],
-        "oldest_days": ((now or timezone.now()) - oldest).days if oldest else None,
+        "oldest_days": (timezone.now() - oldest).days if oldest else None,
     }
 
 
@@ -401,8 +374,6 @@ def _figure_set() -> dict:
         "escalated": Count("id", filter=Q(current_level__in=ESCALATED_LEVELS)),
         "escalated_hos": Count("id", filter=Q(current_level="hos")),
         "escalated_hod": Count("id", filter=Q(current_level="hod")),
-        "closed": Count("id", filter=Q(status="closed")),
-        "closed_rated": Count("id", filter=Q(status="closed", rated_at__isnull=False)),
         # Holds come out: a job that waited three days on a part nobody could
         # supply did not take three days of anybody's work. Measured from the
         # clock's start, so a reopened ticket is timed on its latest attempt,
@@ -429,6 +400,9 @@ def _figure_set() -> dict:
         ),
         "rating_avg": Avg("rating"),
         "rating_count": Count("rating"),
+        "settled_rated": Count("id", filter=settled & Q(rating__isnull=False)),
+        # Raised in the window, open past target now: late, with no outcome yet.
+        "overdue_raised": Count("id", filter=q_overdue()),
     }
 
 
@@ -444,17 +418,17 @@ def _report(row: dict) -> dict:
     """Turn one row of raw aggregates into the shape that is reported.
 
     Durations become seconds, met-of-measurable pairs become percentages, and
-    `missed` is named: a settled ticket that finished after its target. Overdue
-    is a different word for a different thing and is not computed here.
+    `missed` is named: a settled ticket that finished after its target. `met`,
+    `measurable`, `settled_rated` and `overdue_raised` stay for the server's own
+    sentences; `public` strips them before a row is served.
     """
-    met = row.pop("resolution_sla_met")
-    measurable = row.pop("resolution_sla_measurable")
+    met = row["met"] = row.pop("resolution_sla_met")
+    measurable = row["measurable"] = row.pop("resolution_sla_measurable")
     row["missed"] = measurable - met
     row["resolution_sla_pct"] = _pct(met, measurable)
     # Completion is how much of the period's work is finished; the SLA
     # percentage is how much of the finished work was on time.
     row["completion_pct"] = _pct(row["settled"], row["total"])
-    row["rated_pct"] = _pct(row.pop("closed_rated"), row["closed"])
     row["response_sla_pct"] = _pct(
         row.pop("response_sla_met"), row.pop("response_sla_measurable")
     )
@@ -462,6 +436,15 @@ def _report(row: dict) -> dict:
     row["response_seconds_avg"] = _seconds(row["response_seconds_avg"])
     row["rating_avg"] = round(row["rating_avg"], 2) if row["rating_avg"] else None
     return row
+
+
+# The figures `_report` keeps for the server and no endpoint serves.
+PRIVATE = ("met", "measurable", "settled_rated", "overdue_raised")
+
+
+def public(row: dict) -> dict:
+    """A totals or breakdown row without its PRIVATE figures."""
+    return {k: v for k, v in row.items() if k not in PRIVATE}
 
 
 def totals(qs, window: dict) -> dict:
@@ -477,6 +460,16 @@ def totals(qs, window: dict) -> dict:
         )
     )
     return figures
+
+
+def _keys(dimensions) -> dict:
+    """Each dimension's value and name, as key and label, then key_2 and label_2."""
+    keys = {}
+    for index, name in enumerate(dimensions):
+        key_expr, label_expr, _ = DIMENSIONS[name]
+        suffix = "" if index == 0 else f"_{index + 1}"
+        keys[f"key{suffix}"], keys[f"label{suffix}"] = key_expr, label_expr
+    return keys
 
 
 def group(qs, window: dict, dimensions) -> list:
@@ -498,21 +491,12 @@ def group(qs, window: dict, dimensions) -> list:
             # named "None": an unassigned ticket is not a technician's workload.
             rows = rows.filter(**{f"{required}__isnull": False})
 
-    keys = {}
-    for index, (key_expr, label_expr, _) in enumerate(specs):
-        suffix = "" if index == 0 else f"_{index + 1}"
-        keys[f"key{suffix}"] = key_expr
-        keys[f"label{suffix}"] = label_expr
-
     return [
         _report(row)
         for row in measured(rows)
-        .values(**keys)
+        .values(**_keys(dimensions))
         .annotate(**_figure_set())
-        # Load-bearing, not cosmetic. `scoped_ticket_qs` orders by `-updated_at`,
-        # and an explicit ordering field joins the GROUP BY, splitting every
-        # bucket into one row per ticket. Ordering here replaces it. Biggest
-        # bucket first is what a chart and a table both want anyway.
+        # Replaces the scope's `-updated_at`, which would join the GROUP BY and split each bucket per ticket.
         .order_by("-total")
     ]
 
@@ -583,33 +567,36 @@ def bottlenecks(qs) -> list:
     ]
 
 
+def _live_figures() -> dict:
+    return {
+        "open_now": Count("id"),
+        "waiting": Count("id", filter=Q(status="open")),
+        "with_technician": Count("id", filter=Q(status__in=("assigned", "in_progress"))),
+        "on_hold": Count("id", filter=Q(status="pending")),
+        "overdue": Count("id", filter=q_overdue()),
+        "at_hod": Count("id", filter=Q(current_level="hod")),
+        "live_assigned": Count("id", filter=Q(assigned_to__isnull=False)),
+    }
+
+
 def snapshot(qs, dimensions) -> list:
     """Live work right now, cut by one or two dimensions, keyed like `group`.
 
     Never windowed, like `open_backlog`: what is open, overdue, with the HOD or
     still unassigned describes now. `live_assigned` is what technicians hold.
     """
-    keys = {}
-    for index, name in enumerate(dimensions):
-        key_expr, label_expr, _ = DIMENSIONS[name]
-        suffix = "" if index == 0 else f"_{index + 1}"
-        keys[f"key{suffix}"] = key_expr
-        keys[f"label{suffix}"] = label_expr
     return list(
         qs.filter(status__in=ACTIVE_STATUSES)
-        .values(**keys)
-        .annotate(
-            open_now=Count("id"),
-            waiting=Count("id", filter=Q(status="open")),
-            with_technician=Count("id", filter=Q(status__in=("assigned", "in_progress"))),
-            on_hold=Count("id", filter=Q(status="pending")),
-            overdue=Count("id", filter=q_overdue()),
-            at_hod=Count("id", filter=Q(current_level="hod")),
-            live_assigned=Count("id", filter=Q(assigned_to__isnull=False)),
-        )
+        .values(**_keys(dimensions))
+        .annotate(**_live_figures())
         # Clears the scope queryset's ordering; see `group`.
         .order_by()
     )
+
+
+def live(qs) -> dict:
+    """`snapshot`'s figures over the whole of `qs`."""
+    return qs.filter(status__in=ACTIVE_STATUSES).order_by().aggregate(**_live_figures())
 
 
 def working_links(campus_ids):
@@ -619,32 +606,18 @@ def working_links(campus_ids):
     return TechnicianTrade.objects.filter(campus_id__in=campus_ids, user__is_active=True)
 
 
-def technicians_by(campus_ids, field) -> dict:
-    """How many working technicians each campus or trade has at `campus_ids`, each
-    counted once: {id: count}. `field` is "campus_id" or "trade_id"."""
+def technicians_by(campus_ids, *fields) -> dict:
+    """How many working technicians at `campus_ids` each value of `fields` has, each counted once.
+
+    One field ("campus_id" or "trade_id") keys by its id; two key by the tuple of ids.
+    """
     rows = (
         working_links(campus_ids)
-        .values(field)
+        .values(*fields)
         .annotate(n=Count("user_id", distinct=True))
         .order_by()
     )
-    return {row[field]: row["n"] for row in rows}
-
-
-def technicians_by_pair(campus_ids) -> dict:
-    """How many working technicians cover each (campus_id, trade_id) pair."""
-    rows = (
-        working_links(campus_ids)
-        .values("campus_id", "trade_id")
-        .annotate(n=Count("user_id", distinct=True))
-        .order_by()
-    )
-    return {(row["campus_id"], row["trade_id"]): row["n"] for row in rows}
-
-
-def staffed_pairs(campus_ids) -> set:
-    """Every (campus_id, trade_id) pair at least one working technician covers."""
-    return set(technicians_by_pair(campus_ids))
+    return {(row[fields[0]] if len(fields) == 1 else tuple(row[f] for f in fields)): row["n"] for row in rows}
 
 
 def resolved_by_day(qs, window: dict) -> list:
@@ -691,48 +664,11 @@ def lateness(qs, window: dict) -> float | None:
     return round(statistics.median(spans), 1) if spans else None
 
 
-def oldest_overdue(qs, now=None) -> float | None:
+def oldest_overdue(qs) -> float | None:
     """How long, in seconds, the longest-overdue live ticket has been past its target. Not windowed."""
-    now = now or timezone.now()
+    now = timezone.now()
     due = qs.filter(q_overdue(now)).order_by().aggregate(earliest=Min("resolution_due_at"))["earliest"]
     return round((now - due).total_seconds(), 1) if due else None
-
-
-def attainment(qs, window: dict) -> dict:
-    """Of the tickets raised in the window that finished with a target, how many finished on it."""
-    return raised_in(qs, window).order_by().aggregate(
-        met=Count("id", filter=q_met()), measurable=Count("id", filter=q_settled_with_due()),
-    )
-
-
-def overdue_raised(qs, window: dict, now=None) -> int:
-    """Of the tickets raised in the window, how many are open and past target now: late, with no outcome yet."""
-    return raised_in(qs, window).filter(q_overdue(now)).order_by().count()
-
-
-def overdue_raised_by(qs, window: dict, dimensions, now=None) -> dict:
-    """`overdue_raised` per trade, campus, or (trade, campus): {key or (key, key_2): count}."""
-    keys = {("key" if i == 0 else f"key_{i + 1}"): DIMENSIONS[d][0] for i, d in enumerate(dimensions)}
-    rows = raised_in(qs, window).filter(q_overdue(now)).values(**keys).annotate(n=Count("id")).order_by()
-    return {(r["key"] if len(keys) == 1 else (r["key"], r["key_2"])): r["n"] for r in rows}
-
-
-def rated_of_settled(qs, window: dict) -> dict:
-    """Of the tickets raised in the window that are settled, how many, and how many were rated."""
-    return raised_in(qs, window).filter(status__in=TERMINAL_STATUSES).order_by().aggregate(
-        total=Count("id"), rated=Count("id", filter=Q(rating__isnull=False)),
-    )
-
-
-def attainment_by(qs, window: dict, dimension: str) -> dict:
-    """`attainment` per trade or campus: {key: (met, measurable)}."""
-    rows = (
-        raised_in(qs, window)
-        .values(key=DIMENSIONS[dimension][0])
-        .annotate(met=Count("id", filter=q_met()), measurable=Count("id", filter=q_settled_with_due()))
-        .order_by()
-    )
-    return {r["key"]: (r["met"], r["measurable"]) for r in rows}
 
 
 def outcomes_by_month(qs, window: dict) -> list:
@@ -765,13 +701,11 @@ REPEAT_DAYS = 90
 
 
 def repeats(qs, window: dict, at_least: int) -> dict:
-    """The jobs raised in the window that repeat one at the same facility, place and issue within REPEAT_DAYS,
-    after it was repaired,
-    and each place where `at_least` or more such jobs fall within REPEAT_DAYS of each other, the latest in the window.
+    """The repeat jobs raised in the window, and the cases of `at_least` jobs at one place within REPEAT_DAYS.
 
-    The place is the facility and its `location_detail`, read without case or spacing, so "Room 12" and
-    "room 12 " are one place; a job with no place given is the facility as a whole. Returns {"ids": set of repeat ticket ids, "by_facility": {facility_id: repeats}, "cases": [{facility_id, location,
-    service_item_id, trade_code, count, days, last}]}, the cases most repeated first.
+    A place is the facility, its location_detail without case or spacing, and the issue; a job raised before
+    the last one there was repaired is the same occurrence. Returns {ids, by_facility, cases}, cases most
+    repeated first.
     """
     span = timedelta(days=REPEAT_DAYS)
     rows = (

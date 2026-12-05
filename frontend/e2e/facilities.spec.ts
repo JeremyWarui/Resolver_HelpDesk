@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loginAsAdmin, uniqueSuffix } from './helpers';
+import { uniqueSuffix, login, USERS } from './helpers';
 
 // The facility side form sends what FacilitySerializer accepts: a name, a word
 // on where it is, a campus and the facility_type FK. tsc cannot see a payload
@@ -7,7 +7,7 @@ import { loginAsAdmin, uniqueSuffix } from './helpers';
 test('a facility can actually be created and renamed', async ({ page }) => {
   const name = `E2E Block ${uniqueSuffix()}`;
 
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await page.goto('/dashboard/facilities');
   await page.getByRole('button', { name: 'Add facility' }).click();
   const form = page.getByRole('dialog', { name: 'New facility' });

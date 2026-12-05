@@ -3,6 +3,7 @@
 
 import { SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { Avatar } from '@/components/shared/ticket/ActivityList';
+import { Note } from '@/components/shared/ticket/Note';
 import { relation } from '@/utils/identity';
 import { clockTime } from '@/utils/date';
 import type { TicketComment } from '@/lib/api/tickets';
@@ -27,7 +28,7 @@ export function CommentList({ ticket, comments, me, loading }: {
               <b className="flex-1 font-semibold">{c.author.id === me ? 'You' : c.author.full_name}</b>
               <span className="text-xs tabular-nums text-text-muted">{clockTime(c.created_at, true)}</span>
             </div>
-            <p className="rounded-lg border border-divider bg-row-group px-3 py-2.25 text-ui leading-[1.45] whitespace-pre-wrap">{c.body}</p>
+            <Note>{c.body}</Note>
           </div>
         </li>
       ))}

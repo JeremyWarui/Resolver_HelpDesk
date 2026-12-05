@@ -1,10 +1,10 @@
 import { Check, Clock, Inbox, Pause, Star } from 'lucide-react';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { StatCardRow, type StatCardProps } from '@/components/shared/data/StatCard';
 import { Panel } from '@/components/shared/data/Panel';
 import { DayBars } from '@/components/shared/data/DayBars';
 import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
 import { TabBar } from '@/components/shared/data/TabBar';
+import PeriodPicker from '@/components/shared/data/PeriodPicker';
 import RangeSelector from '@/components/shared/data/RangeSelector';
 import ReportDownloads from '@/components/shared/data/ReportDownloads';
 import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils';
 import { periodBefore, periodParams, REPORT_TABS, type ReportPeriod } from '@/constants/analytics';
 import { EVERY_CAMPUS_ROLES } from '@/constants/roles';
 import { bucketLabel, formatSeconds } from '@/utils/date';
-import { belowTarget, formatPct as pct } from '@/utils/format';
+import { belowTarget, formatPct as pct, formatRating, plural } from '@/utils/format';
 import type { OverviewEnvelope, OverviewInsight, QualityParams } from '@/types';
 import FacilityHotspotsPage from './FacilityHotspotsPage';
 import ServiceQualityPage from './ServiceQualityPage';
@@ -36,12 +36,8 @@ const KIND: Record<OverviewInsight['kind'], { text: string; pill: string }> = {
 type TradeRow = OverviewEnvelope['trades'][number];
 
 /**
- * The Reports page of the admin, manager, HOD and HOS (A2): the period against
- * the one before, what needs attention, raised and resolved over the period,
- * and each section's figures. The period and campus are the header's
- * (`ReportsActions`), held in the address. Every figure comes from
- * `/analytics/overview/`; a campus narrows all of it. A role with tabs in
- * `REPORT_TABS` reads them instead.
+ * The Reports page: the HOD's and HOS's overview (A2), or the admin's and manager's Service quality and Facilities
+ * tabs (`REPORT_TABS`). Period, campus and trade are the header's (`ReportsActions`), held in the address.
  */
 export default function ReportsPage() {
   const role = useRole() ?? 'hos';
@@ -56,7 +52,10 @@ export default function ReportsPage() {
   );
 }
 
-/** A2: the HOD's and HOS's report. */
+/**
+ * The HOD's and HOS's report (A2): the period against the one before, what needs attention, raised and resolved,
+ * and each section's figures, from `/analytics/overview/`.
+ */
 function OverviewReport() {
   const { period, campus } = useReportFilters();
   const params = periodParams(period);
@@ -70,7 +69,7 @@ function OverviewReport() {
     { header: 'Raised', track: 'minmax(0,1fr)', right: true, cell: (r) => r.total },
     { header: 'Resolved', track: 'minmax(0,1fr)', right: true, cell: (r) => r.settled },
     { header: 'On time', track: 'minmax(0,1fr)', right: true, cell: (r) => <span className={cn('font-semibold', belowTarget(r.resolution_sla_pct, data?.target_pct) && 'text-tone-red')}>{pct(r.resolution_sla_pct)}</span> },
-    { header: 'Rating', track: 'minmax(0,1fr)', right: true, cell: (r) => (r.rating_avg == null ? '—' : r.rating_avg.toFixed(1)) },
+    { header: 'Rating', track: 'minmax(0,1fr)', right: true, cell: (r) => formatRating(r.rating_avg, false) },
   ];
 
   return (
@@ -107,9 +106,7 @@ export function ReportsLine({ where }: { where: string }) {
 /** "Every campus · July to September, against April to June", with the trade when one is picked;
  *  the facilities tab names its period alone. */
 function QualityLine({ where }: { where: string }) {
-  const { period, campus, trade, tab } = useReportFilters();
-  const { days, fy, quarter } = periodParams(period);
-  const params = { days, fy, quarter, campus: campus ?? undefined, trade: trade ?? undefined };
+  const { params, tab } = useReportFilters();
   if (tab === 'hotspots') return <HotspotsLine where={where} params={params} />;
   return <ServiceQualityLine where={where} params={params} />;
 }
@@ -129,7 +126,7 @@ function HotspotsLine({ where, params }: { where: string; params: QualityParams 
 /** The header's controls: the campus, for a role that reads every campus, the trade on Service quality, the period, and the two downloads. */
 export function ReportsActions() {
   const role = useRole() ?? 'hos';
-  const { period, setPeriod, campus, setCampus, trade, setTrade } = useReportFilters();
+  const { period, setPeriod, campus, setCampus, trade, setTrade, params } = useReportFilters();
   const everyCampus = EVERY_CAMPUS_ROLES.includes(role);
   const quality = !!REPORT_TABS[role];
   const { campuses } = useCampuses({ enabled: everyCampus });
@@ -137,29 +134,15 @@ export function ReportsActions() {
   return (
     <div className="flex flex-wrap items-center gap-2">
       {everyCampus && (
-        <Select value={campus ? String(campus) : 'all'} onValueChange={(v) => setCampus(v === 'all' ? null : Number(v))}>
-          <SelectTrigger aria-label="Campus" className="h-8 w-auto gap-2 rounded-lg border-control-border px-3 text-ui font-semibold shadow-none">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end">
-            <SelectItem value="all">All campuses</SelectItem>
-            {campuses.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
+        <PeriodPicker label="Campus" value={campus ? String(campus) : 'all'} onChange={(v) => setCampus(v === 'all' ? null : Number(v))}
+          options={[{ value: 'all', label: 'All campuses' }, ...campuses.map((c) => ({ value: String(c.id), label: c.name }))]} />
       )}
       {quality && (
-        <Select value={trade ? String(trade) : 'all'} onValueChange={(v) => setTrade(v === 'all' ? null : Number(v))}>
-          <SelectTrigger aria-label="Trade" className="h-8 w-auto gap-2 rounded-lg border-control-border px-3 text-ui font-semibold shadow-none">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end">
-            <SelectItem value="all">All trades</SelectItem>
-            {trades.map((t) => <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
+        <PeriodPicker label="Trade" value={trade ? String(trade) : 'all'} onChange={(v) => setTrade(v === 'all' ? null : Number(v))}
+          options={[{ value: 'all', label: 'All trades' }, ...trades.map((t) => ({ value: String(t.id), label: t.name }))]} />
       )}
-      <RangeSelector value={period} onChange={setPeriod} fiscal />
-      <ReportDownloads role={role} params={{ ...periodParams(period), campus: campus ?? undefined }} trade={quality ? trade ?? undefined : undefined} />
+      <RangeSelector value={period} onChange={setPeriod} />
+      <ReportDownloads role={role} params={{ ...periodParams(period), campus: params.campus }} trade={quality ? params.trade : undefined} />
     </div>
   );
 }
@@ -192,6 +175,6 @@ function cards(data: OverviewEnvelope | null, period: ReportPeriod): (StatCardPr
     { id: 'held', label: 'On hold now', value: held, detail: 'paused right now', icon: Pause, tone: 'violet' },
     { id: 'on-time', label: 'On time', value: pct(c?.resolution_sla_pct), detail: `${pct(p?.resolution_sla_pct)} ${before}`, icon: Check, tone: 'green' },
     { id: 'fix', label: 'Time to resolve', value: formatSeconds(c?.resolution_seconds_avg ?? null), detail: `${formatSeconds(p?.resolution_seconds_avg ?? null)} ${before}`, icon: Clock, tone: 'violet' },
-    { id: 'rating', label: 'Rating', value: c?.rating_avg == null ? '—' : `${c.rating_avg.toFixed(1)} ★`, detail: `${c?.rating_count ?? 0} ratings`, icon: Star, tone: 'gold' },
+    { id: 'rating', label: 'Rating', value: formatRating(c?.rating_avg), detail: plural(c?.rating_count ?? 0, 'rating'), icon: Star, tone: 'gold' },
   ];
 }

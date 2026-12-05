@@ -1,7 +1,8 @@
 import { MapPin } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { JobStatus } from '@/components/shared/ticket/JobStatus';
-import { cardNote, type Group } from '@/components/shared/data/groups';
+import { cardNote, doneOf, type Group } from '@/components/shared/data/groups';
+import { CardProgress } from '@/components/shared/data/CardProgress';
 import { cn } from '@/lib/utils';
 import type { CardTotals, Ticket } from '@/types';
 
@@ -60,14 +61,10 @@ export function JobList({ groups, totals, note, selected, onTick, onOpen }: {
             <div className="flex flex-col gap-1.5 px-3.5 py-3">
               <span className="flex items-center gap-2">
                 <span className="flex-1 text-lead font-semibold">{g.card}</span>
-                {sum && <span className="text-xs leading-natural tabular-nums text-text-muted">{sum.done}/{sum.jobs} done</span>}
+                {sum && <span className="text-xs leading-natural tabular-nums text-text-muted">{doneOf(sum)}</span>}
               </span>
               <span className="truncate text-xs leading-natural text-text-muted">{note ? cardNote(g, sum) : sum?.requester}</span>
-              {sum && (
-                <span className="h-1 overflow-hidden rounded-full bg-chip-border" aria-hidden>
-                  <span className="block h-full bg-tone-green" style={{ width: `${(sum.done / sum.jobs) * 100}%` }} />
-                </span>
-              )}
+              {sum && <CardProgress done={sum.done} jobs={sum.jobs} />}
             </div>
             {[...byFacility].map(([facility, jobs]) => (
               <div key={facility}>

@@ -19,15 +19,19 @@ import { useTickets, useTicketFilterOptions } from '@/hooks/tickets/useTickets';
 import { useCardTotals } from '@/hooks/tickets/useCardTotals';
 import { useIsPhone } from '@/hooks/useIsPhone';
 import { JobList } from '@/components/shared/data/JobList';
-import { cardNote, groupByCard, type Group } from '@/components/shared/data/groups';
+import { CardProgress } from '@/components/shared/data/CardProgress';
+import { openable } from '@/components/shared/data/openable';
+import { cardNote, doneOf, groupByCard, type Group } from '@/components/shared/data/groups';
 import { dayMonth } from '@/utils/date';
-import { useCatalog } from '@/hooks/useCatalogue';
+import { useTradeCodes } from '@/hooks/useCatalogue';
 import { useCampuses } from '@/hooks/useOrganizations';
 import { usePermissions, useRole } from '@/lib/auth/permissions';
 import { getTickets } from '@/lib/api/tickets';
 import { cn } from '@/lib/utils';
+import { isDone } from '@/constants/tickets';
 import { COLUMNS, VIEWS, seesPriority, type ColumnId, type TicketActions, type TicketView, type ViewConfig } from '@/constants/ticketColumns';
 import type { BulkResult, CardTotals, Ticket, TicketsParams } from '@/types';
+import { plural } from '@/utils/format';
 
 const PAGE_SIZE = 20;
 const SELECT_TRACK = '28px';
@@ -196,6 +200,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
     if (!r) return null;
     const ticked = selected.has(ticket.id);
     const flashed = flash.get(ticket.id);
+    const open = openable(onOpen && (() => onOpen(ticket)));
     return (
       <div
         key={ticket.id}
@@ -203,14 +208,12 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
         data-job
         aria-selected={selects ? ticked : undefined}
         aria-current={ticket.id === current || undefined}
-        tabIndex={onOpen ? 0 : undefined}
-        onClick={onOpen ? () => onOpen(ticket) : undefined}
-        onKeyDown={onOpen ? (e) => { if (e.key === 'Enter') onOpen(ticket); } : undefined}
+        {...open}
         style={grid}
         className={cn(
           // The line sits above the row's 44px, as the kit draws it.
           'box-content grid h-11 items-center gap-3 border-t border-divider px-3.5 text-ui',
-          onOpen && 'cursor-pointer hover:bg-row-group focus-visible:bg-row-group focus-visible:outline-none',
+          open.className,
           ticked && 'bg-row-selected hover:bg-row-selected',
           flashed === true && 'bg-row-done',
           flashed === false && 'bg-row-failed',
@@ -396,37 +399,36 @@ function GroupHeader({ group, mode, totals, tradeName, open, onToggle, ticked, o
 }) {
   const name = group.card ?? 'Single tickets';
   const n = group.jobs.length;
-  const jobs = (count: number) => `${count} job${count === 1 ? '' : 's'}`;
   const campuses = new Set(group.jobs.map((t) => t.requester_campus?.name)).size;
   // Across every campus the tickets raised alone are counted where they stand, on this page.
   const progress = totals ?? ((mode === 'campus' || mode === 'own') && !group.card
-    ? { done: group.jobs.filter((t) => t.status === 'resolved' || t.status === 'closed').length, jobs: n }
+    ? { done: group.jobs.filter(isDone).length, jobs: n }
     : undefined);
   const meta = group.card && mode === 'handover'
     ? cardNote(group, totals)
     : mode === 'campus'
     ? (group.card
-      ? [totals?.requester, group.jobs[0]?.requester_campus?.name, jobs(totals?.jobs ?? n)]
-      : [`${campuses} campus${campuses === 1 ? '' : 'es'}`, jobs(n)]).filter(Boolean).join(' · ')
+      ? [totals?.requester, group.jobs[0]?.requester_campus?.name, plural(totals?.jobs ?? n, 'job')]
+      : [plural(campuses, 'campus', 'campuses'), plural(n, 'job')]).filter(Boolean).join(' · ')
     : mode === 'own'
     ? (group.card
       ? [
           totals && `Raised ${dayMonth(totals.raised)}`,
-          jobs(totals?.jobs ?? n),
+          plural(totals?.jobs ?? n, 'job'),
           totals && totals.facilities > 1 ? `${totals.facilities} facilities` : null,
           totals && totals.rated === totals.jobs ? 'all rated' : null,
         ].filter(Boolean).join(' · ')
-      : `${n} ticket${n === 1 ? '' : 's'}`)
+      : plural(n, 'ticket'))
     : group.card
     ? [
         totals?.requester,
         [
-          totals ? `${totals.jobs} job${totals.jobs === 1 ? '' : 's'}` : `${n} job${n === 1 ? '' : 's'}`,
+          plural(totals?.jobs ?? n, 'job'),
           totals && totals.facilities > 1 ? `${totals.facilities} facilities` : null,
           totals?.trades.length === 1 ? totals.trades[0] : totals && tradeName && totals.jobs > n ? `showing ${n} ${tradeName}` : null,
         ].filter(Boolean).join(' · '),
       ].filter(Boolean).join(' · ')
-    : `${n} job${n === 1 ? '' : 's'}`;
+    : plural(n, 'job');
   return (
     <div role="row" data-group className="box-content flex h-10 items-center gap-3 border-t border-card-border bg-row-group px-3.5 text-ui">
       <span role="cell" className="flex min-w-0 flex-1 items-center gap-3">
@@ -444,10 +446,8 @@ function GroupHeader({ group, mode, totals, tradeName, open, onToggle, ticked, o
         <span className="truncate text-text-muted">{meta}</span>
         {progress && (
           <span className="ml-auto flex shrink-0 items-center gap-2">
-            <span className="text-xs tabular-nums text-text-muted">{progress.done}/{progress.jobs} done</span>
-            <span className="h-1 w-22.5 overflow-hidden rounded-full bg-chip-border" aria-hidden>
-              <span className="block h-full bg-tone-green" style={{ width: `${(progress.done / progress.jobs) * 100}%` }} />
-            </span>
+            <span className="text-xs tabular-nums text-text-muted">{doneOf(progress)}</span>
+            <CardProgress done={progress.done} jobs={progress.jobs} className="w-22.5" />
           </span>
         )}
       </span>
@@ -480,47 +480,39 @@ function HeaderCell({ id, ordering, onSort }: { id: ColumnId; ordering?: string;
 /** The trade dropdown: options from the caller's own rows, so none leads to a trade they are refused. */
 function TradeFilter({ value, onChange }: { value: number | null; onChange: (id: number | null) => void }) {
   const { trades } = useTicketFilterOptions();
-  const catalog = useCatalog().data ?? [];
-  const codeOf = (name: string) => catalog.find((t) => t.name === name)?.code;
-  const current = trades.find((t) => t.id === value);
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" aria-label={`Trade: ${current?.name ?? 'all trades'}`}>
-          {current ? <TradeBadge code={codeOf(current.name)} name={current.name} /> : 'All trades'}
-          <ChevronDown />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuRadioGroup value={String(value ?? 'all')} onValueChange={(v) => onChange(v === 'all' ? null : Number(v))}>
-          <DropdownMenuRadioItem value="all">All trades</DropdownMenuRadioItem>
-          {trades.map((t) => (
-            <DropdownMenuRadioItem key={t.id} value={String(t.id)}>
-              <TradeBadge code={codeOf(t.name)} name={t.name} />
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  const codeOf = useTradeCodes();
+  return <OptionFilter noun="Trade" all="All trades" options={trades} value={value} onChange={onChange}
+    show={(t) => <TradeBadge code={codeOf(t.name)} name={t.name} />} />;
 }
 
 /** The campus dropdown, for a role that reads every campus. */
 function CampusFilter({ value, onChange }: { value: number | null; onChange: (id: number | null) => void }) {
   const { campuses } = useCampuses();
-  const current = campuses.find((c) => c.id === value);
+  return <OptionFilter noun="Campus" all="All campuses" options={campuses} value={value} onChange={onChange} show={(c) => c.name} />;
+}
+
+/** One filter dropdown: everything, or one of `options`. */
+function OptionFilter<T extends { id: number; name: string }>({ noun, all, options, value, onChange, show }: {
+  noun: string;
+  all: string;
+  options: T[];
+  value: number | null;
+  onChange: (id: number | null) => void;
+  show: (option: T) => ReactNode;
+}) {
+  const current = options.find((o) => o.id === value);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" aria-label={`Campus: ${current?.name ?? 'all campuses'}`}>
-          {current?.name ?? 'All campuses'}
+        <Button variant="outline" aria-label={`${noun}: ${current?.name ?? all.toLowerCase()}`}>
+          {current ? show(current) : all}
           <ChevronDown />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuRadioGroup value={String(value ?? 'all')} onValueChange={(v) => onChange(v === 'all' ? null : Number(v))}>
-          <DropdownMenuRadioItem value="all">All campuses</DropdownMenuRadioItem>
-          {campuses.map((c) => <DropdownMenuRadioItem key={c.id} value={String(c.id)}>{c.name}</DropdownMenuRadioItem>)}
+          <DropdownMenuRadioItem value="all">{all}</DropdownMenuRadioItem>
+          {options.map((o) => <DropdownMenuRadioItem key={o.id} value={String(o.id)}>{show(o)}</DropdownMenuRadioItem>)}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>

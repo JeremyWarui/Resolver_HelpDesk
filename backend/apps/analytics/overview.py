@@ -1,16 +1,11 @@
 """
-The Reports page's overview: the figures `metrics` computes, arranged as the
-page reads them. Headline against the period before, what needs attention and
-facility health; then for the manager campuses, trades and trades by campus,
-and for an HOS or HOD their technicians and trades; then volume and holds.
-
-Nothing here counts tickets itself; every number comes from `metrics`. What
-lives here is the arrangement and the rules that pick what to point at, so the
-page and its downloads say the same things.
+The quarterly report's figures from `metrics`, arranged by section, and the
+rules that pick what to point at. The HOD's and HOS's Reports page reads part
+of it.
 """
 
-from apps.common.roles import DESK_ROLES
 from apps.accounts.identity import display_name
+from apps.common.roles import EVERY_CAMPUS_ROLES
 from apps.facilities.models import Facility
 from apps.org.models import Campus, ServiceItem, Trade
 
@@ -33,32 +28,24 @@ FACILITY_ROWS = 7
 # on-time share is news.
 CELL_MIN_TICKETS = 10
 INSIGHT_ROWS = 5
-# Whose Reports page this module arranges.
-OVERVIEW_ROLES = DESK_ROLES
-# The roles whose reports cover every campus: they read the campus sections and
-# may narrow to one campus. An HOS or HOD reads their technicians instead.
-EVERY_CAMPUS_ROLES = ("admin", "manager")
 
 
-def build(qs, window: dict, role: str = "manager", campus_ids=None) -> dict:
+def build(qs, window: dict, role: str, campus_ids) -> dict:
     """Every section of the overview, over `qs` (already scoped and narrowed).
 
     `campus_ids` are the campuses an HOS or HOD runs, so a technician with no
     work there this period still has a row.
     """
+    # The admin and manager read the campus sections; an HOS or HOD their technicians.
     every_campus = role in EVERY_CAMPUS_ROLES
-    current = metrics.totals(qs, window)
+    current = metrics.public(metrics.totals(qs, window))
 
-    campus_rows = metrics.group(qs, window, ["campus"])
     trade_rows = metrics.group(qs, window, ["trade"])
     cells = metrics.group(qs, window, ["campus", "trade"])
-    live_campus_rows = metrics.snapshot(qs, ["campus"])
 
     all_campuses = set(Campus.objects.values_list("id", flat=True))
-    campuses = _table_rows(
-        campus_rows, live_campus_rows, metrics.technicians_by(all_campuses, "campus_id")
-    )
-    gaps = _staffing_gaps(qs, metrics.staffed_pairs(all_campuses))
+    campuses = figure_table(qs, window, "campus", all_campuses)
+    gaps = _staffing_gaps(qs, set(metrics.technicians_by(all_campuses, "campus_id", "trade_id")))
     facility_rows = facilities(qs, window)
     technicians = None if every_campus else technician_table(qs, window, campus_ids)
 
@@ -66,9 +53,7 @@ def build(qs, window: dict, role: str = "manager", campus_ids=None) -> dict:
         "target_pct": metrics.SLA_TARGET_PCT,
         "current": current,
         "previous": metrics.before(qs, window),
-        "insights": _insights(
-            campuses, campus_rows, trade_rows, cells, gaps, facility_rows, technicians, qs, window
-        ),
+        "insights": _insights(campuses, trade_rows, cells, gaps, facility_rows, technicians, qs, window),
         "facilities": facility_rows,
         "trades": [
             {k: row[k] for k in ("key", "label", "total", "settled", "resolution_sla_pct", "rating_avg")}
@@ -97,46 +82,38 @@ def figure_table(qs, window: dict, dimension: str, campus_ids) -> list:
     )
 
 
-def technician_table(qs, window: dict, campus_ids=None) -> list:
+# The columns of a technician's row.
+TECHNICIAN_KEYS = ("key", "label", "total", "open_now", "overdue", "resolution_sla_pct", "resolution_seconds_avg",
+                   "rating_avg")
+
+
+def technician_table(qs, window: dict, campus_ids) -> list:
     """One row per technician: jobs raised in the window and assigned to them,
     how those went, and what they hold right now.
 
     Everyone covering `campus_ids` has a row, work or none; so does anyone
     else holding work in `qs`. Unassigned work belongs to nobody and is left out.
     """
-    period = {row["key"]: row for row in metrics.group(qs, window, ["technician"])}
-    live = {row["key"]: row for row in metrics.snapshot(qs, ["technician"]) if row["key"] is not None}
-    names = {key: row["label"] for key, row in {**live, **period}.items()}
-    if campus_ids:
-        for link in metrics.working_links(campus_ids).select_related("user"):
-            names.setdefault(link.user_id, display_name(link.user))
-    rows = []
-    for key, label in names.items():
-        row, now = period.get(key, {}), live.get(key, {})
-        rows.append({
-            "key": key,
-            "label": label,
-            "total": row.get("total", 0),
-            "open_now": now.get("open_now", 0),
-            "overdue": now.get("overdue", 0),
-            "resolution_sla_pct": row.get("resolution_sla_pct"),
-            "resolution_seconds_avg": row.get("resolution_seconds_avg"),
-            "rating_avg": row.get("rating_avg"),
-        })
-    return sorted(rows, key=lambda r: r["label"])
+    live = [row for row in metrics.snapshot(qs, ["technician"]) if row["key"] is not None]
+    links = metrics.working_links(campus_ids).select_related("user")
+    covering = {link.user_id: display_name(link.user) for link in links}
+    rows = _table_rows(metrics.group(qs, window, ["technician"]), live, {}, covering)
+    return [{k: row[k] for k in TECHNICIAN_KEYS} for row in rows]
 
 
-def _table_rows(rows, live_rows, technicians) -> list:
-    """One row per key with work raised in the period or live now.
+def _table_rows(rows, live_rows, technicians, labels=None) -> list:
+    """One row per key with work raised in the period or live now, and per key in `labels`.
 
     `technicians` is everyone covering the key, so a technician who works two
     campuses counts at both.
     """
     period = {row["key"]: row for row in rows}
     live = {row["key"]: row for row in live_rows}
-    labels = {**{k: r["label"] for k, r in live.items()}, **{k: r["label"] for k, r in period.items()}}
+    named = {**{k: r["label"] for k, r in live.items()}, **{k: r["label"] for k, r in period.items()}}
+    for key, label in (labels or {}).items():
+        named.setdefault(key, label)
     out = []
-    for key, label in labels.items():
+    for key, label in named.items():
         row = period.get(key, {})
         now = live.get(key, {})
         staff = technicians.get(key, 0)
@@ -257,7 +234,7 @@ def facilities(qs, window) -> list:
     return rows[:FACILITY_ROWS]
 
 
-def _insights(campuses, campus_rows, trade_rows, cells, gaps, facilities, technicians, qs, window) -> list:
+def _insights(campuses, trade_rows, cells, gaps, facilities, technicians, qs, window) -> list:
     """Up to INSIGHT_ROWS plain sentences, each about something below target.
 
     Rules, in order: the weakest campus, the weakest trade-at-campus cell, the

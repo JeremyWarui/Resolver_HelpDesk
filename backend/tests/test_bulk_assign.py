@@ -134,8 +134,7 @@ def test_undo_puts_every_job_back_and_its_messages_are_never_seen(
 
     response = _undo(api, nrb_hos, token)
 
-    assert response.status_code == 200, response.json()
-    assert response.json() == {"restored": 2}
+    assert response.status_code == 204
     for t, (priority, due) in zip(two_jobs, was):
         t.refresh_from_db()
         assert (t.assigned_to, t.status, t.priority_id, t.resolution_due_at) == (None, "open", priority, due)
@@ -169,7 +168,7 @@ def test_undo_changes_nothing_if_a_job_has_moved_on(api, nrb_hos, nrb_electricia
 
 def test_an_undo_works_once_and_only_inside_its_window(api, nrb_hos, nrb_electrician, two_jobs):
     token = _assign(api, nrb_hos, two_jobs[:1], nrb_electrician).json()["undo_token"]
-    assert _undo(api, nrb_hos, token).status_code == 200
+    assert _undo(api, nrb_hos, token).status_code == 204
     assert _undo(api, nrb_hos, token).status_code == 409
 
     late = _assign(api, nrb_hos, two_jobs[1:], nrb_electrician).json()["undo_token"]

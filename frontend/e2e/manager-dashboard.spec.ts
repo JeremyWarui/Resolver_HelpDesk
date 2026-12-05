@@ -1,22 +1,15 @@
 import { test, expect, type Page } from '@playwright/test';
+import type { DashboardEnvelope } from '../src/types';
 import { login, USERS, apiGet } from './helpers';
 
 // The dashboard of the manager and the admin is an overview: live work and the
 // last seven days, every figure the server's, and no ticket list. Read-only.
 
-interface Dashboard {
-  live: { overdue: number; at_hod: number };
-  this_week: { total: number; settled: number };
-  last_week: { total: number; settled: number };
-  open_work: { label: string; waiting: number; with_technician: number; on_hold: number }[];
-  table: { label: string; total: number; open_now: number; overdue: number }[];
-}
-
-async function dashboard(page: Page): Promise<Dashboard> {
+async function dashboard(page: Page): Promise<DashboardEnvelope> {
   return apiGet(page, '/analytics/dashboard/');
 }
 
-const bar = (c: Dashboard['open_work'][number]) =>
+const bar = (c: DashboardEnvelope['open_work'][number]) =>
   `${c.label}: ${c.waiting} waiting, ${c.with_technician} with a technician, ${c.on_hold} on hold`;
 
 for (const who of ['manager', 'admin'] as const) test(`the ${who}'s dashboard shows the server’s figures, by campus, and no ticket list`, async ({ page }) => {

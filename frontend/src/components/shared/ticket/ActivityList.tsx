@@ -7,23 +7,22 @@ import { cn } from '@/lib/utils';
 import { Initials } from '@/components/shared/data/Initials';
 import { SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { Photo } from '@/components/shared/ticket/Photo';
+import { Note } from '@/components/shared/ticket/Note';
 import { AVATAR, type Relation } from '@/constants/colors';
 import { relation } from '@/utils/identity';
 import { ESCALATION_LEVEL } from '@/constants/roles';
 import { STATUS_LABELS } from '@/constants/tickets';
 import { clockTime } from '@/utils/date';
 import type { TicketAttachmentRow } from '@/lib/api/tickets';
-import type { Ticket, TicketTimelineEvent } from '@/types';
-
-type Person = { id: number; full_name?: string | null; username: string };
+import type { AssignedUser, Ticket, TicketTimelineEvent } from '@/types';
 
 /** A person's initials, coloured by who they are to the job. */
 export function Avatar({ name, tone, className }: { name: string; tone: Relation; className?: string }) {
   return <Initials name={name} className={cn('size-7 text-micro font-bold', AVATAR[tone], className)} />;
 }
 
-const nameOf = (p: Person | undefined) => (p?.full_name ?? '').trim() || p?.username || 'Resolver';
-const firstOf = (p: Person | undefined) => nameOf(p).split(' ')[0];
+const nameOf = (p: AssignedUser | undefined) => p?.full_name ?? 'Resolver';
+const firstOf = (p: AssignedUser | undefined) => nameOf(p).split(' ')[0];
 
 /** An event drawn with an icon rather than a face: nobody wrote anything with it. */
 const ICON: Partial<Record<string, { Icon: LucideIcon; tint: string }>> = {
@@ -37,15 +36,10 @@ const ICON: Partial<Record<string, { Icon: LucideIcon; tint: string }>> = {
   priority_changed: { Icon: Flag, tint: 'bg-pill-medium-bg text-amber-ink' },
 };
 
-const Note = ({ children, done }: { children: ReactNode; done?: boolean }) => (
-  <div className={cn('rounded-lg border px-3 py-2.25 text-ui leading-[1.45] whitespace-pre-wrap',
-    done ? 'border-note-done-border bg-note-done-bg' : 'border-divider bg-row-group')}>{children}</div>
-);
-
 interface Line { key: string; head: ReactNode; body?: ReactNode; lead: ReactNode; time: string }
 
 function describe(e: TicketTimelineEvent, ticket: Ticket, me: number | undefined, cardSize: number, photos: TicketAttachmentRow[]): Line | null {
-  const actor = e.actor as Person | undefined;
+  const actor = e.actor;
   const you = actor?.id === me;
   const full = <b className="font-semibold">{you ? 'You' : nameOf(actor)}</b>;
   const first = <b className="font-semibold">{you ? 'You' : firstOf(actor)}</b>;
@@ -80,7 +74,7 @@ function describe(e: TicketTimelineEvent, ticket: Ticket, me: number | undefined
     }
     case 'escalated': {
       const level = ESCALATION_LEVEL[to]?.full ?? to;
-      const holder = e.data?.level_user as Person | undefined;
+      const holder = e.data?.level_user as AssignedUser | undefined;
       const whom = <>{level}{holder && <span className="text-text-muted"> · {nameOf(holder)}</span>}</>;
       return actor
         ? line(face, <>{full} escalated it to {whom}</>, e.note && <Note>{e.note}</Note>)
@@ -112,7 +106,7 @@ export function ActivityList({ ticket, events, photos, me, cardSize, loading }: 
   loading: boolean;
 }) {
   if (loading) return <SkeletonRows label="Loading activity…" />;
-  const lines = [...events].reverse().map((e) => describe(e, ticket, me, cardSize, photos)).filter((l): l is Line => l !== null);
+  const lines = events.map((e) => describe(e, ticket, me, cardSize, photos)).filter((l): l is Line => l !== null);
   if (lines.length === 0) return <p className="py-8 text-center text-ui text-text-muted">Nothing has happened yet.</p>;
 
   return (

@@ -1,5 +1,5 @@
-// The confirmation every irreversible action goes through: delete a campus, a
-// user, a trade, a service item, or throw away a request being written.
+// The confirmation an irreversible action goes through: deleting a campus or a
+// problem, reopening a job, discarding a request.
 //
 // `description` is a ReactNode so a caller can format the entity's name inside
 // the sentence.

@@ -1,21 +1,16 @@
 import { test, expect, type Page } from '@playwright/test';
-import { apiGet, jobRows, login, loginAsAdmin, USERS } from './helpers';
+import type { FeedbackSummary, SectionRatings } from '../src/lib/api/tickets';
+import { apiGet, jobRows, login, USERS } from './helpers';
 
 // The Ratings page reads the last 90 days: its figures cover every rating in
 // them, the low ratings the last 30, and the side card the latest comments.
 // Read-only; the seeded demo data rates fixes every day.
 
-interface Summary {
-  count: number;
-  average: number | null;
-  stars: { stars: number; count: number }[];
-}
-
-async function summaryOver(page: Page, days: number): Promise<Summary> {
+async function summaryOver(page: Page, days: number): Promise<FeedbackSummary> {
   const to = new Date();
   const from = new Date(to.getTime() - days * 24 * 60 * 60 * 1000);
   const query = `?date_from=${encodeURIComponent(from.toISOString())}&date_to=${encodeURIComponent(to.toISOString())}`;
-  return apiGet<Summary>(page, `/tickets/feedback/summary/${query}`);
+  return apiGet<FeedbackSummary>(page, `/tickets/feedback/summary/${query}`);
 }
 
 const card = (page: Page, label: string) => page.getByRole('group', { name: label, exact: true });
@@ -51,18 +46,12 @@ test('a link to the resolved jobs opens the Tickets page on its Resolved chip', 
 });
 
 for (const role of ['manager', 'admin'] as const) test(`the ${role} reads ratings by section and campus, as the server averages them`, async ({ page }) => {
-  if (role === 'admin') await loginAsAdmin(page);
-  else await login(page, USERS.manager);
+  await login(page, USERS[role]);
   await page.getByRole('link', { name: 'Ratings', exact: true }).click();
   await expect(page.locator('header h1')).toHaveText('Ratings by section');
 
   // The page opens on the last 30 days, as Reports does.
-  type Cell = { average: number; count: number } | null;
-  const data = await apiGet<{
-    average: number | null; count: number; enough: number; campuses: unknown[];
-    rows: { trade: { name: string }; cells: Cell[]; count: number }[];
-    best: { trade: string } | null; worst: { trade: string; count: number } | null;
-  }>(page, '/tickets/feedback/sections/?days=30');
+  const data = await apiGet<SectionRatings>(page, '/tickets/feedback/sections/?days=30');
   expect(data.count, 'the seed rates fixes on every campus').toBeGreaterThan(0);
   await expect(card(page, 'Across KSG')).toContainText(`${data.average!.toFixed(1)} ★`);
   const grid = page.getByRole('table', { name: 'Average rating by section and campus' });

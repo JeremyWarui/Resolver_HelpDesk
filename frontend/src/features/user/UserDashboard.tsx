@@ -7,7 +7,8 @@ import { Pill } from '@/components/shared/ticket/Pill';
 import { RateJobs } from '@/components/shared/ticket/RateJobs';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import type { RequestStart } from '@/components/shared/request/NewRequestSheet';
-import { cardStatus, isDone, kept, toRate } from '@/components/shared/data/groups';
+import { cardStatus, firstRaised, kept, placeOf, toRate } from '@/components/shared/data/groups';
+import { isDone } from '@/constants/tickets';
 import { useCatalog } from '@/hooks/useCatalogue';
 import { useCards } from '@/hooks/tickets/useCardTotals';
 import { useNotifications } from '@/hooks/useNotifications';
@@ -22,8 +23,6 @@ import type { Ticket } from '@/types';
 const STEP = 5;
 /** Updates shown; the rest are on the Notifications page. */
 const UPDATES = 3;
-
-const where = (t: Ticket) => [t.facility, t.location_detail].filter(Boolean).join(' · ');
 
 /** One line of Your requests: a job card, or a ticket raised alone, with every job it holds. */
 interface Request { no: string; jobs: Ticket[] }
@@ -111,8 +110,7 @@ function RequestRow({ request, onOpen }: { request: Request; onOpen: () => void 
   const { no, jobs } = request;
   const counted = kept(jobs);
   const done = counted.filter(isDone).length;
-  const raised = jobs.reduce((first, t) => (t.created_at < first ? t.created_at : first), jobs[0].created_at);
-  const places = jobs.length === 1 ? where(jobs[0]) : [...new Set(jobs.map((t) => t.facility).filter(Boolean))].join(', ');
+  const places = jobs.length === 1 ? placeOf(jobs[0]) : [...new Set(jobs.map((t) => t.facility).filter(Boolean))].join(', ');
   const trades = [...new Map(jobs.map((t) => [t.trade.code, t.trade])).values()];
   const rateable = jobs.filter(toRate);
 
@@ -122,7 +120,7 @@ function RequestRow({ request, onOpen }: { request: Request; onOpen: () => void 
       <div className="flex items-center gap-2.5">
         <span className="font-mono text-xs text-text-body">{no}</span>
         <Pill tone={jobs.length === 1 ? jobs[0].status : cardStatus(jobs)} />
-        <span className="text-detail text-text-muted">Raised {dayMonth(raised)}</span>
+        <span className="text-detail text-text-muted">Raised {dayMonth(firstRaised(jobs))}</span>
         <span className="flex-1" />
         {rateable.length > 0 && (
           <span onClick={(e) => e.stopPropagation()}><RateJobs jobs={rateable} label={`Rate ${rateable.length}`} /></span>
@@ -165,7 +163,7 @@ function RateYourFixes({ jobs, total, loading }: { jobs: Ticket[]; total: number
               <span className="flex-1 truncate text-ui font-semibold">{t.service_item}</span>
               <span className="font-mono text-xs text-text-body">{t.ticket_no}</span>
             </div>
-            <span className="truncate text-detail text-text-muted">{[where(t), t.assigned_to?.full_name].filter(Boolean).join(' · ')}</span>
+            <span className="truncate text-detail text-text-muted">{[placeOf(t), t.assigned_to?.full_name].filter(Boolean).join(' · ')}</span>
             <div className="flex items-center gap-2.5">
               <RateJobs jobs={[t]} stars="lg" />
               <span className="text-xs text-text-muted">Tap to rate</span>

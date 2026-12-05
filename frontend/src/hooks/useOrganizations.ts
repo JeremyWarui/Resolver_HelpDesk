@@ -11,19 +11,14 @@ const ROSTER_KEY = ['campus-roster'] as const;
 const FACILITIES_KEY = ['facilities'] as const;
 
 export const useCampuses = (options?: { enabled?: boolean }) => {
-  const queryClient = useQueryClient();
-  const { data, isLoading } = useQuery<Campus[]>({
+  const { data } = useQuery<Campus[]>({
     queryKey: CAMPUSES_KEY,
     queryFn: () => getCampuses(),
     staleTime: 10 * 60 * 1000,
     enabled: options?.enabled ?? true,
   });
 
-  return {
-    campuses: data ?? [],
-    loading: isLoading,
-    refetch: () => queryClient.invalidateQueries({ queryKey: CAMPUSES_KEY }),
-  };
+  return { campuses: data ?? [] };
 };
 
 /** The campus register with its staffing, for the Campuses screen. `refetch`
@@ -45,12 +40,13 @@ export const useCampusRoster = () => {
   };
 };
 
-/** The whole facility register. */
-export const useFacilities = () => {
+/** The facility register; with `campus`, the facilities at that campus, and with null, none until there is one. */
+export const useFacilities = (campus?: number | null) => {
   const queryClient = useQueryClient();
   const { data, isLoading } = useQuery<Facility[]>({
-    queryKey: FACILITIES_KEY,
-    queryFn: getFacilities,
+    queryKey: [...FACILITIES_KEY, campus ?? 'all'],
+    queryFn: () => getFacilities(campus ?? undefined),
+    enabled: campus !== null,
     staleTime: 5 * 60 * 1000,
   });
 

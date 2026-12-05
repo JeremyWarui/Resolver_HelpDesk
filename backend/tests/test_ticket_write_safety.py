@@ -4,8 +4,6 @@ The lock itself only bites on PostgreSQL (the suite runs on SQLite, which has
 no FOR UPDATE), so what is pinned here is that each write path asks for it.
 """
 
-import io
-
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models.query import QuerySet
@@ -20,12 +18,13 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def locks(monkeypatch):
-    """The `of=` argument of every select_for_update() made while it is active."""
+    """The `of=` argument of every select_for_update() on a ticket made while it is active."""
     calls = []
     original = QuerySet.select_for_update
 
     def spy(self, *args, **kwargs):
-        calls.append(kwargs.get("of"))
+        if self.model is Ticket:
+            calls.append(kwargs.get("of"))
         return original(self, *args, **kwargs)
 
     monkeypatch.setattr(QuerySet, "select_for_update", spy)
@@ -33,23 +32,19 @@ def locks(monkeypatch):
 
 
 @pytest.fixture
-def assigned_ticket(nrb_electrical_ticket, nrb_electrician, nrb_hos):
-    assign_ticket(nrb_electrical_ticket, nrb_electrician, nrb_hos)
-    return nrb_electrical_ticket
+def log_write_fails(monkeypatch):
+    """Every TicketLog write raises from here on."""
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("log write failed")
+
+    monkeypatch.setattr(TicketLog.objects, "create", broken)
 
 
 @pytest.fixture
-def media(settings, tmp_path):
-    settings.MEDIA_ROOT = str(tmp_path)
-    return tmp_path
-
-
-def _image(name="photo.jpg"):
-    from PIL import Image
-
-    buf = io.BytesIO()
-    Image.new("RGB", (40, 30), (10, 120, 30)).save(buf, format="JPEG")
-    return SimpleUploadedFile(name, buf.getvalue(), content_type="image/jpeg")
+def assigned_ticket(nrb_electrical_ticket, nrb_electrician, nrb_hos):
+    assign_ticket(nrb_electrical_ticket, nrb_electrician, nrb_hos)
+    return nrb_electrical_ticket
 
 
 def test_a_status_change_locks_the_row(api, assigned_ticket, nrb_electrician, locks):
@@ -60,7 +55,7 @@ def test_a_status_change_locks_the_row(api, assigned_ticket, nrb_electrician, lo
         format="json",
     )
 
-    assert response.status_code == 200, response.json()
+    assert response.status_code == 204, response.json()
     assert locks == [("self",)]
 
 
@@ -77,7 +72,7 @@ def test_a_claim_locks_the_row(api, nrb_electrician, nrb_electrical_ticket, lock
     api.force_authenticate(nrb_electrician)
     response = api.post(reverse("ticket-claim", args=[nrb_electrical_ticket.pk]))
 
-    assert response.status_code == 200, response.json()
+    assert response.status_code == 204, response.json()
     assert locks == [("self",)]
 
 
@@ -97,7 +92,7 @@ def test_an_upload_locks_the_row(api, nrb_hos, nrb_electrical_ticket, media, loc
     api.force_authenticate(nrb_hos)
     response = api.post(
         reverse("ticket-attachments", args=[nrb_electrical_ticket.pk]),
-        {"files": _image()},
+        {"files": factories.an_image()},
         format="multipart",
     )
 
@@ -106,14 +101,9 @@ def test_an_upload_locks_the_row(api, nrb_hos, nrb_electrical_ticket, media, loc
 
 
 def test_a_status_change_is_undone_when_its_log_row_fails(
-    assigned_ticket, nrb_electrician, monkeypatch
+    assigned_ticket, nrb_electrician, log_write_fails
 ):
     """The ticket and its history move together, or neither moves."""
-
-    def broken(*args, **kwargs):
-        raise RuntimeError("log write failed")
-
-    monkeypatch.setattr(TicketLog.objects, "create", broken)
 
     with pytest.raises(RuntimeError):
         transition_status(assigned_ticket, "in_progress", nrb_electrician)
@@ -122,13 +112,8 @@ def test_a_status_change_is_undone_when_its_log_row_fails(
 
 
 def test_an_assignment_is_undone_when_its_log_row_fails(
-    nrb_electrical_ticket, nrb_electrician, nrb_hos, monkeypatch
+    nrb_electrical_ticket, nrb_electrician, nrb_hos, log_write_fails
 ):
-    def broken(*args, **kwargs):
-        raise RuntimeError("log write failed")
-
-    monkeypatch.setattr(TicketLog.objects, "create", broken)
-
     with pytest.raises(RuntimeError):
         assign_ticket(nrb_electrical_ticket, nrb_electrician, nrb_hos)
 
@@ -138,12 +123,8 @@ def test_an_assignment_is_undone_when_its_log_row_fails(
 
 
 def test_a_comment_is_undone_when_its_log_row_fails(
-    api, assigned_ticket, nrb_electrician, monkeypatch
+    api, assigned_ticket, nrb_electrician, log_write_fails
 ):
-    def broken(*args, **kwargs):
-        raise RuntimeError("log write failed")
-
-    monkeypatch.setattr(TicketLog.objects, "create", broken)
     api.force_authenticate(nrb_electrician)
 
     with pytest.raises(RuntimeError):
@@ -157,7 +138,7 @@ def test_a_comment_is_undone_when_its_log_row_fails(
 
 
 def test_a_new_ticket_is_undone_when_its_log_row_fails(
-    api, requester, nrb, electrical, facility_types, priorities, monkeypatch
+    api, requester, nrb, electrical, facility_types, priorities, log_write_fails
 ):
     from apps.facilities.models import Facility
 
@@ -166,10 +147,6 @@ def test_a_new_ticket_is_undone_when_its_log_row_fails(
     )
     item = factories.make_service_item(electrical)
 
-    def broken(*args, **kwargs):
-        raise RuntimeError("log write failed")
-
-    monkeypatch.setattr(TicketLog.objects, "create", broken)
     api.force_authenticate(requester)
 
     with pytest.raises(RuntimeError):
@@ -181,13 +158,13 @@ def test_a_new_ticket_is_undone_when_its_log_row_fails(
 def test_an_upload_with_one_bad_file_stores_none_of_them(
     api, nrb_hos, nrb_electrical_ticket, media
 ):
-    """Before, the good file was stored and a retry of the pair stored it twice."""
+    """A refused file stores none of the batch, so a retry stores each once."""
     bad = SimpleUploadedFile("notes.txt", b"plain text", content_type="text/plain")
     api.force_authenticate(nrb_hos)
 
     response = api.post(
         reverse("ticket-attachments", args=[nrb_electrical_ticket.pk]),
-        {"files": [_image(), bad]},
+        {"files": [factories.an_image(), bad]},
         format="multipart",
     )
 
@@ -227,7 +204,7 @@ def test_an_upload_that_fails_part_way_leaves_no_file_behind(
     with pytest.raises(RuntimeError):
         api.post(
             reverse("ticket-attachments", args=[nrb_electrical_ticket.pk]),
-            {"files": [_image("a.jpg"), _image("b.jpg")]},
+            {"files": [factories.an_image("a.jpg"), factories.an_image("b.jpg")]},
             format="multipart",
         )
 

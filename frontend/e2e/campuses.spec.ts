@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { loginAsAdmin, uniqueSuffix } from './helpers';
+import { uniqueSuffix, login, USERS } from './helpers';
 
 // The campus register, end to end against the real backend. Each campus is a
 // row read from /campus-roster/, naming its head of section and counting its
@@ -8,7 +8,7 @@ import { loginAsAdmin, uniqueSuffix } from './helpers';
 const rows = (page: Page) => page.getByRole('table', { name: 'Campuses' }).locator('[role="row"]').filter({ has: page.getByRole('cell') });
 
 test('each campus row names its head of section and counts its technicians', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await page.goto('/dashboard/campuses');
   await expect(rows(page)).toHaveCount(5, { timeout: 20_000 });
   // The seed makes Peter Kimani the Nairobi HOS.
@@ -21,7 +21,7 @@ test('campus CRUD: add, edit, delete', async ({ page }) => {
   const name = `E2E Campus ${suffix}`;
   const code = `E${suffix.slice(-5)}`.toUpperCase();
 
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await page.goto('/dashboard/campuses');
 
   await page.getByRole('button', { name: 'Add campus' }).click();

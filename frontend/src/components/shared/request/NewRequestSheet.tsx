@@ -20,13 +20,15 @@ import { formatPhoneLocal } from '@/utils/phone';
 import { isBlank, missing, newTrade, tally, toJobs, type Gap, type TradeDraft, moveIssue, type IssueDraft } from '@/components/shared/request/draft';
 import type { Problem } from '@/components/shared/request/IssuePicker';
 import { ConfirmDialog } from '@/components/shared/feedback/ConfirmDialog';
-import { useCatalog, useCampusFacilities } from '@/hooks/useCatalogue';
+import { useCatalog } from '@/hooks/useCatalogue';
+import { useFacilities } from '@/hooks/useOrganizations';
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
 import { addJobsToCard, createJobCard, uploadAttachments } from '@/lib/api/tickets';
 import { useAuthStore } from '@/stores/authStore';
-import { ROLE_BASE } from '@/constants/roles';
+import { cardHref } from '@/constants/roleNav';
 import { drfMessages } from '@/utils/handleDRFError';
 import type { CreatedJobCard } from '@/types';
+import { plural } from '@/utils/format';
 
 /** Where the sheet opens: on a kind of work, or adding to a card already sent. */
 export interface RequestStart {
@@ -44,8 +46,8 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const invalidate = useTicketInvalidate();
-  const catalog = (useCatalog().data ?? []).filter((t) => t.is_active);
-  const { data: facilities = [] } = useCampusFacilities(user?.home_campus_id ?? null);
+  const catalog = useCatalog().data ?? [];
+  const { facilities } = useFacilities(user?.home_campus_id ?? null);
 
   const [trades, setTrades] = useState<TradeDraft[]>([]);
   const [onPhone, setOnPhone] = useState<number | null>(null);
@@ -80,8 +82,8 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
   }
 
   const tradeOf = (id: number) => catalog.find((t) => t.id === id);
-  /** Every active problem, of every kind of work: the issue search reaches across them. */
-  const problems: Problem[] = catalog.flatMap((t) => t.items.filter((i) => i.is_active)
+  /** Every problem, of every kind of work: the issue search reaches across them. */
+  const problems: Problem[] = catalog.flatMap((t) => t.items
     .map((i) => ({ ...i, tradeId: t.id, tradeName: t.name, tradeCode: t.code })));
   const describe = (itemId: number) => problems.find((p) => p.id === itemId)?.asks_description ?? false;
   const { jobs, facilities: places } = tally(trades);
@@ -167,7 +169,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
             added={!!start?.cardNo}
             lines={sent.lines}
             onAnother={() => { setTrades([]); setOnPhone(null); setStep('build'); setSent(null); }}
-            onOpenCard={() => { onOpenChange(false); navigate(`${ROLE_BASE[user?.role ?? 'user']}/cards/${sent.card.card_no}`); }}
+            onOpenCard={() => { onOpenChange(false); navigate(cardHref(user?.role ?? 'user', sent.card.card_no)); }}
           />
         ) : (
           <>
@@ -218,7 +220,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
 
                 <footer className="flex items-center gap-3 border-t border-divider bg-card px-3.5 pt-3 pb-5 sm:px-6 sm:py-3.5">
                   <span role={problem ? 'alert' : undefined} className={cn('flex-1 text-ui', problem && 'text-pill-overdue')}>
-                    {problem?.text ?? <><b className="font-bold">{jobs} job{jobs === 1 ? '' : 's'}</b> <span className="text-text-muted">· {places} facilit{places === 1 ? 'y' : 'ies'}{goesTo && <span className="hidden sm:inline"> · goes to {goesTo}</span>}</span></>}
+                    {problem?.text ?? <><b className="font-bold">{plural(jobs, 'job')}</b> <span className="text-text-muted">· {plural(places, 'facility', 'facilities')}{goesTo && <span className="hidden sm:inline"> · goes to {goesTo}</span>}</span></>}
                   </span>
                   <Input aria-label="Contact number" placeholder="Contact number (optional)" value={contact} onChange={(e) => setContact(e.target.value)}
                     className={cn(FIELD, 'hidden w-55 px-2.5 sm:block')} />
@@ -235,7 +237,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
                 </div>
                 <footer className="flex flex-wrap items-center gap-3 border-t border-divider bg-card px-3.5 pt-3 pb-5 sm:flex-nowrap sm:px-6 sm:py-3.5">
                   <div className="flex flex-1 flex-col gap-0.5">
-                    <span className="text-ui"><b className="font-bold">{jobs} job{jobs === 1 ? '' : 's'}</b> <span className="text-text-muted">· {trades.length} section{trades.length === 1 ? '' : 's'} · {places} facilit{places === 1 ? 'y' : 'ies'}</span></span>
+                    <span className="text-ui"><b className="font-bold">{plural(jobs, 'job')}</b> <span className="text-text-muted">· {plural(trades.length, 'section')} · {plural(places, 'facility', 'facilities')}</span></span>
                     <span className="text-xs text-text-muted">You get one update per job card when work moves.</span>
                   </div>
                   <label className="relative w-full sm:w-55">
@@ -244,7 +246,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
                   </label>
                   <Button variant="outline" onClick={() => setStep('build')} disabled={busy}><ChevronLeft />Back</Button>
                   <Button onClick={submit} disabled={busy}>
-                    {busy ? 'Sending…' : start?.cardNo ? `Add ${jobs} job${jobs === 1 ? '' : 's'} to the card` : `Send ${jobs} job${jobs === 1 ? '' : 's'}`}
+                    {busy ? 'Sending…' : start?.cardNo ? `Add ${plural(jobs, 'job')} to the card` : `Send ${plural(jobs, 'job')}`}
                   </Button>
                 </footer>
               </>
@@ -256,7 +258,7 @@ export function NewRequestSheet({ open, start, onOpenChange }: {
         open={discarding}
         onOpenChange={setDiscarding}
         title="Discard this ticket?"
-        description={jobs ? `Your ${jobs} job${jobs === 1 ? '' : 's'} will be lost.` : 'What you have filled in will be lost.'}
+        description={jobs ? `Your ${plural(jobs, 'job')} will be lost.` : 'What you have filled in will be lost.'}
         confirmLabel="Discard"
         cancelLabel="Keep editing"
         variant="destructive"

@@ -139,7 +139,7 @@ def test_the_api_reads_a_quarter(api, manager, requester, nrb, electrical, prior
 
 
 def test_a_quarter_is_named_as_the_financial_year_names_it(frozen):
-    words = period_words(metrics.resolve_window({"fy": "2026", "quarter": "2"}))
+    words = period_words(metrics.resolve_window({"fy": "2026", "quarter": "2"}), timezone.now())
     assert words == {
         "kind": "quarter",
         "title": "Financial Year 2026/27, Quarter 2 (1 October 2026 to 31 December 2026)",
@@ -150,14 +150,14 @@ def test_a_quarter_is_named_as_the_financial_year_names_it(frozen):
 
 
 def test_a_finished_year_is_named_and_no_longer_running(frozen):
-    words = period_words(metrics.resolve_window({"fy": "2025"}))
+    words = period_words(metrics.resolve_window({"fy": "2025"}), timezone.now())
     assert (words["kind"], words["title"], words["short"], words["running"]) == (
         "year", "Financial Year 2025/26 (1 July 2025 to 30 June 2026)", "FY 2025/26", False,
     )
 
 
 def test_any_other_period_is_named_by_its_dates(frozen):
-    words = period_words(metrics.resolve_window({"days": "30"}))
+    words = period_words(metrics.resolve_window({"days": "30"}), timezone.now())
     assert (words["kind"], words["title"], words["slug"]) == (
         "range", "26 October 2026 to 25 November 2026", "2026-10-26-to-2026-11-25",
     )

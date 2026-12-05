@@ -10,6 +10,7 @@ trade) or `nrb_plumbing_ticket` (right campus, wrong trade).
 """
 
 import pytest
+from django.core.cache import cache
 from rest_framework.test import APIClient
 
 from tests import factories
@@ -22,6 +23,21 @@ def _send_inline(monkeypatch, request):
     if "real_thread" not in request.keywords:
         monkeypatch.setattr("apps.common.mail.in_background", lambda fn, *args, **kwargs: fn(*args))
         monkeypatch.setattr("apps.notifications.mailing._wait", lambda seconds: None)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_cache():
+    # Throttles count in the cache, which outlives a test's database.
+    cache.clear()
+    yield
+    cache.clear()
+
+
+@pytest.fixture
+def media(settings, tmp_path):
+    """Uploads land in a folder of the test's own."""
+    settings.MEDIA_ROOT = str(tmp_path)
+    return tmp_path
 
 
 @pytest.fixture

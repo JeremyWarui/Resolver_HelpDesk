@@ -61,24 +61,7 @@ function clearSessionAndRedirect(reason?: 'role-changed'): void {
   }
 }
 
-/**
- * End the session when the server's role no longer matches the cached one.
- *
- * The only comparison of its kind, and both paths that learn a role from the
- * server reach it: the silent refresh below, which gets one on every token
- * rotation, and `/auth/me/` on dashboard mount, which covers the window where
- * the access token is still valid so no refresh has fired. The two catch
- * different moments and neither covers the other, but what they do about it
- * is one decision, and it is made here.
- *
- * The comparison is against the stored user, not the token's claim: the token
- * is reissued correctly scoped either way, and the copy that goes stale is the
- * user object the sidebar and the dashboard choice are drawn from. A roleless
- * requester is `user` in the store and null on the wire; both read as `user`,
- * which is what keeps a requester from being signed out on every rotation.
- *
- * Returns whether the session was cleared.
- */
+/** End the session when the server's role differs from the stored user's (a roleless requester reads as user). Returns whether it was cleared. */
 export function reconcileRole(serverRole: UserRole | null): boolean {
   const cached = useAuthStore.getState().user;
   if (!cached || (serverRole ?? 'user') === cached.role) return false;
@@ -185,13 +168,7 @@ export function rows<T>(data: T[] | Page<T>): T[] {
   return Array.isArray(data) ? data : (data.results ?? []);
 }
 
-/**
- * Every row of a paged list, following `next` to the end.
- *
- * For the lists a page renders whole — facilities in the request sheet's list,
- * users in the admin table. Stopping at the first page hands the caller a
- * silent subset.
- */
+/** Every row of a paged list, following next to the end, for a list a page renders whole. */
 export async function fetchAll<T>(
   path: string,
   params?: Record<string, unknown>,

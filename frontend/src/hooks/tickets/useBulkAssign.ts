@@ -4,9 +4,9 @@ import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
 import type { BulkResult, Ticket } from '@/types';
 
 /** What bulk assign needs of a job: which one, and who held it when it was shown. */
-export type BulkJob = Pick<Ticket, 'id' | 'assigned_to'>;
+type BulkJob = Pick<Ticket, 'id' | 'assigned_to'>;
 
-export interface BulkAssignRequest {
+interface BulkAssignRequest {
   /** The jobs as the table showed them, so a job someone else took since is left alone. */
   jobs: BulkJob[];
   assignee: { id: number; full_name: string };

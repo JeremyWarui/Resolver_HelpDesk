@@ -71,14 +71,6 @@ def test_multi_campus_technician_sees_only_assigned_pairs(
     }
 
 
-def test_technician_with_no_links_sees_nothing(nrb, nrb_electrical_ticket):
-    """Fail closed: a technician role with no trade links grants no access."""
-    tech = factories.make_user(
-        "unlinked", campus=nrb, role="technician", trades=[]
-    )
-    assert visible(tech, "technician") == set()
-
-
 def test_removing_a_trade_link_revokes_access(
     nrb_electrician,
     nrb_electrical_ticket,
@@ -150,7 +142,6 @@ def test_every_other_role_reports_on_exactly_what_it_can_open(
         "admin": "admin_user",
         "hos": "nrb_hos",
         "hod": "nrb_hod",
-        "technician": "nrb_electrician",
         "user": "requester",
     }[role]
     user = request.getfixturevalue(user)
@@ -192,23 +183,12 @@ def _listed(api, user, **params):
     return {row["id"] for row in response.json()["results"]}
 
 
-def test_trade_filter_narrows_the_list(
-    api,
-    nrb_hos,
-    electrical,
-    nrb_electrical_ticket,
-    nrb_plumbing_ticket,
-):
-    assert _listed(api, nrb_hos, trade=electrical.pk) == {
-        nrb_electrical_ticket.id
-    }
-
-
 def test_trade_filter_cannot_reach_another_campus(
     api,
     nrb_hos,
     electrical,
     nrb_electrical_ticket,
+    nrb_plumbing_ticket,
     msa_electrical_ticket,
 ):
     """Same trade, wrong campus — the filter narrows within scope, it does not

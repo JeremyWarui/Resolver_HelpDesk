@@ -11,6 +11,7 @@ import { usePriorities, useUpdatePriority } from '@/hooks/usePriorities';
 import { useSetupEdit } from '@/hooks/useSetupEdit';
 import { formatMinutes } from '@/utils/date';
 import { drfMessages } from '@/utils/handleDRFError';
+import { roundPct } from '@/utils/format';
 import type { Priority } from '@/types';
 import EscalationCheck from './EscalationCheck';
 
@@ -48,7 +49,7 @@ export default function SLARulesPage() {
     { header: 'Assign within', track: 'minmax(0,1fr)', cell: (p) => <span className="font-semibold tabular-nums">{formatMinutes(p.response_minutes)}</span> },
     { header: 'Resolve within', track: 'minmax(0,1fr)', cell: (p) => <span className="font-semibold tabular-nums">{formatMinutes(p.resolution_minutes)}</span> },
     { header: 'Goes to the HOD after', track: 'minmax(0,1fr)', cell: (p) => <span className="tabular-nums">{toHod(p)}</span> },
-    { header: 'Jobs on time', track: '140px', cell: (p) => <span className="text-text-muted">{pct(p) == null ? '—' : `${Math.round(pct(p)!)}%`}</span> },
+    { header: 'Jobs on time', track: '140px', cell: (p) => <span className="text-text-muted">{roundPct(pct(p))}</span> },
   ];
   const row = typeof editing === 'number' ? priorities.find((p) => p.id === editing) ?? null : null;
 

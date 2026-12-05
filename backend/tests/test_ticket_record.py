@@ -1,9 +1,4 @@
-"""The ticket row itself: its number, its location, its rating and its handover.
-
-All three are columns on Ticket: the number is allocated once and stays
-stable, the location comes back nested, and a rating is one per ticket and
-bounded.
-"""
+"""The ticket row: its number, location, rating, resolution target and handover."""
 
 import re
 
@@ -17,20 +12,20 @@ from tests import factories
 
 pytestmark = pytest.mark.django_db
 
-TICKET_NO = re.compile(r"^TKT-[A-Z]{2,10}-\d{5}$")
+TICKET_NO = re.compile(r"^JC-[A-Z]{2,10}-\d{5}/\d+$")
 
 
 def test_the_ticket_number_names_the_campus_and_is_unique(
     requester, msa_requester, nrb, msa, electrical, priorities
 ):
-    """The number is allocated from the pk the insert hands back, so it is
-    unique by construction."""
+    """The card's number is allocated from the pk its insert hands back, so a
+    job's `<card_no>/<n>` is unique by construction."""
     nairobi = factories.make_ticket(requester, nrb, electrical)
     mombasa = factories.make_ticket(msa_requester, msa, electrical)
 
     assert TICKET_NO.match(nairobi.ticket_no), nairobi.ticket_no
-    assert nairobi.ticket_no.startswith(f"TKT-{nrb.code.upper()}-")
-    assert mombasa.ticket_no.startswith(f"TKT-{msa.code.upper()}-")
+    assert nairobi.ticket_no.startswith(f"JC-{nrb.code.upper()}-")
+    assert mombasa.ticket_no.startswith(f"JC-{msa.code.upper()}-")
     assert nairobi.ticket_no != mombasa.ticket_no
 
 
@@ -54,7 +49,7 @@ def test_the_ticket_number_survives_every_later_save(
 def test_a_rating_shows_on_the_ticket_it_belongs_to(
     api, requester, nrb_electrician, nrb_electrical_ticket
 ):
-    """The stars on the list row, and the comment with them on the detail."""
+    """The stars on the list row and on the detail."""
     ticket = nrb_electrical_ticket
     ticket.assigned_to = nrb_electrician
     ticket.save(update_fields=["assigned_to"])
@@ -70,9 +65,7 @@ def test_a_rating_shows_on_the_ticket_it_belongs_to(
         format="json",
     )
 
-    detail = api.get(reverse("ticket-detail", args=[ticket.pk])).json()
-    assert detail["feedback"]["rating"] == 4
-    assert detail["feedback"]["comment"] == "Sorted the same morning."
+    assert api.get(reverse("ticket-detail", args=[ticket.pk])).json()["rating"] == 4
     assert api.get(reverse("ticket-list")).json()["results"][0]["rating"] == 4
 
 
@@ -87,12 +80,7 @@ def test_the_detail_carries_the_resolution_target_and_the_list_row_does_not(api,
     detail = api.get(reverse("ticket-detail", args=[nrb_electrical_ticket.pk])).json()
     assert detail["priority"]["resolution_minutes"] == nrb_electrical_ticket.priority.resolution_minutes
     row = api.get(reverse("ticket-list")).json()["results"][0]
-    assert set(row["priority"]) == {"id", "name", "rank"}
-
-
-def _assign(api, hos, ticket, technician, note):
-    response = factories.assign(api, hos, ticket, technician, note=note)
-    assert response.json()["jobs"][0]["ok"] is True, response.json()
+    assert set(row["priority"]) == {"name"}
 
 
 def _row(api, user, **params):
@@ -104,22 +92,22 @@ def test_the_list_row_carries_the_latest_handover_to_staff(
     api, nrb_hos, nrb_electrician, nrb_plumber, nrb, electrical, nrb_electrical_ticket
 ):
     second = factories.make_technician("second.sparky", nrb, [electrical])
-    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, "Bring the long ladder.")
-    _assign(api, nrb_hos, nrb_electrical_ticket, second, "Ask at reception for the key.")
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, "Bring the long ladder.")
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, second, "Ask at reception for the key.")
 
     assert _row(api, nrb_hos)["handover_note"] == "Ask at reception for the key."
     assert _row(api, second)["handover_note"] == "Ask at reception for the key."
 
 
 def test_the_requester_never_reads_the_handover(api, nrb_hos, nrb_electrician, requester, nrb_electrical_ticket):
-    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, "Bring the long ladder.")
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, "Bring the long ladder.")
 
     assert _row(api, requester)["handover_note"] == ""
     assert _row(api, requester, mine="1")["handover_note"] == ""
 
 
 def test_a_reopened_ticket_carries_no_old_handover(api, nrb_hos, nrb_electrician, nrb_electrical_ticket):
-    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, "Bring the long ladder.")
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, "Bring the long ladder.")
     ticket = Ticket.objects.get(pk=nrb_electrical_ticket.pk)
     for status in ("in_progress", "resolved", "open"):
         transition_status(ticket, status, nrb_electrician)

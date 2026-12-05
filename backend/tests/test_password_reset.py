@@ -4,7 +4,6 @@ import re
 
 import pytest
 from django.core import mail
-from django.core.cache import cache
 from django.test import override_settings
 from django.urls import reverse
 
@@ -18,14 +17,6 @@ CONFIRM = reverse("auth-password-reset-confirm")
 LOGIN = "/api/v1/auth/login/"
 REFRESH = "/api/v1/auth/refresh/"
 NEW = factories.a_password()
-
-
-@pytest.fixture(autouse=True)
-def _fresh_throttles():
-    # The throttles count in the cache, which outlives a test's database.
-    cache.clear()
-    yield
-    cache.clear()
 
 
 def _ask(api, email):

@@ -1,4 +1,4 @@
-"""Service quality for management (M1): the cards, the months, the rows and the sentences, and both downloads."""
+"""Service quality for management: the cards, the months, the rows and the sentences, and both downloads."""
 
 import io
 from datetime import timedelta

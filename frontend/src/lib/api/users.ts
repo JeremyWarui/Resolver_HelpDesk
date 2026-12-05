@@ -3,8 +3,8 @@ import type {
   User,
   CreateUserPayload,
   UpdateUserPayload,
-  RoleAssignment,
   CreateRoleAssignmentPayload,
+  DisplacedHolder,
   Technician,
 } from '@/types';
 
@@ -34,20 +34,16 @@ export async function reactivateUser(id: number): Promise<User> {
   return data;
 }
 
-export async function getRoleAssignments(userId: number): Promise<RoleAssignment[]> {
-  const { data } = await apiClient.get<RoleAssignment[]>(`/users/${userId}/role-assignments/`);
-  return data;
-}
-
+/** Replaces the user's one role. Answers with whoever lost the post it filled, or nothing. */
 export async function createRoleAssignment(
   userId: number,
   payload: CreateRoleAssignmentPayload
-): Promise<RoleAssignment> {
-  const { data } = await apiClient.post<RoleAssignment>(
+): Promise<DisplacedHolder | undefined> {
+  const { data } = await apiClient.post<{ displaced: DisplacedHolder } | ''>(
     `/users/${userId}/role-assignments/`,
     payload
   );
-  return data;
+  return data ? data.displaced : undefined;
 }
 
 /** The technicians in the caller's scope, idle ones included; `campus` and `trade` only narrow it. */

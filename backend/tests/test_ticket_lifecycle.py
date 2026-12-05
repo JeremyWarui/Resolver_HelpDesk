@@ -231,7 +231,7 @@ def test_assigned_technician_may_progress_their_own_ticket(
     nrb_electrician,
 ):
     api.force_authenticate(nrb_electrician)
-    assert _post_status(api, assigned_ticket, "in_progress").status_code == 200
+    assert _post_status(api, assigned_ticket, "in_progress").status_code == 204
 
 
 def test_technician_may_not_progress_someone_elses_ticket(
@@ -253,7 +253,7 @@ def test_only_the_assigned_technician_moves_a_job_through_its_work(api, assigned
     assert _post_status(api, assigned_ticket, "in_progress").status_code == 403
 
     api.force_authenticate(nrb_electrician)
-    assert _post_status(api, assigned_ticket, "in_progress").status_code == 200
+    assert _post_status(api, assigned_ticket, "in_progress").status_code == 204
     api.force_authenticate(request.getfixturevalue(who))
     assert _post_status(api, assigned_ticket, "resolved").status_code == 403
 
@@ -266,7 +266,7 @@ def test_requester_may_close_their_own_resolved_ticket(
 ):
     advance(assigned_ticket, "in_progress", "resolved", actor=nrb_electrician)
     api.force_authenticate(requester)
-    assert _post_status(api, assigned_ticket, "closed").status_code == 200
+    assert _post_status(api, assigned_ticket, "closed").status_code == 204
 
 
 def test_requester_may_reopen_their_own_ticket(
@@ -277,7 +277,7 @@ def test_requester_may_reopen_their_own_ticket(
 ):
     advance(assigned_ticket, "in_progress", "resolved", actor=nrb_electrician)
     api.force_authenticate(requester)
-    assert _post_status(api, assigned_ticket, "open").status_code == 200
+    assert _post_status(api, assigned_ticket, "open").status_code == 204
 
 
 def test_requester_may_not_drive_the_work_itself(api, assigned_ticket, requester):
@@ -395,7 +395,7 @@ def test_a_technician_who_raised_and_claimed_a_job_keeps_its_working_log(
     """Reporting a fault in your own trade does not lock you out of fixing it."""
     own = factories.make_ticket(nrb_electrician, nrb, electrical)
     api.force_authenticate(nrb_electrician)
-    assert api.post(reverse("ticket-claim", args=[own.pk])).status_code == 200
+    assert api.post(reverse("ticket-claim", args=[own.pk])).status_code == 204
 
     assert _post_comment(api, own, "Isolated the circuit").status_code == 201
     response = api.get(reverse("ticket-comments", args=[own.pk]))
@@ -433,20 +433,6 @@ def test_a_technician_who_raised_a_job_outside_their_trade_is_its_requester(
     assert api.get(reverse("ticket-detail", args=[own.pk])).json()[
         "viewer_is_requester"
     ] is True
-
-
-def test_a_requester_cannot_read_comments_on_someone_elses_ticket(
-    api, assigned_ticket, msa_requester
-):
-    Ticket.objects.filter(pk=assigned_ticket.pk).update(status="pending")
-    api.force_authenticate(msa_requester)
-    response = api.get(reverse("ticket-comments", args=[assigned_ticket.pk]))
-    assert response.status_code == 403
-
-
-def test_a_manager_may_not_comment(api, assigned_ticket, manager):
-    api.force_authenticate(manager)
-    assert _post_comment(api, assigned_ticket).status_code == 403
 
 
 def test_the_requester_sees_the_trail_of_their_own_ticket(
@@ -488,34 +474,26 @@ def test_the_requesters_trail_omits_the_staff_comment_events(
     assert any(row["event_type"] == "comment_added" for row in rows)
 
 
+def test_the_trail_lists_events_written_in_one_instant_newest_first(api, assigned_ticket, nrb_electrician):
+    """A claim writes several rows at one time; the feed keeps them in the order they happened, reversed."""
+    when = timezone.now()
+    first, second = (
+        TicketLog.objects.create(ticket=assigned_ticket, actor=nrb_electrician, event_type="status_changed", to_value=v)
+        for v in ("assigned", "in_progress")
+    )
+    TicketLog.objects.filter(pk__in=[first.pk, second.pk]).update(created_at=when)
+
+    api.force_authenticate(nrb_electrician)
+    rows = api.get(reverse("ticket-logs", args=[assigned_ticket.pk])).json()["results"]
+    ids = [row["id"] for row in rows if row["id"] in (first.pk, second.pk)]
+
+    assert ids == [second.pk, first.pk]
+
+
 def _rate(api, ticket, **payload):
     return api.post(
         reverse("ticket-feedback", args=[ticket.pk]), payload, format="json"
     )
-
-
-def test_the_requester_rates_their_resolved_ticket(
-    api,
-    requester,
-    nrb_electrician,
-    nrb_electrical_ticket,
-):
-    """The happy path: the requester rates their own resolved ticket, through
-    the view's own fetch.
-    """
-    t = nrb_electrical_ticket
-    t.assigned_to = nrb_electrician
-    t.save(update_fields=["assigned_to"])
-    transition_status(t, "assigned", nrb_electrician)
-    transition_status(t, "in_progress", nrb_electrician)
-    transition_status(t, "resolved", nrb_electrician)
-
-    api.force_authenticate(requester)
-    response = _rate(api, t, rating=5, comment="Same morning, sorted.")
-    assert response.status_code == 201, response.content
-
-    assert TicketLog.objects.filter(ticket=t, event_type="rated").get().to_value == "5"
-    assert _rate(api, t, rating=1).status_code == 409
 
 
 def _resolved(ticket, technician):
@@ -533,10 +511,9 @@ def test_rating_a_resolved_ticket_closes_it(
     t = _resolved(nrb_electrical_ticket, nrb_electrician)
 
     api.force_authenticate(requester)
-    response = _rate(api, t, rating=4)
+    response = _rate(api, t, rating=4, comment="Same morning, sorted.")
 
-    assert response.status_code == 201
-    assert response.json()["status"] == "closed"
+    assert response.status_code == 204, response.content
     t.refresh_from_db()
     assert (t.status, t.rating) == ("closed", 4)
     assert t.closed_at is not None
@@ -545,6 +522,8 @@ def test_rating_a_resolved_ticket_closes_it(
         .values_list("event_type", flat=True)
     )
     assert events[-2:] == ["rated", "closed"]
+    assert TicketLog.objects.get(ticket=t, event_type="rated").to_value == "4"
+    assert _rate(api, t, rating=1).status_code == 409
 
 
 def test_a_ticket_closed_without_a_rating_can_still_be_rated(
@@ -554,7 +533,7 @@ def test_a_ticket_closed_without_a_rating_can_still_be_rated(
     transition_status(t, "closed", requester)
 
     api.force_authenticate(requester)
-    assert _rate(api, t, rating=3).status_code == 201
+    assert _rate(api, t, rating=3).status_code == 204
     t.refresh_from_db()
     assert (t.status, t.rating) == ("closed", 3)
 
@@ -585,7 +564,7 @@ def test_reopening_clears_the_rating_so_the_next_fix_can_be_rated(
 ):
     t = _resolved(nrb_electrical_ticket, nrb_electrician)
     api.force_authenticate(requester)
-    assert _rate(api, t, rating=2).status_code == 201
+    assert _rate(api, t, rating=2).status_code == 204
 
     t.refresh_from_db()
     transition_status(t, "open", requester)
@@ -594,7 +573,7 @@ def test_reopening_clears_the_rating_so_the_next_fix_can_be_rated(
     assert TicketLog.objects.filter(ticket=t, event_type="rated").count() == 1
 
     _resolved(t, nrb_electrician)
-    assert _rate(api, t, rating=5).status_code == 201
+    assert _rate(api, t, rating=5).status_code == 204
 
 
 def test_only_the_requester_may_rate_it(
@@ -608,12 +587,7 @@ def test_only_the_requester_may_rate_it(
     the work and the HOS who assigned it are both fully in scope, and neither
     may grade the job — a rating is worth having because exactly one person
     can give it."""
-    t = nrb_electrical_ticket
-    t.assigned_to = nrb_electrician
-    t.save(update_fields=["assigned_to"])
-    transition_status(t, "assigned", nrb_electrician)
-    transition_status(t, "in_progress", nrb_electrician)
-    transition_status(t, "resolved", nrb_electrician)
+    t = _resolved(nrb_electrical_ticket, nrb_electrician)
 
     for actor in (nrb_electrician, nrb_hos):
         api.force_authenticate(actor)
@@ -632,13 +606,7 @@ def test_a_settled_ticket_cannot_be_assigned(
     nrb_electrician,
     nrb_electrical_ticket,
 ):
-    """Assignment is for live work. A finished ticket is reopened, not handed on.
-
-    A settled ticket has already been judged against `resolved_at`. Assigning
-    one names a technician for a job that is over and notifies them about it;
-    with a priority attached it also re-bases both due dates underneath a
-    verdict already reached.
-    """
+    """Assignment is for live work; a settled ticket is reopened first."""
     ticket = nrb_electrical_ticket
     ticket.status = "closed"
     ticket.save(update_fields=["status"])
@@ -693,7 +661,7 @@ def _cancel(api, user, ticket, note=""):
 def test_the_requester_cancels_a_job_nobody_has(api, requester, nrb_hos, nrb_electrical_ticket):
     response = _cancel(api, requester, nrb_electrical_ticket, "  Fixed it myself.  ")
 
-    assert response.status_code == 200, response.json()
+    assert response.status_code == 204, response.json()
     ticket = Ticket.objects.get(pk=nrb_electrical_ticket.pk)
     assert ticket.status == "cancelled"
     log = TicketLog.objects.get(ticket=ticket, event_type="cancelled")

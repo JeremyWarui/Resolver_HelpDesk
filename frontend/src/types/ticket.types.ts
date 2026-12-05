@@ -10,7 +10,6 @@ export interface Priority {
   escalate_to_hod_minutes: number;
 }
 
-/** The campus a ticket belongs to — the requester's own, never chosen. */
 /** A campus, a trade or a facility type, as another record refers to it. */
 export interface CodeRef {
   id: number;
@@ -18,45 +17,28 @@ export interface CodeRef {
   code: string;
 }
 
-export interface TicketLocation {
-  facility_type: { id: number; name: string; code: string };
-  facility: { id: number; name: string } | null;
-  /** Where in the facility, in the requester's words. */
-  detail: string;
-}
-
 /** How a person appears inside a ticket payload. `full_name` is never blank. */
 export interface AssignedUser {
   id: number;
-  username: string;
-  first_name: string;
-  last_name: string;
   full_name: string;
-}
-
-/** The nested `feedback` on ticket detail. Null until the requester rates it. */
-export interface Feedback {
-  rating: number;
-  comment: string;
-  created_at: string;
 }
 
 export interface Ticket {
   id: number;
   ticket_no: string;
-  /** The job card it was raised on; null for a ticket raised alone. */
+  /** The job card it was raised on; null only on a `TKT-` ticket raised alone. */
   job_card_no?: string | null;
   description: string;
   /** `cancelled`: withdrawn by its requester before anyone had it. Final. */
   status: 'open' | 'assigned' | 'in_progress' | 'pending' | 'resolved' | 'closed' | 'cancelled';
   /** The level; the detail adds the resolution target it is measured against. */
-  priority?: Pick<Priority, 'id' | 'name' | 'rank'> & { resolution_minutes?: number };
+  priority?: { name: string; resolution_minutes?: number };
   current_level?: 'technician' | 'hos' | 'hod';
 
 
   // Read-only nested objects
   /** The requester's campus. Derived server-side, never chosen. */
-  requester_campus: CodeRef;
+  requester_campus: { id: number; name: string };
   /** The trade that owns the work — Plumbing, Electrical, and so on. Derived
    *  server-side from the chosen service item; together with `requester_campus`
    *  it is the pair a technician is scoped to. */
@@ -80,14 +62,11 @@ export interface Ticket {
   location_detail: string;
   /** Raised on a problem the catalogue marked Urgent at the time. */
   urgent: boolean;
-  /** The full location, on the detail shape. */
-  location?: TicketLocation | null;
   /** What the HOS wrote when they last assigned it; empty to its requester. */
   handover_note: string;
 
   // Timestamps
   created_at: string;
-  updated_at: string;
   /** When work finished. Settled SLA outcomes are judged against this, not the clock. */
   resolved_at?: string | null;
 
@@ -96,7 +75,6 @@ export interface Ticket {
   // disagree. `pending_reason_display` is the label, resolved server-side.
   pending_reason?: string | null;
   pending_reason_display?: string | null;
-  pending_reason_note?: string | null;
 
   /** The stars it was given; null until the requester rates it. */
   rating: number | null;
@@ -111,8 +89,6 @@ export interface Ticket {
    *  `tickets/sla.py`. Null while live and on time, or with no target. */
   sla_outcome?: 'met' | 'missed' | 'overdue' | null;
 
-  /** Detail only: the rating's comment and when it was given. A list row has `rating`. */
-  feedback?: Feedback | null;
   /** Detail only: a phone number is for whoever opens the ticket, not for a
    *  table. Stored E.164, rendered locally. */
   contact_phone?: string;
@@ -139,7 +115,6 @@ export interface CreateJobCardPayload {
 
 /** POST /job-cards/ answers with the card's number and each job's, in order. */
 export interface CreatedJobCard {
-  id: number;
   card_no: string;
   jobs: { id: number; ticket_no: string }[];
 }
@@ -158,26 +133,25 @@ export interface TicketsParams {
   campus?: number;
   /** '1' returns everything above the technician, in one request. */
   escalated?: '1';
-  /** '1' returns live work past its resolution target — the same predicate as
-   *  analytics' `breached`. Settled and paused tickets are never overdue. */
+  /** '1' returns live work past its resolution target (tickets/sla.py); paused and settled tickets are never overdue. */
   overdue?: '1';
   assigned_to?: number;  // technician (assignee) user id
-  /** One facility's jobs: its history, on M2's side panel. */
+  /** One facility's jobs: its history, beside the facility register. */
   facility?: number;
 }
 
 /** A `TicketLog.event_type`. */
-export type TicketEventType =
+type TicketEventType =
   | 'created' | 'assigned' | 'reassigned' | 'status_changed'
   | 'comment_added' | 'resolved' | 'closed'
-  | 'reopened' | 'rated' | 'escalated' | 'priority_changed';
+  | 'reopened' | 'rated' | 'escalated' | 'priority_changed'
+  | 'cancelled' | 'unassigned';
 
-/** One row of the trail. A system action has no actor, and a person
- *  registered by email alone has no name yet, so both are optional. */
+/** One row of the trail. A system action has no actor. */
 export interface TicketTimelineEvent {
   id: number | string;
   event_type: TicketEventType;
-  actor?: { id: number; username: string; full_name?: string | null };
+  actor?: AssignedUser;
   note?: string;
   data?: Record<string, unknown>;
   created_at: string;
@@ -223,7 +197,7 @@ export interface EscalationMove {
 }
 
 /** One job's outcome in a bulk action. `reason` says why a job was left as it was. */
-export interface BulkJobResult {
+interface BulkJobResult {
   id: number;
   /** Null when the job could not be reached at all. */
   ticket_no: string | null;

@@ -1,8 +1,8 @@
 """Kenyan phone numbers: the single definition of what a number is.
 
-A ticket carries the number the technician should call (`Ticket.contact_phone`),
-which is the only place the system accepts one. Stored in E.164
-(`+254712345678`), so a number is dialable as written.
+A job card's contact number and an account's phone both pass through
+`normalise_phone`. Stored in E.164 (`+254712345678`), so a number is dialable
+as written.
 
 Kenyan numbering plan, national significant number (what follows +254):
   mobile    9 digits beginning 7 or 1   → 0712 345 678, 0110 123 456

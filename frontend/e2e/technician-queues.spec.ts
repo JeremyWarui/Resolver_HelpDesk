@@ -1,15 +1,7 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { login, USERS, API, PLUMBING, assignJob, authHeaders, jobRows, raiseCard, settled, uniqueSuffix } from './helpers';
 
-// My Jobs lists only what is assigned to the technician, which is narrower
-// than their server scope: a technician's `scoped_ticket_qs` returns their
-// whole (campus, trade) pool. Available alone lists the pool's open jobs.
-//
-// That narrowing is load-bearing rather than cosmetic. `TicketStatusView`
-// lets a technician change status only on tickets assigned to *them*, so a
-// move offered on a section-mate's job would answer 403. A spec that only
-// checked the list rendered would pass on the broken version, so these assert
-// the request itself.
+// A technician's queues: their own jobs, and their section's open ones.
 
 const chip = (page: Page, name: string) => page.getByRole('group', { name: 'Show' }).getByRole('button', { name: new RegExp(`^${name}`) });
 
@@ -76,7 +68,7 @@ test('ticking an assigned job and pressing Start in the bar moves it on', async 
 
   const started = page.waitForResponse((r) => r.url().includes(`/tickets/${job.id}/status/`));
   await page.getByRole('toolbar', { name: 'Bulk actions' }).getByRole('button', { name: 'Start' }).click();
-  expect((await started).status()).toBe(200);
+  expect((await started).status()).toBe(204);
   await expect(row).toContainText('In Progress');
   await expect(page.getByRole('toolbar', { name: 'Bulk actions' })).toHaveCount(0);
 });
@@ -96,7 +88,7 @@ test('the technician escalates a job they are working, saying why, and it climbs
   await panel.getByLabel(/^Why it needs/).fill('The main valve is behind a locked plant room.');
   const escalated = page.waitForResponse((r) => r.url().endsWith(`/tickets/${job.id}/escalate/`));
   await panel.getByRole('button', { name: /^Escalate to/ }).click();
-  expect((await escalated).status()).toBe(200);
+  expect((await escalated).status()).toBe(204);
   await expect(page.getByText(`${job.ticket_no} escalated.`)).toBeVisible();
 
   const after = await (await request.get(`${API}/tickets/${job.id}/`, { headers: techAuth })).json();
@@ -134,7 +126,7 @@ test('the Update tab opens on Resolve, and Resolve & next goes to the next job o
   await expect(panel.getByRole('button', { name: 'Resolve only' })).toBeVisible();
   const resolved = page.waitForResponse((r) => r.url().endsWith(`/tickets/${first.id}/status/`));
   await onward.click();
-  expect((await resolved).status()).toBe(200);
+  expect((await resolved).status()).toBe(204);
   await expect(page).toHaveURL(new RegExp(`job=${second.id}`));
   await expect(panel.getByText(second.ticket_no, { exact: true })).toBeVisible();
 

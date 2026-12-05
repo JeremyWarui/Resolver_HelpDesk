@@ -29,12 +29,7 @@ logger = logging.getLogger(__name__)
 
 
 def _never_fails(emit):
-    """A notification must never be the reason a ticket update fails.
-
-    The guarantee has to live at the emitter boundary, not only inside the bulk
-    insert: these functions also read related objects and format names, and any
-    of that can raise on data the caller never anticipated.
-    """
+    """A failed notification is logged and rolled back alone; the ticket update carries on."""
 
     @functools.wraps(emit)
     def guarded(*args, **kwargs):
@@ -67,8 +62,7 @@ def _supervisor_ids(ticket) -> list[int]:
 
 def _service(ticket) -> str:
     """What the ticket is about, as a reader names it."""
-    item = getattr(ticket, "service_item", None)
-    return item.label if item else f"ticket {ticket.ticket_no}"
+    return ticket.service_item.label
 
 
 def _name(user, fallback="Someone") -> str:
@@ -113,7 +107,7 @@ def _job_line(ticket, actor, note) -> dict:
         "id": ticket.pk,
         "no": ticket.ticket_no[len(card_no):],
         "item": _service(ticket),
-        "where": ticket.location_detail or getattr(ticket.facility, "name", ""),
+        "where": ticket.location_detail or ticket.facility.name,
         "note": (note or "").strip(),
         "by": _name(actor, ""),
     }
@@ -207,17 +201,14 @@ def _notify_users(
 
 
 @_never_fails
-def emit_ticket_created(ticket, actor=None) -> None:
+def emit_ticket_created(ticket) -> None:
     """The campus's supervisors hear of every new request."""
-    raiser = actor or ticket.raised_by
-    facility = getattr(ticket.facility, "name", None) if ticket.facility_id else None
+    raiser = ticket.raised_by
     _notify_users(
         _supervisor_ids(ticket),
         "ticket_created",
         f"New request: {_service(ticket)}",
-        f"{_name(raiser)} reported it"
-        + (f" at {facility}" if facility else "")
-        + f" · {ticket.ticket_no}",
+        f"{_name(raiser)} reported it at {ticket.facility.name} · {ticket.ticket_no}",
         ticket,
         actor=raiser,
         merge=True,
@@ -396,11 +387,10 @@ def emit_comment_added(ticket, comment) -> None:
 
 
 @_never_fails
-def emit_ticket_escalated(ticket, holder=None, actor=None, note="") -> None:
+def emit_ticket_escalated(ticket, holder, actor=None, note="") -> None:
     """Tell the two people an escalation actually concerns.
 
-    `holder` is the post the ticket escalated TO, resolved structurally by
-    `tickets.escalation.resolve_active_holder`, the same user the TicketLog
+    `holder` holds the post the ticket escalated to, the user the TicketLog
     records as `level_user`. The assignee is told separately: the ticket is
     leaving their level. `actor` and `note` are set when someone escalated it
     by hand, and nobody is told of their own escalation.
@@ -408,19 +398,18 @@ def emit_ticket_escalated(ticket, holder=None, actor=None, note="") -> None:
     level = ticket.current_level.upper()
     service = _service(ticket)
 
-    if holder is not None:
-        _notify_users(
-            [holder.pk],
-            "ticket_escalated",
-            f"{_name(actor)} escalated {service} to you" if actor else f"{service} escalated to you",
-            f"It reached you as {level} · {ticket.ticket_no}",
-            ticket,
-            actor=actor,
-            note=note,
-        )
+    _notify_users(
+        [holder.pk],
+        "ticket_escalated",
+        f"{_name(actor)} escalated {service} to you" if actor else f"{service} escalated to you",
+        f"It reached you as {level} · {ticket.ticket_no}",
+        ticket,
+        actor=actor,
+        note=note,
+    )
 
     # A technician who also holds the post has already had the message above.
-    if ticket.assigned_to_id and (holder is None or ticket.assigned_to_id != holder.pk):
+    if ticket.assigned_to_id and ticket.assigned_to_id != holder.pk:
         _notify_users(
             [ticket.assigned_to_id],
             "ticket_escalated",

@@ -26,7 +26,6 @@ function readStoredUser(): User | null {
 interface AuthState {
   user: User | null;
   token: string | null;
-  isAuthenticated: boolean;
 
   setUser: (user: User, token: string) => void;
   /** Update only the access token (silent JWT refresh) — user is unchanged. */
@@ -37,23 +36,22 @@ interface AuthState {
 export const useAuthStore = create<AuthState>()((set) => ({
   user: readStoredUser(),
   token: localStorage.getItem(TOKEN_KEY),
-  isAuthenticated: !!localStorage.getItem(TOKEN_KEY),
 
   setUser: (user, token) => {
     localStorage.setItem(TOKEN_KEY, token);
     localStorage.setItem(USER_KEY, JSON.stringify(user));
-    set({ user, token, isAuthenticated: true });
+    set({ user, token });
   },
 
   setToken: (token) => {
     localStorage.setItem(TOKEN_KEY, token);
-    set({ token, isAuthenticated: true });
+    set({ token });
   },
 
   clearUser: () => {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
-    set({ user: null, token: null, isAuthenticated: false });
+    set({ user: null, token: null });
   },
 
 }));
@@ -63,12 +61,8 @@ export const useAuthStore = create<AuthState>()((set) => ({
 window.addEventListener('storage', (event) => {
   if (event.key !== TOKEN_KEY) return;
   if (event.newValue === null) {
-    useAuthStore.setState({ user: null, token: null, isAuthenticated: false });
+    useAuthStore.setState({ user: null, token: null });
   } else {
-    useAuthStore.setState({
-      user: readStoredUser(),
-      token: event.newValue,
-      isAuthenticated: true,
-    });
+    useAuthStore.setState({ user: readStoredUser(), token: event.newValue });
   }
 });

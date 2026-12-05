@@ -224,29 +224,8 @@ if USE_VERCEL_BLOB:
 WHITENOISE_AUTOREFRESH = DEBUG
 WHITENOISE_USE_FINDERS = DEBUG
 WHITENOISE_MANIFEST_STRICT = False
-WHITENOISE_SKIP_COMPRESS_EXTENSIONS = [
-    "jpg",
-    "jpeg",
-    "png",
-    "gif",
-    "webp",
-    "zip",
-    "gz",
-    "tgz",
-    "bz2",
-    "tbz",
-    "xz",
-    "br",
-]
-WHITENOISE_MIMETYPES = {
-    ".js": "application/javascript",
-    ".css": "text/css",
-}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-
-# Deployment origins belong in the CORS_ALLOWED_ORIGINS env var, not here: a
-# hard-coded hostname makes local and deployed builds diverge silently.
 
 CORS_ALLOWED_ORIGINS = [
     o.strip()
@@ -264,8 +243,7 @@ CORS_ALLOW_CREDENTIALS = True
 CORS_EXPOSE_HEADERS = ["Content-Disposition"]
 
 SIMPLE_JWT = {
-    # Short-lived on purpose: jwt_refresh() re-derives role and scope claims from
-    # the DB, so this bounds how long a stale role can be acted on.
+    # jwt_refresh() re-reads the role claim from the database, so this bounds how long a stale role can be acted on.
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
     "ROTATE_REFRESH_TOKENS": True,

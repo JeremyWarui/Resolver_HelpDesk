@@ -13,11 +13,7 @@ const KEY = ['notifications'] as const;
  *  is responsive enough and costs one indexed query capped at 50 rows. */
 const POLL_MS = 60_000;
 
-/**
- * The notification feed. Notifications are polled, not pushed.
- *
- * React Query holds the list.
- */
+/** The notification feed. Notifications are polled, not pushed. */
 export function useNotifications() {
   const queryClient = useQueryClient();
 

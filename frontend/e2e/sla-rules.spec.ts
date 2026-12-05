@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { loginAsAdmin, settled } from './helpers';
+import { settled, login, USERS } from './helpers';
 
 // SLA Rules: a row per priority, its four times edited in minutes in the
 // side form. Self-cleaning: every value changed here is put back.
@@ -7,7 +7,7 @@ import { loginAsAdmin, settled } from './helpers';
 const row = (page: Page, name: string) => page.getByRole('table', { name: 'Priorities' }).locator('[role="row"]').filter({ hasText: name });
 
 test('a priority target is edited in the side form, and put back', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await page.goto('/dashboard/sla-rules');
   await expect(page.getByRole('table', { name: 'Priorities' }).locator('[role="row"]').filter({ has: page.getByRole('cell') })).toHaveCount(4, { timeout: 20_000 });
 
@@ -31,7 +31,7 @@ test('a priority target is edited in the side form, and put back', async ({ page
 });
 
 test('a target the server refuses keeps the form open with the reason', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await page.goto('/dashboard/sla-rules');
 
   // A response target longer than the resolution target is out of order.

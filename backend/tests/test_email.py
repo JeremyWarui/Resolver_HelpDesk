@@ -42,17 +42,6 @@ def _html(message):
     return message.alternatives[0][0]
 
 
-def _move(api, actor, ticket, status, **extra):
-    api.force_authenticate(actor)
-    response = api.post(reverse("ticket-status", args=[ticket.pk]), {"status": status, **extra}, format="json")
-    assert response.status_code == 200, response.json()
-
-
-def _assign(api, hos, ticket, technician, note=""):
-    response = factories.assign(api, hos, ticket, technician, note=note)
-    assert response.json()["jobs"][0]["ok"] is True, response.json()
-
-
 # ─── Accounts ───────────────────────────────────────────────────────────────
 
 
@@ -147,7 +136,7 @@ def test_a_new_card_is_one_email_to_each_supervisor_listing_every_job(
 def test_the_technician_gets_the_handover_and_the_requester_does_not(
     api, nrb_hos, nrb_electrician, requester, nrb_electrical_ticket, commits
 ):
-    commits(_assign, api, nrb_hos, nrb_electrical_ticket, nrb_electrician, note="Bring a ladder")
+    commits(factories.assign_ok, api, nrb_hos, nrb_electrical_ticket, nrb_electrician, note="Bring a ladder")
 
     [to_tech] = _to(nrb_electrician)
     [to_requester] = _to(requester)
@@ -158,10 +147,10 @@ def test_the_technician_gets_the_handover_and_the_requester_does_not(
 def test_a_hold_emails_the_requester_and_the_hos_its_reason(
     api, nrb_hos, nrb_electrician, requester, nrb_electrical_ticket, commits
 ):
-    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
-    _move(api, nrb_electrician, nrb_electrical_ticket, "in_progress", reason="On site")
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
+    factories.move(api, nrb_electrician, nrb_electrical_ticket, "in_progress", reason="On site")
 
-    commits(_move, api, nrb_electrician, nrb_electrical_ticket, "pending",
+    commits(factories.move, api, nrb_electrician, nrb_electrical_ticket, "pending",
             pending_reason="material_not_in_store", pending_reason_note="Stores expect it Tuesday")
 
     for person in (requester, nrb_hos):
@@ -171,9 +160,9 @@ def test_a_hold_emails_the_requester_and_the_hos_its_reason(
 
 
 def test_work_starting_is_left_to_the_feed(api, nrb_hos, nrb_electrician, requester, nrb_electrical_ticket, commits):
-    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
 
-    commits(_move, api, nrb_electrician, nrb_electrical_ticket, "in_progress", reason="On site")
+    commits(factories.move, api, nrb_electrician, nrb_electrical_ticket, "in_progress", reason="On site")
 
     assert Notification.objects.filter(user=requester, to_status="in_progress").exists()
     assert mail.outbox == []
@@ -209,7 +198,7 @@ def test_an_undone_bulk_assignment_emails_nobody(
         token = api.post(reverse("ticket-bulk-assign"),
                          {"jobs": [{"id": job.pk, "holder": None}], "assigned_to": nrb_electrician.pk},
                          format="json").json()["undo_token"]
-        assert api.post(reverse("ticket-bulk-undo"), {"token": token}, format="json").status_code == 200
+        assert api.post(reverse("ticket-bulk-undo"), {"token": token}, format="json").status_code == 204
 
     for callback in waiting:
         callback()
@@ -257,7 +246,7 @@ def test_a_mail_server_that_fails_never_fails_the_ticket_update(
     monkeypatch.setattr("apps.common.mail.get_connection", broken)
     monkeypatch.setattr("apps.notifications.mailing.mail.compose", broken)
 
-    commits(_assign, api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
+    commits(factories.assign_ok, api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
 
     nrb_electrical_ticket.refresh_from_db()
     assert nrb_electrical_ticket.assigned_to == nrb_electrician

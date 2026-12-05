@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
-import { loginAsAdmin, uniqueSuffix } from './helpers';
+import { uniqueSuffix, login, USERS } from './helpers';
 
 // The Service Catalogue end to end against the real backend: kinds of work → items → problems.
 
@@ -11,7 +11,7 @@ const chip = (page: Page, name: string) => page.getByRole('group', { name: 'Show
 
 test('a problem added under an item opens at its priority, marked Urgent, then is renamed and deleted', async ({ page }) => {
   const name = `E2E problem ${uniqueSuffix()}`;
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await page.goto('/dashboard/catalogue');
 
   await page.getByRole('button', { name: 'Add problem' }).click();
@@ -61,7 +61,7 @@ async function importItems(page: Page) {
 const heading = (page: Page, item: string) => table(page).getByRole('button', { name: new RegExp(`^${item}`) });
 
 test('importing the CSV adds its items, an item folds its problems away, and an Other item is To review', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await page.goto('/dashboard/catalogue');
   const { item, other } = await importItems(page);
 
@@ -86,7 +86,7 @@ test('importing the CSV adds its items, an item folds its problems away, and an 
 });
 
 test('the side form follows the row clicked, keeps the priority it was given, and sets where the item is shown', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await page.goto('/dashboard/catalogue');
   const { item } = await importItems(page);
   await chip(page, 'Painting').click();

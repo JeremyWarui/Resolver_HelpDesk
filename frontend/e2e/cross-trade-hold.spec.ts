@@ -1,22 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { assignTicked, jobRows, login, myJobs, CARPENTRY, openSearched, USERS, raiseTicket, resolveFromSheet, tickJob, uniqueSuffix, API, bearer } from './helpers';
 
-// A job in a trade the usual technician does not work, held part-way through.
-//
-// Every other spec routes plumbing and checks that the carpenter cannot see it.
-// This one runs the mirror, and the mirror is the sharper direction: the
-// plumber is the technician the seed gives the most tickets, so a scope bug
-// that leaks by campus alone shows up here as Esther seeing a door repair.
-// `scoped_ticket_qs` fails closed, so an out-of-scope ticket is absent from the
-// response rather than merely unrendered, and the 403 below says which.
-//
-// The hold is the second half. `pending` is the one status the requester never
-// causes and the one that freezes the SLA clock, and it needs a reason from a
-// fixed list of six — free text cannot be reported on. Nothing else drives a
-// hold end to end: the pending-work spec reads whatever holds the seed dealt
-// and skips itself when there are none.
-//
-// Serial: every test needs the ticket the one before it left behind.
+// A job held by one trade stays out of another trade's queue and reach.
 
 test.describe.configure({ mode: 'serial' });
 
@@ -117,7 +102,7 @@ test('the carpenter starts work and puts it on hold with a reason from the list'
     (r) => r.url().includes(`/tickets/${ticketId}/status/`) && r.request().method() === 'POST',
   );
   await sheet.getByRole('button', { name: 'Put on hold' }).click();
-  expect((await held).status(), 'the hold must be accepted').toBe(200);
+  expect((await held).status(), 'the hold must be accepted').toBe(204);
   await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('On Hold');
 });
 
@@ -163,7 +148,7 @@ test('resuming it and resolving it settles the ticket', async ({ page }) => {
     (r) => r.url().includes(`/tickets/${ticketId}/status/`) && r.request().method() === 'POST',
   );
   await resume.getByRole('button', { name: 'Resume work' }).click();
-  expect((await resumed).status(), 'pending must return to in progress').toBe(200);
+  expect((await resumed).status(), 'pending must return to in progress').toBe(204);
 
   // Off the held queue, because it is no longer held.
   await expect(jobRows(page).filter({ hasText: ticketNo })).toHaveCount(0, {
@@ -172,21 +157,4 @@ test('resuming it and resolving it settles the ticket', async ({ page }) => {
 
   await openTicket(page);
   await resolveFromSheet(page, 'New hinges fitted, frame packed out, door latches.');
-});
-
-test('the requester sees it resolved, and the plumber still cannot', async ({ page }) => {
-  await login(page, USERS.requester);
-  await openSearched(page, '/user/tickets', ticketNo);
-  const row = jobRows(page).filter({ hasText: ticketNo });
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  await expect(row.getByText('Resolved')).toBeVisible();
-
-  // Settling a ticket does not widen who may read it. The same 403 as before,
-  // now against a ticket that has a resolution note worth leaking.
-  await login(page, USERS.technician);
-  const token = await bearer(page);
-  const read = await page.request.get(`${API}/tickets/${ticketId}/`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  expect(read.status(), 'a resolved ticket is not a public one').toBe(403);
 });

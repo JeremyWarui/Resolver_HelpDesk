@@ -1,23 +1,18 @@
 import { test, expect, type Page } from '@playwright/test';
-import { loginAsAdmin, apiGet } from './helpers';
+import type { EscalationStatus } from '../src/types';
+import { apiGet, login, USERS } from './helpers';
 
 // The admin's escalation check on SLA Rules: whether the scheduled job is
 // alive, what it would move now, and a preview that changes nothing.
 
-interface Status {
-  state: 'never' | 'failing' | 'stale' | 'running';
-  interval_minutes: number;
-  due: { hos: number; hod: number };
-}
-
-async function status(page: Page): Promise<Status> {
+async function status(page: Page): Promise<EscalationStatus> {
   return apiGet(page, `/escalations/`);
 }
 
 const LABEL = { never: 'Not scheduled', failing: 'Failing', stale: 'Stopped', running: 'Running' } as const;
 
 async function openSlaRules(page: Page) {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await page.getByRole('link', { name: 'SLA Rules', exact: true }).click();
   await expect(page.locator('header h1')).toHaveText('SLA Rules');
 }

@@ -54,7 +54,7 @@ test('an assignment reaches the requester, unread, and opens its ticket', async 
 test('the top bar names who is signed in, and its bell opens notifications and says what is unread', async ({ page }) => {
   await login(page, USERS.technician);
   const me = await apiGet(page, `/auth/me/`);
-  await expect(page.getByTestId('signed-in-as')).toHaveText(`${me.first_name} ${me.last_name}`.trim());
+  await expect(page.getByTestId('signed-in-as')).toHaveText(me.full_name);
 
   const unread = await (await apiGet(page, `/notifications/?limit=1`)).unread_count;
   const bell = page.locator('header').getByRole('link', { name: /^Notifications/ });

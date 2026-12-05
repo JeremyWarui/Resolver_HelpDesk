@@ -11,8 +11,8 @@ import { useQuality } from '@/hooks/useAnalytics';
 import { useTradeCodes } from '@/hooks/useCatalogue';
 import { useReportFilters } from '@/hooks/useReportFilters';
 import { cn } from '@/lib/utils';
-import { periodParams } from '@/constants/analytics';
 import { pastTarget } from '@/utils/date';
+import { formatRating, plural, roundPct as round } from '@/utils/format';
 import type { QualityEnvelope, QualityFinding, QualityRow } from '@/types';
 
 /** Each kind of finding, by the words and colours of its pill. */
@@ -31,8 +31,6 @@ const FINDING: Record<QualityFinding['kind'], { text: string; pill: string }> = 
 /** A share on time in the colour of how far it is from target: green at 80 and up, amber from 65. */
 const shareTone = (pct: number) => (pct >= 80 ? { bar: 'bg-tone-green', text: 'text-green-ink' } : pct >= 65 ? { bar: 'bg-tone-gold', text: 'text-amber-ink' } : { bar: 'bg-tone-red', text: 'text-pill-overdue' });
 
-const round = (pct: number | null | undefined) => (pct == null ? '—' : `${Math.round(pct)}%`);
-
 /**
  * Service quality for management (M1), the admin's and manager's Reports: how
  * many requests came in and how many were resolved within target, how late the
@@ -42,9 +40,7 @@ const round = (pct: number | null | undefined) => (pct == null ? '—' : `${Math
  * a trade and a period, and downloads the same.
  */
 export default function ServiceQualityPage() {
-  const { period, campus, trade } = useReportFilters();
-  const params = periodParams(period);
-  const { data, loading, error } = useQuality({ days: params.days, fy: params.fy, quarter: params.quarter, campus: campus ?? undefined, trade: trade ?? undefined });
+  const { data, loading, error } = useQuality(useReportFilters().params);
   const [by, setBy] = useState<'section' | 'campus'>('section');
   const codeOf = useTradeCodes();
 
@@ -138,8 +134,8 @@ function cards(data: QualityEnvelope | null): (StatCardProps & { id: string })[]
       detail: c?.overdue_oldest_seconds == null ? 'none right now' : `oldest ${pastTarget(c.overdue_oldest_seconds)} past target`,
     },
     {
-      id: 'satisfaction', label: 'Satisfaction', value: c?.rating_avg == null ? '—' : `${c.rating_avg.toFixed(1)} ★`, icon: Star, tone: 'gold',
-      detail: `from ${c?.rating_count ?? 0} rating${c?.rating_count === 1 ? '' : 's'}${c?.rated_pct == null ? '' : ` · ${round(c.rated_pct)} of resolved`}`,
+      id: 'satisfaction', label: 'Satisfaction', value: formatRating(c?.rating_avg), icon: Star, tone: 'gold',
+      detail: `from ${plural(c?.rating_count ?? 0, 'rating')}${c?.rated_pct == null ? '' : ` · ${round(c.rated_pct)} of resolved`}`,
     },
   ];
 }

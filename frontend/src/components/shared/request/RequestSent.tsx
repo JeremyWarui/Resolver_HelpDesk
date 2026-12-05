@@ -5,6 +5,7 @@ import { Bell, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
+import { plural } from '@/utils/format';
 
 export interface SectionLine {
   code: string;
@@ -21,7 +22,7 @@ function SectionLines({ lines }: { lines: SectionLine[] }) {
         <li key={l.code} className="flex items-center gap-3 border-t border-divider py-3">
           <TradeBadge code={l.code} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-sm leading-natural font-semibold">{l.name} · {l.jobs} job{l.jobs === 1 ? '' : 's'}</span>
+            <span className="text-sm leading-natural font-semibold">{l.name} · {plural(l.jobs, 'job')}</span>
             <span className="truncate text-detail text-text-muted">{l.facilities.join(', ')}</span>
           </span>
           <span className="text-detail text-text-muted">{l.name} section</span>
@@ -49,7 +50,7 @@ export function RequestSent({ cardNo, jobs, added = false, lines, onAnother, onO
       <div className="flex flex-col gap-1.5">
         <DialogTitle className="text-[22px] leading-natural font-extrabold tracking-[-0.02em]">Request sent</DialogTitle>
         <DialogDescription className="text-sm leading-normal text-text-label">
-          Job card <b className="font-mono text-ui">{cardNo}</b> has {jobs}{added ? ' new' : ''} job{jobs === 1 ? '' : 's'}. Each section has its own jobs and will assign a technician.
+          Job card <b className="font-mono text-ui">{cardNo}</b> has {plural(jobs, added ? 'new job' : 'job')}. Each section has its own jobs and will assign a technician.
         </DialogDescription>
       </div>
       <SectionLines lines={lines} />

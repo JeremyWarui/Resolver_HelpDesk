@@ -94,7 +94,7 @@ def transition_status(
         ticket.paused_at = now
         ticket.pending_reason = pending_reason
         ticket.pending_reason_note = pending_reason_note
-    elif old_status == "pending" and new_status != "pending":
+    elif old_status == "pending":
         ticket.pending_reason = ""
         ticket.pending_reason_note = ""
         if ticket.paused_at:
@@ -316,7 +316,7 @@ def can_take(technician, ticket) -> bool:
 
 @transaction.atomic
 def assign_ticket(ticket, assignee, actor, priority=None, note=""):
-    """Hand a ticket to `technician`, optionally setting its real priority.
+    """Hand a ticket to `assignee`, optionally setting its real priority.
 
     Reassignment is the same call, so the caller must pass a ticket whose
     `assigned_to` is still the old one. Live work only — reopen a settled

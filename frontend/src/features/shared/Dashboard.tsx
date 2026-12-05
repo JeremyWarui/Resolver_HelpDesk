@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/shared/feedback/EmptyState';
 import { useDashboard } from '@/hooks/useAnalytics';
 import { cn } from '@/lib/utils';
 import { bucketLabel, formatSeconds } from '@/utils/date';
-import { belowTarget, formatPct as pct } from '@/utils/format';
+import { belowTarget, formatPct as pct, formatRating, plural } from '@/utils/format';
 import type { DashboardEnvelope, DashboardPeriod, OverviewCampus } from '@/types';
 
 const PERIODS = [7, 30, 90] as const;
@@ -72,7 +72,7 @@ function columns(first: string, rows: OverviewCampus[] | null, target: number | 
     { header: 'Overdue', track: 'minmax(0,1fr)', right: true, cell: (r) => <span className={cn(worst > 0 && r.overdue === worst && 'text-tone-red')}>{r.overdue}</span> },
     { header: 'On time', track: 'minmax(0,1fr)', right: true, cell: (r) => <span className={cn('font-semibold', belowTarget(r.resolution_sla_pct, target) && 'text-tone-red')}>{pct(r.resolution_sla_pct)}</span> },
     { header: 'Time to resolve', track: 'minmax(0,1fr)', right: true, cell: (r) => formatSeconds(r.resolution_seconds_avg) },
-    { header: 'Rating', track: '90px', right: true, cell: (r) => (r.rating_avg == null ? '—' : r.rating_avg.toFixed(1)) },
+    { header: 'Rating', track: '90px', right: true, cell: (r) => formatRating(r.rating_avg, false) },
   ];
 }
 
@@ -86,6 +86,6 @@ function cards(data: DashboardEnvelope | null): (StatCardProps & { id: string })
     { id: 'overdue', label: 'Overdue now', value: live?.overdue ?? 0, detail: `${live?.at_hod ?? 0} with the HOD`, icon: Clock, tone: 'red', alert: !!live?.overdue },
     { id: 'on-time', label: 'On time', value: pct(now?.resolution_sla_pct), detail: `${pct(before?.resolution_sla_pct)} last week`, icon: Check, tone: 'green' },
     { id: 'fix', label: 'Time to resolve', value: formatSeconds(now?.resolution_seconds_avg ?? null), detail: `${formatSeconds(before?.resolution_seconds_avg ?? null)} last week`, icon: Clock, tone: 'violet' },
-    { id: 'rating', label: 'Rating', value: now?.rating_avg == null ? '—' : `${now.rating_avg.toFixed(1)} ★`, detail: `${now?.rating_count ?? 0} ratings this week`, icon: Star, tone: 'gold' },
+    { id: 'rating', label: 'Rating', value: formatRating(now?.rating_avg), detail: `${plural(now?.rating_count ?? 0, 'rating')} this week`, icon: Star, tone: 'gold' },
   ];
 }

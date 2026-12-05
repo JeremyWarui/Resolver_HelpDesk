@@ -9,12 +9,10 @@ reports the second writer blocked on it, or starts two writers at one barrier;
 then it checks what the lock or the constraint protects.
 """
 
-import io
 import threading
 import time
 
 import pytest
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection, transaction
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -93,20 +91,6 @@ def at_once(*fns):
     return [out for _, out in started]
 
 
-def _image(name):
-    from PIL import Image
-
-    buf = io.BytesIO()
-    Image.new("RGB", (40, 30), (10, 120, 30)).save(buf, format="JPEG")
-    return SimpleUploadedFile(name, buf.getvalue(), content_type="image/jpeg")
-
-
-@pytest.fixture
-def media(settings, tmp_path):
-    settings.MEDIA_ROOT = str(tmp_path)
-    return tmp_path
-
-
 def test_a_status_change_waits_for_an_escalation_and_keeps_its_level(
     nrb_electrical_ticket, nrb_electrician, nrb_hos
 ):
@@ -137,7 +121,7 @@ def test_a_status_change_waits_for_an_escalation_and_keeps_its_level(
     escalation.join(10)
     change.join(10)
 
-    assert result["value"].status_code == 200, result["value"].json()
+    assert result["value"].status_code == 204, result["value"].json()
     stored = Ticket.objects.get(pk=nrb_electrical_ticket.pk)
     assert stored.status == "in_progress"
     assert stored.current_level == "hos"
@@ -193,15 +177,14 @@ def test_two_technicians_claiming_at_once_one_wins(
         lambda: client_for(other).post(url),
     )
 
-    assert sorted(r["value"].status_code for r in results) == [200, 409], results
+    assert sorted(r["value"].status_code for r in results) == [204, 409], results
     assert Ticket.objects.get(pk=nrb_electrical_ticket.pk).status == "in_progress"
 
 
 def test_a_close_arriving_during_a_rating_keeps_the_rating(
     nrb_electrical_ticket, nrb_electrician, nrb_hos, requester
 ):
-    """The rating closes the ticket; a close sent meanwhile from another tab
-    used to save the row it read first, wiping the rating."""
+    """The rating closes the ticket; a close sent meanwhile from another tab must not wipe the rating."""
     from apps.tickets.lifecycle import rate_ticket
 
     assign_ticket(nrb_electrical_ticket, nrb_electrician, nrb_hos)
@@ -303,7 +286,7 @@ def test_two_uploads_at_once_never_pass_the_cap(nrb_hos, nrb_electrical_ticket, 
 
     def upload(prefix):
         return lambda: client_for(nrb_hos).post(
-            url, {"files": [_image(f"{prefix}{n}.jpg") for n in range(3)]}, format="multipart"
+            url, {"files": [factories.an_image(f"{prefix}{n}.jpg") for n in range(3)]}, format="multipart"
         )
 
     results = at_once(upload("a"), upload("b"))
@@ -346,7 +329,7 @@ def test_a_cancel_and_an_assignment_at_once_leave_one_of_them(
 
     ticket = Ticket.objects.get(pk=pk)
     # Exactly one of them happened.
-    assert (cancel["value"] == 200) != assign["value"]
+    assert (cancel["value"] == 204) != assign["value"]
     assert (ticket.status, ticket.assigned_to_id) in (("cancelled", None), ("assigned", nrb_electrician.pk))
 
 
@@ -423,7 +406,7 @@ def test_a_held_email_waits_for_an_undo_already_under_way(
     undo.join(10)
     email.join(10)
 
-    assert undone == {"value": 200}
+    assert undone == {"value": 204}
     assert "error" not in emailed
     assert outbox.outbox == []
     assert not Notification.objects.filter(pk__in=held).exists()

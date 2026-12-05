@@ -285,7 +285,6 @@ def test_a_run_typed_at_the_command_line_is_not_the_schedule(two_due):
 
 
 def test_a_skipped_ticket_is_named_before_a_kill_can_lose_it(monkeypatch, two_due):
-    real = escalation._escalate
     calls = []
 
     def skip_then_killed(ticket, now):

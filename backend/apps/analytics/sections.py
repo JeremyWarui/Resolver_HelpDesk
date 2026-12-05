@@ -54,10 +54,9 @@ def compared(window, previous) -> tuple[str, str]:
     return (period_label(window, years=True), period_label(previous, years=True)) if now == before else (now, before)
 
 
-def _weighted(pairs):
-    """The average over (average, count) pairs, weighted by count; None with no ratings."""
-    total = sum(count for _, count in pairs)
-    return round(sum(avg * count for avg, count in pairs) / total, 2) if total else None
+def plural(n, word, many=None):
+    """'1 ticket', '3 tickets'."""
+    return f"{n} {word if n == 1 else many or word + 's'}"
 
 
 def technician_labels(ids) -> dict:
@@ -76,19 +75,20 @@ def build(qs, window) -> dict:
     """The page over `qs`, the caller's reporting scope; ratings are read by when they were given."""
     rated = metrics.rated_in(qs, window)
     overall = metrics.ratings(rated)
-    cells = metrics.cell_ratings(rated)
+    sums = metrics.cell_rating_sums(rated)
     campuses = list(Campus.objects.order_by("name"))
-    rated_trades = {trade_id for trade_id, _ in cells}
+    rated_trades = {trade_id for trade_id, _ in sums}
     trades = Trade.objects.filter(Q(is_active=True) | Q(pk__in=rated_trades)).order_by("name")
 
     rows = []
     for trade in trades:
-        here = [cells.get((trade.pk, c.pk)) for c in campuses]
+        here = [sums.get((trade.pk, c.pk)) for c in campuses]
+        total, count = sum(cell[0] for cell in here if cell), sum(cell[1] for cell in here if cell)
         rows.append({
             "trade": {"id": trade.pk, "name": trade.name, "code": trade.code},
-            "cells": [{"average": round(cell[0], 2), "count": cell[1]} if cell else None for cell in here],
-            "average": _weighted([cell for cell in here if cell]),
-            "count": sum(cell[1] for cell in here if cell),
+            "cells": [{"average": round(cell[0] / cell[1], 2), "count": cell[1]} if cell else None for cell in here],
+            "average": round(total / count, 2) if count else None,
+            "count": count,
         })
 
     named = {c.pk: c.name for c in campuses}
@@ -96,7 +96,8 @@ def build(qs, window) -> dict:
     graded = [r for r in rows if r["count"] >= ENOUGH]
     best = max(graded, key=lambda r: r["average"], default=None)
     worst = min(
-        ((key, cell) for key, cell in cells.items() if cell[1] >= ENOUGH), key=lambda item: item[1][0], default=None
+        ((key, cell) for key, cell in sums.items() if cell[1] >= ENOUGH), key=lambda item: item[1][0] / item[1][1],
+        default=None,
     )
 
     technicians = [t for t in metrics.technician_ratings(rated) if t["average"] < BELOW]
@@ -116,7 +117,7 @@ def build(qs, window) -> dict:
         "best": {"trade": best["trade"]["name"], "average": best["average"]} if best else None,
         "worst": (
             {"trade": by_name[worst[0][0]], "campus": named[worst[0][1]],
-             "average": round(worst[1][0], 2), "count": worst[1][1]}
+             "average": round(worst[1][0] / worst[1][1], 2), "count": worst[1][1]}
             if worst else None
         ),
         "waiting": {"count": waiting["count"], "campuses": waiting["campuses"]},

@@ -12,13 +12,14 @@ const STEPS = ['Raised', 'Assigned', 'Started', 'Resolved', 'Closed'];
 /** The step a status stands at. A hold can only follow work starting, so it stands at Started; a cancelled job never left Raised. */
 const STEP_OF: Record<Status, number> = { open: 0, cancelled: 0, assigned: 1, in_progress: 2, pending: 2, resolved: 3, closed: 4 };
 
-/** When each step was last reached, from the trail since the job last reopened. */
+/** When each step was last reached, from the trail (newest first) since the job last reopened. */
 function reachedAt(ticket: Ticket, events: TicketTimelineEvent[]): (string | undefined)[] {
-  const lastReopen = events.map((e) => e.event_type).lastIndexOf('reopened');
-  const since = events.slice(lastReopen + 1);
-  const first = (match: (e: TicketTimelineEvent) => boolean) => since.find(match)?.created_at;
+  const reopen = events.findIndex((e) => e.event_type === 'reopened');
+  const since = reopen >= 0 ? events.slice(0, reopen) : events;
+  /** The oldest event since then that matches: the last of them, newest first. */
+  const first = (match: (e: TicketTimelineEvent) => boolean) => since.filter(match).pop()?.created_at;
   return [
-    lastReopen >= 0 ? events[lastReopen].created_at : ticket.created_at,
+    reopen >= 0 ? events[reopen].created_at : ticket.created_at,
     first((e) => e.event_type === 'assigned' || e.event_type === 'reassigned'),
     first((e) => e.event_type === 'status_changed' && e.data?.to === 'in_progress'),
     ticket.resolved_at ?? first((e) => e.event_type === 'resolved'),

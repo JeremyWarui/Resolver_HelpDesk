@@ -1,13 +1,9 @@
 // The catalogue a requester picks from, and the reference rows behind it.
-//
-// All three read `lib/api/catalogue.ts`: the trades with their service items,
-// the facilities at a campus, and the FacilityType rows a form needs when it
-// must send the FK rather than the code.
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getCatalog, getCampusFacilities, getTrades, getFacilityTypes, type CatalogTrade, getCatalogCounts } from '@/lib/api/catalogue';
+import { getCatalog, getTrades, getFacilityTypes, type CatalogTrade, getCatalogCounts } from '@/lib/api/catalogue';
 import { rows } from '@/lib/api/client';
-import type { CodeRef, Facility, Trade } from '@/types';
+import type { CodeRef, Trade } from '@/types';
 
 /** Every active trade, with its service items nested.
  *
@@ -35,19 +31,6 @@ export function useCatalogCounts(facilityId: number | null) {
 export function useTradeCodes() {
   const catalog = useCatalog().data ?? [];
   return (name: string) => catalog.find((t) => t.name === name)?.code;
-}
-
-/** Every facility at a campus, in one call.
- *
- *  Small and stable, so the request sheet groups it by type in the client and offers
- *  only the types the campus has something to pick from. */
-export function useCampusFacilities(campusId: number | null | undefined) {
-  return useQuery<Facility[]>({
-    queryKey: ['campus-facilities', campusId],
-    queryFn: () => getCampusFacilities(campusId!),
-    enabled: campusId != null,
-    staleTime: 10 * 60 * 1000,
-  });
 }
 
 const TRADES_KEY = ['trades'] as const;

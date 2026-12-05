@@ -7,7 +7,7 @@ export async function getAnalytics(params?: AnalyticsParams): Promise<AnalyticsE
   return data;
 }
 
-/** The Reports page of the manager, HOD or HOS, every section of it. */
+/** The HOD's and HOS's Reports page, every section of it. */
 export async function getOverview(params: OverviewParams): Promise<OverviewEnvelope> {
   const { data } = await apiClient.get<OverviewEnvelope>('/analytics/overview/', { params });
   return data;

@@ -32,7 +32,7 @@ export function ForgotPasswordForm() {
     try {
       setSent(await requestPasswordReset(email.trim()));
     } catch (error) {
-      handleDRFError(error, { fallbackMessage: 'The link could not be sent. Try again in a moment.' });
+      handleDRFError(error, 'The link could not be sent. Try again in a moment.');
     } finally {
       setSending(false);
     }

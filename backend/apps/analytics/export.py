@@ -19,21 +19,23 @@ from django.utils import timezone
 
 from apps.accounts.identity import display_name
 from apps.accounts.models import RoleAssignment, TechnicianTrade
+from apps.common.roles import DESK_ROLES, EVERY_CAMPUS_ROLES
 from apps.tickets.constants import ACTIVE_STATUSES, LEVELS, PENDING_REASON_LABELS, STATUSES
 from apps.tickets.scope import reporting_ticket_qs
 from apps.tickets.sla import q_overdue, sla_outcome
 
 from . import hotspots, overview, quality
-from .sections import compared
+from .sections import compared, plural
 from .metrics import (
-    REPORT_TZ, SLA_TARGET_PCT, previous_window, bottlenecks, fy_to_date, group, measured, movement, raised_in,
-    snapshot, totals,
+    REPEAT_DAYS, REPORT_TZ, SLA_TARGET_PCT, previous_window, bottlenecks, fy_to_date, group, live, measured, movement,
+    raised_in, totals,
 )
 
 # KSG brand colours. White on KSG Brown is 5.70:1.
 KSG_BROWN = "7F622C"
-# Text is dark, never brown.
+# Text is dark, never brown; a note or a label is grey.
 INK = "222222"
+MUTED = "666666"
 # The pale olive of a section band and a table's heading row, and the line under it.
 KSG_BAND = "F1F3E3"
 KSG_HEAD = "EBEFD6"
@@ -45,8 +47,7 @@ UNIT = "Administration Department, Maintenance Section"
 # Printed at the top left of every PDF when the file is there.
 LOGO = Path(__file__).resolve().parent / "assets" / "ksg-logo.png"
 
-# Who may download which format.
-# Every role with reports gets both files.
+# The roles that download a report, in both formats.
 REPORT_ROLES = ("admin", "manager", "hod", "hos", "technician")
 
 # Who signs every report, in order: (step, office).
@@ -102,7 +103,7 @@ MOVEMENT_ROWS = [
     ("escalated_hod", "Escalated to the HOD"),
 ]
 
-# Section 3's live table: (key in `metrics.snapshot`, row label). The first three
+# Section 3's live table: (key in `metrics.live`, row label). The first three
 # add up to the open total; the last two are parts of it.
 LIVE_ROWS = [
     ("waiting", "Waiting for a technician"),
@@ -119,7 +120,7 @@ def scope_label(user, role, campus=None):
     """Who and what a report covers, said in words."""
     if campus:
         return f"{campus.name} campus"
-    if role in overview.EVERY_CAMPUS_ROLES:
+    if role in EVERY_CAMPUS_ROLES:
         return "Every campus"
     if role == "technician":
         return f"Jobs assigned to {display_name(user)}"
@@ -162,11 +163,6 @@ def short_date(dt):
     return f"{dt.day} {dt:%b %Y}"
 
 
-def plural(n, word, many=None):
-    """'1 ticket', '3 tickets'."""
-    return f"{n} {word if n == 1 else many or word + 's'}"
-
-
 # ─── The period ─────────────────────────────────────────────────────────────
 
 
@@ -175,7 +171,7 @@ def fy_name(fy):
     return f"{fy}/{(fy + 1) % 100:02d}"
 
 
-def period_words(window, now=None):
+def period_words(window, now):
     """How a report names its period, as a dict.
 
     `kind` is "quarter", "year" or "range"; `title` is the line under the
@@ -186,7 +182,7 @@ def period_words(window, now=None):
     if period:
         fy, quarter = period["fy"], period["quarter"]
         span = f"({long_date(local(period['from']))} to {long_date(local(period['to']))})"
-        running = period["to"] > (now or timezone.now())
+        running = period["to"] > now
         if quarter:
             return {"kind": "quarter", "title": f"Financial Year {fy_name(fy)}, Quarter {quarter} {span}",
                     "short": f"FY {fy_name(fy)} Q{quarter}", "slug": f"fy{fy}-{(fy + 1) % 100:02d}-q{quarter}",
@@ -301,14 +297,6 @@ def _by_status(qs, window):
     return {code: by_status.get(code, 0) for code, _ in STATUSES}
 
 
-def _live_now(qs):
-    """Live work right now, summed over every campus in scope."""
-    rows = snapshot(qs, ["campus"])
-    figures = {key: sum(row[key] for row in rows) for key, _ in LIVE_ROWS + LIVE_PARTS}
-    figures["open_now"] = sum(row["open_now"] for row in rows)
-    return figures
-
-
 def indicator_rows(period, year):
     """Section 5: each indicator over the period and the financial year to date."""
     rows = []
@@ -382,6 +370,17 @@ def technician_summary(data):
     return " ".join(lines)
 
 
+def _heading(user, role, window, campus, now) -> dict:
+    """What every report says it covers, and when it was made."""
+    return {
+        "scope": scope_label(user, role, campus),
+        "period": period_words(window, now),
+        "from": local(window["from"]),
+        "to": local(window["to"]),
+        "generated": local(now),
+    }
+
+
 def report_data(user, role, window, campus=None, campus_ids=None):
     """Everything both formats print, for this caller, period and campus.
 
@@ -391,19 +390,14 @@ def report_data(user, role, window, campus=None, campus_ids=None):
     if campus:
         qs = qs.filter(requester_campus=campus)
     now = timezone.now()
-    period = period_words(window, now)
     heading = {
-        "scope": scope_label(user, role, campus),
-        "role": role,
-        "period": period,
-        "from": local(window["from"]),
-        "to": local(window["to"]),
-        "generated": local(now),
+        **_heading(user, role, window, campus, now),
         "bucket": window["bucket"],
-        "signatories": SIGNATORIES,
         "previous_label": compared(window, previous_window(window))[1],
     }
-    if role in overview.OVERVIEW_ROLES:
+    period = heading["period"]
+    # The desk roles get the quarterly report; a technician a report on their own jobs.
+    if role in DESK_ROLES:
         ov = overview.build(qs, window, role, campus_ids)
         title, document = REPORT_NAMES[period["kind"]]
         priority_rows = sorted(group(qs, window, ["priority"]), key=lambda r: r["key"], reverse=True)
@@ -415,7 +409,7 @@ def report_data(user, role, window, campus=None, campus_ids=None):
             "by_status": _by_status(qs, window),
             "by_priority": [(row["label"], row["total"]) for row in priority_rows],
             "movement": movement(qs, window),
-            "live": _live_now(qs),
+            "live": live(qs),
             "waiting": _waiting(qs, now),
             "watchlist": _watchlist(qs, now),
             "indicators": indicator_rows(ov["current"], totals(qs, fy_to_date(window))),
@@ -423,7 +417,6 @@ def report_data(user, role, window, campus=None, campus_ids=None):
         }
         data["summary"] = overview_summary(data)
         return data
-    # The technician's report on their own jobs.
     links = TechnicianTrade.objects.filter(user=user).select_related("campus", "trade").order_by(
         "campus__name", "trade__name"
     )
@@ -446,16 +439,11 @@ def report_data(user, role, window, campus=None, campus_ids=None):
 def management_data(user, role, qs, window, campus=None, trade=None):
     """Service quality (M1) and facilities and recurring issues (M2), as both management downloads print them,
     over `qs` already narrowed."""
-    now = timezone.now()
-    scope = scope_label(user, role, campus)
+    heading = _heading(user, role, window, campus, timezone.now())
     figures = quality.build(qs, window)
     return {
-        "scope": f"{scope}, {trade.name}" if trade else scope,
-        "role": role,
-        "period": period_words(window, now),
-        "from": local(window["from"]),
-        "to": local(window["to"]),
-        "generated": local(now),
+        **heading,
+        "scope": f"{heading['scope']}, {trade.name}" if trade else heading["scope"],
         "title": "SERVICE QUALITY AND FACILITIES REPORT",
         "document": "Service Quality and Facilities Report",
         "file": "service-quality",
@@ -469,7 +457,7 @@ def management_data(user, role, qs, window, campus=None, trade=None):
 
 
 NOTHING_RAISED = "Nothing was raised in the period."
-# What each kind of finding is called, on the page, in the workbook and in the PDF.
+# What each kind of finding is called in the workbook and the PDF; mirrors FINDING in ServiceQualityPage.tsx.
 FINDING_NAMES = {
     "improving": "Improving", "slipping": "Slipping", "steady": "Steady", "below_target": "Below target",
     "on_target": "On target", "satisfaction": "Satisfaction", "unrated": "Unrated", "too_few": "Too early",
@@ -485,7 +473,7 @@ QUALITY_COLUMNS = [
 def quality_cards(q):
     """The five headline figures, (label, value, detail), as the page's cards say them."""
     c = q["cards"]
-    within = "—" if c["within_pct"] is None else f"{c['within_pct']}%"
+    within = _cell(c["within_pct"], "pct")
     before = "" if c["within_pct_before"] is None else f" · {c['within_pct_before']}% in {q['previous_label']}"
     median = "none past target" if c["late_median_seconds"] is None else f"median {past_target(c['late_median_seconds'])} past target"
     oldest = "none right now" if c["overdue_oldest_seconds"] is None else f"oldest {past_target(c['overdue_oldest_seconds'])} past target"
@@ -506,7 +494,7 @@ def hotspot_cards(h):
     busiest, issue = c["busiest"], c["issue"]
     return [
         ("Facilities with repeats", str(c["facilities_with_repeats"]), f"of {c['facilities_with_jobs']} with any job"),
-        ("Repeat jobs", "—" if c["repeat_pct"] is None else f"{c['repeat_pct']}%", "same issue, same place, within 90 days"),
+        ("Repeat jobs", "—" if c["repeat_pct"] is None else f"{c['repeat_pct']}%", f"same issue, same place, within {REPEAT_DAYS} days"),
         ("Busiest facility", plural(busiest["jobs"], "job") if busiest else "—", f"{busiest['name']}, {busiest['campus']}" if busiest else ""),
         ("Most frequent issue", plural(issue["jobs"], "job") if issue else "—",
          f"{issue['name']}, at {plural(issue['facilities'], 'facility', 'facilities')}" if issue else ""),
@@ -785,7 +773,7 @@ def _cover(ws, data):
     _append(ws, [ORGANISATION])
     ws.cell(row=1, column=1).font = Font(bold=True, size=14, color=INK)
     _append(ws, [UNIT])
-    ws.cell(row=2, column=1).font = Font(italic=True, color="666666")
+    ws.cell(row=2, column=1).font = Font(italic=True, color=MUTED)
     _append(ws, [data["title"]])
     ws.cell(row=3, column=1).font = Font(bold=True, size=12, color=INK)
     _append(ws, [data["period"]["title"]])
@@ -805,6 +793,18 @@ def _cover(ws, data):
     ws.row_dimensions[prose].height = 15 * (len(data["summary"]) // 95 + 1)
     _append(ws, [])
     return {1, 2, 3, 4, prose}
+
+
+def _pairs_sheet(wb, name, headings, rows, total=None, after=()):
+    """A sheet of (label, value) rows, then a bold `total` row when given, then the rows `after` it."""
+    ws = _sheet(wb, name, headings)
+    for row in rows:
+        _append(ws, list(row))
+    if total:
+        _total_row(ws, list(total))
+    for row in after:
+        _append(ws, list(row))
+    _widths(ws)
 
 
 def _holds_sheet(wb, name, holds):
@@ -852,10 +852,7 @@ def build_workbook(data) -> bytes:
                  "resolution is raised to resolved, with time on hold left out."])
     _widths(ws, skip=prose | {ws.max_row})
 
-    ws = _sheet(wb, "2 Areas of work", ["Trade", "Campus"])
-    for trade, campus in data["areas"]:
-        _append(ws, [trade, campus])
-    _widths(ws)
+    _pairs_sheet(wb, "2 Areas of work", ["Trade", "Campus"], data["areas"])
 
     _tickets_sheet(wb, "3 Jobs", data["tickets"])
 
@@ -934,30 +931,17 @@ def _overview_workbook(data) -> bytes:
         _row(ws, [(label, "text"), (value, kind), (before, kind), (note, "text")])
     _widths(ws, maximum=60, skip=prose)
 
-    ws = _sheet(wb, "2 Status", ["Status", "Tickets"])
-    for code, n in data["by_status"].items():
-        _append(ws, [STATUS_LABELS[code], n])
-    _total_row(ws, ["Total", sum(data["by_status"].values())])
-    _widths(ws)
-
-    ws = _sheet(wb, "2 Priority", ["Priority", "Tickets"])
-    for label, n in data["by_priority"]:
-        _append(ws, [label, n])
-    _total_row(ws, ["Total", sum(n for _, n in data["by_priority"])])
-    _widths(ws)
-
-    ws = _sheet(wb, "3 Movement", ["In the period", "Times"])
-    for key, label in MOVEMENT_ROWS:
-        _append(ws, [label, data["movement"][key]])
-    _widths(ws)
-
-    ws = _sheet(wb, "3 Live now", ["Right now", "Tickets"])
-    for key, label in LIVE_ROWS:
-        _append(ws, [label, data["live"][key]])
-    _total_row(ws, ["Open now", data["live"]["open_now"]])
-    for key, label in LIVE_PARTS:
-        _append(ws, [label, data["live"][key]])
-    _widths(ws)
+    _pairs_sheet(wb, "2 Status", ["Status", "Tickets"],
+                 [(STATUS_LABELS[code], n) for code, n in data["by_status"].items()],
+                 total=("Total", sum(data["by_status"].values())))
+    _pairs_sheet(wb, "2 Priority", ["Priority", "Tickets"], data["by_priority"],
+                 total=("Total", sum(n for _, n in data["by_priority"])))
+    _pairs_sheet(wb, "3 Movement", ["In the period", "Times"],
+                 [(label, data["movement"][key]) for key, label in MOVEMENT_ROWS])
+    _pairs_sheet(wb, "3 Live now", ["Right now", "Tickets"],
+                 [(label, data["live"][key]) for key, label in LIVE_ROWS],
+                 total=("Open now", data["live"]["open_now"]),
+                 after=[(label, data["live"][key]) for key, label in LIVE_PARTS])
 
     _holds_sheet(wb, "3 On hold", ov["bottlenecks"])
 
@@ -1066,7 +1050,7 @@ def build_pdf(data) -> bytes:
     brown, band, head, head_line, lime = (
         hexed(KSG_BROWN), hexed(KSG_BAND), hexed(KSG_HEAD), hexed(KSG_HEAD_LINE), hexed(KSG_LIME),
     )
-    ink, muted, grid_line = colors.HexColor("#222222"), colors.HexColor("#666666"), colors.HexColor("#D4D4D4")
+    ink, muted, grid_line = hexed(INK), hexed(MUTED), colors.HexColor("#D4D4D4")
     green, amber, red = colors.HexColor("#5C9E4E"), colors.HexColor("#E3B023"), colors.HexColor("#C0282D")
     margin = 18 * mm
     # Room a heading needs below it, with a few rows, before it starts a new page instead.
@@ -1095,7 +1079,7 @@ def build_pdf(data) -> bytes:
     grid_note = style("grid-note", fontName="Times-Italic", fontSize=8, leading=10, textColor=muted)
     label_cell = style("label-cell", fontName="Times-Bold", fontSize=9, leading=11)
     heads = {side: style(f"head-{side}", fontName="Times-Bold", fontSize=9.3, leading=11, alignment=align)
-             for side, align in (("left", TA_LEFT), ("right", TA_RIGHT), ("centre", TA_CENTER))}
+             for side, align in (("left", TA_LEFT), ("right", TA_RIGHT))}
 
     class Pill(Flowable):
         """A status in a rounded tint, as the mockups mark one."""
@@ -1149,7 +1133,7 @@ def build_pdf(data) -> bytes:
     class WriteIn(Flowable):
         """Ruled lines to write on by hand before the report is signed."""
 
-        def __init__(self, width, lines=4):
+        def __init__(self, width, lines):
             super().__init__()
             self.width, self.lines = width, lines
 
@@ -1191,12 +1175,9 @@ def build_pdf(data) -> bytes:
         """A sub-heading and its table, which runs on across pages; the heading never ends a page."""
         return [Spacer(1, 3 * mm), CondPageBreak(START_ROOM), *items]
 
-    def table(headings, rows, widths, text_columns=(0,), total=False, centre=False):
-        """Headings on olive; text left, numbers right; a bold total row when asked.
-
-        `total` is True for the last row, or the index of the body row that totals the ones above it.
-        """
-        total_at = None if total is False else len(rows) - 1 if total is True else total
+    def table(headings, rows, widths, text_columns=(0,), total=False):
+        """Headings on olive; text left, numbers right; the last row a bold total when `total`."""
+        total_at = len(rows) - 1 if total else None
         commands = [
             ("BACKGROUND", (0, 0), (-1, 0), head),
             ("FONTNAME", (0, 0), (-1, 0), "Times-Bold"),
@@ -1206,15 +1187,14 @@ def build_pdf(data) -> bytes:
             ("BOX", (0, 0), (-1, -1), 0.5, grid_line),
             ("INNERGRID", (0, 0), (-1, -1), 0.4, grid_line),
             ("LINEBELOW", (0, 0), (-1, 0), 0.8, head_line),
-            ("ALIGN", (0, 0), (-1, -1), "CENTER" if centre else "RIGHT"),
+            ("ALIGN", (0, 0), (-1, -1), "RIGHT"),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("TOPPADDING", (0, 0), (-1, -1), 4),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4.5),
             ("LEFTPADDING", (0, 0), (-1, -1), 5),
             ("RIGHTPADDING", (0, 0), (-1, -1), 5),
         ]
-        if not centre:
-            commands += [("ALIGN", (c, 0), (c, -1), "LEFT") for c in text_columns]
+        commands += [("ALIGN", (c, 0), (c, -1), "LEFT") for c in text_columns]
         if total_at is not None:
             r = total_at + 1
             commands += [("BACKGROUND", (0, r), (-1, r), head), ("FONTNAME", (0, r), (-1, r), "Times-Bold"),
@@ -1227,7 +1207,7 @@ def build_pdf(data) -> bytes:
             for r, row in enumerate(rows)
         ]
         heading_cells = [
-            Paragraph(escape(h), heads["centre" if centre else "left" if i in text_columns else "right"])
+            Paragraph(escape(h), heads["left" if i in text_columns else "right"])
             for i, h in enumerate(headings)
         ]
         t = Table([heading_cells] + cells, colWidths=[page_width * w for w in widths], repeatRows=1)
@@ -1237,7 +1217,8 @@ def build_pdf(data) -> bytes:
     def pair(left, right):
         """Two label-and-number tables side by side, drawn as one table so it breaks across pages.
 
-        Each side is (headings, rows, total), `total` as `table` takes it.
+        Each side is (headings, rows, total): `total` is True for the last row, or the index of the row that
+        totals the ones above it.
         """
         sides = []
         for col, (headings, rows, total) in zip((0, 3), (left, right)):
@@ -1320,7 +1301,7 @@ def build_pdf(data) -> bytes:
         placeholder = style("placeholder", fontSize=9.3, leading=11.3, textColor=muted)
         rows = [[Paragraph(f"<b>{escape(step)}</b>", cell_style), Paragraph(escape(office), cell_style),
                  Paragraph("Name", placeholder), Paragraph("Signature", placeholder), Paragraph("Date", placeholder)]
-                for step, office in data["signatories"]]
+                for step, office in SIGNATORIES]
         t = Table(rows, colWidths=[page_width * w for w in (0.15, 0.4, 0.17, 0.16, 0.12)])
         t.setStyle(TableStyle([
             ("LINEBELOW", (1, 0), (-1, -1), 0.6, colors.HexColor("#9A9A9A")),
@@ -1670,15 +1651,14 @@ def build_pdf(data) -> bytes:
         findings = [[FINDING_NAMES[f["kind"]], f["text"]] for f in q["findings"]]
         story += opened(2, "What management should know", table(
             ["", "Finding"], findings or [["", NOTHING_RAISED]], (0.18, 0.82), text_columns=(0, 1)))
-        share = lambda pct: "—" if pct is None else f"{pct}%"  # noqa: E731
         months = [[m["label"], str(m["total"]), str(m["met"]), str(m["missed"]),
-                   share(m["resolution_sla_pct"])] for m in q["months"]]
+                   _cell(m["resolution_sla_pct"], "pct")] for m in q["months"]]
         story += opened(3, "Month by month", table(
             ["Month", "Requests", "Within target", "Late", "Within target %"],
             months or [["Nothing raised", "", "", "", ""]], (0.32, 0.17, 0.17, 0.17, 0.17)))
         for number, words, heading, rows in ((4, "By section", "Section", q["sections"]),
                                              (5, "By campus", "Campus", q["campuses"])):
-            body = [[r["label"], str(r["requests"]), str(r["resolved"]), share(r["within_pct"]),
+            body = [[r["label"], str(r["requests"]), str(r["resolved"]), _cell(r["within_pct"], "pct"),
                      str(r["open_late"]), "—" if r["rating_avg"] is None else f"{r['rating_avg']:.1f} ({r['rating_count']})"]
                     for r in rows]
             story += opened(number, words, table(
@@ -1700,7 +1680,7 @@ def build_pdf(data) -> bytes:
                  for c in h["cases"]]
         story += opened(8, "Same issue, same place", table(
             ["Issue", "Where", "How often", "Suggested"],
-            cases or [["No issue came back three times at one place", "", "", ""]], (0.24, 0.32, 0.16, 0.28), text_columns=(0, 1, 2, 3)))
+            cases or [[f"No issue came back {overview.REPEAT_AT} times at one place", "", "", ""]], (0.24, 0.32, 0.16, 0.28), text_columns=(0, 1, 2, 3)))
         types = h["grid"]["types"]
         width = 0.7 / max(1, len(types))
         story += opened(9, "Jobs by kind of work and facility type", table(

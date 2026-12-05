@@ -29,7 +29,7 @@ def test_login_returns_a_token_and_the_users_role(api, nrb_hos):
     assert response.status_code == 200, response.json()
     body = response.json()
     assert body["accessToken"]
-    assert body["user"]["active_role"]["role"] == "hos"
+    assert body["user"]["role"] == "hos"
 
 
 def test_login_rejects_a_bad_password(api, nrb_hos):
@@ -42,7 +42,7 @@ def test_me_reports_the_current_role(api, nrb_electrician):
     api.force_authenticate(nrb_electrician)
     response = api.get(ME)
     assert response.status_code == 200
-    assert response.json()["active_role"]["role"] == "technician"
+    assert response.json()["role"] == "technician"
 
 
 def test_a_user_can_hold_only_one_role(nrb_electrician, nrb):
@@ -95,7 +95,7 @@ def test_refresh_issues_a_usable_access_token(api, nrb_hos):
     assert response.json()["role"] == "hos"
 
     api.credentials(HTTP_AUTHORIZATION=f"Bearer {response.json()['accessToken']}")
-    assert api.get(ME).json()["active_role"]["role"] == "hos"
+    assert api.get(ME).json()["role"] == "hos"
 
 
 def test_refresh_reports_the_role_the_database_now_holds(api, requester, nrb):
@@ -110,11 +110,7 @@ def test_refresh_reports_the_role_the_database_now_holds(api, requester, nrb):
 
 
 def test_refresh_reports_null_for_an_account_holding_no_post(api, nrb):
-    """Registering creates the account, not an assignment, so a new sign-up
-    has no role row until an admin grants one. The client stores such a user
-    as `user` and the wire says null; `reconcileRole` reads the two as equal,
-    which is what keeps this account from being signed out on every rotation.
-    """
+    """An account with no role refreshes as null, which `reconcileRole` reads as `user`."""
     newcomer = factories.make_user("newcomer", campus=nrb)
     assert not RoleAssignment.objects.filter(user=newcomer).exists()
     _login(api, newcomer)
@@ -158,10 +154,20 @@ def test_admin_can_promote_a_requester_to_hos(
         campus_id=nrb.id,
     )
 
-    assert response.status_code == 201, response.json()
+    assert response.status_code == 204, response.content
     ra = RoleAssignment.objects.get(user=requester)
     assert ra.role == "hos"
     assert ra.campus_id == nrb.id
+
+
+def test_taking_a_held_post_answers_with_who_it_displaced(api, admin_user, requester, nrb, nrb_hos):
+    api.force_authenticate(admin_user)
+
+    response = _assign_role(api, requester, role="hos", campus_id=nrb.id)
+
+    assert response.status_code == 200
+    assert set(response.json()) == {"displaced"}
+    assert response.json()["displaced"]["id"] == nrb_hos.pk
 
 
 def test_promoting_replaces_the_single_role_rather_than_adding_one(
@@ -178,7 +184,7 @@ def test_promoting_replaces_the_single_role_rather_than_adding_one(
             requester,
             role="hos",
             campus_id=nrb.id,
-        ).status_code == 201
+        ).status_code == 204
 
     assert RoleAssignment.objects.filter(user=requester).count() == 1
 

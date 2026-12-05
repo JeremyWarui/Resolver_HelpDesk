@@ -1,110 +1,72 @@
 // The shape of GET /api/v1/analytics/ — the one reporting endpoint.
 
-export interface AnalyticsParams {
-  date_from?: string;
-  date_to?: string;
+/** A period: a rolling number of days, or a financial year by the year it starts and optionally one of its quarters (1 to 4), which wins over days. */
+interface PeriodParams {
   days?: number;
-  /** A financial year, by the year it starts, and optionally a quarter of it (1 to 4). Wins over days and dates. */
   fy?: number;
   quarter?: number;
+}
+
+export interface AnalyticsParams extends PeriodParams {
   /** One or two of the role's dimensions (`role_config.py`); none, and no breakdown is drawn. */
   group_by?: string;
   bucket?: Bucket;
-  /** The tickets the caller raised, whatever their role: My Requests. */
-  mine?: 1;
 }
 
 export type Bucket = 'day' | 'week' | 'month';
 
-/** A download's period, and for a report over every campus, one campus to narrow it to. */
-export interface ReportParams extends Omit<AnalyticsParams, 'group_by' | 'mine'> {
-  campus?: number;
-  /** A trade id; Service quality and its downloads only. */
-  trade?: number;
-}
-
-/** The figures carried by the totals and by every breakdown row. */
-interface Figures {
+/** The figures for the whole scope, and for every breakdown row. */
+export interface Totals {
   total: number;
   open: number;
   settled: number;
-  escalated: number;
-  escalated_hos: number;
-  escalated_hod: number;
-  closed: number;
-  /** Settled of raised, as a percentage. */
-  completion_pct: number | null;
-  /** Rated of closed, as a percentage. */
-  rated_pct: number | null;
-  /** Settled after target. Overdue is a different word for live work past target. */
-  missed: number;
   resolution_seconds_avg: number | null;
-  response_seconds_avg: number | null;
   resolution_sla_pct: number | null;
-  response_sla_pct: number | null;
   rating_avg: number | null;
   rating_count: number;
 }
 
-/** The figures for the whole scope. Backlog and overdue describe now, not the window. */
-export interface Totals extends Figures {
-  open_backlog: number;
-  overdue: number;
-}
-
-/** One breakdown bucket. `key_2`/`label_2` are present when two dimensions were asked for. */
-export interface BreakdownRow extends Figures {
+/** One breakdown bucket. `label_2` is present when two dimensions were asked for. */
+export interface BreakdownRow extends Totals {
   key: number | string;
   label: string;
-  key_2?: number | string;
   label_2?: string;
 }
 
-/** What is on hold right now, by reason. A snapshot — there is no hold history. */
-export interface Bottleneck {
-  key: string;
-  label: string;
-  total: number;
-  since: string | null;
-  /** The trades the held tickets are in, most first. */
-  trades: { label: string; code: string | null; total: number }[];
-}
-
-export interface TrendPoint {
+interface TrendPoint {
   bucket: string;
   total: number;
   settled: number;
 }
 
 /** The figures a report sets beside the period before. */
-export type PeriodBefore = Pick<Totals, 'total' | 'settled' | 'resolution_sla_pct' | 'resolution_seconds_avg'>;
+type PeriodBefore = Pick<Totals, 'total' | 'settled' | 'resolution_sla_pct' | 'resolution_seconds_avg'>;
 
 export interface AnalyticsEnvelope {
   totals: Totals;
   /** The same figures over the period before, as long and ending where this one starts. */
-  previous: Totals;
+  previous: PeriodBefore;
   breakdown: BreakdownRow[];
   trend: TrendPoint[];
 }
 
-// The shape of GET /api/v1/analytics/overview/ — the Reports page of the manager, HOD and HOS.
+// The shape of GET /api/v1/analytics/overview/ — the HOD's and HOS's Reports page.
 
-export interface OverviewParams {
-  days?: number;
-  fy?: number;
-  quarter?: number;
+/** Service quality's filters: the period, and a campus or trade to narrow to. */
+export interface QualityParams extends PeriodParams {
+  campus?: number;
+  trade?: number;
+}
+
+/** A download's period, and for a report over every campus, one campus (and for Service quality, one trade) to narrow it to. */
+export interface ReportParams extends QualityParams {
+  bucket?: Bucket;
+}
+
+export interface OverviewParams extends PeriodParams {
   bucket?: Bucket;
   /** A campus id: every section narrows to it. */
   campus?: number;
-}
-
-/** Service quality's filters: the period, and a campus or trade to narrow to. */
-export interface QualityParams {
-  days?: number;
-  fy?: number;
-  quarter?: number;
-  campus?: number;
-  trade?: number;
 }
 
 /** A trade or campus on Service quality: its requests and how they went, and what is open late now. */
@@ -219,8 +181,6 @@ export interface OverviewCampus {
   resolution_seconds_avg: number | null;
   rating_avg: number | null;
   technicians: number;
-  /** Live assigned jobs per technician; null with nobody on staff. */
-  jobs_each: number | null;
 }
 
 /** A technician's jobs raised in the period and assigned to them, and what they hold now. */
@@ -255,18 +215,17 @@ export interface OverviewEnvelope {
   /** An HOS's or HOD's: everyone working their campus. */
   technicians?: TechnicianRow[];
   trend: TrendPoint[];
-  bottlenecks: Bottleneck[];
+  /** What is on hold right now, a row per reason. */
+  bottlenecks: { total: number }[];
 }
 
 // The shape of GET /api/v1/analytics/dashboard/ — the admin's, manager's, HOD's and HOS's dashboard.
 
-type WeekFigures = Pick<Totals, 'total' | 'settled' | 'resolution_sla_pct' | 'resolution_seconds_avg' | 'rating_avg' | 'rating_count'>;
-
 export interface DashboardEnvelope {
   /** Live work right now. */
-  live: { open_now: number; waiting: number; with_technician: number; on_hold: number; overdue: number; at_hod: number };
-  this_week: WeekFigures;
-  last_week: WeekFigures;
+  live: { overdue: number; at_hod: number };
+  this_week: Pick<Totals, 'total' | 'settled' | 'resolution_sla_pct' | 'resolution_seconds_avg' | 'rating_avg' | 'rating_count'>;
+  last_week: PeriodBefore;
   /** Raised and resolved over the chart's period: a row per day, or per seven days from the first. */
   trend: { bucket: Bucket; rows: { start: string; raised: number; resolved: number }[] };
   target_pct: number;
@@ -288,15 +247,11 @@ export interface DashboardParams {
 // The shape of GET /api/v1/analytics/cover/ — technicians per (campus, trade).
 
 export interface CoverEnvelope {
-  /** The campuses the caller reads, each with its technicians counted once. */
-  campuses: { id: number; name: string; technicians: number }[];
+  /** The campuses the caller reads. */
+  campuses: { id: number; name: string }[];
   /** Every active trade. */
   trades: { id: number; name: string; code: string }[];
   /** One per campus and trade: the technicians whose pair matches, and the live work there. */
   cells: { campus: number; trade: number; technicians: number; open: number }[];
-  /** Cells with nobody to send, the campuses they fall in, and the live work in them. */
-  gaps: number;
-  gap_campuses: number;
-  stuck: number;
 }
 

@@ -22,7 +22,7 @@ export type Tone = keyof typeof TONE;
 export type Relation = 'you' | 'technician' | 'requester' | 'staff';
 
 /** The colours a person's initials can wear. Read them through `personColour`. */
-export const PERSON = ['bg-tone-teal', 'bg-amber-ink', 'bg-tone-violet', 'bg-tone-slate', 'bg-tone-pink'] as const;
+const PERSON = ['bg-tone-teal', 'bg-amber-ink', 'bg-tone-violet', 'bg-tone-slate', 'bg-tone-pink'] as const;
 
 /** A person's colour, the same on every page: by their id, or by their name where no id is served. */
 export function personColour(who: number | string): (typeof PERSON)[number] {

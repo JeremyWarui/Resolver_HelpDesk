@@ -69,9 +69,9 @@ def test_saving_the_same_post_again_writes_nothing(nrb, nrb_electrician, electri
 def test_a_changed_trade_list_is_still_written(nrb, nrb_electrician, electrical, plumbing):
     assign_role(nrb_electrician, "technician", campus=nrb, trades=[electrical, plumbing])
 
-    assert set(nrb_electrician.technician_trades.values_list("trade_id", flat=True)) == {
-        electrical.pk,
-        plumbing.pk,
+    assert set(nrb_electrician.technician_trades.values_list("campus_id", "trade_id")) == {
+        (nrb.pk, electrical.pk),
+        (nrb.pk, plumbing.pk),
     }
 
 

@@ -13,7 +13,8 @@ import { Pill } from '@/components/shared/ticket/Pill';
 import { Stars } from '@/components/shared/ticket/Stars';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import { RateJobs } from '@/components/shared/ticket/RateJobs';
-import { cardStatus, isDone as done, kept, toRate } from '@/components/shared/data/groups';
+import { cardStatus, firstRaised, kept, placeOf, toRate } from '@/components/shared/data/groups';
+import { isDone as done } from '@/constants/tickets';
 import { useCardJobs } from '@/hooks/tickets/useCardTotals';
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
 import { cancelJob, uploadAttachments } from '@/lib/api/tickets';
@@ -40,7 +41,7 @@ function sectionState(all: Ticket[]): string {
 
 export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
   cardNo: string;
-  onTicketSelect?: (id: number) => void;
+  onTicketSelect: (id: number) => void;
   onAddJobs: () => void;
 }) {
   const { jobs, loading } = useCardJobs(cardNo, true);
@@ -56,7 +57,6 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
   const isOpen = (name: string, list: Ticket[]) => opened[name] ?? list.some((t) => toRate(t) || cancellable(t));
   const shown = sections.filter((s) => isOpen(s.trade.name, s.jobs));
   const folded = sections.filter((s) => !isOpen(s.trade.name, s.jobs));
-  const raised = jobs.reduce((first, t) => (t.created_at < first ? t.created_at : first), jobs[0].created_at);
   const places = new Set(jobs.map((t) => t.facility)).size;
   const live = kept(jobs).length;
   const finished = jobs.filter(done).length;
@@ -73,7 +73,7 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
             <Pill tone={cardStatus(jobs)} />
           </div>
           <p className="text-ui text-text-muted">
-            Raised {shortDateTime(raised)} · {plural(jobs.length, 'job')} · {places} facilit{places === 1 ? 'y' : 'ies'} · {plural(sections.length, 'section')}
+            Raised {shortDateTime(firstRaised(jobs))} · {plural(jobs.length, 'job')} · {plural(places, 'facility', 'facilities')} · {plural(sections.length, 'section')}
           </p>
         </div>
         <span className="flex-1" />
@@ -104,7 +104,7 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
               {waiting.length > 0 && <RateJobs jobs={waiting} label={`Rate ${waiting.length} resolved`} />}
             </div>
             <div role="table" aria-label={`${trade.name} jobs`}>
-              {list.map((t) => <JobRow key={t.id} job={t} others={jobs.length - 1} onOpen={() => onTicketSelect?.(t.id)} />)}
+              {list.map((t) => <JobRow key={t.id} job={t} others={jobs.length - 1} onOpen={() => onTicketSelect(t.id)} />)}
             </div>
           </section>
         );
@@ -132,7 +132,6 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
 
 function JobRow({ job, others, onOpen }: { job: Ticket; others: number; onOpen: () => void }) {
   const n = job.job_card_no ? job.ticket_no.slice(job.job_card_no.length) : job.ticket_no;
-  const where = [job.facility, job.location_detail].filter(Boolean).join(' · ');
   let right;
   if (toRate(job)) right = <RateJobs jobs={[job]} stars="md" />;
   else if (job.rating != null) right = <span className="inline-flex items-center gap-1.5"><Stars value={job.rating} size="sm" /><span className="text-micro text-text-muted">rated</span></span>;
@@ -144,7 +143,7 @@ function JobRow({ job, others, onOpen }: { job: Ticket; others: number; onOpen: 
       className={cn(ROW, 'box-content h-11 cursor-pointer border-t border-divider text-ui hover:bg-row-group focus-visible:bg-row-group focus-visible:outline-none')}>
       <span role="cell" className="font-mono text-xs text-text-body">{n}</span>
       <span role="cell" className="truncate font-medium">{job.service_item}</span>
-      <span role="cell" className="truncate text-text-body">{where}</span>
+      <span role="cell" className="truncate text-text-body">{placeOf(job)}</span>
       <span role="cell"><Pill tone={job.status} /></span>
       <span role="cell" className="truncate text-text-muted">{job.assigned_to?.full_name ?? 'Not assigned yet'}</span>
       <span role="cell" className="justify-self-end" onClick={(e) => e.stopPropagation()}>{right}</span>

@@ -6,7 +6,7 @@ by kind of work and facility type.
 Nothing here counts tickets itself; every number comes from `metrics`. A case
 takes A2's count (`overview.REPEAT_AT`) and its suggestion per trade
 (`overview.SUGGESTIONS`), but is stricter than A2's flag: the same place inside
-the facility, within 90 days, where A2 counts an issue across a building over
+the facility, within `metrics.REPEAT_DAYS`, where A2 counts an issue across a building over
 the whole period.
 """
 

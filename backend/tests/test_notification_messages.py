@@ -9,6 +9,7 @@ action sends one message to each recipient, and nobody hears of their own act.
 import pytest
 from django.urls import reverse
 
+from apps.accounts.identity import display_name
 from apps.notifications.models import Notification
 from tests import factories
 
@@ -19,24 +20,11 @@ def _inbox(user):
     return list(Notification.objects.filter(user=user).order_by("pk"))
 
 
-def _assign(api, hos, ticket, technician, note=""):
-    response = factories.assign(api, hos, ticket, technician, note=note)
-    assert response.json()["jobs"][0]["ok"] is True, response.json()
-
-
-def _move(api, actor, ticket, status, **extra):
-    api.force_authenticate(actor)
-    response = api.post(
-        reverse("ticket-status", args=[ticket.pk]), {"status": status, **extra}, format="json"
-    )
-    assert response.status_code == 200, response.json()
-
-
 @pytest.fixture
 def working(api, nrb_hos, nrb_electrician, nrb_electrical_ticket):
     """A ticket assigned and started, with every inbox emptied."""
-    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
-    _move(api, nrb_electrician, nrb_electrical_ticket, "in_progress", reason="On site now")
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
+    factories.move(api, nrb_electrician, nrb_electrical_ticket, "in_progress", reason="On site now")
     Notification.objects.all().delete()
     return nrb_electrical_ticket
 
@@ -44,7 +32,7 @@ def working(api, nrb_hos, nrb_electrician, nrb_electrical_ticket):
 def test_the_handover_note_reaches_the_technician_and_not_the_requester(
     api, nrb_hos, nrb_electrician, nrb_electrical_ticket, requester
 ):
-    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, note="Check the breaker first")
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, note="Check the breaker first")
 
     [to_tech] = _inbox(nrb_electrician)
     assert to_tech.note == "Check the breaker first"
@@ -58,10 +46,10 @@ def test_the_handover_note_reaches_the_technician_and_not_the_requester(
 def test_a_progress_note_reaches_the_requester(
     api, nrb_hos, nrb_electrician, nrb_electrical_ticket, requester
 ):
-    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
     Notification.objects.all().delete()
 
-    _move(api, nrb_electrician, nrb_electrical_ticket, "in_progress", reason="Replacing the socket")
+    factories.move(api, nrb_electrician, nrb_electrical_ticket, "in_progress", reason="Replacing the socket")
 
     [message] = _inbox(requester)
     assert "started work" in message.title
@@ -74,7 +62,7 @@ def test_a_progress_note_reaches_the_requester(
 def test_a_hold_reaches_the_requester_and_the_hos_with_its_reason_and_note(
     api, working, nrb_electrician, nrb_hos, requester
 ):
-    _move(
+    factories.move(
         api, nrb_electrician, working, "pending",
         reason="Fitting removed",
         pending_reason="material_not_in_store",
@@ -93,11 +81,11 @@ def test_a_hold_reaches_the_requester_and_the_hos_with_its_reason_and_note(
 def test_resuming_tells_the_requester_and_the_hos(
     api, working, nrb_electrician, nrb_hos, requester
 ):
-    _move(api, nrb_electrician, working, "pending", reason="x",
+    factories.move(api, nrb_electrician, working, "pending", reason="x",
           pending_reason="material_not_in_store")
     Notification.objects.all().delete()
 
-    _move(api, nrb_electrician, working, "in_progress", reason="Parts arrived")
+    factories.move(api, nrb_electrician, working, "in_progress", reason="Parts arrived")
 
     for person in (requester, nrb_hos):
         [message] = _inbox(person)
@@ -108,7 +96,7 @@ def test_resuming_tells_the_requester_and_the_hos(
 def test_a_resolution_note_reaches_the_requester_and_the_hos(
     api, working, nrb_electrician, nrb_hos, requester
 ):
-    _move(api, nrb_electrician, working, "resolved", reason="New socket fitted and tested")
+    factories.move(api, nrb_electrician, working, "resolved", reason="New socket fitted and tested")
 
     [to_requester] = _inbox(requester)
     assert to_requester.note == "New socket fitted and tested"
@@ -123,7 +111,7 @@ def test_a_claim_is_one_message_to_the_requester(
     api, nrb_electrician, nrb_electrical_ticket, requester
 ):
     api.force_authenticate(nrb_electrician)
-    assert api.post(reverse("ticket-claim", args=[nrb_electrical_ticket.pk])).status_code == 200
+    assert api.post(reverse("ticket-claim", args=[nrb_electrical_ticket.pk])).status_code == 204
 
     [message] = _inbox(requester)
     assert "has started on your request" in message.title
@@ -134,7 +122,7 @@ def test_a_claim_is_one_message_to_the_requester(
 def test_rating_closes_the_ticket_and_tells_nobody(
     api, working, nrb_electrician, requester
 ):
-    _move(api, nrb_electrician, working, "resolved", reason="Done")
+    factories.move(api, nrb_electrician, working, "resolved", reason="Done")
     Notification.objects.all().delete()
 
     api.force_authenticate(requester)
@@ -142,17 +130,17 @@ def test_rating_closes_the_ticket_and_tells_nobody(
         reverse("ticket-feedback", args=[working.pk]), {"rating": 5}, format="json"
     )
 
-    assert response.status_code in (200, 201), response.json()
+    assert response.status_code == 204, response.json()
     assert Notification.objects.count() == 0
 
 
 def test_a_reopen_tells_the_hos_and_the_technician_who_had_it(
     api, working, nrb_electrician, nrb_hos, requester
 ):
-    _move(api, nrb_electrician, working, "resolved", reason="Done")
+    factories.move(api, nrb_electrician, working, "resolved", reason="Done")
     Notification.objects.all().delete()
 
-    _move(api, requester, working, "open")
+    factories.move(api, requester, working, "open")
 
     for person in (nrb_hos, nrb_electrician):
         [message] = _inbox(person)
@@ -180,24 +168,23 @@ def test_a_comment_arrives_as_the_whole_message(
 def test_the_feed_carries_the_sender_and_their_words(
     api, nrb_hos, nrb_electrician, nrb_electrical_ticket
 ):
-    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, note="Bring a ladder")
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, note="Bring a ladder")
     api.force_authenticate(nrb_electrician)
 
     [row] = api.get(reverse("notifications-list")).json()["results"]
 
     assert row["note"] == "Bring a ladder"
-    assert row["actor_name"]
-    assert row["actor_name"] in row["title"]
+    assert display_name(nrb_hos) in row["title"]
 
 
 def test_on_reassignment_the_note_goes_to_the_new_technician_only(
     api, nrb, electrical, nrb_hos, nrb_electrician, nrb_electrical_ticket, requester
 ):
     second = factories.make_technician("nrb_electrician_two", nrb, [electrical])
-    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
     Notification.objects.all().delete()
 
-    _assign(api, nrb_hos, nrb_electrical_ticket, second, note="Take over, the meter is upstairs")
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, second, note="Take over, the meter is upstairs")
 
     [to_new] = _inbox(second)
     assert to_new.note == "Take over, the meter is upstairs"
@@ -210,13 +197,13 @@ def test_on_reassignment_the_note_goes_to_the_new_technician_only(
 def test_handing_the_job_to_the_technician_who_has_it_sends_only_a_note(
     api, nrb_hos, nrb_electrician, nrb_electrical_ticket, requester
 ):
-    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
     Notification.objects.all().delete()
 
-    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
     assert Notification.objects.count() == 0
 
-    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, note="Priority raised")
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, note="Priority raised")
     [message] = _inbox(nrb_electrician)
     assert message.note == "Priority raised"
     assert _inbox(requester) == []
@@ -226,7 +213,7 @@ def test_a_technician_assigned_their_own_request_hears_once(
     api, nrb, electrical, nrb_hos, nrb_electrician, priorities
 ):
     own = factories.make_ticket(nrb_electrician, nrb, electrical)
-    _assign(api, nrb_hos, own, nrb_electrician, note="Your own fault, fix it")
+    factories.assign_ok(api, nrb_hos, own, nrb_electrician, note="Your own fault, fix it")
 
     [message] = _inbox(nrb_electrician)
     assert message.note == "Your own fault, fix it"
@@ -237,7 +224,7 @@ def test_a_technician_who_raises_and_claims_a_job_hears_nothing(
 ):
     own = factories.make_ticket(nrb_electrician, nrb, electrical)
     api.force_authenticate(nrb_electrician)
-    assert api.post(reverse("ticket-claim", args=[own.pk])).status_code == 200
+    assert api.post(reverse("ticket-claim", args=[own.pk])).status_code == 204
 
     assert Notification.objects.count() == 0
 
@@ -246,11 +233,11 @@ def test_a_hos_who_raised_the_ticket_hears_of_its_hold_once(
     api, nrb, electrical, nrb_hos, nrb_electrician, priorities
 ):
     own = factories.make_ticket(nrb_hos, nrb, electrical)
-    _assign(api, nrb_hos, own, nrb_electrician)
-    _move(api, nrb_electrician, own, "in_progress", reason="On it")
+    factories.assign_ok(api, nrb_hos, own, nrb_electrician)
+    factories.move(api, nrb_electrician, own, "in_progress", reason="On it")
     Notification.objects.all().delete()
 
-    _move(api, nrb_electrician, own, "pending", reason="Waiting",
+    factories.move(api, nrb_electrician, own, "pending", reason="Waiting",
           pending_reason="material_not_in_store")
 
     assert len(_inbox(nrb_hos)) == 1
@@ -259,7 +246,7 @@ def test_a_hos_who_raised_the_ticket_hears_of_its_hold_once(
 def test_a_hold_whose_two_notes_match_carries_one_copy(
     api, working, nrb_electrician, requester
 ):
-    _move(api, nrb_electrician, working, "pending", reason="No parts",
+    factories.move(api, nrb_electrician, working, "pending", reason="No parts",
           pending_reason="material_not_in_store", pending_reason_note="No parts")
 
     [message] = _inbox(requester)
@@ -269,11 +256,11 @@ def test_a_hold_whose_two_notes_match_carries_one_copy(
 def test_changing_the_hold_reason_is_one_message_and_never_says_work_resumed(
     api, working, nrb_electrician, nrb_hos, requester
 ):
-    _move(api, nrb_electrician, working, "pending", reason="x",
+    factories.move(api, nrb_electrician, working, "pending", reason="x",
           pending_reason="material_not_in_store")
     Notification.objects.all().delete()
 
-    _move(api, nrb_electrician, working, "pending", pending_reason="requester_unavailable",
+    factories.move(api, nrb_electrician, working, "pending", pending_reason="requester_unavailable",
           pending_reason_note="Office locked")
 
     working.refresh_from_db()
@@ -289,10 +276,10 @@ def test_changing_the_hold_reason_is_one_message_and_never_says_work_resumed(
 def test_other_campuses_and_the_hod_hear_nothing_of_a_hold_or_a_resolve(
     api, working, nrb_electrician, msa_hos, nrb_hod
 ):
-    _move(api, nrb_electrician, working, "pending", reason="x",
+    factories.move(api, nrb_electrician, working, "pending", reason="x",
           pending_reason="material_not_in_store")
-    _move(api, nrb_electrician, working, "in_progress", reason="back")
-    _move(api, nrb_electrician, working, "resolved", reason="done")
+    factories.move(api, nrb_electrician, working, "in_progress", reason="back")
+    factories.move(api, nrb_electrician, working, "resolved", reason="done")
 
     assert _inbox(msa_hos) == []
     assert _inbox(nrb_hod) == []
@@ -301,14 +288,14 @@ def test_other_campuses_and_the_hod_hear_nothing_of_a_hold_or_a_resolve(
 def test_a_reopen_from_closed_reaches_the_hos_and_the_last_technician(
     api, working, nrb_electrician, nrb_hos, requester
 ):
-    _move(api, nrb_electrician, working, "resolved", reason="done")
+    factories.move(api, nrb_electrician, working, "resolved", reason="done")
     api.force_authenticate(requester)
     api.post(reverse("ticket-feedback", args=[working.pk]), {"rating": 2}, format="json")
     working.refresh_from_db()
     assert working.status == "closed"
     Notification.objects.all().delete()
 
-    _move(api, requester, working, "open")
+    factories.move(api, requester, working, "open")
 
     assert len(_inbox(nrb_hos)) == 1
     assert len(_inbox(nrb_electrician)) == 1
@@ -317,7 +304,7 @@ def test_a_reopen_from_closed_reaches_the_hos_and_the_last_technician(
 def test_the_requesters_log_hides_the_handover_note_and_staff_see_it(
     api, nrb_hos, nrb_electrician, nrb_electrical_ticket, requester
 ):
-    _assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, note="Requester is difficult")
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, note="Requester is difficult")
     url = reverse("ticket-logs", args=[nrb_electrical_ticket.pk])
 
     def assigned_reasons(user):
@@ -331,7 +318,7 @@ def test_the_requesters_log_hides_the_handover_note_and_staff_see_it(
 def test_every_message_writes_the_job_number_plainly(working, nrb_hos, nrb_electrician, requester):
     from apps.notifications import notify
 
-    notify.emit_ticket_created(working, actor=requester)
+    notify.emit_ticket_created(working)
     notify.emit_ticket_assigned(working, nrb_hos, note="Bring a ladder")
     notify.emit_ticket_status_changed(working, nrb_electrician, "in_progress", "pending", hold_reason="Waiting")
     notify.emit_ticket_resolved(working, nrb_electrician)

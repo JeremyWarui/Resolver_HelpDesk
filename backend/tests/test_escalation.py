@@ -162,7 +162,7 @@ def test_the_technician_escalates_a_held_job_now_with_why(
     ticket = _working(nrb_electrical_ticket, nrb_electrician, "pending")
     response = _escalate_now(api, nrb_electrician, ticket)
 
-    assert response.status_code == 200, response.json()
+    assert response.status_code == 204, response.json()
     ticket.refresh_from_db()
     assert ticket.current_level == "hos"
     log = TicketLog.objects.get(ticket=ticket, event_type="escalated")
@@ -178,7 +178,7 @@ def test_escalating_by_hand_skips_a_vacant_post(
     api, nrb_electrical_ticket, nrb_electrician, nrb_hod, priorities
 ):
     ticket = _working(nrb_electrical_ticket, nrb_electrician)
-    assert _escalate_now(api, nrb_electrician, ticket).status_code == 200
+    assert _escalate_now(api, nrb_electrician, ticket).status_code == 204
     ticket.refresh_from_db()
     assert ticket.current_level == "hod"
 
@@ -210,4 +210,4 @@ def test_only_the_assignee_or_a_supervisor_escalates(
     ticket = _working(nrb_electrical_ticket, nrb_electrician)
 
     assert _escalate_now(api, other, ticket).status_code == 403
-    assert _escalate_now(api, nrb_hos, ticket).status_code == 200
+    assert _escalate_now(api, nrb_hos, ticket).status_code == 204

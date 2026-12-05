@@ -1,14 +1,7 @@
 """Signed, expiring links to ticket attachments.
 
-A browser loads an attachment through `<img src>` or `<a href>`, which carry no
-JWT, so the file itself cannot sit behind the API's authentication. Instead the
-attachment serializer, which only runs for someone allowed to see the ticket,
-hands out a link signed with SECRET_KEY that names one attachment and stops
-working after ATTACHMENT_LINK_MAX_AGE seconds. Holding the link is the
-permission; it cannot be widened to another file or kept forever.
-
-This works the same whatever stores the bytes (disk locally, a private Vercel
-Blob store in the cloud), so no storage needs public URLs.
+`<img>` and `<a>` carry no JWT, so the link is the permission: it names one
+attachment and expires after ATTACHMENT_LINK_MAX_AGE.
 """
 
 from django.conf import settings

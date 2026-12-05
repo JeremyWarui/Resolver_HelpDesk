@@ -9,7 +9,6 @@ from rest_framework.views import APIView
 
 from django.utils import timezone
 
-from apps.accounts.identity import display_name
 from apps.notifications.models import Notification
 from apps.tickets.models import Ticket
 
@@ -57,8 +56,6 @@ def _serialize_notification(n, to_rate):
         "title": n.title,
         "body": n.body,
         "ticket_id": n.ticket_id,
-        # Who acted and what they wrote; null and "" for a message with no sender's words.
-        "actor_name": display_name(n.actor) or None,
         "note": n.note,
         "read": n.read,
         "created_at": n.created_at.isoformat(),
@@ -120,7 +117,7 @@ class NotificationListView(APIView):
 
         # Newest first by when it happened; the id breaks ties so paging never
         # skips or repeats a row.
-        page = list(rows.select_related("actor", "job_card").order_by("-created_at", "-pk")[: limit + 1])
+        page = list(rows.select_related("job_card").order_by("-created_at", "-pk")[: limit + 1])
         to_rate = _waiting_for_rating(request.user, page[:limit])
         return Response(
             {

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { apiGet, jobCell, jobRows, login, loginAsAdmin, myJobs, USERS } from './helpers';
+import { apiGet, jobCell, jobRows, login, myJobs, USERS } from './helpers';
 
 // Two things `tsc` and `npm run build` are both happy with, because neither is
 // a type error: a list that silently stops short, and a string built from the
@@ -9,11 +9,8 @@ import { apiGet, jobCell, jobRows, login, loginAsAdmin, myJobs, USERS } from './
 const registerRows = (page: Page, table: string) =>
   page.getByRole('table', { name: table }).locator('[role="row"]').filter({ has: page.getByRole('cell') });
 
-// The register must hold every facility, not the server's first page of 20.
-// A register that quietly stops short is worse than no register: the buildings
-// it omits look like buildings that do not exist.
 test('the register holds every facility, not just the first server page', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await page.goto('/dashboard/facilities');
   const facilities = (await apiGet(page, '/facilities/?page_size=1')).count as number;
   expect(facilities, 'the seed registers more than one page').toBeGreaterThan(20);
@@ -50,10 +47,8 @@ test('searching a service name shown in the table finds its row', async ({ page 
   await expect(matches.first().getByRole('cell').nth(1)).toHaveText(serviceName);
 });
 
-// A chip filters the register; it never redraws the row. A row read under
-// All reads the same under its campus, on Facilities and on Technicians.
 test('a chip filters the register, it never restructures the row', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   const row = (table: string, name: string) => registerRows(page, table).filter({ hasText: name }).first();
 
   await page.goto('/dashboard/facilities');
@@ -71,10 +66,8 @@ test('a chip filters the register, it never restructures the row', async ({ page
   expect((await row('Technicians', 'Daniel Kiptoo').innerText()).trim()).toBe(techAtAll);
 });
 
-// The tickets table is paged by the server. Sorting or searching only the rows
-// the browser holds would hide every ticket past page 1, so both go to the API.
 test('search and sort on the tickets table reach past the first page', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await page.goto('/dashboard/tickets');
   const rows = jobRows(page);
   await expect(rows.first()).toBeVisible({ timeout: 20_000 });
@@ -108,7 +101,7 @@ test('search and sort on the tickets table reach past the first page', async ({ 
 // The top bar's box searches the role's ticket table on the server: Ctrl K
 // reaches it from any page, and Enter opens the table with the search applied.
 test('the top bar search opens the ticket table already searched, from any page', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await page.goto('/dashboard/facilities');
   const ticketNo = (await apiGet(page, '/tickets/?ordering=created_at&page_size=1')).results[0].ticket_no;
 

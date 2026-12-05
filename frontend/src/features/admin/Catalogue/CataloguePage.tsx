@@ -10,7 +10,7 @@ import type { FigureColumn } from '@/components/shared/data/FigureTable';
 import { SideField, SideForm } from '@/components/shared/forms/SideForm';
 import { FIELD } from '@/components/shared/forms/field';
 import { SwitchRow } from '@/components/shared/forms/SwitchRow';
-import { ConfirmDialog } from '@/components/shared/feedback/ConfirmDialog';
+import { useDelete } from '@/hooks/useDelete';
 import { Pill } from '@/components/shared/ticket/Pill';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import { Urgent } from '@/components/shared/request/IssuePicker';
@@ -26,16 +26,13 @@ import type { CatalogueItem, Priority, ServiceItem, Trade } from '@/types';
 /** A problem a requester can report, with its kind of work and the item it sits under. */
 type Row = { id: number; problem: ServiceItem; trade: Trade; item: CatalogueItem };
 
-/** The priority a new job on a problem opens at: its own default, else the lowest. */
-function opensAt(problem: ServiceItem, priorities: Priority[]): Priority | undefined {
+/** The priority a new job on a problem opens at: its own default, else the lowest; a new problem's is the lowest. */
+function opensAt(problem: ServiceItem | null, priorities: Priority[]): Priority | undefined {
   const lowest = [...priorities].sort((a, b) => a.rank - b.rank)[0];
-  return priorities.find((p) => p.id === problem.default_priority) ?? lowest;
+  return priorities.find((p) => p.id === problem?.default_priority) ?? lowest;
 }
 
-/**
- * Every problem in the catalogue, in its kind of work and item, the items in the order they were imported. The
- * issues from before the catalogue sit under no item; the import retired them, and they stay only for their jobs.
- */
+/** Every problem under its kind of work and item, items in import order. A problem under no item is left out. */
 function catalogueRows(trades: Trade[]): Row[] {
   return trades.flatMap((trade) => {
     const items = new Map((trade.catalogue_items ?? []).map((i) => [i.id, i]));
@@ -101,7 +98,7 @@ export default function CataloguePage() {
           return (
             <>
               <span className="truncate font-semibold">{item.name}</span>
-              <span className="tabular-nums text-text-muted">{group.length}<span className="sr-only"> {group.length === 1 ? 'problem' : 'problems'}</span></span>
+              <span className="tabular-nums text-text-muted"><span aria-hidden>{group.length}</span><span className="sr-only">{plural(group.length, 'problem')}</span></span>
               <span className="flex-1" />
               <span className="hidden gap-1 sm:flex">
                 {SHOWN_IN.filter((s) => item.shown_in.includes(s.code)).map((s) => (
@@ -134,7 +131,7 @@ export function CatalogueActions() {
       toast.success(`${plural(done.problems_added, 'problem')} and ${plural(done.items_added, 'item')} added${changed}; ${done.problems_matched} already matched${off}.`);
       invalidate();
     } catch (error) {
-      handleDRFError(error, { fallbackMessage: 'The catalogue could not be imported' });
+      handleDRFError(error, 'The catalogue could not be imported');
     } finally {
       setBusy(false);
     }
@@ -152,31 +149,6 @@ export function CatalogueActions() {
 /** A kind of work's chip: its name, with its icon while another is chosen. */
 function TradeChip({ trade }: { trade: Trade }) {
   return <span className="inline-flex items-center gap-1.5"><TradeBadge code={trade.code} className="[[aria-pressed=true]_&]:hidden" />{trade.name}</span>;
-}
-
-/** Delete, behind its confirm; refused for one any job has used. */
-function useDelete(name: string, run: () => Promise<unknown>, after: () => void) {
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const button = <Button type="button" variant="ghost" className="text-tone-red" onClick={() => setConfirming(true)}>Delete</Button>;
-  const dialog = (
-    <ConfirmDialog open={confirming} onOpenChange={setConfirming} title={`Delete ${name}?`}
-      description="Only something no job has used can be deleted; turn it off otherwise." confirmLabel="Delete" variant="destructive" loading={busy}
-      onConfirm={async () => {
-        setBusy(true);
-        try {
-          await run();
-          toast.success(`${name} deleted`);
-          after();
-        } catch (error) {
-          handleDRFError(error, { fallbackMessage: 'It could not be deleted. Turn it off instead.' });
-        } finally {
-          setBusy(false);
-          setConfirming(false);
-        }
-      }} />
-  );
-  return { button, dialog };
 }
 
 /** Low, Medium, High, Critical side by side: one press sets the priority a new job opens at. */
@@ -202,19 +174,24 @@ function ProblemForm({ row, trades, priorities, onSaved, onClose }: {
 }) {
   const problem = row?.problem ?? null;
   const [tradeId, setTradeId] = useState(row ? String(row.trade.id) : '');
-  const [itemId, setItemId] = useState(row?.item ? String(row.item.id) : '');
+  const [itemId, setItemId] = useState(row ? String(row.item.id) : '');
   const [name, setName] = useState(problem?.name ?? '');
-  const [shownIn, setShownIn] = useState<FacilityTypeValue[]>(row?.item?.shown_in ?? []);
+  const [shownIn, setShownIn] = useState<FacilityTypeValue[]>(row?.item.shown_in ?? []);
   // Until the admin presses one, the form shows the priority a job opens at and saves the problem's own, which
   // stays null ("the lowest") on a problem that sets none, so it follows SLA Rules.
   const [pressed, setPriority] = useState<number | null>(null);
-  const lowest = [...priorities].sort((a, b) => a.rank - b.rank)[0];
-  const priority = pressed ?? (problem ? opensAt(problem, priorities)?.id : lowest?.id) ?? null;
+  const priority = pressed ?? opensAt(problem, priorities)?.id ?? null;
   const [urgent, setUrgent] = useState(problem?.urgent ?? false);
   const [active, setActive] = useState(problem?.is_active ?? true);
   const [saving, setSaving] = useState(false);
   const done = () => { onSaved(); onClose(); };
-  const del = useDelete(problem?.name ?? '', () => deleteServiceItem(problem!.id), done);
+  const del = useDelete({
+    name: problem?.name ?? '',
+    description: 'Only something no job has used can be deleted; turn it off otherwise.',
+    failed: 'It could not be deleted. Turn it off instead.',
+    run: () => deleteServiceItem(problem!.id),
+    after: done,
+  });
   const trade = trades.find((t) => String(t.id) === tradeId);
   const items = trade?.catalogue_items ?? [];
   const item = items.find((i) => String(i.id) === itemId);
@@ -239,7 +216,7 @@ function ProblemForm({ row, trades, priorities, onSaved, onClose }: {
       toast.success(problem ? 'Saved' : `${name.trim()} added`);
       done();
     } catch (error) {
-      handleDRFError(error, { fallbackMessage: 'The problem could not be saved' });
+      handleDRFError(error, 'The problem could not be saved');
     } finally {
       setSaving(false);
     }
@@ -248,7 +225,7 @@ function ProblemForm({ row, trades, priorities, onSaved, onClose }: {
   return (
     <SideForm
       title={problem?.name ?? 'New problem'}
-      subtitle={problem ? [row!.trade.name, row!.item?.name].filter(Boolean).join(' · ') : 'Requesters pick it in New Ticket'}
+      subtitle={row ? `${row.trade.name} · ${row.item.name}` : 'Requesters pick it in New Ticket'}
       saving={saving} submitLabel={problem ? 'Save changes' : 'Add problem'}
       aside={problem && problem.jobs_total === 0 && del.button} onSubmit={save} onClose={onClose}
     >

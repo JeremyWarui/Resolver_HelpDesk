@@ -48,7 +48,7 @@ export const NRB_OFFICE_BLOCK = 'Administration Block';
 /** A Nairobi hostel: rooms there split, so "12, 14" is two jobs. */
 export const NRB_HOSTEL = 'Wamalwa';
 
-export function seedPassword(): string {
+function seedPassword(): string {
   const password = process.env.E2E_PASSWORD;
   if (!password) {
     throw new Error(
@@ -127,11 +127,6 @@ export async function login(page: Page, email: string, { fresh = false } = {}): 
   await page.waitForURL((url) => url.pathname !== '/' && !url.pathname.startsWith('/login'));
 }
 
-export async function loginAsAdmin(page: Page): Promise<void> {
-  await login(page, USERS.admin);
-  await page.waitForURL('**/dashboard**', { timeout: 45_000 });
-}
-
 /** Unique suffix so a failed earlier run's leftovers never collide. */
 export function uniqueSuffix(): string {
   return Date.now().toString(36);
@@ -161,7 +156,7 @@ export async function authHeaders(request: APIRequestContext, email: string): Pr
 }
 
 /** An issue as the request sheet takes it: its row number, the fault, the room or rooms, and a word on it. */
-export type IssueLine = [n: number, issue: string, rooms: string, description?: string];
+type IssueLine = [n: number, issue: string, rooms: string, description?: string];
 
 /**
  * Fills facility block `nth` of a kind of work on the request sheet, as a
@@ -237,7 +232,7 @@ export async function resolveFromSheet(page: Page, note: string): Promise<void> 
   await panel.getByLabel('What was done').fill(note);
   const saved = page.waitForResponse((r) => r.url().includes('/status/') && r.request().method() === 'POST');
   await panel.getByRole('button', { name: /^Resolve( only)?$/ }).click();
-  expect((await saved).status(), 'in progress must move to resolved').toBe(200);
+  expect((await saved).status(), 'in progress must move to resolved').toBe(204);
   await expect(panel.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Resolved');
 }
 
@@ -288,7 +283,6 @@ export async function tickJob(page: Page, ticketNo: string): Promise<Locator> {
   return page.getByRole('toolbar', { name: 'Bulk actions' });
 }
 
-/** Assigns the ticked jobs from the bulk bar, at `priority` if given; returns each assign call's status. */
 /** Assigns the ticked jobs from the bulk bar; returns whether each was assigned, in order, as the server answered. */
 export async function assignTicked(page: Page, technician: RegExp, priority?: string): Promise<boolean[]> {
   const bar = page.getByRole('toolbar', { name: 'Bulk actions' });
@@ -336,13 +330,13 @@ const UNDO_MS = 10_000;
 export async function assignJob(
   request: APIRequestContext,
   hos: { Authorization: string },
-  job: { id: number; holder?: number | null },
+  job: { id: number },
   technician: number,
   { note, messages = false }: { note?: string; messages?: boolean } = {},
 ): Promise<{ ok: boolean; reason?: string }> {
   const res = await request.post(`${API}/tickets/bulk-assign/`, {
     headers: hos,
-    data: { jobs: [{ id: job.id, holder: job.holder ?? null }], assigned_to: technician, ...(note ? { note } : {}) },
+    data: { jobs: [{ id: job.id, holder: null }], assigned_to: technician, ...(note ? { note } : {}) },
   });
   expect(res.ok(), 'the bulk assign must answer').toBeTruthy();
   const [result] = (await res.json()).jobs;

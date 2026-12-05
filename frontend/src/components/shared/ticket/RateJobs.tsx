@@ -14,14 +14,13 @@ import type { Ticket } from '@/types';
  * closes them. Opens from a press on the stars (`stars`, that many chosen) or
  * from a button (`label`). Several jobs get the same stars and comment.
  */
-export function RateJobs({ jobs, stars, label, primary = false, className }: {
+export function RateJobs({ jobs, stars, label, primary = false }: {
   jobs: Pick<Ticket, 'id' | 'ticket_no'>[];
   /** The trigger is the stars, at this size. */
   stars?: 'md' | 'lg';
   /** The trigger is a button with this label. */
   label?: string;
   primary?: boolean;
-  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState(0);
@@ -43,11 +42,11 @@ export function RateJobs({ jobs, stars, label, primary = false, className }: {
     <Popover open={open} onOpenChange={(next) => show(next)}>
       {stars ? (
         <PopoverAnchor asChild>
-          <span className={className}><Stars size={stars} label={what} disabled={busy} onRate={(n) => show(true, n)} /></span>
+          <span><Stars size={stars} label={what} disabled={busy} onRate={(n) => show(true, n)} /></span>
         </PopoverAnchor>
       ) : (
         <PopoverTrigger asChild>
-          <Button variant={primary ? 'default' : 'outline'} className={cn(!primary && 'h-7.5', className)}>{label}</Button>
+          <Button variant={primary ? 'default' : 'outline'} className={cn(!primary && 'h-7.5')}>{label}</Button>
         </PopoverTrigger>
       )}
       <PopoverContent align="end" className="flex w-75 flex-col gap-2.5 p-3.5" onClick={(e) => e.stopPropagation()}

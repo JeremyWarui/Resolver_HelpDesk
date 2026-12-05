@@ -52,7 +52,7 @@ export function SendFeedbackDialog({ open, onOpenChange }: {
           toast.success('Thank you. Your feedback was sent.');
           close();
         },
-        onError: (error) => handleDRFError(error, { fallbackMessage: 'Could not send your feedback' }),
+        onError: (error) => handleDRFError(error, 'Could not send your feedback'),
       },
     );
   };

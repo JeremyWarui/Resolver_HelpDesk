@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { apiGet, loginAsAdmin, uniqueSuffix, USERS } from './helpers';
+import { apiGet, uniqueSuffix, USERS, login } from './helpers';
 
 // The Users setup page: create, search, edit, deactivate, each in the side form.
 //
@@ -15,7 +15,7 @@ test('users: create, search, edit, deactivate', async ({ page }) => {
   const email = `e2e.${suffix}@example.test`;
   const emailEdited = `e2e.${suffix}.renamed@example.test`;
 
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await page.goto('/dashboard/users');
 
   await page.getByRole('button', { name: 'Add user' }).click();
@@ -47,7 +47,7 @@ test('users: create, search, edit, deactivate', async ({ page }) => {
 });
 
 test('Needs fixing lists the accounts the server flags, and the form says what is wrong', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await page.goto('/dashboard/users');
   type Row = { email: string; is_active: boolean; problems: { label: string }[] };
   const body = await apiGet<Row[] | { results: Row[] }>(page, '/users/?page_size=100');
@@ -66,14 +66,14 @@ test('Needs fixing lists the accounts the server flags, and the form says what i
 
 // A requester's role carries no campus, so the row reads the home campus they chose.
 test('the campus on the row is the campus a requester chose', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await page.goto('/dashboard/users');
   await search(page, USERS.requester);
   await expect(rows(page).filter({ hasText: USERS.requester })).toContainText('Nairobi');
 });
 
 test('Heads narrows the register to the section and department heads', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await page.goto('/dashboard/users');
   await chip(page, 'Heads').click();
   await expect(rows(page).first()).toBeVisible();

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { claimTicket, startWork } from '@/lib/api/tickets';
+import { moveJob } from '@/lib/api/tickets';
+import { MOVED } from '@/constants/tickets';
 import { useTicketInvalidate } from './useTicketDetail';
 import type { Ticket } from '@/types';
 
 /** The two one-tap moves a technician makes on a job. */
-export type OneTapAction = 'claim' | 'start';
+type OneTapAction = 'claim' | 'start';
 
 /**
  * Which one-tap move this ticket offers the person `userId`, if any: claim
@@ -30,13 +31,8 @@ export function useJobActions() {
   async function run(ticket: Ticket, action: OneTapAction): Promise<boolean> {
     setBusy((ids) => new Set(ids).add(ticket.id));
     try {
-      if (action === 'claim') {
-        await claimTicket(ticket.id);
-        toast.success(`${ticket.ticket_no} is yours, and in progress.`);
-      } else {
-        await startWork(ticket.id);
-        toast.success(`Started ${ticket.ticket_no}.`);
-      }
+      await moveJob(ticket.id, action);
+      toast.success(MOVED[action](ticket.ticket_no));
       return true;
     } catch {
       toast.error(

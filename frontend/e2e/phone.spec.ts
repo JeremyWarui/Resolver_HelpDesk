@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { login, loginAsAdmin, raiseTicket, settled, USERS, PLUMBING, apiGet, jobRows } from './helpers';
+import { login, raiseTicket, settled, USERS, PLUMBING, apiGet, jobRows } from './helpers';
 
 // On a phone the menu opens what each role acts on out and about, and no page
 // is wider than the screen. The registers a requester or technician reads at a
@@ -13,7 +13,7 @@ const DESKTOP_ONLY: Record<string, string[]> = {
   technician: ['Section Tickets'],
 };
 
-/** Each role's phone menu, in order. New Ticket opens the wizard, not a page. */
+/** Each role's phone menu, in order. New Ticket opens the request sheet, not a page. */
 const MENU: Record<string, string[]> = {
   requester: ['Dashboard', 'New Ticket', 'Notifications'],
   technician: ['My Jobs', 'My Reports', 'My Feedback', 'Notifications'],
@@ -38,8 +38,7 @@ const TITLE: Record<string, string | RegExp> = { 'manager:Ratings': 'Ratings by 
 
 for (const [role, menu] of Object.entries(MENU)) {
   test(`${role}: every section is reachable from the phone menu and fits the screen`, async ({ page }) => {
-    if (role === 'admin') await loginAsAdmin(page);
-    else await login(page, USERS[role as keyof typeof USERS]);
+    await login(page, USERS[role as keyof typeof USERS]);
 
     // The desktop rail is hidden on a phone; the menu button replaces it.
     await expect(page.locator('aside')).toBeHidden();
@@ -63,7 +62,7 @@ for (const [role, menu] of Object.entries(MENU)) {
 }
 
 test('a page keeps its own buttons on a phone, where the top bar carries its title', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await page.goto('/dashboard/users');
   const add = page.getByRole('button', { name: 'Add user' });
   await expect(add).toBeInViewport();
@@ -71,14 +70,14 @@ test('a page keeps its own buttons on a phone, where the top bar carries its tit
   await expect(page.getByRole('dialog')).toBeVisible();
 });
 
-test('a requester raises a ticket on a phone, and the wizard fits the screen', async ({ page }) => {
+test('a requester raises a ticket on a phone, and the request sheet fits the screen', async ({ page }) => {
   await login(page, USERS.requester);
   await raiseTicket(page, {
     ...PLUMBING,
     description: 'E2E phone — basin tap loose',
     where: 'Ground floor washroom',
-    beforeReview: async (wizard) => {
-      const box = await wizard.boundingBox();
+    beforeReview: async (sheet) => {
+      const box = await sheet.boundingBox();
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(390);
     },
@@ -116,9 +115,8 @@ test('a technician opens a ticket on a phone and its actions fit the screen', as
 
 const NOTICE = 'laid out for a computer';
 
-async function signIn(page: Page, role: keyof typeof USERS | 'admin') {
-  if (role === 'admin') await loginAsAdmin(page);
-  else await login(page, USERS[role]);
+async function signIn(page: Page, role: keyof typeof USERS) {
+  await login(page, USERS[role]);
   await expect(page.locator('header h1')).toBeAttached();
 }
 

@@ -1,28 +1,16 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
+import type { DashboardEnvelope, OverviewEnvelope } from '../src/types';
 import { login, USERS, API, PLUMBING, apiGet, assignJob, authHeaders, raiseCard, uniqueSuffix } from './helpers';
 
 // The HOS and the HOD share one dashboard and one Reports page, built from the
 // manager's pieces. The server decides the scope: their campus, and open work
 // and figures by trade.
 
-interface Row { key: number; label: string }
-interface Dashboard {
-  open_by: string;
-  open_work: (Row & { waiting: number; with_technician: number; on_hold: number })[];
-}
-interface Overview {
-  trades: (Row & { total: number })[];
-}
-
-async function get<T>(page: Page, path: string): Promise<T> {
-  return apiGet(page, `/analytics/${path}`);
-}
-
 for (const role of ['hos', 'hod'] as const) {
   test(`${role}: the dashboard cuts open work by trade, not by campus`, async ({ page }) => {
     await login(page, USERS[role]);
     await expect(page.locator('header h1')).toHaveText('Dashboard');
-    const data = await get<Dashboard>(page, 'dashboard/');
+    const data = await apiGet<DashboardEnvelope>(page, '/analytics/dashboard/');
     expect(data.open_by).toBe('trade');
 
     const bars = page.getByRole('region', { name: 'Open work by trade' });
@@ -45,7 +33,7 @@ for (const role of ['hos', 'hod'] as const) {
     await login(page, USERS[role]);
     await page.getByRole('link', { name: 'Reports', exact: true }).click();
     await expect(page.locator('header h1')).toHaveText('Reports');
-    const data = await get<Overview>(page, 'overview/?days=30&bucket=week');
+    const data = await apiGet<OverviewEnvelope>(page, '/analytics/overview/?days=30&bucket=week');
 
     const sections = page.getByRole('table', { name: 'By section' });
     await expect(sections.getByRole('row')).toHaveCount(data.trades.length + 1);

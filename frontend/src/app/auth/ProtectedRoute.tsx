@@ -2,10 +2,11 @@ import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { ROLE_BASE } from '@/constants/roles';
+import type { UserRole } from '@/types';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
-  requiredRoles?: string[];
+  requiredRoles?: UserRole[];
 }
 
 /**
@@ -18,7 +19,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   children,
   requiredRoles = [],
 }) => {
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const isAuthenticated = useAuthStore((s) => !!s.token);
   const user = useAuthStore((s) => s.user);
 
   if (!isAuthenticated) {
@@ -52,7 +53,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 /** `/`, which is also the installed app's start page: the signed-in user's own
  *  dashboard, or the login screen. */
 export function HomeRedirect() {
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const isAuthenticated = useAuthStore((s) => !!s.token);
   const role = useAuthStore((s) => s.user?.role);
 
   if (!isAuthenticated) return <Navigate to="/login" replace />;

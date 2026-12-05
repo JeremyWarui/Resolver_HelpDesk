@@ -27,21 +27,20 @@ export const PILL_SHAPE = {
   priority: 'h-5.5 rounded-sm px-2 font-medium',
 } as const;
 
-/** `colours` are the background and text classes; `colour` is the text colour
- *  as a CSS value, for what is drawn rather than written: the progress dots. */
-export const PILL: Record<PillTone, { label: string; shape: keyof typeof PILL_SHAPE; colours: string; colour: string }> = {
-  open:        { label: STATUS_LABELS.open,        shape: 'status', colours: 'bg-pill-open-bg text-pill-open',         colour: 'var(--pill-open)' },
-  assigned:    { label: STATUS_LABELS.assigned,    shape: 'status', colours: 'bg-pill-assigned-bg text-pill-assigned', colour: 'var(--pill-assigned)' },
-  in_progress: { label: STATUS_LABELS.in_progress, shape: 'status', colours: 'bg-pill-progress-bg text-pill-progress', colour: 'var(--pill-progress)' },
-  pending:     { label: STATUS_LABELS.pending,     shape: 'status', colours: 'bg-pill-hold-bg text-pill-hold',         colour: 'var(--pill-hold)' },
-  resolved:    { label: STATUS_LABELS.resolved,    shape: 'status', colours: 'bg-pill-resolved-bg text-pill-resolved', colour: 'var(--pill-resolved)' },
-  closed:      { label: STATUS_LABELS.closed,      shape: 'status', colours: 'bg-pill-closed-bg text-pill-closed',     colour: 'var(--pill-closed)' },
-  cancelled:   { label: STATUS_LABELS.cancelled,   shape: 'status', colours: 'bg-pill-closed-bg text-pill-closed',     colour: 'var(--pill-closed)' },
-  overdue:     { label: 'Overdue',  shape: 'status', colours: 'bg-pill-overdue-bg text-pill-overdue',   colour: 'var(--pill-overdue)' },
-  low:         { label: 'Low',      shape: 'priority', colours: 'bg-pill-low-bg text-pill-low',           colour: 'var(--pill-low)' },
-  medium:      { label: 'Medium',   shape: 'priority', colours: 'bg-pill-medium-bg text-pill-medium',     colour: 'var(--pill-medium)' },
-  high:        { label: 'High',     shape: 'priority', colours: 'bg-pill-high-bg text-pill-high',         colour: 'var(--pill-high)' },
-  critical:    { label: 'Critical', shape: 'priority', colours: 'bg-pill-critical-bg text-pill-critical', colour: 'var(--pill-critical)' },
+/** `colours` are the background and text classes. */
+export const PILL: Record<PillTone, { label: string; shape: keyof typeof PILL_SHAPE; colours: string }> = {
+  open:        { label: STATUS_LABELS.open,        shape: 'status', colours: 'bg-pill-open-bg text-pill-open' },
+  assigned:    { label: STATUS_LABELS.assigned,    shape: 'status', colours: 'bg-pill-assigned-bg text-pill-assigned' },
+  in_progress: { label: STATUS_LABELS.in_progress, shape: 'status', colours: 'bg-pill-progress-bg text-pill-progress' },
+  pending:     { label: STATUS_LABELS.pending,     shape: 'status', colours: 'bg-pill-hold-bg text-pill-hold' },
+  resolved:    { label: STATUS_LABELS.resolved,    shape: 'status', colours: 'bg-pill-resolved-bg text-pill-resolved' },
+  closed:      { label: STATUS_LABELS.closed,      shape: 'status', colours: 'bg-pill-closed-bg text-pill-closed' },
+  cancelled:   { label: STATUS_LABELS.cancelled,   shape: 'status', colours: 'bg-pill-closed-bg text-pill-closed' },
+  overdue:     { label: 'Overdue',  shape: 'status', colours: 'bg-pill-overdue-bg text-pill-overdue' },
+  low:         { label: 'Low',      shape: 'priority', colours: 'bg-pill-low-bg text-pill-low' },
+  medium:      { label: 'Medium',   shape: 'priority', colours: 'bg-pill-medium-bg text-pill-medium' },
+  high:        { label: 'High',     shape: 'priority', colours: 'bg-pill-high-bg text-pill-high' },
+  critical:    { label: 'Critical', shape: 'priority', colours: 'bg-pill-critical-bg text-pill-critical' },
 };
 
 /** A priority's pill, by its server name; a name the map lacks wears Low's colours. */
@@ -85,12 +84,29 @@ export const PANEL: Record<PanelViewer, { tabs: PanelTab[]; fact: 'technician' |
  *  `REQUESTER_COMMENT_STATUSES` in `apps/tickets/constants.py`. */
 export const REQUESTER_COMMENT_STATUSES: Ticket['status'][] = ['pending', 'resolved'];
 
+/** Resolved or closed: the work is done, rated or not. */
+export const isDone = (t: Pick<Ticket, 'status'>) => t.status === 'resolved' || t.status === 'closed';
+
 /** Held by a technician and not yet settled. Mirrors the server's
  *  ACTIVE_STATUSES less `open`, which is by definition held by nobody. */
 export const HELD_STATUSES: Ticket['status'][] = ['assigned', 'in_progress', 'pending'];
 
 /** A move on the job panel's Update tab. */
 export type UpdateAction = 'start' | 'hold' | 'resume' | 'reason' | 'resolve' | 'escalate';
+
+/** A move on one job: one of the Update tab's, or a technician claiming open work. */
+export type JobMove = UpdateAction | 'claim';
+
+/** What a move on one job says once it has gone through. */
+export const MOVED: Record<JobMove, (no: string) => string> = {
+  claim: (no) => `${no} is yours, and in progress.`,
+  start: (no) => `Started ${no}.`,
+  hold: (no) => `${no} is on hold.`,
+  reason: (no) => `${no}: reason updated.`,
+  resume: (no) => `${no} resumed.`,
+  resolve: (no) => `${no} resolved.`,
+  escalate: (no) => `${no} escalated.`,
+};
 
 /** What each move on the Update tab is called. */
 export const UPDATE_LABEL: Record<UpdateAction, string> = {

@@ -30,7 +30,6 @@ urlpatterns = [
     path("auth/password/", password_change, name="auth-password-change"),
     path("auth/password-reset/", password_reset_request, name="auth-password-reset"),
     path("auth/password-reset/confirm/", password_reset_confirm, name="auth-password-reset-confirm"),
-    # `org` serves the campus; the posts behind it are read here.
     path("campus-roster/", CampusRosterView.as_view(), name="campus-roster"),
     path("users/", UserListCreateView.as_view(), name="user-list"),
     path("users/<int:pk>/", UserDetailView.as_view(), name="user-detail"),

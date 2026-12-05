@@ -1,4 +1,6 @@
 import type { Bucket, Ticket } from '@/types';
+import { plural } from '@/utils/format';
+import { isDone } from '@/constants/tickets';
 
 /** "15 Jan 2025, 14:30": the 24-hour form every date and time is shown in. */
 export function formatDateTime(iso: string): string {
@@ -35,7 +37,7 @@ export function formatSeconds(s: number | null): string {
 export function pastTarget(seconds: number): string {
   const hours = Math.max(1, Math.round(seconds / 3600));
   const [n, unit] = hours < 24 ? [hours, 'hour'] : [Math.round(seconds / 86_400), 'day'];
-  return `${n} ${unit}${n === 1 ? '' : 's'}`;
+  return plural(n, unit);
 }
 
 /** A target as SLA Rules and the catalogue say it: "30 min", "8 h", "1 h 30 min", then "1 day" and "2 days 4 h". */
@@ -47,7 +49,7 @@ export function formatMinutes(m: number): string {
   }
   const d = Math.floor(m / 1440);
   const h = Math.floor((m % 1440) / 60);
-  return `${d} day${d === 1 ? '' : 's'}${h ? ` ${h} h` : ''}`;
+  return `${plural(d, 'day')}${h ? ` ${h} h` : ''}`;
 }
 
 /** A chart's label for one bar: "Week 2" for the second week, "Nov" for a month, "Nov 19" for a day. */
@@ -75,9 +77,9 @@ const dayMonthOf = (d: Date) => d.toLocaleDateString('en-KE', { day: 'numeric', 
 export const dayMonth = (iso: string) => dayMonthOf(new Date(iso));
 
 /** When something happened: "11:25" today, "24 Nov" before, or "24 Nov, 11:25" with `withTime`. */
-export function clockTime(iso: string, withTime = false, now: number = Date.now()): string {
+export function clockTime(iso: string, withTime = false): string {
   const d = new Date(iso);
-  if (sameDay(d, new Date(now))) return hhmm(d);
+  if (sameDay(d, new Date())) return hhmm(d);
   return withTime ? `${dayMonthOf(d)}, ${hhmm(d)}` : dayMonthOf(d);
 }
 
@@ -93,9 +95,9 @@ export function dueWhen(iso: string, now: number = Date.now()): string {
  * A job's target as one table cell says it: "Done 10:20", "Today 17:00",
  * "Tomorrow 09:00", "28 Nov", or "Overdue 10d", which is `late`.
  */
-export function dueLabel(t: Pick<Ticket, 'status' | 'resolved_at' | 'paused_at' | 'resolution_due_at' | 'is_breaching'>, now: number = Date.now()): { text: string; late: boolean } {
-  const settled = t.status === 'resolved' || t.status === 'closed';
-  if (settled) {
+export function dueLabel(t: Pick<Ticket, 'status' | 'resolved_at' | 'paused_at' | 'resolution_due_at' | 'is_breaching'>): { text: string; late: boolean } {
+  const now = Date.now();
+  if (isDone(t)) {
     if (!t.resolved_at) return { text: 'Done', late: false };
     const d = new Date(t.resolved_at);
     return { text: `Done ${sameDay(d, new Date(now)) ? hhmm(d) : dayMonthOf(d)}`, late: false };
@@ -113,7 +115,8 @@ export function dueLabel(t: Pick<Ticket, 'status' | 'resolved_at' | 'paused_at' 
 }
 
 /** When something was said, as a message lists it: "5 min", "2 h", "Yesterday", then "25 Nov". */
-export function said(iso: string, now: number = Date.now()): string {
+export function said(iso: string): string {
+  const now = Date.now();
   const d = new Date(iso);
   const mins = Math.max(0, Math.floor((now - d.getTime()) / 60_000));
   if (sameDay(d, new Date(now))) return mins < 1 ? 'Now' : mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h`;
@@ -121,7 +124,8 @@ export function said(iso: string, now: number = Date.now()): string {
 }
 
 /** A day's heading in a list by day: "Today", "Yesterday", or "Mon 24 Nov". */
-export function dayHeading(iso: string, now: number = Date.now()): string {
+export function dayHeading(iso: string): string {
+  const now = Date.now();
   const d = new Date(iso);
   if (sameDay(d, new Date(now))) return 'Today';
   if (sameDay(d, new Date(now - 86_400_000))) return 'Yesterday';
@@ -129,8 +133,8 @@ export function dayHeading(iso: string, now: number = Date.now()): string {
 }
 
 /** How long ago, as an inbox's When column says it: "10 min", "2 h", then "3 d". */
-export function shortAgo(iso: string, now: number = Date.now()): string {
-  const mins = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000));
+export function shortAgo(iso: string): string {
+  const mins = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
   if (mins < 60) return `${mins} min`;
   return mins < 1440 ? `${Math.floor(mins / 60)} h` : `${Math.floor(mins / 1440)} d`;
 }

@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { login, loginAsAdmin, USERS } from './helpers';
+import { login, USERS } from './helpers';
 
 // My Profile sits inside the same shell as every other page, so the sidebar
 // stays and every way out of it works.
 
 test('the profile opens inside the shell, and My Requests leaves it for the workspace', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await page.getByRole('link', { name: 'My Profile' }).click();
 
   await expect(page).toHaveURL(/\/profile$/);

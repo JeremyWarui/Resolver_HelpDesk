@@ -1,7 +1,7 @@
 """IDOR guard — every `/tickets/{pk}/...` sub-endpoint must fail closed.
 
 An out-of-scope ticket returns **403, not 404 and not an empty list**.
-`wrong_trade_technician` is out of scope by trade alone, which is the
+`nrb_plumber` is out of scope by trade alone, which is the
 boundary the other actors here cannot see.
 """
 
@@ -13,40 +13,8 @@ from tests import factories
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture
-def target(nrb_electrical_ticket):
-    """The ticket under attack: Electrical @ Nairobi."""
-    return nrb_electrical_ticket
-
-
-@pytest.fixture
-def wrong_trade_technician(nrb_plumber):
-    """Same campus, wrong trade."""
-    return nrb_plumber
-
-
-@pytest.fixture
-def wrong_campus_technician(msa_electrician):
-    """Same trade, wrong campus."""
-    return msa_electrician
-
-
-@pytest.fixture
-def outsider_hos(msa_hos):
-    return msa_hos
-
-
-@pytest.fixture
-def outsider_requester(msa_requester):
-    return msa_requester
-
-
-OUTSIDERS = [
-    "wrong_trade_technician",
-    "wrong_campus_technician",
-    "outsider_hos",
-    "outsider_requester",
-]
+# Outside Electrical at Nairobi: the wrong trade, then the wrong campus as technician, HOS and requester.
+OUTSIDERS = ["nrb_plumber", "msa_electrician", "msa_hos", "msa_requester"]
 
 
 def _act(api, name, ticket, method, **kwargs):
@@ -74,7 +42,7 @@ def test_out_of_scope_actions_are_forbidden(
     api,
     request,
     actor_fixture,
-    target,
+    nrb_electrical_ticket,
     name,
     method,
     payload,
@@ -82,7 +50,7 @@ def test_out_of_scope_actions_are_forbidden(
     actor = request.getfixturevalue(actor_fixture)
     api.force_authenticate(actor)
     kwargs = {"data": payload, "format": "json"} if payload is not None else {}
-    response = _act(api, name, target, method, **kwargs)
+    response = _act(api, name, nrb_electrical_ticket, method, **kwargs)
     assert response.status_code == 403, (
         f"{actor_fixture} reached {name} ({method}) on an out-of-scope ticket "
         f"— got {response.status_code}"
@@ -90,24 +58,24 @@ def test_out_of_scope_actions_are_forbidden(
 
 
 @pytest.mark.parametrize("actor_fixture", OUTSIDERS)
-def test_out_of_scope_ticket_absent_from_list(api, request, actor_fixture, target):
+def test_out_of_scope_ticket_absent_from_list(api, request, actor_fixture, nrb_electrical_ticket):
     actor = request.getfixturevalue(actor_fixture)
     api.force_authenticate(actor)
     response = api.get(reverse("ticket-list"))
     assert response.status_code == 200
     ids = {row["id"] for row in response.json()["results"]}
-    assert target.pk not in ids
+    assert nrb_electrical_ticket.pk not in ids
 
 
 @pytest.mark.parametrize("supervisor", ["nrb_hos", "nrb_hod"])
 def test_a_supervisor_assigns_a_ticket_at_their_campus_to_the_right_trade(
-    api, request, supervisor, nrb_electrician, target
+    api, request, supervisor, nrb_electrician, nrb_electrical_ticket
 ):
     """Every other assign test drives it as an HOS; the HOD may assign too."""
-    response = factories.assign(api, request.getfixturevalue(supervisor), target, nrb_electrician)
+    response = factories.assign(api, request.getfixturevalue(supervisor), nrb_electrical_ticket, nrb_electrician)
     assert response.json()["jobs"][0]["ok"] is True
-    target.refresh_from_db()
-    assert target.assigned_to_id == nrb_electrician.pk
+    nrb_electrical_ticket.refresh_from_db()
+    assert nrb_electrical_ticket.assigned_to_id == nrb_electrician.pk
 
 
 def test_assignable_technicians_list_is_narrowed_by_trade(

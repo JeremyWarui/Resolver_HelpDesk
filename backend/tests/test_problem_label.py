@@ -13,14 +13,14 @@ from apps.tickets.models import Ticket
 from apps.tickets.lifecycle import rate_ticket
 
 from . import factories
-from .test_catalogue_import import HEADER, _raise, types  # noqa: F401  (fixture)
+from .test_catalogue_import import HEADER, _raise
 from .test_hotspots import _job
 
 pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
-def two_leaks(types, plumbing, electrical, nrb, requester, priorities):  # noqa: F811
+def two_leaks(facility_types, plumbing, electrical, nrb, requester, priorities):
     """Two problems both called "Leaking", under different items, a job on each."""
     import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\nP2,Plumbing,Toilet,Leaking,Hostel,\n")
     jobs = [factories.make_ticket(requester, nrb, plumbing, service_item=p) for p in ServiceItem.objects.order_by("item__name")]

@@ -8,16 +8,9 @@ from apps.sla.serializers import PrioritySerializer
 
 
 class PriorityViewSet(mixins.ListModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
-    """The SLA policy: read, and edited by an admin. The set itself is fixed.
+    """The SLA policy: listed by anyone signed in, edited by the admin.
 
-    List and PATCH only. Adding a level is the dangerous half: a new lowest
-    rank silently becomes `Priority.default()` and changes what every new
-    ticket opens at, with nothing on any trail to say so. Deleting one is
-    refused by `Ticket.priority`'s PROTECT regardless, since tickets reference
-    a priority for the life of the record.
-
-    Reads are open to anyone signed in: the HOS sets a ticket's real priority
-    as they hand it out, so the assignment modal has to fetch this list.
+    No create or delete: a new lowest rank would silently change `Priority.default()`.
     """
 
     http_method_names = ["get", "patch", "head", "options"]

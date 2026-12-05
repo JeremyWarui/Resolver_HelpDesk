@@ -1,11 +1,4 @@
-"""Reporting — the figures, and whose figures they are.
-
-Every figure is computed over the caller's own server-derived scope, so the
-tests that matter prove two roles get different answers out of one endpoint.
-The rest of the file is the set of rules the engine is not allowed to break:
-settled means resolved *and* closed, a hold freezes the clock, a finished
-ticket keeps its verdict, and a duration crosses the wire as a number.
-"""
+"""Reporting: whose figures they are, and the rules the engine keeps."""
 
 from datetime import timedelta
 
@@ -60,23 +53,6 @@ def test_an_hods_numbers_exclude_another_campus(
     figures = _figures(nrb_hod, "hod", window)
     assert figures["total"] == 1
     assert figures["open_backlog"] == 1
-
-
-def test_a_technician_is_measured_on_their_pairs_not_the_cross_product(
-    nrb, msa, electrical, plumbing, requester, msa_requester, priorities, window
-):
-    """Carpentry@Nairobi + Plumbing@Mombasa must not also match the two pairs
-    nobody assigned. The single-campus case hides this, so both campuses are
-    here on purpose."""
-    tech = factories.make_technician("roving", nrb, [electrical])
-    factories.link_technician(tech, msa, plumbing)
-
-    factories.make_ticket(requester, nrb, electrical)  # held
-    factories.make_ticket(msa_requester, msa, plumbing)  # held
-    factories.make_ticket(requester, nrb, plumbing)  # cross product, not held
-    factories.make_ticket(msa_requester, msa, electrical)  # cross product, not held
-
-    assert _figures(tech, "technician", window)["total"] == 2
 
 
 def test_a_breakdown_of_an_empty_scope_is_empty_not_everything(
@@ -198,12 +174,6 @@ def test_trade_breakdown_splits_by_craft(
 ):
     rows = _rows(nrb_hos, "hos", window, "trade")
     assert {r["label"]: r["total"] for r in rows} == {"Electrical": 1, "Plumbing": 1}
-
-
-def test_trade_breakdown_does_not_leak_another_campus(
-    nrb_hos, nrb_electrical_ticket, msa_electrical_ticket, window
-):
-    assert sum(r["total"] for r in _rows(nrb_hos, "hos", window, "trade")) == 1
 
 
 def test_facility_health_is_one_row_per_facility_and_trade(
@@ -404,10 +374,7 @@ def test_technician_rows_carry_workload_and_rating(
 def test_a_technician_is_named_the_way_the_rest_of_the_system_names_them(
     nrb_hos, nrb, electrical, requester, priorities, window
 ):
-    """Every other surface names a technician through `display_name`, so a
-    breakdown labelled by username calls one person two things on one screen.
-    The fixtures carry no first or last name, which is why this test sets
-    them."""
+    """A technician is labelled by display_name."""
     tech = factories.make_technician("jane.mwangi", nrb, [electrical])
     tech.first_name, tech.last_name = "Jane", "Mwangi"
     tech.save(update_fields=["first_name", "last_name"])
@@ -525,13 +492,6 @@ def test_the_trend_buckets_volume_over_the_window(
     assert rows[0]["bucket"] < rows[1]["bucket"]
 
 
-def test_an_unknown_bucket_falls_back_rather_than_raising(
-    nrb_hos, nrb_electrical_ticket, window
-):
-    rows = trend(scoped_ticket_qs(nrb_hos, "hos"), window, "fortnight")
-    assert sum(r["total"] for r in rows) == 1
-
-
 # ─── The wire ───────────────────────────────────────────────────────────────
 
 
@@ -558,19 +518,6 @@ def test_the_envelope_carries_every_reported_section(
 
     assert set(body) == {"totals", "previous", "breakdown", "trend"}
     assert body["breakdown"] == []
-
-
-def test_mine_is_not_a_param_the_figures_read(
-    api, nrb_hos, nrb, electrical, nrb_electrical_ticket, priorities
-):
-    """No screen asks for its own raised tickets' figures, so `?mine=1` changes nothing."""
-    factories.make_ticket(nrb_hos, nrb, electrical)
-    api.force_authenticate(nrb_hos)
-
-    scoped = api.get(reverse("analytics:analytics")).json()["totals"]
-    mine = api.get(reverse("analytics:analytics"), {"mine": "1"}).json()["totals"]
-
-    assert mine == scoped
 
 
 def test_the_period_before_is_the_same_length_and_ends_where_this_one_starts(

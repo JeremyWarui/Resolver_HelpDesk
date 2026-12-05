@@ -1,4 +1,4 @@
-"""The issue catalogue (7.1): items with problems under them, where each is shown, and the CSV import."""
+"""The issue catalogue: items with problems under them, where each is shown, and the CSV import."""
 
 import io
 from pathlib import Path
@@ -17,14 +17,9 @@ from . import factories
 pytestmark = pytest.mark.django_db
 
 HEADER = "code,trade,item,problem,shown_in,notes\n"
+BOTH = HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\nP2,Plumbing,Tap,Dripping,Hostel,\n"
+ONLY_P1 = HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\n"
 REAL = Path(__file__).resolve().parents[1] / "apps" / "org" / "data" / "issue_catalogue.csv"
-
-
-@pytest.fixture
-def types(db):
-    for code, name in (("hostel", "Hostel"), ("office_block", "Office Block"), ("building", "Building"),
-                       ("residential", "Staff Quarters"), ("equipment", "Equipment"), ("grounds", "Grounds / Field")):
-        factories.make_facility_type(code, name)
 
 
 @pytest.fixture
@@ -34,7 +29,7 @@ def trades(plumbing, electrical):
     factories.make_trade("Painting", "PAINT")
 
 
-def test_the_supplied_catalogue_imports_as_62_items_and_205_problems(types, trades):
+def test_the_supplied_catalogue_imports_as_62_items_and_205_problems(facility_types, trades):
     report = import_csv(REAL.read_text(encoding="utf-8-sig"))
 
     assert (report["items_added"], report["problems_added"]) == (62, 205)
@@ -43,7 +38,7 @@ def test_the_supplied_catalogue_imports_as_62_items_and_205_problems(types, trad
     assert sorted(basin.facility_types.values_list("code", flat=True)) == ["building", "hostel", "office_block", "residential"]
 
 
-def test_importing_again_matches_every_row_and_adds_nothing(types, trades):
+def test_importing_again_matches_every_row_and_adds_nothing(facility_types, trades):
     import_csv(REAL.read_text(encoding="utf-8-sig"))
 
     report = import_csv(REAL.read_text(encoding="utf-8-sig"))
@@ -51,7 +46,7 @@ def test_importing_again_matches_every_row_and_adds_nothing(types, trades):
     assert report == {"items_added": 0, "problems_added": 0, "problems_updated": 0, "problems_matched": 205, "dropped": 0, "retired": 0}
 
 
-def test_a_row_matches_its_problem_by_code_and_the_file_names_it_and_shows_its_item(types, plumbing):
+def test_a_row_matches_its_problem_by_code_and_the_file_names_it_and_shows_its_item(facility_types, plumbing):
     import_csv(HEADER + 'P1,Plumbing,Hand wash basin,Tap dripping,"Hostel, Building",\n')
 
     report = import_csv(HEADER + 'P1,plumbing, hand  wash basin ,Tap  dripping fast,Office block,\n')
@@ -62,7 +57,7 @@ def test_a_row_matches_its_problem_by_code_and_the_file_names_it_and_shows_its_i
 
 
 def test_a_problem_the_file_drops_and_older_issues_are_turned_off_and_their_jobs_keep_them(
-    types, plumbing, requester, nrb, priorities
+    facility_types, plumbing, requester, nrb, priorities
 ):
     old = factories.make_service_item(plumbing, "Leaking tap or pipe")
     job = factories.make_ticket(requester, nrb, plumbing, service_item=old)
@@ -81,7 +76,7 @@ def test_a_problem_the_file_drops_and_older_issues_are_turned_off_and_their_jobs
     assert ServiceItem.objects.count() == 3  # turned off, never deleted
 
 
-def test_a_safety_risk_note_marks_a_new_problem_urgent_and_an_other_item_asks_for_a_description(types, plumbing):
+def test_a_safety_risk_note_marks_a_new_problem_urgent_and_an_other_item_asks_for_a_description(facility_types, plumbing):
     import_csv(HEADER + 'P1,Plumbing,Leaks & flooding,Bathroom or room flooding,Hostel,"Safety risk; HOS to set High or Critical"\n'
                "P2,Plumbing,Other plumbing,Describe the problem,Hostel,Catch-all\n")
 
@@ -91,7 +86,7 @@ def test_a_safety_risk_note_marks_a_new_problem_urgent_and_an_other_item_asks_fo
     assert (other.urgent, other.asks_description) == (False, True)
 
 
-def test_the_admins_choice_of_urgent_survives_another_import(types, plumbing):
+def test_the_admins_choice_of_urgent_survives_another_import(facility_types, plumbing):
     row = 'P1,Plumbing,Leaks & flooding,Bathroom or room flooding,Hostel,"Safety risk"\n'
     import_csv(HEADER + row)
     ServiceItem.objects.filter(name="Bathroom or room flooding").update(urgent=False)
@@ -115,7 +110,7 @@ def test_the_admins_choice_of_urgent_survives_another_import(types, plumbing):
     (HEADER + f"P1,Plumbing,{'x' * 201},Leaking,Hostel,\n", "Row 2's item is longer than 200 characters"),
     (HEADER + f"{'P' * 41},Plumbing,Basin,Leaking,Hostel,\n", "Row 2's code is longer than 40 characters"),
 ])
-def test_a_file_that_cannot_be_imported_says_which_row_and_changes_nothing(types, plumbing, text, said):
+def test_a_file_that_cannot_be_imported_says_which_row_and_changes_nothing(facility_types, plumbing, text, said):
     with pytest.raises(CatalogueError, match=said):
         import_csv(text + "P9,Plumbing,Shower,Leaking,Hostel,\n" if text.startswith("code") else text)
 
@@ -123,7 +118,7 @@ def test_a_file_that_cannot_be_imported_says_which_row_and_changes_nothing(types
 
 
 def test_the_admin_imports_from_the_catalogue_page_and_no_one_else_may(
-    api, admin_user, manager, nrb_hos, types, plumbing
+    api, admin_user, manager, nrb_hos, facility_types, plumbing
 ):
     upload = lambda: SimpleUploadedFile("c.csv", (HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\n").encode())  # noqa: E731
     for user in (manager, nrb_hos):
@@ -138,18 +133,18 @@ def test_the_admin_imports_from_the_catalogue_page_and_no_one_else_may(
     assert bad.status_code == 400 and "column" in str(bad.json()["file"])
 
 
-def test_the_command_imports_the_supplied_catalogue(types, trades):
+def test_the_command_imports_the_supplied_catalogue(facility_types, trades):
     call_command("import_catalogue", stdout=io.StringIO())
 
     assert ServiceItem.objects.filter(item__isnull=False).count() == 205
 
 
-def test_the_catalogue_serves_each_problems_item_where_it_is_shown_and_its_flags(api, requester, types, plumbing):
+def test_the_catalogue_serves_each_problems_item_where_it_is_shown_and_its_flags(api, requester, facility_types, plumbing):
     import_csv(HEADER + 'P1,Plumbing,Leaks & flooding,Bathroom or room flooding,"Hostel, Building","Safety risk"\n')
     api.force_authenticate(requester)
 
     body = api.get(reverse("catalog-tree")).json()
-    (trade,) = [t for t in (body["results"] if isinstance(body, dict) else body) if t["name"] == "Plumbing"]
+    (trade,) = [t for t in body["results"] if t["name"] == "Plumbing"]
     (problem,) = [p for p in trade["items"] if p["name"] == "Bathroom or room flooding"]
 
     assert problem["item"] == "Leaks & flooding" and sorted(problem["shown_in"]) == ["building", "hostel"]
@@ -162,7 +157,7 @@ def _raise(api, user, problem, facility, description=""):
     return api.post(reverse("job-card-create"), {"jobs": [job]}, format="json")
 
 
-def test_an_other_problem_needs_a_description(api, requester, nrb, types, plumbing, priorities):
+def test_an_other_problem_needs_a_description(api, requester, nrb, facility_types, plumbing, priorities):
     import_csv(HEADER + "P1,Plumbing,Other plumbing,Describe the problem,Building,\n")
     other = ServiceItem.objects.get(name="Describe the problem")
     block = factories.make_facility(nrb)
@@ -171,7 +166,7 @@ def test_an_other_problem_needs_a_description(api, requester, nrb, types, plumbi
     assert _raise(api, requester, other, block, "Drain smells").status_code == 201
 
 
-def test_a_problem_is_raised_only_at_a_facility_type_it_is_shown_in(api, requester, nrb, types, plumbing, priorities):
+def test_a_problem_is_raised_only_at_a_facility_type_it_is_shown_in(api, requester, nrb, facility_types, plumbing, priorities):
     import_csv(HEADER + "P1,Plumbing,Pump,Not pumping,Equipment,\n")
     pump = ServiceItem.objects.get(name="Not pumping")
 
@@ -180,7 +175,7 @@ def test_a_problem_is_raised_only_at_a_facility_type_it_is_shown_in(api, request
     assert response.status_code == 400 and "not offered at a building" in str(response.json())
 
 
-def test_a_job_on_an_urgent_problem_is_urgent_as_raised(api, requester, nrb, types, plumbing, priorities):
+def test_a_job_on_an_urgent_problem_is_urgent_as_raised(api, requester, nrb, facility_types, plumbing, priorities):
     import_csv(HEADER + 'P1,Plumbing,Leaks & flooding,Bathroom or room flooding,Building,"Safety risk"\n')
     flooding = ServiceItem.objects.get(name="Bathroom or room flooding")
 
@@ -193,7 +188,7 @@ def test_a_job_on_an_urgent_problem_is_urgent_as_raised(api, requester, nrb, typ
     assert api.get(reverse("ticket-list"), {"mine": "1"}).json()["results"][0]["urgent"] is True
 
 
-def test_the_sheet_reads_how_often_each_problem_was_raised_at_a_facility(api, requester, nrb, types, plumbing, priorities):
+def test_the_sheet_reads_how_often_each_problem_was_raised_at_a_facility(api, requester, nrb, facility_types, plumbing, priorities):
     import_csv(HEADER + "P1,Plumbing,Hand wash basin,Tap dripping,Building,\n"
                "P2,Plumbing,Hand wash basin,Blocked,Building,\n")
     tap, blocked = ServiceItem.objects.get(name="Tap dripping"), ServiceItem.objects.get(name="Blocked")
@@ -209,10 +204,10 @@ def test_the_sheet_reads_how_often_each_problem_was_raised_at_a_facility(api, re
     assert api.get(reverse("catalog-counts"), {"facility": "abc"}).status_code == 400
 
 
-# ─── The admin's catalogue (7.3) ────────────────────────────────────────────
+# ─── The admin's catalogue ──────────────────────────────────────────────────
 
 
-def test_the_admins_catalogue_lists_each_trades_items_and_each_problems_item(api, admin_user, types, plumbing):
+def test_the_admins_catalogue_lists_each_trades_items_and_each_problems_item(api, admin_user, facility_types, plumbing):
     import_csv(HEADER + 'P1,Plumbing,Shower,Leaking,"Hostel, Building",\n')
     api.force_authenticate(admin_user)
 
@@ -223,7 +218,7 @@ def test_the_admins_catalogue_lists_each_trades_items_and_each_problems_item(api
     assert problem["item_id"] == trade["catalogue_items"][0]["id"]
 
 
-def test_a_problem_moved_to_another_item_takes_that_items_kind_of_work(api, admin_user, types, plumbing, electrical):
+def test_a_problem_moved_to_another_item_takes_that_items_kind_of_work(api, admin_user, facility_types, plumbing, electrical):
     import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\nE1,Electrical,Water heater / boiler,Not working,Hostel,\n")
     leak = ServiceItem.objects.get(name="Leaking")
     heater = Item.objects.get(name="Water heater / boiler")
@@ -235,14 +230,14 @@ def test_a_problem_moved_to_another_item_takes_that_items_kind_of_work(api, admi
     assert response.status_code == 200 and (leak.item, leak.trade) == (heater, electrical)
 
 
-def test_rows_of_one_item_that_disagree_on_where_it_is_shown_are_refused(types, plumbing):
+def test_rows_of_one_item_that_disagree_on_where_it_is_shown_are_refused(facility_types, plumbing):
     with pytest.raises(CatalogueError, match="Row 3 shows Shower somewhere other than row 2"):
         import_csv(HEADER + 'P1,Plumbing,Shower,Leaking,"Hostel, Building",\nP2,Plumbing,Shower,No water,Hostel,\n')
 
     assert not Item.objects.exists()
 
 
-def test_a_problem_moved_into_an_other_item_asks_for_a_description_and_out_of_it_stops(api, admin_user, types, plumbing):
+def test_a_problem_moved_into_an_other_item_asks_for_a_description_and_out_of_it_stops(api, admin_user, facility_types, plumbing):
     import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\nP2,Plumbing,Other plumbing,Something else,Hostel,\n")
     leak = ServiceItem.objects.get(name="Leaking")
     shower, other = Item.objects.get(name="Shower"), Item.objects.get(name="Other plumbing")
@@ -258,7 +253,7 @@ def test_a_problem_moved_into_an_other_item_asks_for_a_description_and_out_of_it
     assert not leak.asks_description
 
 
-def test_a_problem_cannot_join_an_item_that_already_has_one_of_that_name(api, admin_user, types, plumbing):
+def test_a_problem_cannot_join_an_item_that_already_has_one_of_that_name(api, admin_user, facility_types, plumbing):
     import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\nP2,Plumbing,Hand wash basin,Leaking,Hostel,\n")
     basin_leak = ServiceItem.objects.get(name="Leaking", item__name="Hand wash basin")
     api.force_authenticate(admin_user)
@@ -270,7 +265,7 @@ def test_a_problem_cannot_join_an_item_that_already_has_one_of_that_name(api, ad
     assert response.status_code == 400 and "already has that problem" in response.json()["name"][0]
 
 
-def test_a_problem_added_by_hand_needs_an_item(api, admin_user, types, plumbing):
+def test_a_problem_added_by_hand_needs_an_item(api, admin_user, facility_types, plumbing):
     api.force_authenticate(admin_user)
 
     response = api.post(reverse("serviceitem-list"), {"trade": plumbing.pk, "name": "Loose"}, format="json")
@@ -278,7 +273,7 @@ def test_a_problem_added_by_hand_needs_an_item(api, admin_user, types, plumbing)
     assert response.status_code == 400 and "item_id" in response.json()
 
 
-def test_saving_a_problem_sets_where_its_item_is_shown_and_no_one_else_may(api, admin_user, manager, types, plumbing):
+def test_saving_a_problem_sets_where_its_item_is_shown_and_no_one_else_may(api, admin_user, manager, facility_types, plumbing):
     import_csv(HEADER + 'P1,Plumbing,Shower,Leaking,"Hostel, Building",\n')
     url = reverse("serviceitem-detail", args=[ServiceItem.objects.get().pk])
     shower = Item.objects.get()
@@ -293,7 +288,7 @@ def test_saving_a_problem_sets_where_its_item_is_shown_and_no_one_else_may(api, 
     assert api.patch(url, {"shown_in": []}, format="json").status_code == 400
 
 
-def test_a_refused_problem_leaves_its_item_shown_where_it_was(api, admin_user, types, plumbing):
+def test_a_refused_problem_leaves_its_item_shown_where_it_was(api, admin_user, facility_types, plumbing):
     import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\n")
     shower = Item.objects.get()
     api.force_authenticate(admin_user)
@@ -307,7 +302,7 @@ def test_a_refused_problem_leaves_its_item_shown_where_it_was(api, admin_user, t
     assert list(shower.facility_types.values_list("code", flat=True)) == ["hostel"]
 
 
-def test_a_problem_cannot_be_renamed_to_a_name_its_item_already_has(api, admin_user, types, plumbing):
+def test_a_problem_cannot_be_renamed_to_a_name_its_item_already_has(api, admin_user, facility_types, plumbing):
     import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\nP2,Plumbing,Shower,No water,Hostel,\n")
     api.force_authenticate(admin_user)
 
@@ -318,7 +313,7 @@ def test_a_problem_cannot_be_renamed_to_a_name_its_item_already_has(api, admin_u
     assert response.status_code == 400
 
 
-def test_an_import_shows_each_item_where_the_file_says_over_the_admins_change(api, admin_user, types, plumbing):
+def test_an_import_shows_each_item_where_the_file_says_over_the_admins_change(api, admin_user, facility_types, plumbing):
     import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\n")
     api.force_authenticate(admin_user)
     api.patch(reverse("serviceitem-detail", args=[ServiceItem.objects.get().pk]), {"shown_in": ["building"]}, format="json")
@@ -328,13 +323,13 @@ def test_an_import_shows_each_item_where_the_file_says_over_the_admins_change(ap
     assert list(Item.objects.get().facility_types.values_list("code", flat=True)) == ["hostel"]
 
 
-def test_rows_that_name_a_place_twice_still_agree(types, plumbing):
+def test_rows_that_name_a_place_twice_still_agree(facility_types, plumbing):
     import_csv(HEADER + 'P1,Plumbing,Shower,Leaking,"Hostel, Hostel",\nP2,Plumbing,Shower,No water,Hostel,\n')
 
     assert ServiceItem.objects.filter(item__name="Shower").count() == 2
 
 
-def test_a_problem_added_by_hand_takes_its_items_kind_of_work_and_sets_where_it_is_shown(api, admin_user, types, plumbing):
+def test_a_problem_added_by_hand_takes_its_items_kind_of_work_and_sets_where_it_is_shown(api, admin_user, facility_types, plumbing):
     import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\n")
     shower = Item.objects.get()
     api.force_authenticate(admin_user)
@@ -348,7 +343,7 @@ def test_a_problem_added_by_hand_takes_its_items_kind_of_work_and_sets_where_it_
     assert sorted(shower.facility_types.values_list("code", flat=True)) == ["building", "hostel"]
 
 
-def test_an_issue_from_before_the_catalogue_is_not_shown_by_place(api, admin_user, types, plumbing):
+def test_an_issue_from_before_the_catalogue_is_not_shown_by_place(api, admin_user, facility_types, plumbing):
     older = ServiceItem.objects.create(trade=plumbing, name="Leaking tap or pipe")
     api.force_authenticate(admin_user)
 
@@ -357,7 +352,7 @@ def test_an_issue_from_before_the_catalogue_is_not_shown_by_place(api, admin_use
     assert response.status_code == 400
 
 
-def test_a_problem_named_again_with_other_spacing_or_case_is_refused_and_a_new_name_is_tidied(api, admin_user, types, plumbing):
+def test_a_problem_named_again_with_other_spacing_or_case_is_refused_and_a_new_name_is_tidied(api, admin_user, facility_types, plumbing):
     import_csv(HEADER + "P1,Plumbing,Shower,No water,Hostel,\n")
     shower = Item.objects.get()
     api.force_authenticate(admin_user)
@@ -369,7 +364,7 @@ def test_a_problem_named_again_with_other_spacing_or_case_is_refused_and_a_new_n
 
 
 def test_only_the_desk_roles_read_the_admins_catalogue_and_no_one_writes_it(
-    api, admin_user, manager, nrb_hod, nrb_hos, requester, nrb, types, plumbing
+    api, admin_user, manager, nrb_hod, nrb_hos, requester, nrb, facility_types, plumbing
 ):
     technician = factories.make_technician("e2e.fundi", nrb, [plumbing])
     url = reverse("trade-list")
@@ -381,7 +376,7 @@ def test_only_the_desk_roles_read_the_admins_catalogue_and_no_one_writes_it(
     assert api.post(url, {"name": "Welding", "code": "WELD"}, format="json").status_code == 403
 
 
-def test_a_problem_jobs_have_used_stays_in_its_kind_of_work(api, admin_user, requester, nrb, types, plumbing, electrical, priorities):
+def test_a_problem_jobs_have_used_stays_in_its_kind_of_work(api, admin_user, requester, nrb, facility_types, plumbing, electrical, priorities):
     import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\nP2,Plumbing,Toilet,Blocked,Hostel,\nE1,Electrical,Water heater / boiler,Not working,Hostel,\n")
     leak = ServiceItem.objects.get(name="Leaking")
     factories.make_ticket(requester, nrb, plumbing, service_item=leak)
@@ -394,7 +389,7 @@ def test_a_problem_jobs_have_used_stays_in_its_kind_of_work(api, admin_user, req
     assert leak.trade == plumbing
 
 
-def test_a_problem_imported_before_codes_takes_its_code_by_item_and_name(types, plumbing):
+def test_a_problem_imported_before_codes_takes_its_code_by_item_and_name(facility_types, plumbing):
     import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\n")
     ServiceItem.objects.update(code=None)
 
@@ -404,7 +399,7 @@ def test_a_problem_imported_before_codes_takes_its_code_by_item_and_name(types, 
     assert ServiceItem.objects.get().code == "PLUMB-07-01"
 
 
-def test_a_row_moves_its_problem_to_another_item_and_kind_of_work_while_no_job_has_used_it(types, plumbing, electrical):
+def test_a_row_moves_its_problem_to_another_item_and_kind_of_work_while_no_job_has_used_it(facility_types, plumbing, electrical):
     import_csv(HEADER + "P1,Plumbing,Shower,Hot water not working,Hostel,\n")
 
     import_csv(HEADER + "P1,Electrical,Water heater / boiler,Not heating,Hostel,\n")
@@ -413,7 +408,7 @@ def test_a_row_moves_its_problem_to_another_item_and_kind_of_work_while_no_job_h
     assert (moved.name, moved.item.name, moved.trade) == ("Not heating", "Water heater / boiler", electrical)
 
 
-def test_a_row_cannot_move_a_used_problem_to_another_kind_of_work(types, plumbing, electrical, requester, nrb, priorities):
+def test_a_row_cannot_move_a_used_problem_to_another_kind_of_work(facility_types, plumbing, electrical, requester, nrb, priorities):
     import_csv(HEADER + "P1,Plumbing,Shower,Hot water not working,Hostel,\n")
     factories.make_ticket(requester, nrb, plumbing, service_item=ServiceItem.objects.get())
 
@@ -423,7 +418,7 @@ def test_a_row_cannot_move_a_used_problem_to_another_kind_of_work(types, plumbin
     assert ServiceItem.objects.get().trade == plumbing and not Item.objects.filter(name="Water heater / boiler").exists()
 
 
-def test_a_row_cannot_rename_a_problem_to_one_its_item_has_already(types, plumbing):
+def test_a_row_cannot_rename_a_problem_to_one_its_item_has_already(facility_types, plumbing):
     import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\n")
     ServiceItem.objects.create(trade=plumbing, item=Item.objects.get(), name="Dripping")
 
@@ -431,7 +426,7 @@ def test_a_row_cannot_rename_a_problem_to_one_its_item_has_already(types, plumbi
         import_csv(HEADER + "P1,Plumbing,Shower,Dripping,Hostel,\n")
 
 
-def test_an_import_leaves_what_the_admin_sets_and_the_problems_the_admin_added(api, admin_user, types, plumbing, priorities):
+def test_an_import_leaves_what_the_admin_sets_and_the_problems_the_admin_added(api, admin_user, facility_types, plumbing, priorities):
     import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\n")
     leak = ServiceItem.objects.get()
     api.force_authenticate(admin_user)
@@ -445,7 +440,7 @@ def test_an_import_leaves_what_the_admin_sets_and_the_problems_the_admin_added(a
     assert ServiceItem.objects.get(name="No hot water").is_active
 
 
-def test_a_file_naming_one_problem_twice_is_refused_by_the_api_as_a_bad_file(api, admin_user, types, plumbing):
+def test_a_file_naming_one_problem_twice_is_refused_by_the_api_as_a_bad_file(api, admin_user, facility_types, plumbing):
     api.force_authenticate(admin_user)
     text = HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\nP2,Plumbing, tap ,LEAKING,Hostel,\n"
     upload = SimpleUploadedFile("catalogue.csv", text.encode(), content_type="text/csv")
@@ -456,8 +451,8 @@ def test_a_file_naming_one_problem_twice_is_refused_by_the_api_as_a_bad_file(api
     assert not ServiceItem.objects.exists()
 
 
-def test_a_problem_the_file_numbers_anew_takes_its_new_code(types, plumbing):
-    import_csv(HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\n")
+def test_a_problem_the_file_numbers_anew_takes_its_new_code(facility_types, plumbing):
+    import_csv(ONLY_P1)
 
     report = import_csv(HEADER + "P9,Plumbing,Tap,Leaking,Hostel,\n")
 
@@ -465,32 +460,31 @@ def test_a_problem_the_file_numbers_anew_takes_its_new_code(types, plumbing):
     assert ServiceItem.objects.get().code == "P9"
 
 
-def test_two_problems_may_swap_their_names_in_one_file(types, plumbing):
-    import_csv(HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\nP2,Plumbing,Tap,Dripping,Hostel,\n")
+def test_two_problems_may_swap_their_names_in_one_file(facility_types, plumbing):
+    import_csv(BOTH)
 
     import_csv(HEADER + "P1,Plumbing,Tap,Dripping,Hostel,\nP2,Plumbing,Tap,Leaking,Hostel,\n")
 
     assert dict(ServiceItem.objects.values_list("code", "name")) == {"P1": "Dripping", "P2": "Leaking"}
 
 
-def test_a_problem_the_file_dropped_comes_back_on_when_it_is_listed_again(api, admin_user, types, plumbing):
-    both = HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\nP2,Plumbing,Tap,Dripping,Hostel,\n"
-    import_csv(both)
-    import_csv(HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\n")
+def test_a_problem_the_file_dropped_comes_back_on_when_it_is_listed_again(api, admin_user, facility_types, plumbing):
+    import_csv(BOTH)
+    import_csv(ONLY_P1)
     assert not ServiceItem.objects.get(code="P2").is_active
 
-    report = import_csv(both)
+    report = import_csv(BOTH)
 
     assert report["problems_updated"] == 1 and ServiceItem.objects.get(code="P2").is_active
     # One the admin turns off stays off, listed or not.
     api.force_authenticate(admin_user)
     api.patch(reverse("serviceitem-detail", args=[ServiceItem.objects.get(code="P2").pk]), {"is_active": False}, format="json")
-    import_csv(HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\n")
-    import_csv(both)
+    import_csv(ONLY_P1)
+    import_csv(BOTH)
     assert not ServiceItem.objects.get(code="P2").is_active
 
 
-def test_the_catalogue_imported_before_codes_takes_every_code_and_nothing_else_changes(types, trades):
+def test_the_catalogue_imported_before_codes_takes_every_code_and_nothing_else_changes(facility_types, trades):
     import_csv(REAL.read_text(encoding="utf-8-sig"))
     ServiceItem.objects.update(code=None)
     before = set(ServiceItem.objects.values_list("pk", "name", "item_id", "trade_id", "is_active"))
@@ -502,8 +496,8 @@ def test_the_catalogue_imported_before_codes_takes_every_code_and_nothing_else_c
     assert not ServiceItem.objects.filter(code__isnull=True).exists()
 
 
-def test_a_file_with_no_rows_is_refused_and_turns_nothing_off(types, plumbing):
-    import_csv(HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\n")
+def test_a_file_with_no_rows_is_refused_and_turns_nothing_off(facility_types, plumbing):
+    import_csv(ONLY_P1)
 
     with pytest.raises(CatalogueError, match="The file lists no problems"):
         import_csv(HEADER)
@@ -518,7 +512,7 @@ def test_a_row_shown_at_a_facility_type_not_set_up_is_refused(plumbing):
         import_csv(HEADER + "P1,Plumbing,Tap,Leaking,Grounds,\n")
 
 
-def test_a_row_moving_a_problem_into_an_other_item_asks_for_a_description(types, plumbing):
+def test_a_row_moving_a_problem_into_an_other_item_asks_for_a_description(facility_types, plumbing):
     import_csv(HEADER + "P1,Plumbing,Tap,Smells,Hostel,\n")
 
     import_csv(HEADER + "P1,Plumbing,Other plumbing,Smells,Hostel,\n")
@@ -527,51 +521,48 @@ def test_a_row_moving_a_problem_into_an_other_item_asks_for_a_description(types,
 
 
 @pytest.mark.parametrize("off_first", [False, True], ids=["dropped while on", "dropped while the admin had it off"])
-def test_a_problem_the_file_left_out_that_the_admin_turns_on_stays_on(api, admin_user, types, plumbing, off_first):
-    both = HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\nP2,Plumbing,Tap,Dripping,Hostel,\n"
-    only_p1 = HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\n"
-    import_csv(both)
+def test_a_problem_the_file_left_out_that_the_admin_turns_on_stays_on(api, admin_user, facility_types, plumbing, off_first):
+    import_csv(BOTH)
     drip = ServiceItem.objects.get(name="Dripping")
     api.force_authenticate(admin_user)
     if off_first:
         api.patch(reverse("serviceitem-detail", args=[drip.pk]), {"is_active": False}, format="json")
-    import_csv(only_p1)
+    import_csv(ONLY_P1)
 
     api.patch(reverse("serviceitem-detail", args=[drip.pk]), {"is_active": True}, format="json")
-    import_csv(only_p1)
+    import_csv(ONLY_P1)
 
     drip.refresh_from_db()
     assert drip.is_active
 
 
-def test_editing_a_dropped_problem_without_turning_it_on_keeps_it_coming_back(api, admin_user, types, plumbing, priorities):
-    both = HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\nP2,Plumbing,Tap,Dripping,Hostel,\n"
-    import_csv(both)
-    import_csv(HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\n")
+def test_editing_a_dropped_problem_without_turning_it_on_keeps_it_coming_back(api, admin_user, facility_types, plumbing, priorities):
+    import_csv(BOTH)
+    import_csv(ONLY_P1)
     drip = ServiceItem.objects.get(name="Dripping")
     api.force_authenticate(admin_user)
     api.patch(reverse("serviceitem-detail", args=[drip.pk]), {"is_active": False, "default_priority": priorities[2].pk}, format="json")
 
-    import_csv(both)
+    import_csv(BOTH)
 
     drip.refresh_from_db()
     assert drip.is_active
 
 
-def test_a_problem_may_take_a_name_another_gives_up_in_the_same_file(types, plumbing):
-    import_csv(HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\nP2,Plumbing,Tap,Dripping,Hostel,\n")
+def test_a_problem_may_take_a_name_another_gives_up_in_the_same_file(facility_types, plumbing):
+    import_csv(BOTH)
 
     import_csv(HEADER + "P1,Plumbing,Tap,Dripping,Hostel,\nP2,Plumbing,Tap,Dripping fast,Hostel,\n")
 
     assert dict(ServiceItem.objects.values_list("code", "name")) == {"P1": "Dripping", "P2": "Dripping fast"}
 
 
-def test_a_field_too_large_to_read_is_refused_by_its_row(types, plumbing):
+def test_a_field_too_large_to_read_is_refused_by_its_row(facility_types, plumbing):
     with pytest.raises(CatalogueError, match="Row 2 cannot be read as CSV"):
         import_csv(HEADER + f"P1,Plumbing,Basin,{'x' * 140000},Hostel,\n")
 
 
-def test_a_file_not_saved_as_utf8_is_refused_by_the_api_and_the_command(api, admin_user, types, plumbing, tmp_path):
+def test_a_file_not_saved_as_utf8_is_refused_by_the_api_and_the_command(api, admin_user, facility_types, plumbing, tmp_path):
     text = (HEADER + "P1,Plumbing,Caf\u00e9 sink,Leaking,Hostel,\n").encode("latin-1")
     api.force_authenticate(admin_user)
 
@@ -585,11 +576,7 @@ def test_a_file_not_saved_as_utf8_is_refused_by_the_api_and_the_command(api, adm
     assert not ServiceItem.objects.exists()
 
 
-BOTH = HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\nP2,Plumbing,Tap,Dripping,Hostel,\n"
-ONLY_P1 = HEADER + "P1,Plumbing,Tap,Leaking,Hostel,\n"
-
-
-def test_a_problem_the_admin_turns_on_then_off_after_the_file_left_it_out_stays_off_when_listed(api, admin_user, types, plumbing):
+def test_a_problem_the_admin_turns_on_then_off_after_the_file_left_it_out_stays_off_when_listed(api, admin_user, facility_types, plumbing):
     import_csv(BOTH)
     import_csv(ONLY_P1)
     drip = ServiceItem.objects.get(code="P2")
@@ -604,7 +591,7 @@ def test_a_problem_the_admin_turns_on_then_off_after_the_file_left_it_out_stays_
     assert not drip.is_active
 
 
-def test_a_problem_listed_again_and_then_left_out_again_is_turned_off_again(types, plumbing):
+def test_a_problem_listed_again_and_then_left_out_again_is_turned_off_again(facility_types, plumbing):
     import_csv(BOTH)
     import_csv(ONLY_P1)
     import_csv(BOTH)
@@ -615,7 +602,7 @@ def test_a_problem_listed_again_and_then_left_out_again_is_turned_off_again(type
     assert report["dropped"] == 1 and not ServiceItem.objects.get(code="P2").is_active
 
 
-def test_the_command_says_what_is_wrong_with_a_bad_file(types, plumbing, tmp_path):
+def test_the_command_says_what_is_wrong_with_a_bad_file(facility_types, plumbing, tmp_path):
     path = tmp_path / "c.csv"
     path.write_text("trade\n", encoding="utf-8")
 

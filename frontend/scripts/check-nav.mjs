@@ -43,7 +43,7 @@ function navIds(role) {
   return [...chunk.matchAll(/\bid:\s*'([^']+)'/g)].map((m) => m[1]);
 }
 
-/** Section keys per role: a JSX value, bare or in parentheses, a `{ page: … }` with its own header, or a call that builds one, such as `ratings(…)`. */
+/** Section keys per role: a JSX value, bare or in parentheses, a `{ page: … }` with its own header, or a call that builds one, such as `reportsPage(…)`. */
 function sectionKeys(role) {
   let chunk = roleChunk(sections, 'const SECTIONS', role);
   if (chunk === null) return null;

@@ -42,7 +42,7 @@ export function ResetPasswordForm() {
       const body = (error as { response?: { data?: DRFBody } })?.response?.data;
       if (body?.token) setDead(true);
       else if (body?.password) form.setError('password', { message: body.password.join(' ') });
-      else handleDRFError(error, { fallbackMessage: 'The password could not be changed. Try again in a moment.' });
+      else handleDRFError(error, 'The password could not be changed. Try again in a moment.');
     } finally {
       setSaving(false);
     }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SetupPage, type SetupChip } from '@/components/shared/data/SetupPage';
 import type { FigureColumn } from '@/components/shared/data/FigureTable';
-import { Initials } from '@/components/shared/data/Initials';
+import { PersonCell, PersonInitials } from '@/components/shared/data/Initials';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { SideForm } from '@/components/shared/forms/SideForm';
@@ -9,7 +9,6 @@ import { Photo } from '@/components/shared/ticket/Photo';
 import { useAnswerSystemFeedback, useSystemFeedbackList } from '@/hooks/useSystemFeedback';
 import { cn } from '@/lib/utils';
 import { FEEDBACK_CATEGORIES, FEEDBACK_MESSAGE_MAX, FEEDBACK_STATUS } from '@/constants/systemFeedback';
-import { personColour } from '@/constants/colors';
 import { ROLE_SHORT } from '@/constants/roles';
 import { ROLE_NAV, sectionFromPath, sectionTitle } from '@/constants/roleNav';
 import { shortAgo, shortDateTime } from '@/utils/date';
@@ -38,22 +37,8 @@ function Kind({ entry }: { entry: SystemFeedbackEntry }) {
   return <span className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-xs font-semibold', kind?.tint)}>{kind?.label ?? entry.category}</span>;
 }
 
-function Avatar({ entry }: { entry: SystemFeedbackEntry }) {
-  return <Initials name={entry.author_name} className={cn('size-7.5 text-xs font-bold text-white', personColour(entry.author_name))} />;
-}
-
 const COLUMNS: FigureColumn<SystemFeedbackEntry>[] = [
-  {
-    header: 'From', track: 'minmax(0,1.3fr)', cell: (e) => (
-      <span className="flex min-w-0 items-center gap-2.5">
-        <Avatar entry={e} />
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate font-semibold">{e.author_name}</span>
-          <span className="truncate text-xs text-text-muted">{where(e)}</span>
-        </span>
-      </span>
-    ),
-  },
+  { header: 'From', track: 'minmax(0,1.3fr)', cell: (e) => <PersonCell name={e.author_name} colourKey={e.author_name} sub={where(e)} /> },
   { header: 'Kind', track: '110px', cell: (e) => <Kind entry={e} /> },
   { header: 'Message', track: 'minmax(0,2fr)', cell: (e) => <span className={cn('block truncate', e.status === 'new' && 'font-semibold')}>{e.message}</span> },
   { header: 'Status', track: '110px', cell: (e) => <span className="text-text-muted">{FEEDBACK_STATUS[e.status]}</span> },
@@ -92,7 +77,7 @@ function FeedbackRead({ entry, onClose }: { entry: SystemFeedbackEntry; onClose:
     <SideForm
       title={entry.author_name}
       subtitle={where(entry)}
-      lead={<Avatar entry={entry} />}
+      lead={<PersonInitials name={entry.author_name} colourKey={entry.author_name} />}
       saving={answer.isPending}
       submitLabel={open ? 'Send reply' : undefined}
       cancel={open ? { label: 'Close without reply', onClick: () => answer.mutate({ id: entry.id, answer: { status: 'closed' } }, done) } : undefined}

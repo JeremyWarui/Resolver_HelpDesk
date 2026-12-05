@@ -171,16 +171,12 @@ def test_a_manager_cannot_upload_to_someone_elses_ticket(
     api,
     manager,
     nrb_electrical_ticket,
-    settings,
-    tmp_path,
+    media,
 ):
-    settings.MEDIA_ROOT = str(tmp_path)
-    from tests.test_attachments import an_image
-
     api.force_authenticate(manager)
     response = api.post(
         reverse("ticket-attachments", args=[nrb_electrical_ticket.pk]),
-        {"files": an_image()},
+        {"files": factories.an_image()},
         format="multipart",
     )
 

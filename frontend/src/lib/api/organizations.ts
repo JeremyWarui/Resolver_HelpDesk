@@ -25,10 +25,9 @@ export async function deleteCampus(id: number): Promise<void> {
   await apiClient.delete(`/campuses/${id}/`);
 }
 
-/** Every facility, paged through: the register renders the whole list, and
- *  every ticket carries a location. Scoped server-side. */
-export function getFacilities(): Promise<Facility[]> {
-  return fetchAll<Facility>('/facilities/');
+/** Every facility the caller may read, or with `campus` those at one campus. Scoped server-side. */
+export function getFacilities(campus?: number): Promise<Facility[]> {
+  return fetchAll<Facility>('/facilities/', campus == null ? undefined : { campus });
 }
 
 /** `facility_type` is the FK id, and required: the model has no default. */

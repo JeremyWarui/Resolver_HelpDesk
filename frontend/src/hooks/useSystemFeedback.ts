@@ -15,7 +15,6 @@ export function useSystemFeedbackList() {
   });
   return {
     entries: query.data?.results ?? [],
-    total: query.data?.count ?? 0,
     loading: query.isLoading,
   };
 }

@@ -3,15 +3,6 @@
 
 import type { UserRole } from '@/types';
 
-export const ROLE_LABELS: Record<UserRole, string> = {
-  user: 'User',
-  technician: 'Technician',
-  hos: 'Head of Section',
-  hod: 'Head of Department',
-  manager: 'Manager',
-  admin: 'Admin',
-};
-
 /** A role's pill: its short name and colours, in the status pills' tokens. */
 export const ROLE_BADGE_STYLES: Record<UserRole, string> = {
   user: 'bg-pill-closed-bg text-pill-closed',
@@ -43,11 +34,7 @@ export const ROLE_BASE: Record<UserRole, string> = {
   admin: '/dashboard',
 };
 
-/** Who a ticket has climbed to. Keys are `Ticket.current_level`.
- *
- *  Two forms because a badge and a sentence need different lengths: `short`
- *  shares a table cell with the status pill, `full` completes "Escalated to …".
- *  The title-case name is `ROLE_LABELS`, so there is no third spelling. */
+/** Who a ticket has climbed to, keyed by Ticket.current_level: short for a badge, full to finish "Escalated to …". */
 export const ESCALATION_LEVEL: Record<string, { short: string; full: string }> = {
   technician: { short: 'Tech', full: 'the technician' },
   hos:        { short: 'HOS',  full: 'the head of section' },

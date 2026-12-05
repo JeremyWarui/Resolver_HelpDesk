@@ -35,7 +35,7 @@ def _refuses_sender(error) -> bool:
     return "5.4.5" in text or "limit" in text.lower()
 
 
-def app_url(path: str = "/") -> str:
+def app_url(path: str) -> str:
     """An address in the web app, for a link in an email."""
     return f"{settings.FRONTEND_URL.rstrip('/')}{path}"
 

@@ -13,24 +13,16 @@ import { useNotifications } from '@/hooks/useNotifications';
 import { useNewSystemFeedbackCount } from '@/hooks/useSystemFeedback';
 import { ROLE_BASE } from '@/constants/roles';
 
-/** Each counted queue's badge, in the colour of what it counts. */
-const COUNT_TONE: Record<SidebarCount, string> = {
-  escalated: 'bg-tone-red',
-  notifications: 'bg-tone-red',
-  systemFeedback: 'bg-tone-red',
-};
-
 /** The floating brown rail. The desktop sidebar and the phone drawer both wear it. */
 const RAIL = 'bg-linear-to-b from-sidebar-from to-sidebar-to shadow-sidebar';
 
 /** One row of the rail: a nav link, My Profile, Send feedback or Logout. */
-function RailRow({ icon: Icon, label, active = false, expanded, count, countTone }: {
+function RailRow({ icon: Icon, label, active = false, expanded, count }: {
   icon: ElementType;
   label: string;
   active?: boolean;
   expanded: boolean;
   count?: number;
-  countTone?: string;
 }) {
   return (
     <>
@@ -39,13 +31,13 @@ function RailRow({ icon: Icon, label, active = false, expanded, count, countTone
         <Icon className={cn('size-4.5', active ? 'text-lime' : 'text-sidebar-icon')} />
         {/* Collapsed there is no room for a number, so it becomes a dot and the count moves to the tooltip. */}
         {!expanded && !!count && (
-          <span aria-hidden className={cn('absolute -right-1 -top-1 size-2 rounded-full ring-2 ring-sidebar-from', countTone)} />
+          <span aria-hidden className="absolute -right-1 -top-1 size-2 rounded-full bg-tone-red ring-2 ring-sidebar-from" />
         )}
       </span>
       {expanded && <span className="truncate">{label}</span>}
       {expanded && !!count && (
         <span
-          className={cn('ml-auto inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-full px-1.25 text-micro font-semibold tabular-nums text-white', countTone)}
+          className="ml-auto inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-full bg-tone-red px-1.25 text-micro font-semibold tabular-nums text-white"
           aria-label={`${count} ${label}`}
         >
           {count > 99 ? '99+' : count}
@@ -106,7 +98,7 @@ function RailContent({ expanded, onToggle, onNavigate, phone = false }: RailProp
         aria-current={active ? 'page' : undefined}
         title={expanded ? undefined : n > 0 ? `${label}, ${n}` : label}
       >
-        <RailRow icon={icon} label={label} active={active} expanded={expanded} count={n} countTone={count && COUNT_TONE[count]} />
+        <RailRow icon={icon} label={label} active={active} expanded={expanded} count={n} />
       </Link>
     );
   };

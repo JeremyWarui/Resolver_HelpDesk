@@ -14,12 +14,7 @@ class FacilityTypeSerializer(serializers.ModelSerializer):
 
 
 class FacilitySerializer(serializers.ModelSerializer):
-    """A registered place.
-
-    Carrying the type's code and name means one `?campus=` call gives the
-    ticket wizard both the type tiles and the facility dropdown, with no second
-    fetch of the type list.
-    """
+    """A registered place, with its type's code and name."""
 
     campus_name = serializers.CharField(source="campus.name", read_only=True)
     facility_type_code = serializers.CharField(

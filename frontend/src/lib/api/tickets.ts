@@ -1,4 +1,5 @@
 import apiClient, { fetchAll, type Page } from './client';
+import type { JobMove } from '@/constants/tickets';
 import type {
   AssignedUser,
   BulkResult,
@@ -14,18 +15,18 @@ import type {
 
 interface TicketLog {
   id: number;
-  actor: { id: number; username: string; full_name: string } | null;
-  event_type: string;
+  actor: AssignedUser | null;
+  event_type: TicketTimelineEvent['event_type'];
   from_value: string;
   to_value: string;
   reason: string;
-  level_user: { id: number; username: string; full_name: string } | null;
+  level_user: AssignedUser | null;
   created_at: string;
 }
 
 export interface TicketComment {
   id: number;
-  author: { id: number; username: string; full_name: string };
+  author: AssignedUser;
   body: string;
   created_at: string;
 }
@@ -100,37 +101,45 @@ export async function undoBulkAssign(token: string): Promise<void> {
   await apiClient.post('/tickets/bulk-assign/undo/', { token });
 }
 
-// ── Status update ─────────────────────────────────────────────────────────────
+// ── Moving a job on ──────────────────────────────────────────────────────────
 
-export async function updateTicketStatus(
-  id: number,
-  status: string,
-  reason: string,
-  /** Required by the server when `status` is 'pending'. */
-  pendingReason?: string,
-  pendingReasonNote?: string,
-): Promise<Ticket> {
-  const { data } = await apiClient.post<Ticket>(`/tickets/${id}/status/`, {
+/** A status change; `pendingReason` is required by the server when `status` is 'pending'. */
+async function setStatus(id: number, status: Ticket['status'], reason: string, pendingReason = '', pendingReasonNote = ''): Promise<void> {
+  await apiClient.post(`/tickets/${id}/status/`, {
     status,
     reason,
-    pending_reason: pendingReason ?? '',
-    pending_reason_note: pendingReasonNote ?? '',
+    pending_reason: pendingReason,
+    pending_reason_note: pendingReasonNote,
   });
-  return data;
+}
+
+/** One move on one job: `words` is what was written with it, `reason` a hold's reason code. */
+export async function moveJob(id: number, move: JobMove, { words = '', reason = '' }: { words?: string; reason?: string } = {}): Promise<void> {
+  switch (move) {
+    case 'claim': await apiClient.post(`/tickets/${id}/claim/`); return;
+    case 'start': return setStatus(id, 'in_progress', 'Started work');
+    case 'hold': return setStatus(id, 'pending', words, reason, words);
+    case 'reason': return setStatus(id, 'pending', '', reason, words);
+    case 'resume': return setStatus(id, 'in_progress', words);
+    case 'resolve': return setStatus(id, 'resolved', words);
+    case 'escalate': await apiClient.post(`/tickets/${id}/escalate/`, { note: words }); return;
+  }
+}
+
+/** Reopening restarts the job at 'open': unassigned, on a fresh clock. */
+export function reopenTicket(id: number): Promise<void> {
+  return setStatus(id, 'open', '');
+}
+
+/** The requester withdraws a job nobody has been assigned yet, saying why if they like. */
+export async function cancelJob(id: number, note: string): Promise<void> {
+  await apiClient.post(`/tickets/${id}/cancel/`, { note });
 }
 
 // ── Comments ──────────────────────────────────────────────────────────────────
 
-export async function getComments(
-  ticketId: number,
-  cursor?: string | null
-): Promise<Page<TicketComment>> {
-  const params: Record<string, string> = {};
-  if (cursor) params.cursor = cursor;
-  const { data } = await apiClient.get<Page<TicketComment>>(
-    `/tickets/${ticketId}/comments/`,
-    { params }
-  );
+export async function getComments(ticketId: number): Promise<Page<TicketComment>> {
+  const { data } = await apiClient.get<Page<TicketComment>>(`/tickets/${ticketId}/comments/`);
   return data;
 }
 
@@ -147,83 +156,25 @@ export async function addComment(
 
 // ── Feedback ──────────────────────────────────────────────────────────────────
 
-/** What rating a ticket answers. Rating a resolved ticket closes it. */
-interface FeedbackResult {
-  rating: number;
-  comment: string;
-  created_at: string;
-  status: Ticket['status'];
-}
-
-export async function addFeedback(
-  ticketId: number,
-  rating: number,
-  comment?: string
-): Promise<FeedbackResult> {
-  const { data } = await apiClient.post<FeedbackResult>(`/tickets/${ticketId}/feedback/`, {
-    rating,
-    comment,
-  });
-  return data;
+/** Rates a job; rating a resolved job closes it. */
+export async function addFeedback(ticketId: number, rating: number, comment?: string): Promise<void> {
+  await apiClient.post(`/tickets/${ticketId}/feedback/`, { rating, comment });
 }
 
 // ── Timeline ─────────────────────────────────────────────────────────────────
-//
-// The ticket's TicketLog rows, oldest first. Comments are not merged in: each
-// one already has its `comment_added` row here, and the comment thread shows
-// the text.
 
+/** The ticket's whole trail, newest first. Comments are their own thread; each has its `comment_added` row here. */
 export async function getTicketTimeline(ticketId: number): Promise<TicketTimelineEvent[]> {
-  // Every page: the trail is a ticket's whole history, and a busy one runs past the first.
-  const logsRes = await fetchAll<TicketLog>(`/tickets/${ticketId}/logs/`);
-
-  const logEvents: TicketTimelineEvent[] = logsRes.map((log) => ({
+  const logs = await fetchAll<TicketLog>(`/tickets/${ticketId}/logs/`);
+  return logs.map((log) => ({
     id: `log-${log.id}`,
-    event_type: (log.event_type as TicketTimelineEvent['event_type']) ?? 'status_changed',
+    event_type: log.event_type,
     actor: log.actor ?? undefined,
-    // note = the human-entered reason only (pending reason, resolution note…).
-    // from/to stay in data: they hold raw values such as statuses and comment pks.
+    // The words someone wrote; from and to hold raw values such as statuses.
     note: log.reason || undefined,
-    data: {
-      from: log.from_value,
-      to: log.to_value,
-      level_user: log.level_user,
-    },
+    data: { from: log.from_value, to: log.to_value, level_user: log.level_user },
     created_at: log.created_at,
   }));
-
-  return logEvents.sort(
-    (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-  );
-}
-
-// ── Convenience status transitions ───────────────────────────────────────────
-
-// Reopen restarts the lifecycle at 'open' (unassigned, fresh SLA clock) —
-// mirrors the backend ALLOWED map (resolved/closed → open).
-export async function reopenTicket(id: number): Promise<Ticket> {
-  return updateTicketStatus(id, 'open', '');
-}
-
-/** The assignee starting a job: assigned to in progress, with a short note. */
-export async function startWork(id: number): Promise<Ticket> {
-  return updateTicketStatus(id, 'in_progress', 'Started work');
-}
-
-/** The requester withdraws a job nobody has been assigned yet, saying why if they like. */
-export async function cancelJob(id: number, note: string): Promise<void> {
-  await apiClient.post(`/tickets/${id}/cancel/`, { note });
-}
-
-/** Raise a job being worked to the next level with someone in post, now, with why. */
-export async function escalateTicket(id: number, note: string): Promise<void> {
-  await apiClient.post(`/tickets/${id}/escalate/`, { note });
-}
-
-/** A technician takes an open, unassigned ticket in their scope, straight to in progress. */
-export async function claimTicket(id: number): Promise<Ticket> {
-  const { data } = await apiClient.post<Ticket>(`/tickets/${id}/claim/`);
-  return data;
 }
 
 // ── Attachments ───────────────────────────────────────────────────────────────
@@ -232,9 +183,7 @@ export interface TicketAttachmentRow {
   id: number;
   original_name: string;
   mime_type: string;
-  stored_size: number;
   url: string;
-  uploaded_by: AssignedUser | null;
   created_at: string;
   /** Taken before the work or after it; null when the upload did not say. */
   stage: PhotoStage | null;
@@ -264,14 +213,11 @@ export interface TicketFeedbackRow {
   id: number;
   ticket_no: string;
   service_item: string;
-  campus: string;
-  trade: string;
   assigned_to: AssignedUser | null;
   /** Who gave the rating, by name. */
   requester: string;
   /** Where the job was; empty when it named no facility. */
   facility: string;
-  resolved_at: string | null;
   rating: number;
   comment: string;
   /** When it was rated. */

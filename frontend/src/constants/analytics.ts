@@ -3,10 +3,10 @@
 
 import type { Bucket, UserRole } from '@/types';
 
-export type RangeKey = 'day' | 'week' | 'month' | 'quarter' | 'year';
+type RangeKey = 'day' | 'week' | 'month' | 'quarter' | 'year';
 
 /** The windows a report may be read over, and how finely each one is cut. */
-export const RANGES: Record<RangeKey, { label: string; days: number; bucket: Bucket }> = {
+const RANGES: Record<RangeKey, { label: string; days: number; bucket: Bucket }> = {
   day: { label: 'Today', days: 1, bucket: 'day' },
   week: { label: 'This week', days: 7, bucket: 'day' },
   month: { label: 'This month', days: 30, bucket: 'week' },
@@ -17,14 +17,14 @@ export const RANGES: Record<RangeKey, { label: string; days: number; bucket: Buc
 export const RANGE_KEYS = Object.keys(RANGES) as RangeKey[];
 
 /** The month Kenya's financial year starts in. Mirrors `FY_START_MONTH` in `analytics/metrics.py`. */
-export const FY_START_MONTH = 7;
+const FY_START_MONTH = 7;
 
 /** A report's period: a rolling window, or a financial year (named by the year it starts) or one of its quarters. */
 export type ReportPeriod =
   | { kind: 'range'; key: RangeKey }
   | { kind: 'fiscal'; fy: number; quarter: number | null };
 
-export const DEFAULT_PERIOD: ReportPeriod = { kind: 'range', key: 'month' };
+const DEFAULT_PERIOD: ReportPeriod = { kind: 'range', key: 'month' };
 
 /** The year and month it is in Nairobi, whatever the browser's own timezone. */
 function nairobiMonth(now: Date): { year: number; month: number } {
@@ -35,13 +35,13 @@ function nairobiMonth(now: Date): { year: number; month: number } {
 }
 
 /** The financial year a moment falls in: 2026 for 2026/27. */
-export function fyOf(now: Date = new Date()): number {
+function fyOf(now: Date = new Date()): number {
   const { year, month } = nairobiMonth(now);
   return month >= FY_START_MONTH ? year : year - 1;
 }
 
 /** Which quarter of its financial year a moment falls in, 1 to 4. */
-export function quarterOf(now: Date = new Date()): number {
+function quarterOf(now: Date = new Date()): number {
   const { month } = nairobiMonth(now);
   return Math.floor(((month - FY_START_MONTH + 12) % 12) / 3) + 1;
 }

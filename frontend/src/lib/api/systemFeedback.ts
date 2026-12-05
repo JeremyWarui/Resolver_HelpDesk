@@ -23,7 +23,6 @@ export async function sendSystemFeedback(payload: {
 /** Admin only. `status` narrows the list; omitted, everything. */
 export async function getSystemFeedback(params: {
   status?: SystemFeedbackStatus;
-  page?: number;
   page_size?: number;
 }): Promise<Page<SystemFeedbackEntry>> {
   const { data } = await apiClient.get<Page<SystemFeedbackEntry>>('/system-feedback/', { params });

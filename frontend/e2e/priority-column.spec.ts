@@ -1,17 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
-import { login, loginAsAdmin, USERS } from './helpers';
+import { login, USERS } from './helpers';
 
-// Who sees the Priority column on a ticket table, and who has to ask for it.
-//
-// The HOS sets priority when they assign a ticket, and the technician decides
-// what to do next by it, so both get it by default. The requester, the HOD, the
-// manager and the admin do not set it and do not work by it, so it is hidden —
-// but not removed: the Columns menu turns it on, and the ticket detail carries
-// it for everyone regardless.
-//
-// Checked in a browser because the rule only shows once rendered: it is
-// `seesPriority` in `constants/ticketColumns.tsx`, read once by `DataTable`,
-// and `tsc` cannot see whether a column reaches the screen.
+// The priority column shows for the roles whose VIEWS include it, and nowhere else.
 
 const PRIORITY = 'Priority';
 
@@ -42,7 +32,7 @@ test('the technician sees Priority by default — they work by it', async ({ pag
 
 test('the admin gets Priority hidden, and can turn it on', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
 
   await page.getByRole('link', { name: 'Tickets', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/tickets$/);

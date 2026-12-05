@@ -1,3 +1,4 @@
+import { isDone } from '@/constants/tickets';
 import type { CardTotals, Ticket } from '@/types';
 
 /** "Caroline Wafula · “Start with the kitchen”": who sent the card, and what the HOS said handing it over. */
@@ -29,8 +30,11 @@ export function groupByCard(tickets: Ticket[], grouped: boolean): Group[] {
   return groups;
 }
 
-/** Resolved or closed: the work is done, rated or not. */
-export const isDone = (t: Ticket) => t.status === 'resolved' || t.status === 'closed';
+/** When the first of some jobs was raised. */
+export const firstRaised = (jobs: Ticket[]) => jobs.reduce((first, t) => (t.created_at < first ? t.created_at : first), jobs[0].created_at);
+/** Where a job is: "Block A · Room 12", or the facility alone. */
+export const placeOf = (t: Pick<Ticket, 'facility' | 'location_detail'>) => [t.facility, t.location_detail].filter(Boolean).join(' · ');
+
 /** The jobs still on a card: a cancelled one says nothing about where it stands. */
 export const kept = (jobs: Ticket[]) => jobs.filter((t) => t.status !== 'cancelled');
 /** Resolved and waiting for its requester's stars, which close it. */
@@ -44,3 +48,6 @@ export function cardStatus(all: Ticket[]): Ticket['status'] {
   if (jobs.every(isDone)) return 'resolved';
   return jobs.some((t) => t.status !== 'open') ? 'in_progress' : 'open';
 }
+
+/** How far a job card has got: "5/12 done". */
+export const doneOf = ({ done, jobs }: { done: number; jobs: number }) => `${done}/${jobs} done`;

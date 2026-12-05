@@ -40,7 +40,7 @@ test('a requester raises several jobs on one job card, follows them, cancels one
   await page.getByRole('textbox', { name: 'Reason' }).fill('E2E card: a colleague fixed it');
   const cancelled = page.waitForResponse((r) => r.url().endsWith(`/tickets/${card.jobs[2].id}/cancel/`));
   await page.getByRole('button', { name: 'Cancel job' }).click();
-  expect((await cancelled).status()).toBe(200);
+  expect((await cancelled).status()).toBe(204);
   // Nothing on the door is left to do, so its section folds to a word.
   await expect(page.getByRole('button', { name: `${CARPENTRY.trade} cancelled` })).toBeVisible();
   await expect(page.getByText('0 of 2 done')).toBeVisible();

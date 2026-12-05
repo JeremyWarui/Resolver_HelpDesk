@@ -4,14 +4,12 @@ import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'path'
 import { VitePWA } from 'vite-plugin-pwa'
 
-// https://vite.dev/config/
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      // Service worker only active in production build; dev uses browser's network directly.
       devOptions: { enabled: false },
       includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
       manifest: {
@@ -71,7 +69,6 @@ export default defineConfig({
         }
       }
     },
-    // Chunk size warning limit in kB; Vite's default is 500.
     chunkSizeWarningLimit: 1000
   }
 })

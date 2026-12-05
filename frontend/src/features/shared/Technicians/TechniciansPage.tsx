@@ -1,11 +1,9 @@
-import { Initials } from '@/components/shared/data/Initials';
+import { PersonCell } from '@/components/shared/data/Initials';
 import { SetupPage, type SetupChip } from '@/components/shared/data/SetupPage';
 import type { FigureColumn } from '@/components/shared/data/FigureTable';
 import { UserForm } from '@/features/shared/users/UserForm';
 import { useTechnicians } from '@/hooks/useTechnicians';
 import { useAnalytics, useCover } from '@/hooks/useAnalytics';
-import { cn } from '@/lib/utils';
-import { personColour } from '@/constants/colors';
 import type { CoverEnvelope, Technician } from '@/types';
 
 /** A technician, or a campus and trade with nobody to send: the gap the No cover chip lists. */
@@ -13,18 +11,11 @@ type Row =
   | { kind: 'tech'; id: number; tech: Technician; open?: number }
   | { kind: 'gap'; id: number; campus: CoverEnvelope['campuses'][number]; trade: CoverEnvelope['trades'][number]; open: number };
 
-
 const COLUMNS: FigureColumn<Row>[] = [
   {
-    header: 'Technician', track: 'minmax(0,1.5fr)', cell: (r) => (r.kind === 'gap' ? <span className="text-text-muted">Nobody</span> : (
-      <span className="flex min-w-0 items-center gap-2.5">
-        <Initials name={r.tech.full_name} className={cn('size-7.5 text-xs font-bold text-white', personColour(r.tech.id))} />
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate font-semibold">{r.tech.full_name}</span>
-          <span className="truncate text-xs text-text-muted">{r.tech.email}</span>
-        </span>
-      </span>
-    )),
+    header: 'Technician', track: 'minmax(0,1.5fr)', cell: (r) => (r.kind === 'gap'
+      ? <span className="text-text-muted">Nobody</span>
+      : <PersonCell name={r.tech.full_name} colourKey={r.tech.id} sub={r.tech.email} />),
   },
   { header: 'Campus', track: '120px', cell: (r) => (r.kind === 'gap' ? r.campus.name : r.tech.primary_campus_name ?? '—') },
   { header: 'Trades', track: 'minmax(0,1.3fr)', cell: (r) => <span className="block truncate">{r.kind === 'gap' ? r.trade.name : r.tech.trade_names.join(', ') || '—'}</span> },
@@ -80,9 +71,8 @@ export default function TechniciansPage({ manage = true }: { manage?: boolean })
       form={manage ? (row, close) => (
         <UserForm
           user={row?.kind === 'tech' ? row.tech : null}
-          lockRole="technician"
+          technician
           preset={row?.kind === 'gap' ? { campusId: row.campus.id, tradeId: row.trade.id } : undefined}
-          colour={row?.kind === 'tech' ? personColour(row.tech.id) : undefined}
           onClose={close}
         />
       ) : undefined}

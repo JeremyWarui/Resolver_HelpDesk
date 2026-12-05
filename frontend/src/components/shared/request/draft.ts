@@ -38,7 +38,7 @@ export const newTrade = (tradeId: number): TradeDraft => ({ tradeId, open: true,
  * The rooms an issue names: "Room 12, 14" is Room 12 and Room 14. A part that
  * is only a number borrows the words before the first part's number.
  */
-export function splitRooms(text: string): string[] {
+function splitRooms(text: string): string[] {
   const parts = text.split(',').map((p) => p.trim()).filter(Boolean);
   const prefix = parts[0]?.match(/^(.*\s)[^\s]*\d[^\s]*$/)?.[1] ?? '';
   return parts.map((p, i) => (i > 0 && prefix && /^\d[\w-]*$/.test(p) ? prefix + p : p));
@@ -78,7 +78,7 @@ export interface Gap {
 
 /** The first gap in the order the request is written; null when nothing stops it.
  *  `describe` says whether a problem needs a description: an "Other" one does. */
-export function missing(trades: TradeDraft[], describe: (itemId: number) => boolean = () => false): Gap | null {
+export function missing(trades: TradeDraft[], describe: (itemId: number) => boolean): Gap | null {
   for (const trade of trades) {
     for (const block of trade.facilities) {
       if (block.facilityId == null) return { text: 'Pick a facility for every block.', tradeId: trade.tradeId, key: block.key, field: 'facility' };

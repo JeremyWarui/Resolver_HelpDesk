@@ -1,23 +1,15 @@
 """System feedback: anyone signed in sends it, only the admin reads it."""
 
 import pytest
-from django.core.cache import cache
 from django.urls import reverse
 
 from apps.notifications.models import Notification
 from apps.system_feedback.models import SystemFeedback
+from tests import factories
 
 pytestmark = pytest.mark.django_db
 
 LIST = "system-feedback-list"
-
-
-@pytest.fixture(autouse=True)
-def _fresh_throttle():
-    # The throttle counts in the cache, which outlives a test's database.
-    cache.clear()
-    yield
-    cache.clear()
 
 
 def _send(api, user, **body):
@@ -179,21 +171,9 @@ def test_only_the_admin_answers(api, request, who, requester):
     assert row.status == "new"
 
 
-def _png(size=(40, 30)):
-    from io import BytesIO
-
-    from PIL import Image
-
-    out = BytesIO()
-    Image.new("RGB", size, "#a1a1aa").save(out, format="PNG")
-    out.seek(0)
-    out.name = "shot.png"
-    return out
-
-
 def test_a_screenshot_goes_with_it_and_the_admin_opens_it_by_a_signed_link(api, admin_user, requester):
     api.force_authenticate(requester)
-    sent = api.post(reverse(LIST), {"category": "problem", "message": "It broke here", "screenshot": _png()}, format="multipart")
+    sent = api.post(reverse(LIST), {"category": "problem", "message": "It broke here", "screenshot": factories.an_image("shot.png", fmt="PNG")}, format="multipart")
     assert sent.status_code == 201, sent.json()
     assert "screenshot" not in sent.json()
 
@@ -208,7 +188,7 @@ def test_a_screenshot_goes_with_it_and_the_admin_opens_it_by_a_signed_link(api, 
 
 def test_a_tampered_screenshot_link_shows_nothing(api, admin_user, requester):
     api.force_authenticate(requester)
-    api.post(reverse(LIST), {"category": "problem", "message": "It broke here", "screenshot": _png()}, format="multipart")
+    api.post(reverse(LIST), {"category": "problem", "message": "It broke here", "screenshot": factories.an_image("shot.png", fmt="PNG")}, format="multipart")
     api.force_authenticate(admin_user)
     [row] = api.get(reverse(LIST)).json()["results"]
 

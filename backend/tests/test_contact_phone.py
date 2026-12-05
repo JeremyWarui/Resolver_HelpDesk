@@ -1,8 +1,4 @@
-"""A technician on site may need someone to call.
-
-Optional throughout, and captured per ticket rather than read from the
-requester's profile: the useful contact is often not the requester.
-"""
+"""The contact number a job carries: optional, Kenyan, stored dialable."""
 
 import pytest
 
@@ -19,8 +15,7 @@ def item(electrical):
 
 @pytest.fixture
 def raise_ticket(api, item, somewhere):
-    """Post a ticket with the mandatory bits already filled in, so each test
-    only has to say what it is actually about."""
+    """Raises a job with the location filled in."""
 
     def _raise(**extra):
         return factories.raise_job(api, item, somewhere, **extra)
@@ -35,7 +30,6 @@ def test_the_number_is_taken_from_the_ticket(
     nrb,
     priorities,
 ):
-    """Typed per ticket. There is no profile number to fall back to."""
     api.force_authenticate(requester)
     response = raise_ticket(contact_phone="0722 111 222")
     assert response.status_code == 201

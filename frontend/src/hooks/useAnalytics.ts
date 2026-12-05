@@ -1,25 +1,24 @@
-// The reporting envelope, and the one derived view built on top of it.
-//
-// `useFacilityHealth` joins the asset register to the analytics breakdown.
+// Every analytics read, and the facility register joined to its breakdown.
 
 import { useMemo } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { getAnalytics, getCover, getDashboard, getHotspots, getOverview, getQuality } from '@/lib/api/analytics';
+import { getSectionRatings } from '@/lib/api/tickets';
 import { useFacilities } from '@/hooks/useOrganizations';
+import { periodKey, periodParams, type ReportPeriod } from '@/constants/analytics';
 import type { AnalyticsEnvelope, AnalyticsParams, CoverEnvelope, DashboardEnvelope, DashboardParams, Facility, HotspotsEnvelope, OverviewEnvelope, OverviewParams, QualityEnvelope, QualityParams } from '@/types';
 
 /** The reporting envelope for the signed-in user. `group_by` is checked server-side. */
-export function useAnalytics(params?: AnalyticsParams, options?: { enabled?: boolean }) {
-  const { data, isLoading, error, refetch } = useQuery<AnalyticsEnvelope>({
+export function useAnalytics(params?: AnalyticsParams) {
+  const { data, isLoading } = useQuery<AnalyticsEnvelope>({
     queryKey: ['analytics', params],
     queryFn: () => getAnalytics(params),
     staleTime: 2 * 60 * 1000,
-    enabled: options?.enabled ?? true,
   });
-  return { data: data ?? null, loading: isLoading, error, refetch };
+  return { data: data ?? null, loading: isLoading };
 }
 
-/** The Reports overview of the manager, HOD or HOS for a period; the manager's optionally for one campus. */
+/** The HOD's and HOS's Reports page for a period. */
 export function useOverview(params: OverviewParams) {
   const { data, isLoading, error } = useQuery<OverviewEnvelope>({
     queryKey: ['analytics', 'overview', params.days ?? null, params.fy ?? null, params.quarter ?? null, params.bucket, params.campus ?? null],
@@ -65,14 +64,19 @@ export function useDashboard(params: DashboardParams) {
   return { data: data ?? null, loading: isLoading, error };
 }
 
+/** Average ratings by section and campus over a period (R2); keyed under the ratings, so a new rating refreshes it. */
+export function useSectionRatings(period: ReportPeriod) {
+  return useQuery({ queryKey: ['tickets', 'feedback', 'sections', periodKey(period)], queryFn: () => getSectionRatings(periodParams(period)) });
+}
+
 /** Who can work each trade at each campus the caller reads. */
 export function useCover() {
-  const { data, isLoading, error, refetch } = useQuery<CoverEnvelope>({
+  const { data } = useQuery<CoverEnvelope>({
     queryKey: ['analytics', 'cover'],
     queryFn: getCover,
     staleTime: 60 * 1000,
   });
-  return { cover: data ?? null, loading: isLoading, error, refetch };
+  return { cover: data ?? null };
 }
 
 interface FacilityTradeSlice {
@@ -89,35 +93,26 @@ export interface FacilityHealthRow {
   facility: Facility;
   total: number;
   open: number;
-  escalated: number;
   trades: FacilityTradeSlice[];
   /** Null on a tie as well as on silence: a leader drawn from a tie is a claim
    *  the data does not support. */
   topTrade: string | null;
 }
 
-/**
- * The asset register joined to the work raised against it, cut by trade.
- *
- * The register is the spine, so a building with no tickets still gets a row.
- *
- * Both the register page and the health table read this, so the summary cards
- * and the rows under them are the same numbers from the same request.
- */
+/** The facility register joined to the work raised against it, cut by trade; a facility with no tickets still has a row. */
 export function useFacilityHealth(params?: AnalyticsParams) {
   const register = useFacilities();
   const facilities = register.facilities;
   const { data, loading } = useAnalytics({ ...params, group_by: 'facility,trade' });
 
   const rows = useMemo<FacilityHealthRow[]>(() => {
-    type Figures = Pick<FacilityHealthRow, 'total' | 'open' | 'escalated' | 'trades'>;
+    type Figures = Pick<FacilityHealthRow, 'total' | 'open' | 'trades'>;
     const byFacility = new Map<number, Figures>();
     for (const row of data?.breakdown ?? []) {
       const id = Number(row.key);
-      const entry = byFacility.get(id) ?? { total: 0, open: 0, escalated: 0, trades: [] };
+      const entry = byFacility.get(id) ?? { total: 0, open: 0, trades: [] };
       entry.total += row.total;
       entry.open += row.open;
-      entry.escalated += row.escalated;
       entry.trades.push({ trade: row.label_2 ?? '—', total: row.total });
       byFacility.set(id, entry);
     }
@@ -134,7 +129,6 @@ export function useFacilityHealth(params?: AnalyticsParams) {
           facility: f,
           total: figures?.total ?? 0,
           open: figures?.open ?? 0,
-          escalated: figures?.escalated ?? 0,
           trades,
           topTrade:
             trades.length && (trades.length === 1 || trades[0].total > trades[1].total)

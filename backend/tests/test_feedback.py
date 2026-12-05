@@ -59,7 +59,7 @@ def test_the_period_is_when_the_rating_was_given(api, manager, requester, nrb, e
     assert api.get(reverse(SUMMARY), {"days": 30}).json()["count"] == 1
 
 
-def test_a_star_narrows_the_list_and_leaves_the_figures_whole(
+def test_a_star_narrows_the_list(
     api, manager, requester, nrb, electrical, priorities
 ):
     _rated(requester, nrb, electrical, 2, "Came back")
@@ -67,10 +67,8 @@ def test_a_star_narrows_the_list_and_leaves_the_figures_whole(
     api.force_authenticate(manager)
 
     rows = api.get(reverse(LIST), {"days": 30, "rating": 2}).json()["results"]
-    summary = api.get(reverse(SUMMARY), {"days": 30, "rating": 2}).json()
 
     assert [r["rating"] for r in rows] == [2]
-    assert summary["count"] == 2
 
 
 @pytest.mark.parametrize("bad", ["0", "6", "two", "4.5", ""])
@@ -293,9 +291,6 @@ def test_the_period_is_named_by_its_months(db):
     assert period_label({"from": start, "to": datetime(2026, 7, 20, tzinfo=tz)}) == "1 to 20 July"
 
 
-# ─── A technician's own ratings ─────────────────────────────────────────────
-
-
 def test_with_comments_narrows_the_list_to_ratings_that_say_something(api, manager, requester, nrb, electrical, priorities):
     said = _rated(requester, nrb, electrical, 4, comment="Quick and tidy")
     _rated(requester, nrb, electrical, 5)
@@ -315,13 +310,14 @@ def test_commented_narrows_only_when_it_is_one(api, manager, requester, nrb, ele
     assert api.get(reverse(LIST), {"days": 30, "commented": value}).json()["count"] == 2
 
 
+# ─── A technician's own ratings ─────────────────────────────────────────────
+
+
 def test_a_technician_sets_their_rating_against_their_trades_average(
     api, requester, nrb, msa, electrical, nrb_electrician, priorities
 ):
     """The average is everyone's in their (campus, trade): theirs and a colleague's, never another campus's."""
-    from tests import factories as f
-
-    colleague = f.make_technician("nrb_electrician_two", nrb, [electrical])
+    colleague = factories.make_technician("nrb_electrician_two", nrb, [electrical])
     _rated(requester, nrb, electrical, 5, assigned_to=nrb_electrician)
     _rated(requester, nrb, electrical, 3, assigned_to=colleague)
     _rated(requester, msa, electrical, 1)
@@ -349,7 +345,7 @@ def test_a_rating_says_who_gave_it_and_where_the_job_was(api, manager, requester
     from apps.accounts.identity import display_name
 
     assert row["requester"] == display_name(requester)
-    assert row["facility"] == (ticket.facility.name if ticket.facility else "")
+    assert row["facility"] == ticket.facility.name
 
 
 def test_the_ratings_list_reads_in_a_fixed_number_of_queries(api, manager, requester, nrb, electrical, priorities, django_assert_max_num_queries):

@@ -4,7 +4,6 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.accounts import health
 from apps.accounts.models import CustomUser, RoleAssignment, TechnicianTrade
 from apps.accounts.scope import post_holder
 from apps.tickets.models import Ticket
@@ -173,12 +172,12 @@ def test_a_deactivated_technician_cannot_be_assigned(api, admin_user, nrb_hos, n
 def test_a_deactivated_technician_leaves_the_staffing_figures(api, admin_user, nrb, electrical, nrb_electrician):
     from apps.analytics import metrics
 
-    assert (metrics.technicians_by([nrb.pk], "campus_id"), metrics.staffed_pairs([nrb.pk])) == (
+    assert (metrics.technicians_by([nrb.pk], "campus_id"), set(metrics.technicians_by([nrb.pk], "campus_id", "trade_id"))) == (
         {nrb.pk: 1}, {(nrb.pk, electrical.pk)})
 
     _deactivate(api, admin_user, nrb_electrician)
 
-    assert (metrics.technicians_by([nrb.pk], "campus_id"), metrics.staffed_pairs([nrb.pk])) == ({}, set())
+    assert (metrics.technicians_by([nrb.pk], "campus_id"), set(metrics.technicians_by([nrb.pk], "campus_id", "trade_id"))) == ({}, set())
     api.force_authenticate(admin_user)
     roster = next(r for r in api.get(reverse("campus-roster")).json()["results"] if r["id"] == nrb.pk)
     assert roster["technician_count"] == 0
@@ -190,7 +189,7 @@ def test_a_deactivated_hos_leaves_the_campus_roster_vacant(api, admin_user, nrb,
 
     roster = next(r for r in api.get(reverse("campus-roster")).json()["results"] if r["id"] == nrb.pk)
 
-    assert roster["hos"] is None
+    assert roster["hos_name"] is None
 
 
 def test_a_deactivated_hos_is_not_told_of_new_work(api, admin_user, requester, nrb, electrical, nrb_hos, nrb_hod, priorities):
@@ -216,6 +215,35 @@ def test_the_technician_roster_names_every_campus_a_technician_works(api, nrb_ho
     assert row["campus_ids"] == sorted([nrb.pk, msa.pk])
 
 
+def test_the_technician_roster_lists_only_the_trades_in_the_callers_scope(api, nrb_hos, nrb, msa, electrical, plumbing):
+    both = factories.make_technician("both", nrb, [electrical])
+    factories.link_technician(both, msa, plumbing)
+    api.force_authenticate(nrb_hos)
+
+    row = next(r for r in api.get("/api/v1/technicians/").json() if r["id"] == both.pk)
+
+    assert (row["trade_ids"], row["trade_names"], row["campus_ids"]) == ([electrical.pk], [electrical.name], [nrb.pk])
+
+
+def test_a_user_row_carries_a_technicians_trade_ids(api, admin_user, nrb, msa, electrical, plumbing):
+    both = factories.make_technician("both", nrb, [electrical])
+    factories.link_technician(both, msa, plumbing)
+
+    row = _row(api, admin_user, both)
+
+    assert sorted(row["trade_ids"]) == sorted([electrical.pk, plumbing.pk])
+
+
+@pytest.mark.parametrize("param", ["campus", "trade"])
+def test_a_non_numeric_roster_filter_matches_nothing(api, admin_user, nrb_electrician, param):
+    api.force_authenticate(admin_user)
+
+    response = api.get("/api/v1/technicians/", {param: "abc"})
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
 @pytest.mark.parametrize("role", ["hos", "hod"])
 def test_a_deactivated_account_cannot_take_a_held_post(api, admin_user, request, nrb, requester, role):
     holder = request.getfixturevalue(f"nrb_{role}")
@@ -238,5 +266,5 @@ def test_a_deactivated_account_can_still_be_edited_in_the_post_it_holds(api, adm
         reverse("user-role-assignments", args=[nrb_hos.pk]), {"role": "hos", "campus_id": nrb.pk}, format="json"
     )
 
-    assert response.status_code == 201
+    assert response.status_code == 204
     assert RoleAssignment.objects.get(user=nrb_hos).role == "hos"

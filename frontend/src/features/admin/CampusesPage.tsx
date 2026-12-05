@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SetupPage, type SetupChip } from '@/components/shared/data/SetupPage';
 import type { FigureColumn } from '@/components/shared/data/FigureTable';
 import { SideField, SideForm } from '@/components/shared/forms/SideForm';
-import { ConfirmDialog } from '@/components/shared/feedback/ConfirmDialog';
+import { useDelete } from '@/hooks/useDelete';
 import { createCampus, deleteCampus, updateCampus } from '@/lib/api/organizations';
 import { useCampusRoster } from '@/hooks/useOrganizations';
 import { handleDRFError } from '@/utils/handleDRFError';
@@ -58,8 +57,13 @@ function CampusForm({ campus, onSaved, onClose }: { campus: CampusRosterRow | nu
   const [code, setCode] = useState(campus?.code ?? '');
   const [location, setLocation] = useState(campus?.location ?? '');
   const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const del = useDelete({
+    name: campus?.name ?? '',
+    description: 'It is deleted for good. This cannot be undone.',
+    failed: 'The campus could not be deleted',
+    run: () => deleteCampus(campus!.id),
+    after: () => { onSaved(); onClose(); },
+  });
 
   async function save() {
     if (!name.trim() || !code.trim()) return toast.error('A campus needs a name and a code');
@@ -71,24 +75,9 @@ function CampusForm({ campus, onSaved, onClose }: { campus: CampusRosterRow | nu
       onSaved();
       onClose();
     } catch (error) {
-      handleDRFError(error, { fallbackMessage: 'The campus could not be saved' });
+      handleDRFError(error, 'The campus could not be saved');
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function remove() {
-    if (!campus) return;
-    setDeleting(true);
-    try {
-      await deleteCampus(campus.id);
-      toast.success(`${campus.name} deleted`);
-      onSaved();
-      onClose();
-    } catch (error) {
-      handleDRFError(error, { fallbackMessage: 'The campus could not be deleted' });
-    } finally {
-      setDeleting(false);
     }
   }
 
@@ -97,23 +86,14 @@ function CampusForm({ campus, onSaved, onClose }: { campus: CampusRosterRow | nu
       title={campus?.name ?? 'New campus'}
       saving={saving}
       submitLabel={campus ? 'Save changes' : 'Add campus'}
-      aside={campus && <Button type="button" variant="ghost" className="text-tone-red" onClick={() => setConfirming(true)}>Delete</Button>}
+      aside={campus && del.button}
       onSubmit={save}
       onClose={onClose}
     >
       <SideField label="Name" htmlFor="campus-name"><Input id="campus-name" value={name} onChange={(e) => setName(e.target.value)} className="h-9" /></SideField>
       <SideField label="Code" htmlFor="campus-code"><Input id="campus-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. NRB" className="h-9" /></SideField>
       <SideField label="Location" htmlFor="campus-location"><Input id="campus-location" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Where it is" className="h-9" /></SideField>
-      <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={`Delete ${campus?.name}?`}
-        description="It is deleted for good. This cannot be undone."
-        confirmLabel="Delete"
-        variant="destructive"
-        loading={deleting}
-        onConfirm={remove}
-      />
+      {campus && del.dialog}
     </SideForm>
   );
 }

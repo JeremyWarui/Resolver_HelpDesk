@@ -65,7 +65,7 @@ def test_each_job_becomes_a_ticket_numbered_under_the_card(
 
     assert response.status_code == 201
     body = response.json()
-    card = JobCard.objects.get(pk=body["id"])
+    card = JobCard.objects.get(card_no=body["card_no"])
     assert card.card_no == f"JC-NRB-{card.pk:05d}"
     assert body["card_no"] == card.card_no
     assert [j["ticket_no"] for j in body["jobs"]] == [
@@ -174,15 +174,16 @@ def test_signing_in_is_required(api, three_jobs):
 
 
 def test_a_list_row_says_which_card_it_came_on(
-    api, requester, three_jobs, nrb_electrical_ticket, priorities
+    api, requester, three_jobs, nrb, electrical, priorities
 ):
     """A ticket raised alone has no card; one raised on a card names it."""
+    alone = factories.make_ticket(requester, nrb, electrical, job_card=None, ticket_no="TKT-NRB-00001")
     api.force_authenticate(requester)
     card_no = _raise(api, three_jobs).json()["card_no"]
 
     rows = api.get(reverse("ticket-list"), {"mine": "1"}).json()["results"]
     by_no = {r["ticket_no"]: r["job_card_no"] for r in rows}
-    assert by_no[nrb_electrical_ticket.ticket_no] is None
+    assert by_no[alone.ticket_no] is None
     assert {v for k, v in by_no.items() if k.startswith(card_no)} == {card_no}
 
 
@@ -211,7 +212,7 @@ def test_jobs_added_to_a_card_number_on_after_its_last(api, requester, three_job
     assert body["card_no"] == card["card_no"]
     assert [j["ticket_no"] for j in body["jobs"]] == [f"{card['card_no']}/4"]
     added = Ticket.objects.get(pk=body["jobs"][0]["id"])
-    assert added.job_card_id == card["id"]
+    assert added.job_card.card_no == card["card_no"]
     assert added.contact_phone == "+254712345678"
     (message,) = Notification.objects.filter(user=nrb_hos, event_type="ticket_created")
     assert added.pk in [j["id"] for j in message.jobs]

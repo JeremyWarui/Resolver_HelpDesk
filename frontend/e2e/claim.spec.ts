@@ -4,10 +4,6 @@ import { jobRows, login, myJobs, openSearched, PLUMBING, USERS, raiseTicket, uni
 // Claiming is the technician half of assignment: nobody hands the ticket over,
 // they take it. It is two hops in one action — open → assigned → in_progress —
 // so the person who volunteered does not have to press start afterwards.
-//
-// The case that matters is two technicians claiming at once. The server takes a
-// row lock and the loser gets a 409, which no amount of UI testing reaches
-// unless a second claim is actually fired at the same ticket.
 
 const suffix = uniqueSuffix();
 let ticketNo = '';
@@ -66,7 +62,7 @@ test('the technician claims it from its row, and one action carries it to in pro
   );
   await row.getByRole('button', { name: `Actions for ${ticketNo}` }).click();
   await page.getByRole('menuitem', { name: 'Claim' }).click();
-  expect((await claimed).status(), 'the claim must be accepted').toBe(200);
+  expect((await claimed).status(), 'the claim must be accepted').toBe(204);
 
   // Taken, it leaves Available for Active, its menu offering the next step there.
   await expect(jobRows(page).filter({ hasText: ticketNo })).toHaveCount(0);

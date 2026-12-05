@@ -6,16 +6,16 @@ import { StatCard } from '@/components/shared/data/StatCard';
 import { Panel } from '@/components/shared/data/Panel';
 import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
 import { FilterPills } from '@/components/shared/data/FilterPills';
-import { Initials } from '@/components/shared/data/Initials';
+import { PersonCell } from '@/components/shared/data/Initials';
 import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
-import { Stars } from '@/components/shared/ticket/Stars';
+import { Average, Stars } from '@/components/shared/ticket/Stars';
 import { useFeedbackSummary, useLatestRatings } from '@/hooks/tickets/useTickets';
 import { useRole } from '@/lib/auth/permissions';
 import { cn } from '@/lib/utils';
 import { sectionHref } from '@/constants/roleNav';
 import { RATINGS_PAGE } from '@/constants/analytics';
-import { personColour } from '@/constants/colors';
 import { said, shortAgo } from '@/utils/date';
+import { formatRating, plural, roundPct } from '@/utils/format';
 import type { FeedbackWindow, TechnicianRating } from '@/lib/api/tickets';
 
 const DAY = 86_400_000;
@@ -58,10 +58,10 @@ function TeamRatings() {
     <div className="flex flex-col gap-3.5 px-5 py-4">
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <StatCard icon={Star} tone="gold" label="Average rating" loading={loading}
-          value={summary?.average != null ? `${summary.average.toFixed(1)} ★` : '—'}
+          value={formatRating(summary?.average)}
           detail={`last 90 days · ${summary?.count ?? 0} rated jobs`} />
         <StatCard icon={Check} tone="green" label="Rated" loading={loading}
-          value={summary?.rated_pct != null ? `${Math.round(summary.rated_pct)}%` : '—'} detail="of resolved jobs" />
+          value={roundPct(summary?.rated_pct)} detail="of resolved jobs" />
         <StatCard icon={Clock} tone="amber" label="Waiting for a rating" loading={loading} warn
           value={waiting?.count ?? '—'} detail={waiting?.oldest_days != null ? `oldest ${waiting.oldest_days} days` : undefined} />
         <StatCard icon={Info} tone="red" label="Low ratings" loading={!recent} alert={!!lowCount}
@@ -72,7 +72,7 @@ function TeamRatings() {
         <div className="flex items-center gap-3 rounded-lg border border-card-border bg-card px-4 py-3.5 text-ui">
           <Clock className="size-4.5 shrink-0 text-tone-amber" aria-hidden />
           <p className="flex-1">
-            <b className="font-bold">{waiting.count} resolved job{waiting.count === 1 ? ' is' : 's are'} waiting for a rating.</b>{' '}
+            <b className="font-bold">{plural(waiting.count, 'resolved job')} {waiting.count === 1 ? 'is' : 'are'} waiting for a rating.</b>{' '}
             <span className="text-text-muted">They stay open until the requester rates them.</span>
           </p>
           <Button variant="outline" onClick={() => navigate(`${sectionHref(role, 'tickets')}?show=resolved`)}>See the list</Button>
@@ -139,11 +139,11 @@ function OwnRatings() {
         {loading ? <SkeletonRows label="Loading your rating…" className="px-4 pb-4" /> : (
           <div className="flex flex-col gap-3.5 px-4 pb-4.5">
             <div className="flex items-baseline gap-2.5">
-              <span className="text-score font-extrabold tabular-nums">{summary?.average != null ? summary.average.toFixed(1) : '—'}</span>
+              <span className="text-score font-extrabold tabular-nums">{formatRating(summary?.average, false)}</span>
               {summary?.average != null && <Stars value={Math.round(summary.average)} />}
             </div>
             <span className="text-detail text-text-muted">
-              From {summary?.count ?? 0} rating{summary?.count === 1 ? '' : 's'} this month{against ? ` · ${against}` : ''}
+              From {plural(summary?.count ?? 0, 'rating')} this month{against ? ` · ${against}` : ''}
             </span>
             <div className="flex flex-col gap-2" aria-label="Ratings by stars">
               {[5, 4, 3, 2, 1].map((stars) => (
@@ -201,25 +201,10 @@ function OwnRatings() {
 function TechnicianTable({ rows, loading }: { rows?: TechnicianRating[]; loading: boolean }) {
   const columns: FigureColumn<TechnicianRating>[] = [
     {
-      header: 'Technician', track: 'minmax(0,1.6fr)', cell: (t) => (
-        <span className="flex min-w-0 items-center gap-2.5">
-          <Initials name={t.full_name} className={cn('size-7.5 text-xs font-bold text-white', personColour(t.id))} />
-          <span className="flex min-w-0 flex-col">
-            <span className="truncate font-semibold">{t.full_name}</span>
-            <span className="truncate text-xs text-text-muted">{t.trade}</span>
-          </span>
-        </span>
-      ),
+      header: 'Technician', track: 'minmax(0,1.6fr)', cell: (t) => <PersonCell name={t.full_name} colourKey={t.id} sub={t.trade} />,
     },
     { header: 'Rated jobs', track: '90px', cell: (t) => <span className="tabular-nums">{t.count}</span> },
-    {
-      header: 'Average', track: 'minmax(0,1.2fr)', cell: (t) => (
-        <span className="flex items-center gap-1.5">
-          <span className="text-sm font-bold tabular-nums">{t.average.toFixed(1)}</span>
-          <Stars value={Math.round(t.average)} size="sm" />
-        </span>
-      ),
-    },
+    { header: 'Average', track: 'minmax(0,1.2fr)', cell: (t) => <Average value={t.average} /> },
     {
       header: 'Stars, 1 to 5', track: '150px', cell: (t) => {
         const most = Math.max(...t.stars, 1);

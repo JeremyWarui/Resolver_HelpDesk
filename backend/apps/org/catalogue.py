@@ -19,18 +19,11 @@ import uuid
 
 from django.db import transaction
 
-from apps.facilities.models import FacilityType
+from apps.facilities.models import FACILITY_TYPES, FacilityType
 from apps.org.models import Item, ServiceItem, Trade
 
-# "Shown in", as the CSV writes it, to the facility type's code.
-SHOWN_IN = {
-    "hostel": "hostel",
-    "office block": "office_block",
-    "building": "building",
-    "staff quarters": "residential",
-    "equipment": "equipment",
-    "grounds": "grounds",
-}
+# "Shown in", as the CSV writes it, to the facility type's code: its name, lower-cased, or "grounds".
+SHOWN_IN = {name.lower(): code for code, name in FACILITY_TYPES.items()} | {"grounds": "grounds"}
 COLUMNS = ("code", "trade", "item", "problem", "shown_in")
 # What each column may hold, as the database stores it.
 LONGEST = {
@@ -134,8 +127,7 @@ def import_csv(text: str) -> dict:
                 shown_set.add(item.pk)
                 item.facility_types.set([types[code] for code in row["shown"]])
             problem = coded.get(_key(row["code"])) or free.pop((item.pk, _key(row["problem"])), None)
-            if problem is not None and problem.trade_id != trade.pk and problem.tickets.exists():
-                # Jobs keep the kind of work they were raised under, so a used problem stays in its own.
+            if problem is not None and problem.stays_in_its_trade(trade.pk):
                 raise CatalogueError(
                     f"Row {row['row']} moves {problem.name} to {trade.name}, but jobs have been raised on it under its own kind of work."
                 )
@@ -150,9 +142,9 @@ def import_csv(text: str) -> dict:
 
         changes = []
         for row, trade, item, problem in plan:
-            asks = _key(row["item"]).startswith("other")
             if problem is None:
                 continue
+            asks = item.asks_description
             new = (row["code"], row["problem"], item.pk, trade.pk, asks)
             if (problem.code, problem.name, problem.item_id, problem.trade_id, problem.asks_description) == new and not problem.unlisted:
                 report["problems_matched"] += 1
@@ -174,7 +166,7 @@ def import_csv(text: str) -> dict:
             if problem is None:
                 ServiceItem.objects.create(
                     trade=trade, item=item, name=row["problem"], code=row["code"], urgent=row["urgent"],
-                    asks_description=_key(row["item"]).startswith("other"),
+                    asks_description=item.asks_description,
                 )
                 report["problems_added"] += 1
 

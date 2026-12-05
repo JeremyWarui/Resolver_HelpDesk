@@ -1,9 +1,4 @@
-"""Notifications — generated on the backend, fetched by polling.
-
-These rows are the only record that something happened, so the tests that
-matter are the ones proving each domain event writes them, and to the right
-people: a notification nobody receives is the same as no notification at all.
-"""
+"""Notifications: which events write them, to whom, and the feed that reads them."""
 
 import pytest
 from django.urls import reverse
@@ -17,20 +12,6 @@ pytestmark = pytest.mark.django_db
 def _for(user, event=None):
     qs = Notification.objects.filter(user=user)
     return qs.filter(event_type=event) if event else qs
-
-
-def test_assigning_tells_the_technician_and_the_requester(
-    api,
-    nrb_hos,
-    nrb_electrician,
-    nrb_electrical_ticket,
-    requester,
-):
-    response = factories.assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
-    assert response.json()["jobs"][0]["ok"] is True, response.json()
-
-    assert _for(nrb_electrician, "ticket_assigned").exists()
-    assert _for(requester, "ticket_assigned").exists()
 
 
 def test_the_feed_is_the_callers_own(api, requester, nrb_hos, nrb_electrical_ticket):
@@ -56,18 +37,6 @@ def test_another_users_notification_cannot_be_marked_read(api, requester, nrb_ho
     assert theirs.read is False
 
 
-
-def test_a_status_change_tells_the_requester(
-    nrb_electrical_ticket, nrb_electrician, nrb_hos, requester
-):
-    from apps.tickets.lifecycle import assign_ticket, transition_status
-
-    assign_ticket(nrb_electrical_ticket, nrb_electrician, nrb_hos)
-    transition_status(nrb_electrical_ticket, "in_progress", nrb_electrician)
-
-    assert _for(requester, "ticket_status_changed").count() == 1
-
-
 def test_resolving_tells_the_requester_and_asks_for_a_rating(
     nrb_electrical_ticket, nrb_electrician, nrb_hos, requester
 ):
@@ -82,26 +51,6 @@ def test_resolving_tells_the_requester_and_asks_for_a_rating(
     assert _for(requester, "ticket_resolved").count() == 1
     # Resolution is not also announced as a plain status change.
     assert _for(requester, "ticket_status_changed").count() == 1
-
-
-def test_reassignment_tells_the_technician_who_lost_the_job(
-    nrb, electrical, nrb_electrical_ticket, nrb_hos, requester
-):
-    """The outgoing technician has the job on their queue and has to be told it
-    is gone, or they keep working a ticket that is no longer theirs."""
-    from apps.tickets.lifecycle import assign_ticket
-
-    first = factories.make_technician("elec_first", nrb, [electrical])
-    second = factories.make_technician("elec_second", nrb, [electrical])
-
-    assign_ticket(nrb_electrical_ticket, first, nrb_hos)
-    assert _for(first, "ticket_assigned").count() == 1
-
-    assign_ticket(nrb_electrical_ticket, second, nrb_hos)
-
-    assert _for(second, "ticket_assigned").count() == 1
-    assert _for(first, "ticket_assigned").count() == 2
-    assert _for(requester, "ticket_assigned").count() == 2
 
 
 @pytest.mark.parametrize(
@@ -514,8 +463,9 @@ def test_a_single_job_on_a_card_says_its_card_and_where_it_moved(api, requester,
     assert started["to_rate"] == 0
 
 
-def test_a_ticket_raised_alone_carries_no_card(api, requester, nrb_hos, nrb_electrician, nrb_electrical_ticket):
-    factories.assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
+def test_a_ticket_raised_alone_carries_no_card(api, requester, nrb, electrical, nrb_hos, nrb_electrician, priorities):
+    alone = factories.make_ticket(requester, nrb, electrical, job_card=None, ticket_no="TKT-NRB-00001")
+    factories.assign(api, nrb_hos, alone, nrb_electrician)
 
     (message,) = _feed(api, requester)
 

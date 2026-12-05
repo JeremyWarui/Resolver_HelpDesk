@@ -22,19 +22,16 @@ const RouteLoading = () => (
 );
 
 const App = () => {
-  // Register/update service worker automatically
   useRegisterSW({ immediate: true });
 
   return (
     <Router>
       <Suspense fallback={<RouteLoading />}>
         <Routes>
-          {/* Public Authentication Routes */}
           <Route path="/login" element={<LoginForm />} />
           <Route path="/forgot-password" element={<ForgotPasswordForm />} />
           <Route path="/reset-password" element={<ResetPasswordForm />} />
 
-          {/* Protected Dashboard Routes */}
           <Route element={<DashboardShell />}>
             {(Object.keys(ROLE_BASE) as UserRole[]).map((role) => (
               <Route
@@ -42,7 +39,7 @@ const App = () => {
                 path={`${ROLE_BASE[role]}/*`}
                 element={
                   // Every role may raise tickets, so the requester's pages admit anyone signed in.
-                  <ProtectedRoute requiredRoles={role === 'user' ? [] : [role]}>
+                  <ProtectedRoute requiredRoles={role === 'user' ? undefined : [role]}>
                     <RoleSections role={role} />
                   </ProtectedRoute>
                 }
@@ -51,7 +48,7 @@ const App = () => {
             <Route
               path="/profile"
               element={
-                <ProtectedRoute requiredRoles={[]}>
+                <ProtectedRoute>
                   <ProfilePage />
                 </ProtectedRoute>
               }

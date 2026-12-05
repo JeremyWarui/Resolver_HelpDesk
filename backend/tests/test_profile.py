@@ -1,7 +1,6 @@
 """An account's own profile: its phone, and changing its password."""
 
 import pytest
-from django.core.cache import cache
 from django.urls import reverse
 
 from tests import factories
@@ -11,13 +10,6 @@ pytestmark = pytest.mark.django_db
 ME = reverse("auth-me")
 PASSWORD = reverse("auth-password-change")
 CURRENT, NEW = factories.a_password(), factories.a_password()
-
-
-@pytest.fixture(autouse=True)
-def _fresh_throttles():
-    cache.clear()
-    yield
-    cache.clear()
 
 
 @pytest.fixture
@@ -71,8 +63,7 @@ def test_the_phone_is_only_on_the_accounts_own_object(api, admin_user, signed_in
     signed_in.save()
     api.force_authenticate(admin_user)
 
-    rows = api.get(reverse("user-list")).data
-    rows = rows["results"] if isinstance(rows, dict) else rows
+    rows = api.get(reverse("user-list")).data["results"]
     assert all("phone" not in row for row in rows)
 
 

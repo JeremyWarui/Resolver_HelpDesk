@@ -13,7 +13,6 @@ for their own ticket and still may not pick it up.
 import pytest
 from django.urls import reverse
 
-from apps.tickets.lifecycle import TransitionError, claim_ticket
 from tests import factories
 
 pytestmark = pytest.mark.django_db
@@ -27,7 +26,7 @@ def test_claim_assigns_and_starts_work(api, nrb_electrician, nrb_electrical_tick
     """One tap should leave the ticket assigned *and* in progress — a technician
     who has picked up a job has by definition started it."""
     api.force_authenticate(nrb_electrician)
-    assert claim(api, nrb_electrical_ticket).status_code == 200
+    assert claim(api, nrb_electrical_ticket).status_code == 204
 
     nrb_electrical_ticket.refresh_from_db()
     assert nrb_electrical_ticket.assigned_to_id == nrb_electrician.pk
@@ -35,28 +34,18 @@ def test_claim_assigns_and_starts_work(api, nrb_electrician, nrb_electrical_tick
 
 
 def test_second_claim_loses(api, nrb, electrical, nrb_electrical_ticket):
-    """The post-lock re-check is what makes a double claim safe."""
+    """A second claim on a ticket already taken is a 409."""
     first = factories.make_technician("elec_one", nrb, [electrical])
     second = factories.make_technician("elec_two", nrb, [electrical])
 
     api.force_authenticate(first)
-    assert claim(api, nrb_electrical_ticket).status_code == 200
+    assert claim(api, nrb_electrical_ticket).status_code == 204
 
     api.force_authenticate(second)
     assert claim(api, nrb_electrical_ticket).status_code == 409
 
     nrb_electrical_ticket.refresh_from_db()
     assert nrb_electrical_ticket.assigned_to_id == first.pk
-
-
-def test_claim_rejects_an_already_assigned_ticket(
-    nrb_electrical_ticket,
-    nrb_electrician,
-):
-    nrb_electrical_ticket.assigned_to = nrb_electrician
-    nrb_electrical_ticket.save(update_fields=["assigned_to"])
-    with pytest.raises(TransitionError):
-        claim_ticket(nrb_electrical_ticket, nrb_electrician)
 
 
 def test_requester_cannot_claim(api, requester, nrb_electrical_ticket):

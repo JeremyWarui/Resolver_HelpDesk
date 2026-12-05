@@ -1,8 +1,8 @@
 """
 Auth and user-management endpoints, and the token claims they issue.
 
-Every claim is re-read from the database at issue time, never copied from the
-token being replaced, so a role change lands on the next silent refresh.
+The role claim is re-read from the database at issue time, never copied from
+the token being replaced, so a role change lands on the next silent refresh.
 """
 
 import logging
@@ -28,12 +28,12 @@ from apps.accounts.password_reset import ResetRefused, normalise, reset_password
 from apps.accounts.scope import visible_campuses
 from apps.accounts.serializers import (
     CampusRosterSerializer,
-    RoleAssignmentSerializer,
     RoleAssignmentWriteSerializer,
     UserAdminSerializer,
     UserCreateSerializer,
     UserUpdateSerializer,
 )
+from apps.common.params import is_an_id
 from apps.common.roles import IsAdminGroup, IsAdminOrManagerReadOnly, resolve_role
 from apps.org.models import Campus
 from apps.tickets.phone import InvalidPhoneNumber, normalise_phone
@@ -45,24 +45,16 @@ REFRESH_COOKIE = "resolver_refresh"
 
 
 def build_tokens(user):
-    """Return a (refresh, access) pair carrying the two claims that get read.
-
-    `role` is what `common.roles.resolve_role` trusts, `campus_id` is what the
-    frontend decodes, and nothing else belongs here: a JWT payload is base64,
-    not encrypted, so an unread claim is a field published for no reason.
-    """
+    """Return a (refresh, access) pair carrying the role claim `resolve_role` trusts."""
     refresh = RefreshToken.for_user(user)
     refresh["role"] = user.role
-    # Their *home* campus, not what their role oversees.
-    refresh["campus_id"] = user.campus_id
     return refresh, refresh.access_token
 
 
 def serialize_auth_user(user):
-    """The signed-in user in the shape `/users/` renders, plus their role and their own phone."""
+    """The signed-in user in the shape `/users/` renders, plus their own phone."""
     data = UserAdminSerializer(user).data
     data["phone"] = user.phone
-    data["active_role"] = RoleAssignmentSerializer(user.assignment).data if user.assignment else None
     return data
 
 
@@ -152,10 +144,7 @@ def jwt_refresh(request):
 
     new_refresh, new_access = build_tokens(user)
 
-    # The role as the database has it, not a verdict on whether it moved. The
-    # client compares it against the cached user object it draws the shell
-    # from, which is the copy that goes stale; the claim on the token being
-    # replaced is not. Null for a plain requester, who holds no assignment.
+    # The role the database holds now; the client signs out when it differs from its cached user's.
     response = Response(
         {
             "accessToken": str(new_access),
@@ -237,11 +226,7 @@ def password_change(request):
 
 
 class CampusRosterView(generics.ListAPIView):
-    """GET /campus-roster/ — every campus with the post-holders behind it.
-
-    The Campuses screen, for the admin and the manager. `org` serves the campus itself; the head and the
-    technician count are posts, so they are read here, where posts live.
-    """
+    """GET /campus-roster/: every campus with its head and technician count, for the admin and the manager."""
 
     serializer_class = CampusRosterSerializer
     permission_classes = [IsAdminOrManagerReadOnly]
@@ -272,36 +257,29 @@ class CampusRosterView(generics.ListAPIView):
 
 
 class UserRoleAssignmentView(APIView):
-    """GET and POST /users/{pk}/role-assignments/ — read the one role, or replace it."""
+    """POST /users/{pk}/role-assignments/: replace the one role. Answers `{displaced}` when it took a post off
+    someone, otherwise 204."""
 
-    # Admin only: one Maintenance HOS per campus is an org-level decision.
     permission_classes = [IsAdminGroup]
 
-    def get(self, request, pk):
-        """Return the one role as a single-element list, because the frontend reads a list."""
-        ra = _get_user(pk).assignment
-        return Response([RoleAssignmentSerializer(ra).data] if ra else [])
-
     def post(self, request, pk):
-        """Replace the user's role, reporting anyone it displaced."""
         target = _get_user(pk)
         serializer = RoleAssignmentWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        assignment, displaced = serializer.save(target, actor=request.user)
+        _, displaced = serializer.save(target, actor=request.user)
 
-        body = RoleAssignmentSerializer(assignment).data
-        if displaced is not None:
-            name = display_name(displaced)
-            body["displaced"] = {
-                "id": displaced.id,
-                "full_name": name,
-                "email": displaced.email,
-                "detail": (
-                    f"{name} held this post and is now a requester. Assign them a "
-                    "new role if they are moving rather than leaving."
-                ),
-            }
-        return Response(body, status=status.HTTP_201_CREATED)
+        if displaced is None:
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        name = display_name(displaced)
+        return Response({"displaced": {
+            "id": displaced.id,
+            "full_name": name,
+            "email": displaced.email,
+            "detail": (
+                f"{name} held this post and is now a requester. Assign them a "
+                "new role if they are moving rather than leaving."
+            ),
+        }})
 
 
 class UserListCreateView(generics.ListCreateAPIView):
@@ -380,32 +358,21 @@ class ScopedTechnicianRosterView(APIView):
         links = TechnicianTrade.objects.filter(
             campus__in=visible_campuses(request.user, role), user__is_active=True
         )
-        if campus_id := request.query_params.get("campus"):
-            links = links.filter(campus_id=campus_id)
-        if trade_id := request.query_params.get("trade"):
-            links = links.filter(trade_id=trade_id)
-        links = links.select_related("trade").order_by("trade__name")
+        for param, column in (("campus", "campus_id"), ("trade", "trade_id")):
+            if raw := request.query_params.get(param):
+                links = links.filter(**{column: int(raw)}) if is_an_id(raw) else links.none()
 
-        trades = {}
-        campuses = {}
-        for link in links:
-            ids, names = trades.setdefault(link.user_id, ([], []))
-            if link.trade_id not in ids:
-                ids.append(link.trade_id)
-                names.append(link.trade.name)
-            campuses.setdefault(link.user_id, set()).add(link.campus_id)
-
-        # One query for the roster; serializing `link.user` would re-walk it per link.
-        users = (
-            User.objects.filter(pk__in=list(trades))
+        # Each row's trades and campuses are the links in scope, not every link the person holds.
+        users = list(
+            User.objects.filter(pk__in=links.values("user_id"))
             .select_related("campus", "role_assignment__campus")
-            .prefetch_related("technician_trades__trade")
+            .prefetch_related(Prefetch("technician_trades", queryset=links.select_related("trade")))
         )
-        rows = UserAdminSerializer(users, many=True).data
-        for row in rows:
-            row["trade_ids"], row["trade_names"] = trades[row["id"]]
+        rows = []
+        for user, row in zip(users, UserAdminSerializer(users, many=True).data):
             # Every campus they hold a pair at, which can be more than their role's one.
-            row["campus_ids"] = sorted(campuses[row["id"]])
+            row["campus_ids"] = sorted({link.campus_id for link in user.technician_trades.all()})
+            rows.append(row)
 
         return Response(sorted(rows, key=lambda row: row["full_name"].lower()))
 

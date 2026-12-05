@@ -22,8 +22,7 @@ import {
   Wrench,
 } from 'lucide-react';
 
-/** Live count shown beside a nav label, e.g. "Escalated (8)". Only queues
- *  worth chasing carry one. */
+/** A live count drawn as a badge beside a nav item. */
 export type SidebarCount = 'escalated' | 'notifications' | 'systemFeedback';
 
 interface NavItem {
@@ -155,6 +154,11 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
 export function sectionHref(role: UserRole, id: string): string {
   const path = ROLE_NAV[role].items.find((item) => item.id === id)?.path;
   return ROLE_BASE[role] + (path ? `/${path}` : '');
+}
+
+/** One job card's address under the role's base path. */
+export function cardHref(role: UserRole, cardNo: string): string {
+  return `${ROLE_BASE[role]}/cards/${encodeURIComponent(cardNo)}`;
 }
 
 /** The section a URL is showing. An unknown sub-segment lands on the role's

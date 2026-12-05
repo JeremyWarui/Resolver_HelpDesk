@@ -9,7 +9,7 @@ import { NewRequestSheet, type RequestStart } from '@/components/shared/request/
 import { NewRequestButton } from '@/components/shared/request/NewRequestButton';
 import { useAuthStore } from '@/stores/authStore';
 import { DataTable } from '@/components/shared/data/DataTable';
-import { ROLE_NAV, sectionFromPath, sectionHref } from '@/constants/roleNav';
+import { ROLE_NAV, cardHref, sectionFromPath, sectionHref } from '@/constants/roleNav';
 import { EVERY_CAMPUS_ROLES, ROLE_BASE } from '@/constants/roles';
 import Dashboard from '@/features/shared/Dashboard';
 import UsersPage, { UsersLine } from '@/features/admin/UsersPage';
@@ -73,9 +73,6 @@ const reportsPage = (covers: string): OwnHeader => ({ page: <ReportsPage />, sub
 /** Ratings by section and campus, the administration's: under the admin's and the manager's Ratings item. */
 const sectionRatings = (): OwnHeader => ({ page: <SectionRatingsPage />, title: 'Ratings by section', subtitle: <SectionRatingsLine /> });
 
-/** The Ratings page under a role's Ratings item, saying what it covers. */
-const ratings = (covers: string): OwnHeader => ({ page: <RatingsPage />, title: 'Ratings', subtitle: `${covers} · last 90 days` });
-
 /** What the account raised itself, by job card: the requester's My Tickets, and every staff role's My Requests. */
 function myRequests({ onTicketSelect, onNavigate, onCardOpen }: SectionCtx): OwnHeader {
   const raise = () => onNavigate('submitTicket');
@@ -111,7 +108,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     users: { page: <UsersPage />, subtitle: <UsersLine />, actions: <SetupAdd label="Add user" /> },
     'sla-rules': { page: <SLARulesPage />, subtitle: 'How fast each priority must be assigned and resolved' },
     'system-feedback': { page: <SystemFeedbackPage />, subtitle: 'What people say about Resolver itself' },
-    notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
+    notifications: <NotificationsPage onTicketSelect={onTicketSelect} onCardOpen={ctx.onCardOpen} />,
     myRequests: myRequests(ctx),
     card: cardPage(ctx, 'My Requests'),
   };
@@ -127,7 +124,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     facilities: <FacilitiesPage manage={false} />,
     campuses: <CampusesPage manage={false} />,
     feedback: sectionRatings(),
-    notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
+    notifications: <NotificationsPage onTicketSelect={onTicketSelect} onCardOpen={ctx.onCardOpen} />,
     myRequests: myRequests(ctx),
     card: cardPage(ctx, 'My Requests'),
   };
@@ -158,7 +155,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     },
     reports: { page: <TechnicianReportsPage />, subtitle: <TechnicianReportsLine />, actions: <TechnicianReportsActions /> },
     feedback: { page: <RatingsPage />, subtitle: 'What requesters said about your work · this month' },
-    notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
+    notifications: <NotificationsPage onTicketSelect={onTicketSelect} onCardOpen={ctx.onCardOpen} />,
     myRequests: myRequests(ctx),
     card: cardPage(ctx, 'My Requests'),
     ...(import.meta.env.DEV
@@ -177,7 +174,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     },
     userTickets: myRequests(ctx),
     card: cardPage(ctx, 'My Tickets'),
-    notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
+    notifications: <NotificationsPage onTicketSelect={onTicketSelect} onCardOpen={ctx.onCardOpen} />,
   };
   },
 };
@@ -191,8 +188,8 @@ function supervisor(ctx: SectionCtx): Record<string, Section> {
     technicians: <TechniciansPage manage={false} />,
     facilities: <FacilitiesPage manage={false} />,
     reports: reportsPage(ctx.where),
-    feedback: ratings(ctx.where),
-    notifications: <NotificationsPage onTicketSelect={onTicketSelect} />,
+    feedback: { page: <RatingsPage />, subtitle: `${ctx.where} · last 90 days` },
+    notifications: <NotificationsPage onTicketSelect={onTicketSelect} onCardOpen={ctx.onCardOpen} />,
     myRequests: myRequests(ctx),
     card: cardPage(ctx, 'My Requests'),
     ...(import.meta.env.DEV
@@ -274,7 +271,7 @@ export function RoleSections({ role }: { role: UserRole }) {
     navigate(sectionHref(role, sectionId));
   };
 
-  const onCardOpen = (no: string) => navigate(`${ROLE_BASE[role]}/cards/${encodeURIComponent(no)}`);
+  const onCardOpen = (no: string) => navigate(cardHref(role, no));
   const firstName = user?.first_name || 'there';
   const sections = SECTIONS[role]({ onTicketSelect: selectJob, onNavigate: handleNavigate, userId, scope, where, cardNo, onCardOpen, firstName });
   const section = sections[active] ?? sections[nav.items[0].id];

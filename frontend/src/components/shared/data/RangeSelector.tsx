@@ -6,12 +6,10 @@ import { RANGE_KEYS, fiscalPeriods, fyName, periodLabel, samePeriod, type Report
 interface Props {
   value: ReportPeriod;
   onChange: (period: ReportPeriod) => void;
-  /** Also offer financial years and their quarters. */
-  fiscal?: boolean;
 }
 
-/** Picks the window a report is read over. */
-export default function RangeSelector({ value, onChange, fiscal = false }: Props) {
+/** Picks the window a report is read over: a rolling one, or a financial year or one of its quarters. */
+export default function RangeSelector({ value, onChange }: Props) {
   const item = (period: ReportPeriod, label = periodLabel(period)) => (
     <DropdownMenuItem key={periodLabel(period)} onClick={() => onChange(period)} className="justify-between gap-4">
       {label}
@@ -27,9 +25,9 @@ export default function RangeSelector({ value, onChange, fiscal = false }: Props
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-[70vh] overflow-y-auto">
-        {fiscal && <DropdownMenuLabel className="text-xs text-muted-foreground">Rolling</DropdownMenuLabel>}
+        <DropdownMenuLabel className="text-xs text-muted-foreground">Rolling</DropdownMenuLabel>
         {RANGE_KEYS.map((key) => item({ kind: 'range', key }))}
-        {fiscal && fiscalPeriods().map((year) => {
+        {fiscalPeriods().map((year) => {
           const [whole, ...quarters] = year;
           const fy = whole.kind === 'fiscal' ? whole.fy : 0;
           return [

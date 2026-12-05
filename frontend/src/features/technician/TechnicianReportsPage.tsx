@@ -6,12 +6,11 @@ import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureT
 import RangeSelector from '@/components/shared/data/RangeSelector';
 import ReportDownloads from '@/components/shared/data/ReportDownloads';
 import { useAnalytics } from '@/hooks/useAnalytics';
-import { useTicketFilterOptions } from '@/hooks/tickets/useTickets';
 import { useReportFilters } from '@/hooks/useReportFilters';
-import { useAuthStore } from '@/stores/authStore';
+import { useTechnicianLine } from '@/hooks/useTechnicianLine';
 import { periodBefore, periodLabel, periodParams } from '@/constants/analytics';
 import { bucketLabel, formatSeconds } from '@/utils/date';
-import { formatPct } from '@/utils/format';
+import { formatRating, plural, roundPct as pct } from '@/utils/format';
 import type { BreakdownRow, Totals } from '@/types';
 
 /** Below this share on time an issue's figure reads red. */
@@ -22,10 +21,10 @@ const BY_ISSUE: FigureColumn<BreakdownRow>[] = [
   { header: 'Resolved', track: '90px', right: true, cell: (r) => r.settled },
   {
     header: 'On time', track: '100px', right: true,
-    cell: (r) => <span className={r.resolution_sla_pct != null && r.resolution_sla_pct < ON_TIME_FLOOR ? 'font-semibold text-tone-red' : 'font-semibold'}>{formatPct(r.resolution_sla_pct == null ? null : Math.round(r.resolution_sla_pct))}</span>,
+    cell: (r) => <span className={r.resolution_sla_pct != null && r.resolution_sla_pct < ON_TIME_FLOOR ? 'font-semibold text-tone-red' : 'font-semibold'}>{pct(r.resolution_sla_pct)}</span>,
   },
   { header: 'Time to resolve', track: '120px', right: true, cell: (r) => formatSeconds(r.resolution_seconds_avg) },
-  { header: 'Rating', track: '90px', right: true, cell: (r) => (r.rating_avg == null ? '—' : r.rating_avg.toFixed(1)) },
+  { header: 'Rating', track: '90px', right: true, cell: (r) => formatRating(r.rating_avg, false) },
 ];
 
 /** Points with work below which a trend says nothing: four days or weeks, or two months. */
@@ -49,7 +48,6 @@ export default function TechnicianReportsPage() {
   const t: Partial<Totals> = data?.totals ?? {};
   const p: Partial<Totals> = data?.previous ?? {};
   const when = periodBefore(period);
-  const pct = (v: number | null | undefined) => (v == null ? '—' : `${Math.round(v)}%`);
   const thin = !!data && data.trend.filter((point) => point.total || point.settled).length < fewPoints(params.bucket);
 
   const stats: (StatCardProps & { id: string })[] = [
@@ -60,8 +58,8 @@ export default function TechnicianReportsPage() {
       detail: before(p.resolution_seconds_avg == null ? null : formatSeconds(p.resolution_seconds_avg), when),
     },
     {
-      id: 'rating', label: 'Rating', value: t.rating_avg == null ? '—' : `${t.rating_avg.toFixed(1)} ★`, icon: Star, tone: 'gold',
-      detail: `${t.rating_count ?? 0} rating${t.rating_count === 1 ? '' : 's'}`,
+      id: 'rating', label: 'Rating', value: formatRating(t.rating_avg), icon: Star, tone: 'gold',
+      detail: plural(t.rating_count ?? 0, 'rating'),
     },
   ];
 
@@ -90,10 +88,9 @@ export default function TechnicianReportsPage() {
 
 /** My Reports' line under its title: "Plumbing · Nairobi · This month, against the month before". */
 export function TechnicianReportsLine() {
-  const user = useAuthStore((s) => s.user);
-  const { trades } = useTicketFilterOptions();
   const { period } = useReportFilters();
-  return <>{[trades.map((t) => t.name).join(', '), user?.home_campus_name, `${periodLabel(period)}, against ${periodBefore(period)}`].filter(Boolean).join(' · ')}</>;
+  const line = useTechnicianLine(`${periodLabel(period)}, against ${periodBefore(period)}`);
+  return <>{line}</>;
 }
 
 /** My Reports' header controls: the period and the two downloads. */
@@ -101,7 +98,7 @@ export function TechnicianReportsActions() {
   const { period, setPeriod } = useReportFilters();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <RangeSelector value={period} onChange={setPeriod} fiscal />
+      <RangeSelector value={period} onChange={setPeriod} />
       <ReportDownloads role="technician" params={periodParams(period)} />
     </div>
   );

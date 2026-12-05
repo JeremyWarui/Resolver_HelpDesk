@@ -1,5 +1,6 @@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Key } from '@/components/shared/data/DayBars';
+import type { DashboardEnvelope } from '@/types';
 
 /** The three stages of live work, in the order a job moves through them. */
 const STAGES = [
@@ -8,14 +9,7 @@ const STAGES = [
   { key: 'on_hold', label: 'On hold', fill: 'bg-tone-violet' },
 ] as const;
 
-export interface OpenWorkRow {
-  key: number;
-  label: string;
-  open_now: number;
-  waiting: number;
-  with_technician: number;
-  on_hold: number;
-}
+type OpenWorkRow = DashboardEnvelope['open_work'][number];
 
 /** Live work as one stacked bar per row, split by stage, each against the busiest row. */
 export function OpenWorkBars({ rows }: { rows: OpenWorkRow[] | null }) {

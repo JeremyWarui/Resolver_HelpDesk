@@ -9,19 +9,13 @@ the trades they hold at one, an HOS and an HOD to the whole of one.
 from django.db.models import Exists, OuterRef
 
 from apps.accounts.models import RoleAssignment, TechnicianTrade
+from apps.common.roles import EVERY_CAMPUS_ROLES
 from apps.org.models import Campus
-
-# Sees every campus, so no scope row is needed to prove it. Not the same set as
-# the roles carrying a null scope in `models.ROLES`: a plain user's scope is
-# also null, and they see no campus roster at all.
-UNSCOPED_ROLES = ("admin", "manager")
 
 
 def role_holds_campus(user, role, prefix):
     """`prefix` is the path to the campus id on the model being filtered:
-    "requester_campus_id" for a Ticket, "id" for a Campus. No default, because
-    the two callers filter different models and neither name would suit both.
-    """
+    "requester_campus_id" for a Ticket, "id" for a Campus."""
     return Exists(
         RoleAssignment.objects.filter(user=user, role=role, campus_id=OuterRef(prefix))
     )
@@ -31,7 +25,7 @@ def visible_campuses(user, role):
     """Return the campuses a user may act in, or none if the role is unknown."""
     base = Campus.objects.all()
 
-    if role in UNSCOPED_ROLES:
+    if role in EVERY_CAMPUS_ROLES:
         return base
 
     if role == "technician":

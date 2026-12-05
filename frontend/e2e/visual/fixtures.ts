@@ -11,19 +11,21 @@ import type { Ticket } from '../../src/types/ticket.types';
 // screenshot.
 
 const API = `http://localhost:${DEV.api}/api/v1`;
-export const NOW = new Date('2026-11-25T09:00:00+03:00').getTime();
+const NOW = new Date('2026-11-25T09:00:00+03:00').getTime();
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 /** A time on the day the panels are drawn, Nairobi time. */
 const at = (hhmm: string) => new Date(`2026-11-25T${hhmm}:00+03:00`).toISOString();
 
 const person = (id: number, first: string, last: string, role: User['role']): User => ({
-  id, username: `${first}.${last}`.toLowerCase(), first_name: first, last_name: last, full_name: `${first} ${last}`,
-  email: `${first}.${last}@ksg.ac.ke`.toLowerCase(), role,
-  primary_campus_id: 1, primary_campus_name: 'Nairobi', home_campus_id: 1, home_campus_name: 'Nairobi',
+  id, first_name: first, full_name: `${first} ${last}`, email: `${first}.${last}@ksg.ac.ke`.toLowerCase(), role,
+  primary_campus_name: 'Nairobi', home_campus_id: 1, home_campus_name: 'Nairobi',
+  is_active: true, problems: [], last_login: null, trade_ids: [], trade_names: [],
 });
+/** A person as a ticket, a comment or a log row names them. */
+const ref = (u: { id: number; full_name: string }) => ({ id: u.id, full_name: u.full_name });
 
-export const ESTHER = person(7, 'Esther', 'Wairimu', 'technician');
-export const PETER = person(3, 'Peter', 'Kimani', 'hos');
+const ESTHER = person(7, 'Esther', 'Wairimu', 'technician');
+const PETER = person(3, 'Peter', 'Kimani', 'hos');
 const KEVIN = person(9, 'Kevin', 'Barasa', 'technician');
 const CAROLINE = person(21, 'Caroline', 'Wafula', 'user');
 const BRIAN = person(22, 'Brian', 'Ochieng', 'user');
@@ -34,19 +36,22 @@ const TRADES = [
 ];
 const PLUMBING = TRADES[0];
 const PRIORITIES = ['Low', 'Medium', 'High', 'Critical'].map((name, i) => ({ id: i + 1, name, rank: i + 1 }));
-const priority = (name: string) => PRIORITIES.find((p) => p.name === name)!;
 const NAIROBI = { id: 1, name: 'Nairobi', code: 'NRB' };
 
 let nextId = 9000;
-/** One list row, with the fields a table cell reads. */
+/** One list row, with the fields a table cell reads; people and the campus as a row names them. */
 function job(no: string, issue: string, facility: string, detail: string, options: Partial<Ticket> & { minutes?: number; by?: User; trade?: typeof PLUMBING; pri?: string } = {}): Ticket {
   const { minutes = 12, by = CAROLINE, trade = PLUMBING, pri = 'Medium', ...rest } = options;
-  return {
+  const row = {
     id: nextId++, ticket_no: no, job_card_no: no.includes('/') ? no.slice(0, no.indexOf('/')) : null,
-    description: issue, status: 'open', priority: priority(pri), trade, service_item: issue,
+    description: issue, status: 'open', priority: { name: pri }, trade, service_item: issue,
     raised_by: by, requester_campus: NAIROBI, facility, location_detail: detail, assigned_to: null,
-    current_level: 'technician', is_breaching: false, created_at: ago(minutes), updated_at: ago(minutes),
+    current_level: 'technician', is_breaching: false, created_at: ago(minutes),
     ...rest,
+  };
+  return {
+    ...row, raised_by: ref(row.raised_by), assigned_to: row.assigned_to && ref(row.assigned_to),
+    requester_campus: { id: row.requester_campus.id, name: row.requester_campus.name },
   } as unknown as Ticket;
 }
 
@@ -113,10 +118,10 @@ const shell = (user: User, unread: number, feed: unknown[] = []): Handler => (pa
 /** Ticket lists for the HOS's pages: S1 and R6. */
 const hosTickets: Handler = (path, q) => {
   if (path === '/tickets/filter-options/') return { trades: TRADES.map(({ id, name }) => ({ id, name })), pending_reasons: [] };
-  if (path === '/catalog/') return TRADES.map((t) => ({ ...t, is_active: true, items: [] }));
+  if (path === '/catalog/') return TRADES.map((t) => ({ ...t, items: [] }));
   if (path === '/priorities/') return PRIORITIES;
   if (path === '/technicians/') return [{ ...ESTHER, trade_ids: [4], trade_names: ['Plumbing'], campus_ids: [1] }];
-  if (path === '/analytics/') return { totals: { resolution_sla_pct: 74 }, breakdown: [], window: {} };
+  if (path === '/analytics/') return { totals: { resolution_sla_pct: 74 }, previous: {}, breakdown: [], trend: [] };
   if (path !== '/tickets/') return undefined;
   const search = q.get('search');
   if (search === 'JC-NRB-00042') return paged(CARD_42);
@@ -161,15 +166,14 @@ const CARD_42_S2 = [
 const S2_DETAIL = {
   ...(ROWS_42[1] as object),
   description: 'Drips all night.',
-  priority: { ...priority('Medium'), resolution_minutes: 1440 },
+  priority: { name: 'Medium', resolution_minutes: 1440 },
   service_item: 'Leaking tap or pipe',
-  created_at: at('08:45'), clock_started_at: at('08:45'), resolved_at: at('11:25'), updated_at: at('11:25'),
-  resolution_due_at: at('20:45'), sla_outcome: 'met', viewer_is_requester: false, feedback: null,
-  location: { facility_type: { id: 1, name: 'Hostel' }, facility: { id: 1, name: 'Mekatilili' }, detail: 'Room 12' },
+  created_at: at('08:45'), clock_started_at: at('08:45'), resolved_at: at('11:25'),
+  resolution_due_at: at('20:45'), sla_outcome: 'met', viewer_is_requester: false,
 };
 
 const log = (id: number, event_type: string, time: string, actor: User, extra: Record<string, unknown> = {}) => ({
-  id, event_type, actor, created_at: at(time), from_value: '', to_value: '', reason: '', level_user: null, ...extra,
+  id, event_type, actor: ref(actor), created_at: at(time), from_value: '', to_value: '', reason: '', level_user: null, ...extra,
 });
 const S2_LOGS = [
   log(4, 'resolved', '11:25', ESTHER, { from_value: 'in_progress', to_value: 'resolved', reason: 'Replaced the washer and tested. No more dripping.' }),
@@ -178,15 +182,15 @@ const S2_LOGS = [
   log(1, 'created', '08:45', CAROLINE),
 ];
 const S2_PHOTOS = [
-  { id: 1, original_name: 'before.jpg', mime_type: 'image/jpeg', stored_size: 1, url: photo('#78716c', '#a8a29e'), uploaded_by: CAROLINE, created_at: at('08:45'), stage: 'before' },
-  { id: 2, original_name: 'after.jpg', mime_type: 'image/jpeg', stored_size: 1, url: photo('#0e7490', '#67e8f9'), uploaded_by: ESTHER, created_at: at('11:25'), stage: 'after' },
+  { id: 1, original_name: 'before.jpg', mime_type: 'image/jpeg', url: photo('#78716c', '#a8a29e'), created_at: at('08:45'), stage: 'before' },
+  { id: 2, original_name: 'after.jpg', mime_type: 'image/jpeg', url: photo('#0e7490', '#67e8f9'), created_at: at('11:25'), stage: 'after' },
 ];
 
 export const S2: Handler[] = [shell(PETER, 3), (path, q) => {
   if (path === `/tickets/${S2_JOB}/`) return S2_DETAIL;
   if (path === `/tickets/${S2_JOB}/logs/`) return paged(S2_LOGS as unknown as Ticket[]);
   if (path === `/tickets/${S2_JOB}/attachments/`) return S2_PHOTOS;
-  if (path === `/tickets/${S2_JOB}/comments/`) return paged([{ id: 1, author: ESTHER, body: 'Washer was worn through.', created_at: at('11:00') }] as unknown as Ticket[]);
+  if (path === `/tickets/${S2_JOB}/comments/`) return paged([{ id: 1, author: ref(ESTHER), body: 'Washer was worn through.', created_at: at('11:00') }] as unknown as Ticket[]);
   if (path !== '/tickets/') return undefined;
   if (q.get('search') === 'JC-NRB-00042') return paged(CARD_42_S2);
   if (q.get('search') === 'JC-NRB-00051') return paged(ROWS_51);
@@ -223,11 +227,10 @@ const S3_DETAIL = {
   ...(S3_ROWS[0] as object),
   description: 'Drips all night.',
   contact_phone: '+254712345678',
-  priority: { ...priority('Medium'), resolution_minutes: 495 },
+  priority: { name: 'Medium', resolution_minutes: 495 },
   service_item: 'Leaking tap or pipe',
-  created_at: at('08:45'), clock_started_at: at('08:45'), updated_at: at('10:40'),
-  sla_outcome: null, viewer_is_requester: false, feedback: null,
-  location: { facility_type: { id: 1, name: 'Hostel' }, facility: { id: 1, name: 'Mekatilili' }, detail: 'Room 12' },
+  created_at: at('08:45'), clock_started_at: at('08:45'),
+  sla_outcome: null, viewer_is_requester: false,
 };
 
 export const S3: Handler[] = [shell(ESTHER, 2), (path, q) => {
@@ -235,7 +238,7 @@ export const S3: Handler[] = [shell(ESTHER, 2), (path, q) => {
   if (path === '/tickets/4201/') return S3_DETAIL;
   if (path === '/tickets/4201/logs/') return paged(S2_LOGS.slice(1) as unknown as Ticket[]);
   if (path === '/tickets/4201/attachments/') return S2_PHOTOS.slice(0, 1);
-  if (path === '/tickets/4201/comments/') return paged([{ id: 1, author: PETER, body: 'Parts are in the store.', created_at: at('09:10') }] as unknown as Ticket[]);
+  if (path === '/tickets/4201/comments/') return paged([{ id: 1, author: ref(PETER), body: 'Parts are in the store.', created_at: at('09:10') }] as unknown as Ticket[]);
   if (path !== '/tickets/') return undefined;
   if (q.get('search') === 'JC-NRB-00042') return paged(S3_CARD);
   if (q.get('page_size') === '1') {
@@ -287,7 +290,7 @@ const CATALOG = ([
   [2, 'Masonry', 'MAS', ['Plaster repair', 'Cracked floor tile']],
   [3, 'Painting', 'PAINT', ['Peeling paint']],
 ] as const).map(([id, name, code, items]) => ({
-  id, name, code, is_active: true, items: items.map((item, i) => ({ id: id * 100 + i, name: item, is_active: true })),
+  id, name, code, items: items.map((item, i) => ({ id: id * 100 + i, name: item, item: null, shown_in: null, urgent: false, asks_description: false })),
 }));
 
 const FACILITY_TYPE: Record<string, [number, string]> = {
@@ -309,7 +312,7 @@ const FACILITIES = [
 const requesterShell: Handler = (path) => {
   if (path === '/catalog/') return CATALOG;
   if (path === '/facilities/') return FACILITIES;
-  if (path === '/job-cards/') return { id: 42, card_no: 'JC-NRB-00042', jobs: Array.from({ length: 12 }, (_, i) => ({ id: 4201 + i, ticket_no: `JC-NRB-00042/${i + 1}` })) };
+  if (path === '/job-cards/') return { card_no: 'JC-NRB-00042', jobs: Array.from({ length: 12 }, (_, i) => ({ id: 4201 + i, ticket_no: `JC-NRB-00042/${i + 1}` })) };
   return undefined;
 };
 
@@ -321,7 +324,7 @@ export const N1: Handler[] = [shell({ ...CAROLINE, phone: '+254712345678' }, 4),
 
 const HOSTEL_ROOMS = ['hostel', 'office_block', 'building', 'residential'];
 const problem = (id: number, name: string, item: string, extra: { urgent?: boolean } = {}) => ({
-  id, name, item, is_active: true, shown_in: HOSTEL_ROOMS, urgent: false, asks_description: false, ...extra,
+  id, name, item, shown_in: HOSTEL_ROOMS, urgent: false, asks_description: false, ...extra,
 });
 const S5D_CATALOG = CATALOG.map((t) => (t.code !== 'PLUMB' ? t : {
   ...t,
@@ -388,7 +391,7 @@ export async function rest(page: Page) {
 // ── Caroline's notifications (S7): one message per card per update ──
 
 const note = (id: number, minutes: number, event_type: string, title: string, body: string, extra: Record<string, unknown> = {}) => ({
-  id, event_type, title, body, ticket_id: 4201, actor_name: null, note: '', read: true, created_at: ago(minutes), ...extra,
+  id, event_type, title, body, ticket_id: 4201, note: '', read: true, created_at: ago(minutes), to_status: null, card_no: null, jobs: [], to_rate: 0, ...extra,
 });
 const S7_FEED = [
   note(5, 5, 'ticket_resolved', '3 jobs on JC-NRB-00042 are resolved', 'Ready for you to rate. Rating a job closes it.', {
@@ -409,8 +412,8 @@ export const S7: Handler[] = [shell(CAROLINE, 4, S7_FEED)];
 
 const stars = (counts: number[]) => counts.map((count, i) => ({ stars: 5 - i, count }));
 const rated = (id: number, name: [string, string], rating: number, comment: string, ticket_no: string, minutes: number) => ({
-  id, ticket_no, service_item: 'Fault', campus: 'Nairobi', trade: 'Plumbing', assigned_to: person(40 + id, name[0], name[1], 'technician'),
-  resolved_at: ago(minutes + 60), rating, comment, created_at: ago(minutes),
+  id, ticket_no, service_item: 'Fault', assigned_to: { id: 40 + id, full_name: name.join(' ') },
+  rating, comment, created_at: ago(minutes),
 });
 const R1_TECHNICIANS = ([
   [7, 'Esther Wairimu', 'Plumbing', 64, 4.7, [0, 1, 2, 9, 52], 0],
@@ -445,10 +448,9 @@ const hm = (h: number, m: number) => (h * 60 + m) * 60;
 const campusRow = (key: number, label: string, total: number, open_now: number, overdue: number, sla: number, secs: number, rating: number | null) =>
   ({ key, label, total, open_now, overdue, at_hod: 0, resolution_sla_pct: sla, resolution_seconds_avg: secs, rating_avg: rating, technicians: 8, jobs_each: 1.5 });
 const A1_DASHBOARD = {
-  week: { from: ago(60 * 24 * 7), to: ago(0) },
-  live: { open_now: 54, waiting: 17, with_technician: 27, on_hold: 10, overdue: 18, at_hod: 17 },
+  live: { overdue: 18, at_hod: 17 },
   this_week: { total: 128, settled: 85, resolution_sla_pct: 70.6, resolution_seconds_avg: hm(28, 4), rating_avg: 4.1, rating_count: 41 },
-  last_week: { total: 86, settled: 75, resolution_sla_pct: 70.7, resolution_seconds_avg: hm(32, 42), rating_avg: 4.0, rating_count: 37 },
+  last_week: { total: 86, settled: 75, resolution_sla_pct: 70.7, resolution_seconds_avg: hm(32, 42) },
   trend: { bucket: 'day', rows: ([[14, 17], [17, 15], [24, 16], [18, 18], [24, 13], [11, 20], [20, 10]] as const).map(([raised, resolved], i) => ({ start: `2026-11-${19 + i}T00:00:00+03:00`, raised, resolved })) },
   target_pct: 60,
   open_by: 'campus',
@@ -497,8 +499,8 @@ const A4_COUNTS: Record<string, number> = { active: 214, open: 31, pending: 22, 
 
 export const A4: Handler[] = [shell(WANJIKU, 3), (path, q) => {
   if (path === '/tickets/filter-options/') return { trades: TRADES.map(({ id, name }) => ({ id, name })), pending_reasons: [] };
-  if (path === '/catalog/') return TRADES.map((t) => ({ ...t, is_active: true, items: [] }));
-  if (path === '/analytics/') return { totals: { resolution_sla_pct: 70.6 }, breakdown: [], window: {} };
+  if (path === '/catalog/') return TRADES.map((t) => ({ ...t, items: [] }));
+  if (path === '/analytics/') return { totals: { resolution_sla_pct: 70.6 }, previous: {}, breakdown: [], trend: [] };
   if (path !== '/tickets/') return undefined;
   const search = q.get('search');
   if (search) return paged(A4_CARDS[search] ?? []);
@@ -592,14 +594,14 @@ const M2_HOTSPOTS = {
 };
 export const M2: Handler[] = [shell(WANJIKU, 3), (path) => {
   if (path === '/analytics/hotspots/') return M2_HOTSPOTS;
-  if (path === '/catalog/') return TRADES.map((t) => ({ ...t, is_active: true, items: [] }));
+  if (path === '/catalog/') return TRADES.map((t) => ({ ...t, items: [] }));
   if (path === '/trades/') return TRADES.map((t) => ({ ...t, is_active: true }));
   return undefined;
 }];
 
 export const M1: Handler[] = [shell(WANJIKU, 3), (path) => {
   if (path === '/analytics/quality/') return M1_QUALITY;
-  if (path === '/catalog/') return TRADES.map((t) => ({ ...t, is_active: true, items: [] }));
+  if (path === '/catalog/') return TRADES.map((t) => ({ ...t, items: [] }));
   if (path === '/trades/') return TRADES.map((t) => ({ ...t, is_active: true }));
   return undefined;
 }];
@@ -608,22 +610,21 @@ export const M1: Handler[] = [shell(WANJIKU, 3), (path) => {
 
 const JEREMY = person(1, 'Jeremy', 'Mwangi', 'admin');
 const CAMPUSES = [NAIROBI, CAMPUS.EMB, CAMPUS.MSA, { id: 4, name: 'Matuga', code: 'MTG' }, CAMPUS.BAR];
-const account = (id: number, first: string, last: string, role: User['role'], campus: { id: number; name: string } | null, extra: Record<string, unknown> = {}) => ({
+const account = (id: number, first: string, last: string, role: User['role'], campus: { id: number; name: string } | null, extra: Partial<User> = {}): User => ({
   ...person(id, first, last, role), home_campus_id: campus?.id ?? null, home_campus_name: campus?.name ?? null,
-  primary_campus_id: campus?.id ?? null, primary_campus_name: campus?.name ?? null, is_active: true, problems: [], ...extra,
+  primary_campus_name: campus?.name ?? null, ...extra,
 });
 const A3_USERS = [
-  account(10, 'Esther', 'Wairimu', 'technician', NAIROBI, { trade_names: ['Plumbing'], last_login: at('08:12') }),
-  account(11, 'Kevin', 'Barasa', 'technician', NAIROBI, { trade_names: ['Electrical'] }),
+  account(10, 'Esther', 'Wairimu', 'technician', NAIROBI, { trade_ids: [PLUMBING.id], trade_names: ['Plumbing'], last_login: at('08:12') }),
+  account(11, 'Kevin', 'Barasa', 'technician', NAIROBI, { trade_ids: [TRADES[1].id], trade_names: ['Electrical'] }),
   account(12, 'Peter', 'Kimani', 'hos', NAIROBI),
   account(13, 'Ann', 'Njeri', 'hod', CAMPUS.EMB),
   account(14, 'Caroline', 'Wafula', 'user', NAIROBI),
   account(15, 'Wanjiku', 'Kamau', 'manager', NAIROBI),
-  account(16, 'Brian', 'Ochieng', 'technician', NAIROBI, { trade_names: ['Painting'], is_active: false }),
+  account(16, 'Brian', 'Ochieng', 'technician', NAIROBI, { trade_ids: [TRADES[4].id], trade_names: ['Painting'], is_active: false }),
 ];
 export const A3: Handler[] = [shell(JEREMY, 3), (path) => {
   if (path === '/users/') return A3_USERS;
-  if (path === '/users/10/role-assignments/') return [{ id: 1, role: 'technician', campus_id: 1, trade_ids: [PLUMBING.id] }];
   if (path === '/campuses/') return CAMPUSES;
   if (path === '/trades/') return TRADES.map((t) => ({ ...t, is_active: true }));
   if (path === '/system-feedback/') return { count: 2, next: null, previous: null, results: [] };
@@ -820,7 +821,7 @@ export const N5: Handler[] = [shell(ESTHER, 2), (path, q) => {
     ] };
   }
   return {
-    totals: figures(38, 84, hm(6, 12), 4.7, 29), previous: figures(31, 76, hm(8, 40), 4.6, 22), breakdown: [],
+    totals: figures(38, 84, hm(6, 12), 4.7, 29), previous: { total: 35, settled: 31, resolution_sla_pct: 76, resolution_seconds_avg: hm(8, 40) }, breakdown: [],
     trend: ([[9, 8], [11, 10], [10, 9], [12, 11]] as const).map(([total, settled], i) => ({ bucket: `2026-11-0${1 + i * 7}T00:00:00+03:00`, total, settled })),
   };
 }];
@@ -832,7 +833,7 @@ const N6_ROWS = [
   { id: 2, ticket_no: 'TKT-NRB-00179', service_item: 'Leaking tap or pipe', rating: 5, comment: '', requester: 'Peter Kimani', facility: 'Wamalwa', created_at: ago(60 * 24) },
   { id: 3, ticket_no: 'TKT-NRB-00171', service_item: 'No water supply', rating: 3, comment: 'Fixed, but it took two visits.', requester: 'Ann Njeri', facility: 'Hostel B', created_at: ago(60 * 24 * 3) },
   { id: 4, ticket_no: 'TKT-NRB-00166', service_item: 'Broken cistern or flush', rating: 5, comment: 'Very polite.', requester: 'John Otieno', facility: 'Lower Staff Estate', created_at: ago(60 * 24 * 5) },
-].map((r) => ({ ...r, campus: 'Nairobi', trade: 'Plumbing', assigned_to: ESTHER, resolved_at: r.created_at }));
+].map((r) => ({ ...r, assigned_to: ref(ESTHER) }));
 export const N6: Handler[] = [shell(ESTHER, 2), (path) => {
   if (path === '/tickets/feedback/summary/') {
     return { count: 29, average: 4.7, commented: 11, stars: stars([22, 5, 1, 1, 0]), rated_pct: null, waiting: { count: 0, oldest_days: null }, trades: [{ trade: 'Plumbing', average: 4.4, count: 64 }] };

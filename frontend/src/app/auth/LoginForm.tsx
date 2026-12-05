@@ -23,14 +23,10 @@ export function LoginForm() {
   const { login, isLoading } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Set by apiClient's refresh interceptor when a silent token refresh finds
-  // the user's role changed server-side (promoted/demoted) — their cached
-  // session was already cleared, this just explains why they landed here.
+  // Set by `reconcileRole` when the server's role no longer matches the stored one.
   useEffect(() => {
     if (searchParams.get('reason') === 'role-changed') {
-      // Sonner's <Toaster> subscribes to the toast store in its own effect —
-      // calling toast() in the same tick as this component's mount can fire
-      // before that subscription exists. Defer one tick so it's never missed.
+      // A tick later: the Toaster subscribes in its own effect.
       setTimeout(() => {
         toast.info('Your role was updated — please log in again to continue.');
       }, 0);
@@ -54,9 +50,7 @@ export function LoginForm() {
         password: values.password,
       });
 
-      toast.success('Welcome back!');
-
-      const redirectPath = (result.role && ROLE_BASE[result.role as keyof typeof ROLE_BASE]) ?? '/user';
+      const redirectPath = ROLE_BASE[result.role];
       // A full load, not a client navigation: the dashboard reads the session
       // the store hydrates at module load, and the axios interceptor picks up
       // the new token on the way.

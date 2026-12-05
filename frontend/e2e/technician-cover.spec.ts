@@ -1,17 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
-import { login, loginAsAdmin, USERS, apiGet } from './helpers';
+import type { CoverEnvelope } from '../src/types';
+import { login, USERS, apiGet } from './helpers';
 
 // Cover on the Technicians page: the No cover chip lists every campus and
 // trade with nobody to send, as /analytics/cover/ counts them, and each campus
-// chip the technicians who hold a trade there.
+// chip the technicians who hold a trade there, as /technicians/ lists them.
 
-interface Cover {
-  campuses: { id: number; name: string; technicians: number }[];
-  trades: { id: number; name: string }[];
-  cells: { campus: number; trade: number; technicians: number; open: number }[];
-}
-
-async function cover(page: Page): Promise<Cover> {
+async function cover(page: Page): Promise<CoverEnvelope> {
   return apiGet(page, `/analytics/cover/`);
 }
 
@@ -24,7 +19,7 @@ async function openTechnicians(page: Page) {
 }
 
 test('No cover lists every campus and trade with nobody to send', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await openTechnicians(page);
   const gaps = (await cover(page)).cells.filter((c) => c.technicians === 0);
 
@@ -35,7 +30,7 @@ test('No cover lists every campus and trade with nobody to send', async ({ page 
 });
 
 test('a gap opens a new technician with its campus and trade filled in', async ({ page }) => {
-  await loginAsAdmin(page);
+  await login(page, USERS.admin);
   await openTechnicians(page);
   const data = await cover(page);
   const gap = data.cells.find((c) => c.technicians === 0);
@@ -51,30 +46,27 @@ test('a gap opens a new technician with its campus and trade filled in', async (
   await form.getByRole('button', { name: 'Cancel' }).click();
 });
 
-test('each campus chip lists the technicians cover counts there', async ({ page }) => {
-  await loginAsAdmin(page);
+test('each campus chip lists the technicians who hold a trade there', async ({ page }) => {
+  await login(page, USERS.admin);
   await openTechnicians(page);
   const data = await cover(page);
+  const technicians = await apiGet<{ campus_ids: number[] }[]>(page, `/technicians/`);
   for (const campus of data.campuses) {
+    const there = technicians.filter((t) => t.campus_ids.includes(campus.id)).length;
     await chip(page, campus.name).click();
-    await expect(chip(page, campus.name)).toContainText(String(campus.technicians));
+    await expect(chip(page, campus.name)).toContainText(String(there));
+    if (there) await expect(rows(page)).toHaveCount(there);
   }
 });
 
-test('an HOS reads their own campus, without the controls to change it', async ({ page }) => {
+test('an HOS reads their own campus, without a campus chip or the controls to change it', async ({ page }) => {
   await login(page, USERS.hos);
   await openTechnicians(page);
   const data = await cover(page);
 
   expect(data.campuses.map((c) => c.name)).toEqual(['Nairobi']);
+  await expect(page.getByRole('group', { name: 'Show' }).getByRole('button')).toHaveText([/^All/, /^No cover/]);
   await expect(page.getByRole('button', { name: 'Add technician' })).toHaveCount(0);
   await rows(page).first().click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-});
-
-test('an HOS who covers one campus gets no campus chip', async ({ page }) => {
-  await login(page, USERS.hos);
-  await openTechnicians(page);
-  expect((await cover(page)).campuses).toHaveLength(1);
-  await expect(page.getByRole('group', { name: 'Show' }).getByRole('button')).toHaveText([/^All/, /^No cover/]);
 });

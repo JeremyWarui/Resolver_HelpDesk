@@ -8,6 +8,7 @@ import { undoBulkAssign } from '@/lib/api/tickets';
 import { useUIStore } from '@/stores/uiStore';
 import { cn } from '@/lib/utils';
 import type { BulkResult } from '@/types';
+import { plural } from '@/utils/format';
 
 const SHOWN_SECONDS = 8;
 
@@ -58,7 +59,7 @@ export function ResultToast({ result, onResult, onDone }: {
           <Check className="size-3.5" strokeWidth={2.5} />
         </span>
         <span className="flex-1 text-sm font-bold">
-          {done === result.jobs.length ? `${done} job${done === 1 ? '' : 's'}` : `${done} of ${result.jobs.length} jobs`} assigned to {name}
+          {done === result.jobs.length ? plural(done, 'job') : `${done} of ${result.jobs.length} jobs`} assigned to {name}
         </span>
         {result.undo_token && (
           <>

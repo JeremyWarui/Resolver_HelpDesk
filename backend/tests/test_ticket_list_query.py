@@ -115,6 +115,27 @@ def test_ordering_by_trade_uses_the_trade_name(
     assert names[0] == "Electrical"
 
 
+@pytest.mark.parametrize("ordering", ["resolution_due_at", "-resolution_due_at"])
+def test_the_due_column_sorts_by_the_resolution_target(
+    api, nrb_hos, requester, nrb, electrical, priorities, ordering
+):
+    """The Due column sends this ordering; the due dates here run against the raise order."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    now = timezone.now()
+    tickets = [
+        factories.make_ticket(requester, nrb, electrical, resolution_due_at=now + timedelta(hours=h))
+        for h in (2, 1, 3)
+    ]
+    by_due = [t.id for t in sorted(tickets, key=lambda t: t.resolution_due_at)]
+    if ordering.startswith("-"):
+        by_due.reverse()
+
+    assert [r["id"] for r in _page(api, nrb_hos, ordering=ordering)["results"]] == by_due
+
+
 def test_tied_rows_keep_one_order_across_pages(api, nrb_hos, many_nrb_tickets):
     """Every row shares one status, so only the id tiebreak keeps the pages
     from repeating one ticket and skipping another."""
@@ -153,3 +174,9 @@ def test_a_list_row_carries_when_its_clock_last_started(api, nrb_hos, nrb_electr
     (row,) = _page(api, nrb_hos)["results"]
 
     assert row["clock_started_at"] == restarted.isoformat().replace("+00:00", "Z")
+
+
+@pytest.mark.parametrize("param", ["campus", "trade", "facility", "assigned_to"])
+@pytest.mark.parametrize("value", ["abc", "-1", "1.5", "²"])
+def test_an_id_filter_that_is_not_a_number_matches_nothing(api, admin_user, nrb_electrical_ticket, param, value):
+    assert _page(api, admin_user, **{param: value})["count"] == 0

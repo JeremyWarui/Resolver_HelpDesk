@@ -8,6 +8,7 @@ import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import { Stars } from '@/components/shared/ticket/Stars';
 import { RateJobs } from '@/components/shared/ticket/RateJobs';
 import { JobMenu } from '@/components/shared/ticket/JobMenu';
+import { placeOf } from '@/components/shared/data/groups';
 import type { UpdateAction } from '@/constants/tickets';
 import { age, dueLabel } from '@/utils/date';
 import type { Ticket, TicketsParams, UserRole } from '@/types';
@@ -57,8 +58,7 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
   where: {
     id: 'where', header: 'Where', track: 'minmax(0,1fr)',
     cell: ({ row }) => {
-      const { facility, location_detail } = row.original;
-      const text = [facility, location_detail].filter(Boolean).join(' · ');
+      const text = placeOf(row.original);
       return text ? <span className="block truncate text-text-body" title={text}>{text}</span> : muted('—');
     },
   },
@@ -117,7 +117,7 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
 };
 
 /** A status chip above the table: what it narrows the list to. */
-export interface Chip {
+interface Chip {
   key: string;
   label: string;
   params: Partial<TicketsParams>;
@@ -140,7 +140,7 @@ export interface ViewConfig {
   chips: Chip[];
   /** Pinned to the view's purpose and never cleared from the toolbar. */
   params?: Partial<TicketsParams>;
-  /** Rows group under their job card; the header says the card's size, the requester and the HOS's words, the requester and the campus, or on the reader's own list when it was raised and its size, three rows a card. */
+  /** How rows group under their job card; the header line differs per mode (see GroupHeader). */
   groups?: 'counts' | 'handover' | 'campus' | 'own';
   /** Rows tick for a bulk action: assigning, for a role that can assign, or working them, for the technician. */
   bulk?: 'assign' | 'work';

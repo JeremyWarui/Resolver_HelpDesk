@@ -20,8 +20,7 @@ export interface Campus {
 
 /** A campus and who staffs it. Mirrors CampusRosterSerializer. */
 export interface CampusRosterRow extends Campus {
-  /** The head of section's user id, or null when the post is vacant. */
-  hos: number | null;
+  /** The head of section's name, or null when the post is vacant. */
   hos_name: string | null;
   technician_count: number;
 }

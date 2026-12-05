@@ -17,9 +17,6 @@ export interface NotificationQuery {
   limit?: number;
 }
 
-/** The 50 most recent notifications for the caller, newest first.
- *
- *  The server counts the unread ones, so the badge does not stop at the page. */
 /** One page of the feed, filtered server-side. The full Notifications page reads this. */
 export async function getNotificationPage(query: NotificationQuery): Promise<NotificationFeed> {
   const params: Record<string, string> = {};

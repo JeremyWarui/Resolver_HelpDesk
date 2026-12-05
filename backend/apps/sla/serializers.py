@@ -26,17 +26,8 @@ class PrioritySerializer(serializers.ModelSerializer):
         ]
 
     def validate(self, attrs):
-        """Keep both pairs in order.
-
-        Escalation is a sequence — technician, then HOS, then HOD — so an HOD
-        threshold below the HOS one is not a slow escalation but an unordered
-        one, and `escalation.thresholds()` would hand back steps that fire out
-        of sequence. Likewise a resolution target inside the response target
-        asks for the job to be finished before it has been picked up.
-        """
+        """Keep response <= resolution and the HOS threshold <= the HOD's, judged on the row the write would produce."""
         for earlier, later in ORDERED_PAIRS:
-            # A PATCH carries only what changed, so each side is judged on the
-            # row the write would produce, not on the fields it happens to send.
             first = attrs.get(earlier, getattr(self.instance, earlier))
             second = attrs.get(later, getattr(self.instance, later))
             if first > second:
