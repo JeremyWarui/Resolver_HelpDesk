@@ -110,8 +110,6 @@ def transition_status(
     # keeps its verdict instead of being re-measured against a moved clock.
     if new_status == "resolved":
         ticket.resolved_at = now
-    elif new_status == "closed":
-        ticket.closed_at = now
 
     if is_reopen:
         # A reopened ticket starts over: unassigned, at the technician level, on
@@ -125,7 +123,6 @@ def transition_status(
         ticket.paused_at = None
         ticket.accumulated_pause = timedelta(0)
         ticket.resolved_at = None
-        ticket.closed_at = None
         ticket.pending_reason = ""
         ticket.pending_reason_note = ""
         # The rating judged the work that failed; the next resolution gets its
@@ -148,7 +145,6 @@ def transition_status(
             "response_due_at",
             "resolution_due_at",
             "resolved_at",
-            "closed_at",
             "rating",
             "rating_comment",
             "rated_at",

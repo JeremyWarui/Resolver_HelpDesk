@@ -97,14 +97,13 @@ class RoleAssignmentWriteSerializer(serializers.Serializer):
             )
         return found
 
-    def save(self, target, actor=None):
+    def save(self, target):
         """Returns `(role_assignment, displaced_user)`."""
         try:
             return assign_role(
                 target,
                 self.validated_data["role"],
                 trades=self.validated_data["trades"],
-                actor=actor,
                 **self.validated_data["scope"],
             )
         except PostRefused as exc:

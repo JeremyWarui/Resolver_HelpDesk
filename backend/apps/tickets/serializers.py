@@ -13,7 +13,6 @@ from rest_framework import serializers
 from apps.accounts.identity import display_name
 from apps.org.models import ServiceItem
 from apps.tickets.phone import (
-    CONTACT_PHONE_HELP,
     InvalidPhoneNumber,
     normalise_phone,
 )
@@ -266,7 +265,6 @@ class JobCardCreateSerializer(JobsSerializer):
         allow_blank=True,
         default="",
         max_length=32,
-        help_text=CONTACT_PHONE_HELP,
     )
 
     def validate_contact_phone(self, value):

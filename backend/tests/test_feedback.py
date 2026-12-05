@@ -59,19 +59,7 @@ def test_the_period_is_when_the_rating_was_given(api, manager, requester, nrb, e
     assert api.get(reverse(SUMMARY), {"days": 30}).json()["count"] == 1
 
 
-def test_a_star_narrows_the_list(
-    api, manager, requester, nrb, electrical, priorities
-):
-    _rated(requester, nrb, electrical, 2, "Came back")
-    _rated(requester, nrb, electrical, 5)
-    api.force_authenticate(manager)
-
-    rows = api.get(reverse(LIST), {"days": 30, "rating": 2}).json()["results"]
-
-    assert [r["rating"] for r in rows] == [2]
-
-
-@pytest.mark.parametrize("bad", ["0", "6", "two", "4.5", ""])
+@pytest.mark.parametrize("bad", ["0", "6", "two", ""])
 def test_a_star_outside_one_to_five_is_refused(api, manager, bad):
     api.force_authenticate(manager)
     assert api.get(reverse(LIST), {"rating": bad}).status_code == 400

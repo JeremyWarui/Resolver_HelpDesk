@@ -266,7 +266,7 @@ class UserRoleAssignmentView(APIView):
         target = _get_user(pk)
         serializer = RoleAssignmentWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        _, displaced = serializer.save(target, actor=request.user)
+        _, displaced = serializer.save(target)
 
         if displaced is None:
             return Response(status=status.HTTP_204_NO_CONTENT)

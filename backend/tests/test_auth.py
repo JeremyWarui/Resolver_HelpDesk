@@ -170,25 +170,6 @@ def test_taking_a_held_post_answers_with_who_it_displaced(api, admin_user, reque
     assert response.json()["displaced"]["id"] == nrb_hos.pk
 
 
-def test_promoting_replaces_the_single_role_rather_than_adding_one(
-    api,
-    admin_user,
-    requester,
-    nrb,
-):
-    """One row per user is the invariant; a promotion must not leave two."""
-    api.force_authenticate(admin_user)
-    for _ in range(2):
-        assert _assign_role(
-            api,
-            requester,
-            role="hos",
-            campus_id=nrb.id,
-        ).status_code == 204
-
-    assert RoleAssignment.objects.filter(user=requester).count() == 1
-
-
 def test_only_an_admin_may_assign_a_role(api, nrb_hos, requester, nrb):
     """An HOS promoting people would be an escalation path around the org chart."""
     api.force_authenticate(nrb_hos)

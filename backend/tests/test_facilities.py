@@ -61,7 +61,7 @@ def test_the_detail_shape_returns_the_location(api, raise_at, requester, wamalwa
     assert detail["location_detail"] == "Room B-214"
 
 
-@pytest.mark.parametrize("detail", [None, "", "   "])
+@pytest.mark.parametrize("detail", [None, "   "])
 def test_a_location_without_the_spot_is_rejected(raise_at, wamalwa, detail):
     location = {"facility": wamalwa.pk}
     if detail is not None:

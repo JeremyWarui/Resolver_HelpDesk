@@ -16,4 +16,3 @@ sqlparse==0.5.5
 tzdata==2026.3
 vercel-blob==0.5.0
 vercel-headers==0.7.2
-whitenoise==6.12.0

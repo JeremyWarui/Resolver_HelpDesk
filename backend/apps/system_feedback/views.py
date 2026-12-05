@@ -69,8 +69,8 @@ class SystemFeedbackAnswerView(APIView):
         reply = answer.validated_data.get("reply")
         if reply:
             feedback.reply, feedback.status = reply, "answered"
-            feedback.replied_by, feedback.replied_at = request.user, timezone.now()
-            feedback.save(update_fields=["reply", "status", "replied_by", "replied_at"])
+            feedback.replied_at = timezone.now()
+            feedback.save(update_fields=["reply", "status", "replied_at"])
             emit_feedback_replied(feedback, request.user)
         else:
             feedback.status = "closed"

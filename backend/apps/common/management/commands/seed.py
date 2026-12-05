@@ -80,131 +80,153 @@ HANDOVER_NOTES = [
     "Use the stock in store B before raising an order.",
 ]
 
-# The demo's service items by trade, each with what a requester writes in the
-# description: their words, not the catalogue's.
+# The catalogue problems demo jobs are raised on, by code, each with what a
+# requester writes in the description: their words, not the catalogue's.
 DESCRIPTIONS = {
-    "CARP": {
-        "Repair door or door frame": [
-            "The door drags on the floor and will not close without a shove.",
-            "Frame has split by the hinge side; the door hangs loose.",
-        ],
-        "Replace lock or hinges": [
-            "Lock turns but the latch does not catch. Room cannot be secured.",
-            "Top hinge has pulled out of the frame.",
-        ],
-        "Repair furniture": [
-            "Two chairs in the room have broken legs.",
-            "Desk drawer runner snapped; the drawer falls out.",
-        ],
-        "Fit or repair shelving": [
-            "Shelf above the desk has come away from the wall.",
-            "Need two shelves fitted for files; brackets are here.",
-        ],
-        "Repair window frame": [
-            "Window will not shut fully and rain comes in.",
-            "Frame is rotten at the bottom corner; glass is loose.",
-        ],
-        "Ceiling board repair": [
-            "Ceiling board sagging after the last rains, near the light.",
-            "A board fell in the corridor; the gap shows the roof.",
-        ],
-    },
-    "MAS": {
-        "Repair cracked wall": [
-            "Crack running from the window to the floor, getting wider.",
-            "Wall behind the sink is cracked and damp.",
-        ],
-        "Repair floor or tiles": [
-            "Several tiles lifted by the entrance; people are tripping.",
-            "Floor screed broken in the middle of the room.",
-        ],
-        "Repair paving or walkway": [
-            "Paving slabs sunk on the walkway to the hostel; water pools there.",
-            "Kerb broken at the car park entrance.",
-        ],
-        "Repair drainage channel": [
-            "Drain cover missing on the path, deep gap.",
-            "Channel blocked with silt; water floods the walkway when it rains.",
-        ],
-        "Plaster repair": [
-            "Plaster flaking off the wall behind the door.",
-            "Patch of plaster fell off after the socket was moved.",
-        ],
-    },
-    "PAINT": {
-        "Repaint room": [
-            "Room walls are marked and peeling; due a repaint.",
-            "Repaint needed after the leak repair, stains still showing.",
-        ],
-        "Touch-up paint": [
-            "Scuffs along the corridor from furniture moving.",
-            "Door frame paint chipped, bare wood showing.",
-        ],
-        "Repaint exterior wall": [
-            "Outside wall facing the road is faded and streaked.",
-            "Exterior paint blistering under the gutter.",
-        ],
-        "Varnish woodwork": [
-            "Reception counter varnish worn through.",
-            "Wooden benches outside need varnish before the rains.",
-        ],
-        "Remove graffiti or stains": [
-            "Writing on the wall by the stairs.",
-            "Water stain on the ceiling and wall from the old leak.",
-        ],
-    },
-    "PLUMB": {
-        "Leaking tap or pipe": [
-            "Tap in the washroom will not stop dripping.",
-            "Pipe under the sink leaking into the cupboard.",
-        ],
-        "Blocked toilet, sink or drain": [
-            "Toilet blocked and overflowing; washroom closed.",
-            "Sink drains very slowly and smells.",
-        ],
-        "Faulty cistern": [
-            "Cistern keeps running after flushing.",
-            "Flush handle broken; cistern does not fill.",
-        ],
-        "Water heater fault": [
-            "No hot water in the shower block since morning.",
-            "Heater trips the power when switched on.",
-        ],
-        "No water supply": [
-            "No water in the block since last night.",
-            "Taps on the first floor dry; ground floor is fine.",
-        ],
-        "Burst pipe": [
-            "Pipe burst outside the kitchen, water everywhere.",
-            "Water spraying from the wall in the washroom.",
-        ],
-    },
-    "ELEC": {
-        "Faulty socket or switch": [
-            "Socket by the desk sparks when a plug goes in.",
-            "Light switch is loose and hot to touch.",
-        ],
-        "Lighting fault": [
-            "Corridor lights out on the second floor.",
-            "Tube light flickering all day in the office.",
-        ],
-        "Power outage in room": [
-            "No power in the room; the rest of the floor has power.",
-            "Sockets dead since the storm.",
-        ],
-        "Faulty air conditioner": [
-            "AC blowing warm air and dripping water.",
-            "Air conditioner makes a loud noise and switches off.",
-        ],
-        "Generator fault": [
-            "Generator did not start during the outage.",
-            "Generator runs but the changeover does not switch.",
-        ],
-        "Faulty appliance": [
-            "Kettle in the staff room trips the socket.",
-            "Fridge not cooling.",
-        ],
-    },
+    "CARP-01-03": [
+        "Key turns but the lock will not open; had to go through the window.",
+        "Key sticks in the lock and will not turn.",
+    ],
+    "CARP-01-04": [
+        "Lock turns but the latch does not catch. Room cannot be secured.",
+        "Key goes round but the door stays open.",
+    ],
+    "CARP-02-02": [
+        "The door drags on the floor and will not close without a shove.",
+        "Door swells in the rain and has to be forced shut.",
+    ],
+    "CARP-02-05": [
+        "Top hinge has pulled out of the frame.",
+        "Frame has split by the hinge side; the door hangs loose.",
+    ],
+    "CARP-03-01": [
+        "Window will not shut fully and rain comes in.",
+        "Window frame warped; cannot close it at night.",
+    ],
+    "CARP-11-02": [
+        "Desk drawer runner snapped; the drawer falls out.",
+        "Top drawer jams half open.",
+    ],
+    "CARP-12-01": [
+        "Two chairs in the room have broken legs.",
+        "Chair back came off when I leaned on it.",
+    ],
+    "CARP-14-02": [
+        "Ceiling board sagging after the last rains, near the light.",
+        "A board fell in the corridor; the gap shows the roof.",
+    ],
+    "MAS-01-02": [
+        "Several tiles lifted by the entrance; people are tripping.",
+        "Floor tiles by the sink are loose and rocking.",
+    ],
+    "MAS-02-01": [
+        "Crack running from the window to the floor, getting wider.",
+        "Wall behind the sink is cracked and damp.",
+    ],
+    "MAS-02-03": [
+        "Plaster flaking off the wall behind the door.",
+        "Patch of plaster fell off after the socket was moved.",
+    ],
+    "MAS-03-01": [
+        "Roof leaks over the corner desk whenever it rains.",
+        "Water drips through the roof onto the bed.",
+    ],
+    "MAS-04-01": [
+        "Paving slabs sunk on the walkway to the hostel; water pools there.",
+        "Kerb broken at the car park entrance.",
+    ],
+    "MAS-04-02": [
+        "Drain cover missing on the path, deep gap.",
+        "Channel blocked with silt; water floods the walkway when it rains.",
+    ],
+    "PAINT-01-01": [
+        "Exterior paint blistering under the gutter.",
+        "Paint flaking off the corridor wall.",
+    ],
+    "PAINT-01-02": [
+        "Room walls are marked and peeling; due a repaint.",
+        "Outside wall facing the road is faded and streaked.",
+    ],
+    "PAINT-01-03": [
+        "Writing on the wall by the stairs.",
+        "Scuffs along the corridor from furniture moving.",
+    ],
+    "PAINT-02-02": [
+        "Water stain on the ceiling from the old leak.",
+        "Repaint needed after the leak repair, stains still showing.",
+    ],
+    "PAINT-03-01": [
+        "Reception counter varnish worn through.",
+        "Wooden doors on the block need varnish before the rains.",
+    ],
+    "PLUMB-01-02": [
+        "Pipe under the sink leaking into the cupboard.",
+        "Water pooling under the basin.",
+    ],
+    "PLUMB-01-06": [
+        "Tap in the washroom will not stop dripping.",
+        "Basin tap drips all night.",
+    ],
+    "PLUMB-02-02": [
+        "Sink drains very slowly and smells.",
+        "Kitchen sink blocked with grease; water standing.",
+    ],
+    "PLUMB-04-02": [
+        "Toilet blocked and overflowing; washroom closed.",
+        "Toilet will not clear after flushing.",
+    ],
+    "PLUMB-04-04": [
+        "Cistern keeps running after flushing.",
+        "Toilet keeps filling day and night.",
+    ],
+    "PLUMB-11-01": [
+        "No hot water in the shower block since morning.",
+        "Hot water gone in all the rooms on this floor.",
+    ],
+    "PLUMB-14-01": [
+        "No water in the block since last night.",
+        "Taps on the first floor dry; ground floor is fine.",
+    ],
+    "PLUMB-15-06": [
+        "Manhole behind the block overflowing onto the path.",
+        "Sewage coming up from the manhole by the car park.",
+    ],
+    "PLUMB-17-01": [
+        "Water spraying from the wall in the washroom.",
+        "Washroom wall is wet and water runs down it.",
+    ],
+    "ELEC-05-02": [
+        "Tube light flickering all day in the office.",
+        "Tube light buzzes and flickers on and off.",
+    ],
+    "ELEC-06-01": [
+        "Corridor lights out on the second floor.",
+        "Corridor dark at night; both bulbs gone.",
+    ],
+    "ELEC-09-03": [
+        "Security lights by the gate stay on all day.",
+        "Floodlight by the field does not come on at night.",
+    ],
+    "ELEC-10-03": [
+        "Light switch is loose and hot to touch.",
+        "Switch cover cracked; the switch hangs out of the wall.",
+    ],
+    "ELEC-11-04": [
+        "Socket by the desk sparks when a plug goes in.",
+        "Socket burnt black and sparks.",
+    ],
+    "ELEC-13-01": [
+        "No power in the room; the rest of the floor has power.",
+        "Sockets dead since the storm.",
+    ],
+    "ELEC-14-03": [
+        "Heater trips the power when switched on.",
+        "Boiler sparks at the switch when turned on.",
+    ],
+    "ELEC-16-01": [
+        "Water dispenser in the staff room not powering.",
+        "Dispenser light off; no cold water.",
+    ],
 }
 
 # A rating's comment matches its stars. Most people leave none.
@@ -488,8 +510,9 @@ class Command(BaseCommand):
 
             campuses = self._seed_campuses()
             trades = self._seed_trades()
-            self._seed_service_items(trades)
             self._seed_facilities(campuses)
+            # The issue catalogue, as the admin imports it; demo jobs are raised on its problems.
+            call_command("import_catalogue", stdout=self.stdout)
 
             self._seed_admin(password_hash)
             self._seed_director(password_hash)
@@ -507,8 +530,6 @@ class Command(BaseCommand):
                 self._mark_old_notifications_read()
                 self._stamp_updated_at()
                 self._seed_system_feedback()
-            # The issue catalogue, as the admin imports it; the demo's own issues, older, are turned off by it.
-            call_command("import_catalogue", stdout=self.stdout)
 
         self._print_demo_logins()
         self.stdout.write(self.style.SUCCESS("Seed complete."))
@@ -659,7 +680,6 @@ class Command(BaseCommand):
                 device=device,
                 status=status,
                 reply=reply,
-                replied_by=admin if reply else None,
             )
             sent = now - timedelta(days=n * 3, hours=n)
             SystemFeedback.objects.filter(pk=entry.pk).update(
@@ -698,16 +718,6 @@ class Command(BaseCommand):
             )[0]
         self.stdout.write(f"  Trade: {len(trades)}")
         return trades
-
-    def _seed_service_items(self, trades):
-        count = 0
-        for code, descriptions in DESCRIPTIONS.items():
-            for name in descriptions:
-                ServiceItem.objects.get_or_create(
-                    trade=trades[code], name=name
-                )
-                count += 1
-        self.stdout.write(f"  ServiceItem: {count}")
 
     def _seed_facilities(self, campuses):
         types = {ft.code: ft for ft in FacilityType.objects.all()}
@@ -869,10 +879,7 @@ class Command(BaseCommand):
         now = timezone.now()
         # Every list a draw picks from is in pk order, so the same seed gives
         # the same data on any database.
-        items_by_trade = {
-            code: list(ServiceItem.objects.filter(trade=sub).order_by("pk"))
-            for code, sub in trades.items()
-        }
+        problems_by_trade = self._demo_problems(trades)
         facilities_by_campus = {
             code: list(
                 Facility.objects.filter(campus__code=code)
@@ -908,7 +915,7 @@ class Command(BaseCommand):
 
         created = self._seed_chronic_faults(
             campuses, trades, requesters_by_campus, priorities, technicians,
-            facilities_by_campus, items_by_trade, rng, now, posts,
+            facilities_by_campus, problems_by_trade, rng, now, posts,
         )
         index = 0
         while created < total:
@@ -937,7 +944,6 @@ class Command(BaseCommand):
             for n in range(1, jobs + 1):
                 trade_code = rng.choice(trade_codes)
                 trade = trades[trade_code]
-                item = rng.choice(items_by_trade[trade_code])
                 status = status_for_age(rng, age_minutes)
                 candidates = technicians.get((campus.id, trade.id)) or []
                 technician = rng.choice(candidates) if candidates else None
@@ -947,12 +953,19 @@ class Command(BaseCommand):
                 # Most of a card is one building; now and then a job is in another.
                 if n > 1 and rng.random() < 0.3:
                     facility = self._pick_facility(facilities_by_campus[campus_code], rng)
+                problems = problems_by_trade[trade_code]
+                if not self._fitting(problems, facility):
+                    # Nothing of this trade's is offered there (no painting on a field): another building.
+                    facility = self._pick_facility(
+                        [f for f in facilities_by_campus[campus_code] if self._fitting(problems, f)], rng
+                    )
+                item = rng.choice(self._fitting(problems, facility))
                 ticket = self._create_ticket(
                     requester=requester, trade=trade,
                     item=item, priority=priority, status=status,
                     technician=technician, created_at=created_at,
                     facility=facility, rng=rng,
-                    description=rng.choice(DESCRIPTIONS[trade_code][item.name]),
+                    description=rng.choice(DESCRIPTIONS[item.code]),
                     card=card, n=n,
                 )
                 self._write_history(
@@ -973,7 +986,7 @@ class Command(BaseCommand):
 
     def _seed_chronic_faults(
         self, campuses, trades, requesters_by_campus, priorities, technicians,
-        facilities_by_campus, items_by_trade, rng, now, posts,
+        facilities_by_campus, problems_by_trade, rng, now, posts,
     ):
         """A handful of buildings with the same fault, over and over.
 
@@ -982,17 +995,17 @@ class Command(BaseCommand):
         so the facility breakdown draws a flat chart.
         """
         chronic = [
-            ("NRB", "PLUMB", "Blocked toilet, sink or drain", "Margaret Kobia"),
-            ("MTG", "PLUMB", "Blocked toilet, sink or drain", "Kitchen"),
-            ("EMB", "ELEC", "Lighting fault", "Kiambere"),
-            ("NRB", "CARP", "Replace lock or hinges", "Wamalwa"),
-            ("MSA", "MAS", "Repair cracked wall", "Ultra Modern"),
+            ("NRB", "PLUMB", "PLUMB-04-02", "Margaret Kobia"),
+            ("MTG", "PLUMB", "PLUMB-02-02", "Kitchen"),
+            ("EMB", "ELEC", "ELEC-06-01", "Kiambere"),
+            ("NRB", "CARP", "CARP-01-03", "Wamalwa"),
+            ("MSA", "MAS", "MAS-02-01", "Ultra Modern"),
         ]
         created = 0
-        for campus_code, trade_code, item_name, facility_name in chronic:
+        for campus_code, trade_code, problem_code, facility_name in chronic:
             campus = campuses[campus_code]
             trade = trades[trade_code]
-            item = next(i for i in items_by_trade[trade_code] if i.name == item_name)
+            item = next(p for p in problems_by_trade[trade_code] if p.code == problem_code)
             facility = next(f for f in facilities_by_campus[campus_code] if f.name == facility_name)
 
             candidates = technicians.get((campus.id, trade.id)) or []
@@ -1010,7 +1023,7 @@ class Command(BaseCommand):
                     item=item, priority=priority, status=status,
                     technician=technician, created_at=created_at,
                     facility=facility, rng=rng,
-                    description=rng.choice(DESCRIPTIONS[trade_code][item.name]),
+                    description=rng.choice(DESCRIPTIONS[item.code]),
                     card=self._create_card(requester, created_at), n=1,
                 )
                 self._write_history(
@@ -1033,10 +1046,6 @@ class Command(BaseCommand):
 
         count = 0
         for ticket in tickets:
-            uploader = ticket.raised_by
-            if ticket.assigned_to_id and rng.random() < 0.4:
-                uploader = ticket.assigned_to
-
             colour = rng.choice(["#8b5e34", "#4a5568", "#7b3f3f", "#3f5a4a"])
             image = Image.new("RGB", (640, 480), colour)
             ImageDraw.Draw(image).text(
@@ -1050,8 +1059,6 @@ class Command(BaseCommand):
                 ticket=ticket,
                 original_name=f"{ticket.ticket_no.lower()}-site-photo.jpg",
                 mime_type="image/jpeg",
-                stored_size=len(payload),
-                uploaded_by=uploader,
             )
             attachment.file.save(
                 f"{ticket.ticket_no}.jpg", ContentFile(payload), save=False
@@ -1099,6 +1106,28 @@ class Command(BaseCommand):
         )
         ticket.refresh_from_db()
         return ticket
+
+    @staticmethod
+    def _demo_problems(trades):
+        """The catalogue's problems named in DESCRIPTIONS, by trade code, each with the facility types it is offered at."""
+        found = (
+            ServiceItem.objects.filter(code__in=DESCRIPTIONS, is_active=True)
+            .select_related("item").prefetch_related("item__facility_types").order_by("pk")
+        )
+        code_of = {trade.pk: code for code, trade in trades.items()}
+        by_trade = defaultdict(list)
+        for problem in found:
+            problem.shown_in = {t.code for t in problem.item.facility_types.all()}
+            by_trade[code_of[problem.trade_id]].append(problem)
+        missing = set(DESCRIPTIONS) - {p.code for ps in by_trade.values() for p in ps}
+        if missing:
+            raise CommandError(f"seed's DESCRIPTIONS names problems the catalogue lacks: {sorted(missing)}.")
+        return by_trade
+
+    @staticmethod
+    def _fitting(problems, facility):
+        """The problems offered at `facility`'s type, as the request sheet lists them."""
+        return [p for p in problems if facility.facility_type.code in p.shown_in]
 
     @staticmethod
     def _pick_facility(facilities, rng):
@@ -1282,7 +1311,6 @@ class Command(BaseCommand):
         rated_at = None
         if ticket.status == "closed":
             closed_at = by_now(resolved_at, resolved_at + timedelta(hours=rng.randint(2, 48)), now, rng)
-            Ticket.objects.filter(pk=ticket.pk).update(closed_at=closed_at)
             self._log(
                 ticket, closed_at, event_type="closed", actor=ticket.raised_by,
                 from_value="resolved", to_value="closed",

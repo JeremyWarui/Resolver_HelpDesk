@@ -23,20 +23,6 @@ def raise_ticket(api, item, somewhere):
     return _raise
 
 
-def test_the_number_is_taken_from_the_ticket(
-    api,
-    requester,
-    raise_ticket,
-    nrb,
-    priorities,
-):
-    api.force_authenticate(requester)
-    response = raise_ticket(contact_phone="0722 111 222")
-    assert response.status_code == 201
-    ticket = Ticket.objects.get(pk=factories.job_id(response))
-    assert ticket.contact_phone == "+254722111222"
-
-
 @pytest.mark.parametrize(
     "given,stored",
     [

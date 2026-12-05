@@ -119,20 +119,18 @@ def test_the_year_to_date_starts_on_the_first_of_july_before_the_period_ends(win
 
 
 def test_the_api_reads_a_quarter(api, manager, requester, nrb, electrical, priorities):
-    now = timezone.now()
-    fy = metrics.fy_of(now)
-    local_month = timezone.localtime(now, EAT).month
-    quarter = (local_month - metrics.FY_START_MONTH) % 12 // 3 + 1
-    start, _ = metrics.fy_bounds(fy, quarter)
-    inside = factories.make_ticket(requester, nrb, electrical)
-    before = factories.make_ticket(requester, nrb, electrical)
-    Ticket.objects.filter(pk=before.pk).update(created_at=start - timedelta(minutes=1))
+    fy = metrics.fy_of(timezone.now()) - 1
+    start, end = metrics.fy_bounds(fy, 2)
+    for moment in (start, end, start - END, end + END, None):
+        ticket = factories.make_ticket(requester, nrb, electrical)
+        if moment:
+            Ticket.objects.filter(pk=ticket.pk).update(created_at=moment)
 
     api.force_authenticate(manager)
-    totals = api.get(reverse("analytics:analytics"), {"fy": fy, "quarter": quarter}).json()["totals"]
+    totals = api.get(reverse("analytics:analytics"), {"fy": fy, "quarter": 2}).json()["totals"]
 
-    assert totals["total"] == 1
-    assert inside.created_at >= start
+    # Raised on its first and last instant; not just before or after, and not now.
+    assert totals["total"] == 2
 
 
 # ─── How a report names its period ──────────────────────────────────────────

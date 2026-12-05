@@ -15,8 +15,6 @@ import re
 
 COUNTRY_CODE = "254"
 
-CONTACT_PHONE_HELP = "Optional — just in case the technician needs to call you."
-
 # Length is what separates them: a mobile is exactly 9, a landline 8 or 9.
 VALID_LENGTHS = {"7": (9,), "1": (9,)} | {d: (8, 9) for d in "23456"}
 

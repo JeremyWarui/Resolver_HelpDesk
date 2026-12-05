@@ -63,7 +63,7 @@ def test_saving_the_same_post_again_writes_nothing(nrb, nrb_electrician, electri
 
     after = RoleAssignment.objects.get(user=nrb_electrician)
     assert displaced is None
-    assert (after.pk, after.assigned_at) == (before.pk, before.assigned_at)
+    assert after.pk == before.pk
 
 
 def test_a_changed_trade_list_is_still_written(nrb, nrb_electrician, electrical, plumbing):

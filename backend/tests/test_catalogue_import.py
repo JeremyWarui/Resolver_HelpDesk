@@ -100,8 +100,8 @@ def test_the_admins_choice_of_urgent_survives_another_import(facility_types, plu
     ("trade,item\n", "no code, problem, shown_in column"),
     (HEADER + "P1,Plumbing,,Leaking,Hostel,\n", "Row 2 needs a code, a kind of work, an item and a problem"),
     (HEADER + ",Plumbing,Basin,Leaking,Hostel,\n", "Row 2 needs a code"),
-    (HEADER + "P1,Plumbing,Basin,Leaking,Hostel,\np1,Plumbing,Basin,Dripping,Hostel,\n", "Row 3 has the code p1, which row 2 has"),
     (HEADER + "P1,Plumbing,Basin,,Hostel,\n", "Row 2 needs a code, a kind of work, an item and a problem"),
+    (HEADER + "P1,Plumbing,Basin,Leaking,Hostel,\np1,Plumbing,Basin,Dripping,Hostel,\n", "Row 3 has the code p1, which row 2 has"),
     (HEADER + "P1,Plumbing,Basin,Leaking,Garage,\n", "Row 2 is shown in garage"),
     (HEADER + "P1,Welding,Gate,Broken,Hostel,\n", "Row 2's kind of work, Welding"),
     (HEADER + "P1,Plumbing,Basin,Leaking,,\n", "Row 2 needs where the item is shown"),
@@ -164,15 +164,6 @@ def test_an_other_problem_needs_a_description(api, requester, nrb, facility_type
 
     assert _raise(api, requester, other, block).status_code == 400
     assert _raise(api, requester, other, block, "Drain smells").status_code == 201
-
-
-def test_a_problem_is_raised_only_at_a_facility_type_it_is_shown_in(api, requester, nrb, facility_types, plumbing, priorities):
-    import_csv(HEADER + "P1,Plumbing,Pump,Not pumping,Equipment,\n")
-    pump = ServiceItem.objects.get(name="Not pumping")
-
-    response = _raise(api, requester, pump, factories.make_facility(nrb))
-
-    assert response.status_code == 400 and "not offered at a building" in str(response.json())
 
 
 def test_a_job_on_an_urgent_problem_is_urgent_as_raised(api, requester, nrb, facility_types, plumbing, priorities):

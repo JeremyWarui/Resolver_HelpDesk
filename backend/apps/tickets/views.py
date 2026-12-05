@@ -648,9 +648,7 @@ class TicketAttachmentView(APIView):
                         ticket=ticket,
                         original_name=f.name,
                         mime_type=mime,
-                        stored_size=len(data),
                         stage=stage,
-                        uploaded_by=request.user,
                     )
                     # The stored path is random; only this name's extension is kept.
                     attachment.file.save(f"upload{MIME_TO_EXT[mime]}", ContentFile(data), save=False)

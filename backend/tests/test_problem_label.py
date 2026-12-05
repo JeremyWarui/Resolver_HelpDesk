@@ -86,4 +86,4 @@ def test_a_recurring_case_names_the_issue_with_the_item(api, manager, two_leaks,
 
 def test_a_problem_not_offered_at_the_place_is_refused_by_its_label(api, two_leaks, requester, nrb):
     refused = _raise(api, requester, two_leaks[1].service_item, factories.make_facility(nrb))
-    assert refused.status_code == 400 and "Leaking · Toilet is not offered" in str(refused.json())
+    assert refused.status_code == 400 and "Leaking · Toilet is not offered at a building" in str(refused.json())

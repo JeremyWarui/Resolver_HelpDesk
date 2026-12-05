@@ -64,11 +64,10 @@ class SystemFeedbackSerializer(serializers.ModelSerializer):
         return super().create(validated_data)
 
     def get_author_name(self, obj):
-        return display_name(obj.author) or "Deleted account"
+        return display_name(obj.author)
 
     def get_author_campus(self, obj):
-        campus = obj.author.campus if obj.author else None
-        return campus.name if campus else None
+        return obj.author.campus.name if obj.author.campus_id else None
 
     def get_screenshot_url(self, obj):
         return signed_url(obj, self.context.get("request")) if obj.screenshot else None

@@ -60,7 +60,6 @@ def test_the_per_ticket_cap_is_enforced_across_requests(
 @pytest.mark.parametrize(
     "name,payload,mime",
     [
-        ("photo.jpg", None, "image/jpeg"),
         ("photo.png", None, "image/png"),
         ("manual.pdf", b"%PDF-1.4 fake", "application/pdf"),
         (

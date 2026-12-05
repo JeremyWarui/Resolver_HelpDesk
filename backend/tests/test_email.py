@@ -252,14 +252,6 @@ def test_a_mail_server_that_fails_never_fails_the_ticket_update(
     assert nrb_electrical_ticket.assigned_to == nrb_electrician
 
 
-def test_messages_written_while_muted_are_never_emailed(requester, nrb_hos, nrb_electrical_ticket, commits):
-    with mailing.muted():
-        commits(emit_ticket_created, nrb_electrical_ticket)
-
-    assert Notification.objects.filter(user=nrb_hos).exists()
-    assert mail.outbox == []
-
-
 # ─── Failures ───────────────────────────────────────────────────────────────
 
 
@@ -394,6 +386,7 @@ def test_the_retry_leaves_out_what_is_a_day_old_and_what_was_muted(
 
     mailing.send_unsent()
 
+    assert Notification.objects.filter(user=nrb_hos).count() == 2
     assert mail.outbox == []
 
 

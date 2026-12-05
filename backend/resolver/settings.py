@@ -44,7 +44,6 @@ INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
-    "django.contrib.staticfiles",
     "apps.common",
     "apps.accounts",
     "apps.org",
@@ -58,10 +57,10 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt",
     "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
-    "whitenoise.runserver_nostatic",
 ]
 
 REST_FRAMEWORK = {
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
@@ -93,7 +92,6 @@ AUTH_USER_MODEL = "accounts.CustomUser"
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
-    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     # Must come before CommonMiddleware.
     "corsheaders.middleware.CorsMiddleware",
@@ -193,10 +191,6 @@ PASSWORD_RESET_TIMEOUT = 60 * 60
 USE_TZ = True
 
 
-STATIC_URL = "/static/"
-STATIC_ROOT = BASE_DIR / "staticfiles"
-
-MEDIA_URL = "/media/"
 # How long an attachment link handed to a viewer keeps working, in seconds.
 ATTACHMENT_LINK_MAX_AGE = int(os.getenv("ATTACHMENT_LINK_MAX_AGE", str(2 * 60 * 60)))
 MEDIA_ROOT = BASE_DIR / "media"
@@ -213,17 +207,11 @@ STORAGES = {
             else "django.core.files.storage.FileSystemStorage"
         ),
     },
-    "staticfiles": {
-        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
-    },
 }
 if USE_VERCEL_BLOB:
     # Lets the Vercel SDK read its OIDC token from each request's headers.
     MIDDLEWARE.append("apps.common.storage.VercelRequestHeadersMiddleware")
 
-WHITENOISE_AUTOREFRESH = DEBUG
-WHITENOISE_USE_FINDERS = DEBUG
-WHITENOISE_MANIFEST_STRICT = False
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

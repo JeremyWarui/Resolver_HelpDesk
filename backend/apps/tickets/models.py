@@ -12,7 +12,6 @@ import uuid
 from datetime import timedelta
 
 from django.conf import settings
-from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.utils import timezone
 
@@ -125,7 +124,6 @@ class Ticket(models.Model):
     contact_phone = models.CharField(
         max_length=32,
         blank=True,
-        help_text="Optional — just in case the technician needs to call.",
     )
     status = models.CharField(max_length=16, choices=STATUSES, default="open")
     current_level = models.CharField(
@@ -151,25 +149,18 @@ class Ticket(models.Model):
     )
 
     # The requester's verdict on the finished job. `rated_at` marks it rated; a reopen clears all three.
-    rating = models.PositiveSmallIntegerField(
-        null=True,
-        blank=True,
-        validators=[MinValueValidator(1), MaxValueValidator(5)],
-    )
+    rating = models.PositiveSmallIntegerField(null=True, blank=True)
     rating_comment = models.TextField(blank=True)
     rated_at = models.DateTimeField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
-    closed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         app_label = "tickets"
         ordering = ["-updated_at"]
         constraints = [
-            # The validators above only run under full_clean(), which nothing
-            # calls here. This is the guard that actually holds.
             models.CheckConstraint(
                 condition=models.Q(rating__isnull=True)
                 | models.Q(rating__gte=1, rating__lte=5),
@@ -382,15 +373,7 @@ class TicketAttachment(models.Model):
     file = models.FileField(upload_to=_attachment_upload_to)
     original_name = models.CharField(max_length=255)
     mime_type = models.CharField(max_length=128)
-    stored_size = models.PositiveIntegerField()
     stage = models.CharField(max_length=6, choices=STAGES, null=True, blank=True)
-    uploaded_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name="ticket_attachments",
-    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

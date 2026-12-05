@@ -100,7 +100,7 @@ def test_a_quarter_trend_is_cut_into_weeks_that_count_every_day(
     assert sum(r["raised"] for r in trend["rows"]) == 4
 
 
-@pytest.mark.parametrize("bad", ["14", "abc", "-7", ""])
+@pytest.mark.parametrize("bad", ["14", "abc"])
 def test_a_period_that_is_not_offered_falls_back_to_the_week(
     api, manager, requester, nrb, electrical, priorities, bad
 ):

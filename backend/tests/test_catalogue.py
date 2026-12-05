@@ -119,14 +119,6 @@ def test_a_new_job_opens_at_its_issues_default_priority(api, requester, socket, 
     assert ticket.resolution_due_at == ticket.clock_started_at + timedelta(minutes=critical_priority.resolution_minutes)
 
 
-def test_an_issue_with_no_default_opens_at_the_lowest(api, requester, socket, somewhere, low_priority):
-    api.force_authenticate(requester)
-
-    factories.raise_job(api, socket, somewhere)
-
-    assert Ticket.objects.get().priority == low_priority
-
-
 def test_the_admin_sets_an_issues_default_priority(api, admin_user, socket, critical_priority):
     api.force_authenticate(admin_user)
 

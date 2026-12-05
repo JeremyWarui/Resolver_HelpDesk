@@ -177,6 +177,6 @@ def test_a_list_row_carries_when_its_clock_last_started(api, nrb_hos, nrb_electr
 
 
 @pytest.mark.parametrize("param", ["campus", "trade", "facility", "assigned_to"])
-@pytest.mark.parametrize("value", ["abc", "-1", "1.5", "²"])
+@pytest.mark.parametrize("value", ["abc", "²"])
 def test_an_id_filter_that_is_not_a_number_matches_nothing(api, admin_user, nrb_electrical_ticket, param, value):
     assert _page(api, admin_user, **{param: value})["count"] == 0

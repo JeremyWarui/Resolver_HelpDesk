@@ -20,7 +20,7 @@ def ensure_requester(user):
 
 
 @transaction.atomic
-def assign_role(target, role, *, campus=None, trades=(), actor=None):
+def assign_role(target, role, *, campus=None, trades=()):
     """Give a user a post. Returns `(role_assignment, displaced_user)`. `campus` is a Campus.
 
     Raises `PostRefused` when a deactivated account would take a post someone else holds.
@@ -34,14 +34,12 @@ def assign_role(target, role, *, campus=None, trades=(), actor=None):
             "This account is deactivated, so the post would be left with nobody "
             "in it. Restore the account first."
         )
-    displaced = _displace_incumbent(target, role, campus, actor)
+    displaced = _displace_incumbent(target, role, campus)
 
-    # Replaced, not updated, so assigned_by/assigned_at record *this* change.
-    RoleAssignment.objects.filter(user=target).delete()
     try:
         with transaction.atomic():
-            assignment = RoleAssignment.objects.create(
-                user=target, role=role, campus=campus, assigned_by=actor
+            assignment, _ = RoleAssignment.objects.update_or_create(
+                user=target, defaults={"role": role, "campus": campus}
             )
     except IntegrityError:
         # Another admin filled the same post between the read above and now.
@@ -86,14 +84,13 @@ def _holder(target, role, campus):
     )
 
 
-def _displace_incumbent(target, role, campus, actor):
+def _displace_incumbent(target, role, campus):
     """Demote whoever already holds this supervisor post, and return them."""
     incumbent = _holder(target, role, campus)
     if incumbent is None:
         return None
 
     # Demoted, not deleted, so every user still has exactly one RoleAssignment.
-    user = incumbent.user
-    incumbent.delete()
-    RoleAssignment.objects.create(user=user, role="user", assigned_by=actor)
-    return user
+    incumbent.role, incumbent.campus = "user", None
+    incumbent.save()
+    return incumbent.user

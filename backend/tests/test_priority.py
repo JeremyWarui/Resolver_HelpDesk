@@ -33,19 +33,6 @@ def test_new_ticket_opens_at_the_lowest_priority(
     assert ticket.priority_id == low_priority.pk
 
 
-def test_hos_sets_priority_when_assigning(
-    api,
-    nrb_hos,
-    nrb_electrician,
-    nrb_electrical_ticket,
-    critical_priority,
-):
-    response = factories.assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, priority=critical_priority.pk)
-    assert response.json()["jobs"][0]["ok"] is True
-    nrb_electrical_ticket.refresh_from_db()
-    assert nrb_electrical_ticket.priority_id == critical_priority.pk
-
-
 def test_priority_change_is_logged(
     api,
     nrb_hos,

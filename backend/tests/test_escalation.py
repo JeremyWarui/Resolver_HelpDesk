@@ -27,19 +27,6 @@ def test_a_fresh_ticket_does_not_escalate(
     assert nrb_electrical_ticket.current_level == "technician"
 
 
-def test_ticket_escalates_to_hos_after_the_first_threshold(
-    nrb_electrical_ticket,
-    priorities,
-    nrb_hos,
-):
-    factories.age_past(nrb_electrical_ticket, "escalate_to_hos_minutes")
-    assert (
-        factories.escalate(nrb_electrical_ticket, timezone.now())
-        is True
-    )
-    assert nrb_electrical_ticket.current_level == "hos"
-
-
 def test_ticket_escalates_on_to_hod(
     nrb_electrical_ticket,
     priorities,
@@ -49,7 +36,7 @@ def test_ticket_escalates_on_to_hod(
     """One level per pass: past the first threshold it reaches the HOS, and
     only once past the second does it go on to the HOD."""
     factories.age_past(nrb_electrical_ticket, "escalate_to_hos_minutes")
-    factories.escalate(nrb_electrical_ticket, timezone.now())
+    assert factories.escalate(nrb_electrical_ticket, timezone.now()) is True
     assert nrb_electrical_ticket.current_level == "hos"
 
     factories.age_past(nrb_electrical_ticket, "escalate_to_hod_minutes")

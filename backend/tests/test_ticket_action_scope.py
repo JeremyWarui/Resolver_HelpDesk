@@ -67,12 +67,11 @@ def test_out_of_scope_ticket_absent_from_list(api, request, actor_fixture, nrb_e
     assert nrb_electrical_ticket.pk not in ids
 
 
-@pytest.mark.parametrize("supervisor", ["nrb_hos", "nrb_hod"])
-def test_a_supervisor_assigns_a_ticket_at_their_campus_to_the_right_trade(
-    api, request, supervisor, nrb_electrician, nrb_electrical_ticket
+def test_the_hod_assigns_a_ticket_at_their_campus_to_the_right_trade(
+    api, nrb_hod, nrb_electrician, nrb_electrical_ticket
 ):
     """Every other assign test drives it as an HOS; the HOD may assign too."""
-    response = factories.assign(api, request.getfixturevalue(supervisor), nrb_electrical_ticket, nrb_electrician)
+    response = factories.assign(api, nrb_hod, nrb_electrical_ticket, nrb_electrician)
     assert response.json()["jobs"][0]["ok"] is True
     nrb_electrical_ticket.refresh_from_db()
     assert nrb_electrical_ticket.assigned_to_id == nrb_electrician.pk

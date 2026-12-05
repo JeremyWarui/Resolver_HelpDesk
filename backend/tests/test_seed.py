@@ -9,6 +9,7 @@ from django.core.management import call_command
 from django.test import override_settings
 from django.db.models import F
 
+from apps.org.models import ServiceItem
 from apps.tickets.models import Ticket
 from tests import factories
 
@@ -74,15 +75,6 @@ def test_every_demo_ticket_is_at_its_requesters_own_campus(seeded):
     assert not tickets.exclude(requester_campus=F("raised_by__campus")).exists()
     assert not tickets.exclude(facility__campus=F("requester_campus")).exists()
     assert not tickets.exclude(ticket_no__contains=F("requester_campus__code")).exists()
-
-
-def test_a_held_demo_ticket_is_paused_after_work_started(seeded):
-    from apps.tickets.models import TicketLog
-
-    for ticket in Ticket.objects.filter(status="pending"):
-        started = TicketLog.objects.get(ticket=ticket, to_value="in_progress").created_at
-        held = TicketLog.objects.get(ticket=ticket, to_value="pending").created_at
-        assert started <= held, ticket.ticket_no
 
 
 def test_every_rated_demo_ticket_is_closed(seeded):
@@ -163,6 +155,8 @@ def test_every_demo_trail_runs_in_the_order_the_app_writes_it(seeded):
         closed = at(event_type="closed")
         steps = [t for t in (created, assigned, started, held or resolved, closed) if t]
         assert steps == sorted(steps), ticket.ticket_no
+        if ticket.status == "pending":
+            assert started and held, ticket.ticket_no
         if ticket.resolved_at:
             assert started and ticket.resolved_at > started, ticket.ticket_no
             late = TicketComment.objects.filter(ticket=ticket, created_at__gt=ticket.resolved_at)
@@ -174,3 +168,13 @@ def test_the_demo_has_work_waiting_for_a_technician(seeded):
     waiting = Ticket.objects.filter(status="open")
     assert waiting.exists()
     assert all(t.assigned_to_id is None for t in waiting)
+
+
+def test_every_demo_job_is_on_a_catalogue_problem_offered_where_it_is(seeded):
+    # The request sheet lists only these, so a demo job on anything else is one no requester could raise.
+    assert not ServiceItem.objects.filter(item__isnull=True).exists()
+    for ticket in Ticket.objects.select_related("service_item__item", "facility__facility_type"):
+        problem = ticket.service_item
+        assert problem.is_active, ticket.ticket_no
+        offered = set(problem.item.facility_types.values_list("code", flat=True))
+        assert ticket.facility.facility_type.code in offered, ticket.ticket_no

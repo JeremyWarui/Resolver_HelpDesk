@@ -104,15 +104,6 @@ class RoleAssignment(models.Model):
         related_name="role_assignments",
     )
 
-    assigned_by = models.ForeignKey(
-        "accounts.CustomUser",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="given_role_assignments",
-    )
-    assigned_at = models.DateTimeField(auto_now_add=True)
-
     class Meta:
         app_label = "accounts"
         # `posts.SINGLE_HOLDER_ROLES`: one HOS and one HOD per campus, one manager.
@@ -185,7 +176,6 @@ class TechnicianTrade(models.Model):
         on_delete=models.CASCADE,
         related_name="technician_trades",
     )
-    added_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         app_label = "accounts"

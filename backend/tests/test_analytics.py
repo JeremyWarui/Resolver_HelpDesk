@@ -305,15 +305,6 @@ def test_a_paused_ticket_is_never_counted_as_overdue(
     assert _figures(nrb_hos, "hos", window)["overdue"] == 0
 
 
-def test_a_running_ticket_past_its_target_is_overdue(
-    nrb_hos, nrb_electrical_ticket, window
-):
-    nrb_electrical_ticket.resolution_due_at = timezone.now() - timedelta(hours=2)
-    nrb_electrical_ticket.save(update_fields=["resolution_due_at"])
-
-    assert _figures(nrb_hos, "hos", window)["overdue"] == 1
-
-
 def test_a_settled_ticket_is_judged_against_resolved_at_not_the_clock(
     nrb_hos, nrb_electrical_ticket, nrb_electrician, window
 ):

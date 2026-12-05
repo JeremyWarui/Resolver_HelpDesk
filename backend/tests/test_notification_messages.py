@@ -99,6 +99,7 @@ def test_a_resolution_note_reaches_the_requester_and_the_hos(
     factories.move(api, nrb_electrician, working, "resolved", reason="New socket fitted and tested")
 
     [to_requester] = _inbox(requester)
+    assert to_requester.event_type == "ticket_resolved"
     assert to_requester.note == "New socket fitted and tested"
     assert "Rate the fix" in to_requester.body
     [to_hos] = _inbox(nrb_hos)

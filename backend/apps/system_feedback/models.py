@@ -20,11 +20,9 @@ class SystemFeedback(models.Model):
     DEVICES = [("phone", "Phone"), ("computer", "Computer")]
     MESSAGE_MAX = 2000
 
-    # Kept when the account is deleted: what they said still stands.
     author = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        null=True,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         related_name="+",
     )
     # The role when it was sent, which a later role change must not rewrite.
@@ -37,13 +35,6 @@ class SystemFeedback(models.Model):
     screenshot_type = models.CharField(max_length=32, blank=True)
     status = models.CharField(max_length=8, choices=STATUSES, default="new")
     reply = models.TextField(max_length=MESSAGE_MAX, blank=True)
-    replied_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name="+",
-    )
     replied_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
