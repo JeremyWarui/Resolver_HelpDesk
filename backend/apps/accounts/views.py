@@ -54,8 +54,9 @@ def build_tokens(user):
 
 
 def serialize_auth_user(user):
-    """The signed-in user in the shape `/users/` renders, plus their own phone."""
+    """The signed-in user in the shape `/users/` renders, plus the first name the dashboard greets and their phone."""
     data = UserAdminSerializer(user).data
+    data["first_name"] = user.first_name
     data["phone"] = user.phone
     return data
 
@@ -384,6 +385,7 @@ class ScopedTechnicianRosterView(APIView):
             # Every campus they hold a pair at, which can be more than their role's one.
             row["campus_ids"] = sorted({link.campus_id for link in user.technician_trades.all()})
             row["active"] = active.get(user.pk, 0)
+            row["primary_campus_name"] = user.role_campus.name if user.role_campus else None
             rows.append(row)
 
         return Response(sorted(rows, key=lambda row: row["full_name"].lower()))

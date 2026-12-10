@@ -165,6 +165,15 @@ def test_a_technician_s_load_counts_only_jobs_in_the_caller_s_scope(
     assert {r["id"]: r["active"] for r in rows}[nrb_electrician.pk] == 1
 
 
+def test_each_technician_carries_the_campus_their_post_covers(api, nrb_hos, nrb_electrician, nrb):
+    """The Technicians page's Campus column and its search read it."""
+    api.force_authenticate(nrb_hos)
+
+    (row,) = [r for r in api.get(reverse("technician-list")).json() if r["id"] == nrb_electrician.pk]
+
+    assert row["primary_campus_name"] == nrb.name
+
+
 @pytest.fixture
 def rated_electrical(nrb_electrical_ticket):
     nrb_electrical_ticket.status = "closed"

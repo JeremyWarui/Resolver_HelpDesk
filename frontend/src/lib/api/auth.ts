@@ -1,10 +1,10 @@
 import apiClient from './client';
 import { useAuthStore } from '@/stores/authStore';
-import type { User } from '@/types';
+import type { SessionUser } from '@/types';
 
-/** What `/auth/login/` returns: the user as `/users/` renders them, and an access token. */
+/** What `/auth/login/` returns: the signed-in account and an access token. */
 interface SessionResponse {
-  user: User;
+  user: SessionUser;
   accessToken: string;
 }
 
@@ -15,7 +15,7 @@ export interface LoginCredentials {
 }
 
 /** Sign in and keep the session. */
-export async function login(credentials: LoginCredentials): Promise<User> {
+export async function login(credentials: LoginCredentials): Promise<SessionUser> {
   const { data } = await apiClient.post<SessionResponse>('/auth/login/', credentials);
   useAuthStore.getState().setUser(data.user, data.accessToken);
   return data.user;
@@ -32,14 +32,14 @@ export async function logout(): Promise<void> {
 }
 
 /** The signed-in user with the role the database holds now, not the token's. */
-export async function getProfile(): Promise<User> {
-  const { data } = await apiClient.get<User>('/auth/me/');
+export async function getProfile(): Promise<SessionUser> {
+  const { data } = await apiClient.get<SessionUser>('/auth/me/');
   return data;
 }
 
 /** Sets the account's phone, the one thing its owner changes; the stored user follows. */
-export async function updatePhone(phone: string): Promise<User> {
-  const { data } = await apiClient.patch<User>('/auth/me/', { phone });
+export async function updatePhone(phone: string): Promise<SessionUser> {
+  const { data } = await apiClient.patch<SessionUser>('/auth/me/', { phone });
   const { token } = useAuthStore.getState();
   if (token) useAuthStore.getState().setUser(data, token);
   return data;

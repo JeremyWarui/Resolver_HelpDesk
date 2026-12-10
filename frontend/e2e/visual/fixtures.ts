@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { DEV } from '../ports.mjs';
-import type { User } from '../../src/types';
+import type { SessionUser, User } from '../../src/types';
 import { SHOWN_IN, type FacilityTypeValue } from '../../src/constants/catalogue';
 import type { Ticket } from '../../src/types/ticket.types';
 
@@ -16,11 +16,14 @@ const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 /** A time on the day the panels are drawn, Nairobi time. */
 const at = (hhmm: string) => new Date(`2026-11-25T${hhmm}:00+03:00`).toISOString();
 
-const person = (id: number, first: string, last: string, role: User['role']): User => ({
+/** Someone signed in, as `/auth/me/` sends them; the same shape names them on a ticket. */
+const person = (id: number, first: string, last: string, role: User['role']): SessionUser => ({
   id, first_name: first, full_name: `${first} ${last}`, email: `${first}.${last}@ksg.ac.ke`.toLowerCase(), role,
-  primary_campus_name: 'Nairobi', home_campus_id: 1, home_campus_name: 'Nairobi',
+  home_campus_id: 1, home_campus_name: 'Nairobi', phone: '',
   is_active: true, problems: [], last_login: null, trade_ids: [], trade_names: [],
 });
+/** Someone as the admin's register and the technician list send them: no first name, no phone. */
+const register = ({ first_name: _first, phone: _phone, ...row }: SessionUser): User => row;
 /** A person as a ticket, a comment or a log row names them. */
 const ref = (u: { id: number; full_name: string }) => ({ id: u.id, full_name: u.full_name });
 
@@ -109,7 +112,7 @@ const R6_ROWS = [
 type Query = URLSearchParams;
 type Handler = (path: string, q: Query) => unknown;
 
-const shell = (user: User, unread: number, feed: unknown[] = []): Handler => (path) => {
+const shell = (user: SessionUser, unread: number, feed: unknown[] = []): Handler => (path) => {
   if (path === '/auth/me/') return user;
   if (path === '/notifications/') return { results: feed, unread_count: unread, has_more: false };
   return undefined;
@@ -120,7 +123,7 @@ const hosTickets: Handler = (path, q) => {
   if (path === '/tickets/filter-options/') return { trades: TRADES.map(({ id, name }) => ({ id, name })), pending_reasons: [] };
   if (path === '/catalog/') return TRADES.map((t) => ({ ...t, items: [] }));
   if (path === '/priorities/') return PRIORITIES;
-  if (path === '/technicians/') return [{ ...ESTHER, trade_ids: [4], trade_names: ['Plumbing'], campus_ids: [1], active: 3 }];
+  if (path === '/technicians/') return [{ ...register(ESTHER), trade_ids: [4], trade_names: ['Plumbing'], campus_ids: [1], active: 3, primary_campus_name: 'Nairobi' }];
   if (path === '/analytics/') return { totals: { resolution_sla_pct: 74 }, previous: {}, breakdown: [], trend: [] };
   if (path !== '/tickets/') return undefined;
   const search = q.get('search');
@@ -250,7 +253,7 @@ export const S3: Handler[] = [shell(ESTHER, 2), (path, q) => {
 
 /** Signs `user` in from storage, freezes the clock, and answers every API call from `handlers`, in order. */
 export async function serve(page: Page, handlers: Handler[], now = NOW) {
-  const user = handlers[0]('/auth/me/', new URLSearchParams()) as User;
+  const user = handlers[0]('/auth/me/', new URLSearchParams()) as SessionUser;
   await page.clock.install({ time: now });
   await page.addInitScript((u) => {
     localStorage.setItem('authToken', 'visual-fixture');
@@ -610,8 +613,7 @@ export const M1: Handler[] = [shell(WANJIKU, 3), (path) => {
 const JEREMY = person(1, 'Jeremy', 'Mwangi', 'admin');
 const CAMPUSES = [NAIROBI, CAMPUS.EMB, CAMPUS.MSA, { id: 4, name: 'Matuga', code: 'MTG' }, CAMPUS.BAR];
 const account = (id: number, first: string, last: string, role: User['role'], campus: { id: number; name: string } | null, extra: Partial<User> = {}): User => ({
-  ...person(id, first, last, role), home_campus_id: campus?.id ?? null, home_campus_name: campus?.name ?? null,
-  primary_campus_name: campus?.name ?? null, ...extra,
+  ...register(person(id, first, last, role)), home_campus_id: campus?.id ?? null, home_campus_name: campus?.name ?? null, ...extra,
 });
 const A3_USERS = [
   account(10, 'Esther', 'Wairimu', 'technician', NAIROBI, { trade_ids: [PLUMBING.id], trade_names: ['Plumbing'], last_login: at('08:12') }),
@@ -835,7 +837,7 @@ const N6_ROWS = [
 ].map((r) => ({ ...r, assigned_to: ref(ESTHER) }));
 export const N6: Handler[] = [shell(ESTHER, 2), (path) => {
   if (path === '/tickets/feedback/summary/') {
-    return { count: 29, average: 4.7, commented: 11, stars: stars([22, 5, 1, 1, 0]), rated_pct: null, waiting: { count: 0, oldest_days: null }, trades: [{ trade: 'Plumbing', average: 4.4, count: 64 }] };
+    return { count: 29, average: 4.7, commented: 11, stars: stars([22, 5, 1, 1, 0]), trades: [{ trade: 'Plumbing', average: 4.4, count: 64 }] };
   }
   if (path === '/tickets/feedback/') return paged(N6_ROWS as unknown as Ticket[], 29);
   return undefined;

@@ -13,7 +13,7 @@ import {
 } from '@/lib/api/auth';
 import type { LoginCredentials } from '@/lib/api/auth';
 import { reconcileRole } from '@/lib/api/client';
-import type { User } from '@/types';
+import type { SessionUser } from '@/types';
 
 /** The two session mutations, and whether one is in flight. */
 export const useAuth = () => {
@@ -30,7 +30,7 @@ export const useAuth = () => {
 
   return {
     isLoading,
-    login: (credentials: LoginCredentials): Promise<User> => run(() => apiLogin(credentials)),
+    login: (credentials: LoginCredentials): Promise<SessionUser> => run(() => apiLogin(credentials)),
     logout: (): Promise<void> => run(apiLogout),
   };
 };

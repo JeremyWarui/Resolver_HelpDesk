@@ -8,26 +8,26 @@
 // modules use useAuthStore.getState().
 
 import { create } from 'zustand';
-import type { User } from '@/types';
+import type { SessionUser } from '@/types';
 
 const TOKEN_KEY = 'authToken';
 const USER_KEY = 'currentUser';
 
-function readStoredUser(): User | null {
+function readStoredUser(): SessionUser | null {
   const raw = localStorage.getItem(USER_KEY);
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as User;
+    return JSON.parse(raw) as SessionUser;
   } catch {
     return null;
   }
 }
 
 interface AuthState {
-  user: User | null;
+  user: SessionUser | null;
   token: string | null;
 
-  setUser: (user: User, token: string) => void;
+  setUser: (user: SessionUser, token: string) => void;
   /** Update only the access token (silent JWT refresh) — user is unchanged. */
   setToken: (token: string) => void;
   clearUser: () => void;

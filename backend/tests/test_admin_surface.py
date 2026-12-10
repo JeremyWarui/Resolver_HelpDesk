@@ -43,8 +43,9 @@ def test_an_account_row_carries_the_post_its_holder_has(
 
     row = next(r for r in rows if r["id"] == nrb_hos.pk)
     assert row["role"] == "hos"
-    assert row["primary_campus_name"] == nrb.name
     assert row["home_campus_name"] == nrb.name
+    # The register reads neither: the greeting's name is on /auth/me/, a technician's post on /technicians/.
+    assert not {"first_name", "primary_campus_name", "phone"} & row.keys()
 
 
 def test_an_account_row_says_when_they_last_signed_in_and_a_technicians_trades(

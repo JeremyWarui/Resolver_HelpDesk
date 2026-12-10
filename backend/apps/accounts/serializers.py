@@ -111,14 +111,13 @@ class RoleAssignmentWriteSerializer(serializers.Serializer):
 
 
 class UserAdminSerializer(UserMinSerializer, serializers.ModelSerializer):
-    """`home_campus_*` is where the person is based, which routes the tickets they raise; `primary_campus_name`
-    is what their role oversees, null for a manager, an admin and a requester.
+    """An account as the admin's register lists it. `home_campus_*` is where the person is based, which
+    routes the tickets they raise.
 
     `trade_ids` and `trade_names` read `technician_trades`: prefetch it with `__trade`.
     """
 
     role = serializers.SerializerMethodField()
-    primary_campus_name = serializers.SerializerMethodField()
     home_campus_id = serializers.IntegerField(source="campus_id", read_only=True)
     home_campus_name = serializers.CharField(source="campus.name", read_only=True)
     problems = serializers.SerializerMethodField()
@@ -129,13 +128,11 @@ class UserAdminSerializer(UserMinSerializer, serializers.ModelSerializer):
         model = User
         fields = [
             "id",
-            "first_name",
             "full_name",
             "email",
             "last_login",
             "is_active",
             "role",
-            "primary_campus_name",
             "home_campus_id",
             "home_campus_name",
             "problems",
@@ -157,9 +154,6 @@ class UserAdminSerializer(UserMinSerializer, serializers.ModelSerializer):
 
     def get_trade_names(self, obj):
         return [trade.name for trade in _trades(obj)]
-
-    def get_primary_campus_name(self, obj):
-        return obj.role_campus.name if obj.role_campus else None
 
 
 def _trades(user):

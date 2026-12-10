@@ -6,17 +6,13 @@ export type UserRole =
   | 'manager'
   | 'admin';
 
-/** Two campuses, and they are different facts. `home_campus_*` is where the
- *  person is based and routes the tickets they raise. `primary_campus_name` is
- *  what their role oversees, and is null for a manager, an admin and a plain
- *  requester. */
+/** An account as the admin's register lists it. `home_campus_*` is where the
+ *  person is based and routes the tickets they raise. */
 export interface User {
   id: number;
-  first_name: string;
   full_name: string;
   email: string;
   role: UserRole;
-  primary_campus_name: string | null;
   home_campus_id: number | null;
   home_campus_name: string | null;
   /** A deactivated account cannot sign in. */
@@ -28,8 +24,12 @@ export interface User {
   /** A technician's trades, by id and by name; empty for anyone else. */
   trade_ids: number[];
   trade_names: string[];
-  /** The signed-in account's own object only: its phone, E.164, empty when none. */
-  phone?: string;
+}
+
+/** The signed-in account: its register row, the first name the dashboard greets, and its phone (E.164, empty when none). */
+export interface SessionUser extends User {
+  first_name: string;
+  phone: string;
 }
 
 /** Something wrong with an account that can still sign in, from `accounts/health.py`. */
@@ -85,4 +85,6 @@ export interface Technician extends User {
   campus_ids: number[];
   /** The live jobs they hold that the caller's ticket table lists. */
   active: number;
+  /** The campus their post covers. */
+  primary_campus_name: string | null;
 }

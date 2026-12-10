@@ -20,6 +20,13 @@ def signed_in(api, requester):
     return requester
 
 
+def test_me_carries_the_first_name_the_dashboard_greets(api, signed_in):
+    signed_in.first_name = "Caroline"
+    signed_in.save(update_fields=["first_name"])
+
+    assert api.get(ME).data["first_name"] == "Caroline"
+
+
 def test_the_phone_is_stored_dialable_and_read_back_on_me(api, signed_in):
     response = api.patch(ME, {"phone": "0712 345 678"}, format="json")
 
