@@ -76,28 +76,33 @@ def test_a_bad_period_falls_back_to_the_default_rather_than_failing(
         assert api.get(reverse(SUMMARY), params).json()["count"] == 1
 
 
-@pytest.mark.parametrize("name", [LIST, SUMMARY])
 def test_a_technician_reads_the_ratings_on_jobs_assigned_to_them_not_their_trade_mates(
-    api, nrb, electrical, nrb_electrician, requester, priorities, name
+    api, nrb, electrical, nrb_electrician, requester, priorities
 ):
     colleague = factories.make_technician("elec_two", nrb, [electrical])
-    _rated(requester, nrb, electrical, 5, assigned_to=nrb_electrician)
+    mine = _rated(requester, nrb, electrical, 5, "Sorted the same day", assigned_to=nrb_electrician)
     _rated(requester, nrb, electrical, 1, assigned_to=colleague)
     api.force_authenticate(nrb_electrician)
 
-    assert api.get(reverse(name), {"days": 30}).json()["count"] == 1
+    rows = api.get(reverse(LIST), {"days": 30}).json()["results"]
+    summary = api.get(reverse(SUMMARY), {"days": 30}).json()
+
+    assert [(r["ticket_no"], r["comment"]) for r in rows] == [(mine.ticket_no, "Sorted the same day")]
+    assert (summary["count"], summary["average"]) == (1, 5.0)
 
 
-@pytest.mark.parametrize("name", [LIST, SUMMARY])
 def test_a_hos_reads_only_their_campuses_ratings(
-    api, nrb_hos, requester, msa_requester, nrb, msa, electrical, plumbing, priorities, name
+    api, nrb_hos, requester, msa_requester, nrb, msa, electrical, plumbing, priorities
 ):
-    _rated(requester, nrb, electrical, 5)
-    _rated(requester, nrb, plumbing, 2)
+    ours = {_rated(requester, nrb, electrical, 5).ticket_no, _rated(requester, nrb, plumbing, 2).ticket_no}
     _rated(msa_requester, msa, electrical, 1)
     api.force_authenticate(nrb_hos)
 
-    assert api.get(reverse(name), {"days": 30}).json()["count"] == 2
+    rows = api.get(reverse(LIST), {"days": 30}).json()["results"]
+    summary = api.get(reverse(SUMMARY), {"days": 30}).json()
+
+    assert {r["ticket_no"] for r in rows} == ours
+    assert (summary["count"], summary["average"]) == (2, 3.5)
 
 
 def test_the_figures_over_no_ratings_are_empty_not_zero(db):

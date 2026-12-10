@@ -149,10 +149,12 @@ def _listed(api, user, **params):
 
 @pytest.mark.parametrize("params", [{"trade": "electrical"}, {"status": "active"}, {"escalated": "1"}])
 def test_a_filter_narrows_scope_and_never_widens_it(
-    api, nrb_hos, electrical, nrb_electrical_ticket, msa_electrical_ticket, params
+    api, nrb_hos, requester, nrb, electrical, plumbing, nrb_electrical_ticket, msa_electrical_ticket, params
 ):
-    """Both tickets match each filter; only the one in scope is listed."""
+    """Both electrical tickets match each filter and only the one in scope is listed; the
+    Nairobi plumbing job, closed and never escalated, matches none of them."""
     Ticket.objects.update(current_level="hod")
+    factories.make_ticket(requester, nrb, plumbing, status="closed")
     params = {k: electrical.pk if v == "electrical" else v for k, v in params.items()}
 
     assert _listed(api, nrb_hos, **params) == {nrb_electrical_ticket.id}

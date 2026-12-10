@@ -1,6 +1,7 @@
 """System feedback: anyone signed in sends it, only the admin reads it."""
 
 import pytest
+from django.db.models import ProtectedError
 from django.urls import reverse
 
 from apps.notifications.models import Notification
@@ -213,6 +214,14 @@ def test_without_a_screenshot_there_is_no_link(api, admin_user, requester):
     api.force_authenticate(admin_user)
     [row] = api.get(reverse(LIST)).json()["results"]
     assert row["screenshot_url"] is None
+
+
+def test_an_account_with_feedback_cannot_be_deleted(api, requester):
+    # Accounts are deactivated, never deleted, so every message keeps its author.
+    _send(api, requester)
+
+    with pytest.raises(ProtectedError):
+        requester.delete()
 
 
 def test_an_unknown_status_is_a_400(api, admin_user):

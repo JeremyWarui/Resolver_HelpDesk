@@ -272,6 +272,16 @@ def test_an_account_row_carries_the_post_its_holder_has(api, admin_user, nrb_hos
     assert not {"first_name", "primary_campus_name", "phone"} & row.keys()
 
 
+def test_the_account_list_pages(api, admin_user, nrb):
+    for n in range(11):
+        factories.make_user(f"staffer{n}", campus=nrb)
+    api.force_authenticate(admin_user)
+
+    body = api.get(USERS, {"page_size": 10}).json()
+
+    assert (body["count"], len(body["results"]), body["next"] is not None) == (12, 10, True)
+
+
 def test_an_account_row_says_when_they_last_signed_in_and_a_technicians_trades(
     api, admin_user, nrb, msa, electrical, plumbing
 ):
