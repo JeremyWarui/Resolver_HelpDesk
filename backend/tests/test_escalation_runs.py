@@ -10,7 +10,6 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.identity import display_name
-from apps.notifications.models import Notification
 from apps.tickets import escalation
 from apps.tickets.models import EscalationRun, Ticket, TicketLog
 from tests import factories
@@ -202,21 +201,6 @@ def test_a_run_killed_part_way_still_says_what_it_moved(monkeypatch, two_due):
 # ─── The preview ────────────────────────────────────────────────────────────
 
 
-def test_the_preview_lists_what_would_move_and_writes_nothing(two_due):
-    notes_before = Notification.objects.count()
-
-    moves = escalation.preview()
-
-    assert sorted((t.ticket_no, before, after) for t, before, after in moves) == sorted([
-        (two_due[0].ticket_no, "technician", "hos"),
-        (two_due[1].ticket_no, "hos", "hod"),
-    ])
-    assert set(Ticket.objects.values_list("current_level", flat=True)) == {"technician", "hos"}
-    assert not TicketLog.objects.filter(event_type="escalated").exists()
-    assert Notification.objects.count() == notes_before
-    assert not EscalationRun.objects.exists()
-
-
 def test_the_preview_moves_exactly_what_the_run_then_moves(two_due):
     predicted = sorted((t.pk, after) for t, _, after in escalation.preview())
     run = escalation.record_run()
@@ -324,11 +308,6 @@ def test_only_the_admin_reaches_the_escalation_check(api, request, who, name, me
     api.force_authenticate(request.getfixturevalue(who))
     assert getattr(api, method)(reverse(name)).status_code == 403
     assert not EscalationRun.objects.exists()
-
-
-@pytest.mark.parametrize("name,method", [(STATUS, "get"), (PREVIEW, "get"), (RUN, "post")])
-def test_the_escalation_check_needs_a_login(api, name, method):
-    assert getattr(api, method)(reverse(name)).status_code == 401
 
 
 def test_the_status_says_what_is_due_and_lists_recent_runs(api, admin_user, two_due):

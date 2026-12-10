@@ -163,6 +163,23 @@ def make_ticket(raised_by, campus, trade, service_item=None, **kwargs):
     )
 
 
+def hand_to(ticket, technician, status="assigned"):
+    """Give `ticket` to `technician` at `status`, writing no trail or message."""
+    ticket.assigned_to = technician
+    ticket.status = status
+    ticket.save(update_fields=["assigned_to", "status"])
+    return ticket
+
+
+def resolve(ticket, technician, note=""):
+    """Carry an open ticket to resolved the way a technician does: claim it, then resolve it."""
+    from apps.tickets.lifecycle import claim_ticket, transition_status
+
+    claim_ticket(ticket, technician)
+    transition_status(ticket, "resolved", technician, reason=note)
+    return ticket
+
+
 def make_job_at(requester, campus, trade, *, days_ago=3, hours=0, place="", facility=None, item=None, repaired=True):
     """A job raised `days_ago` days and `hours` hours ago at `facility` (the campus's block unless given), `place`
     inside it, and repaired an hour later unless `repaired` is False."""

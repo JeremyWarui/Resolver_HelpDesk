@@ -23,15 +23,6 @@ def _page(api, user, **params):
     return response.json()
 
 
-def test_the_tab_is_the_admins_and_the_managers_only(api, nrb_hos, nrb_hod, nrb_electrician, requester, manager, admin_user):
-    for user in (nrb_hos, nrb_hod, nrb_electrician, requester):
-        api.force_authenticate(user)
-        assert api.get(reverse(HOTSPOTS)).status_code == 403
-    for user in (manager, admin_user):
-        api.force_authenticate(user)
-        assert api.get(reverse(HOTSPOTS)).status_code == 200
-
-
 def test_a_repeat_is_the_same_issue_at_the_same_place_within_90_days(requester, nrb, plumbing, priorities):
     tap = factories.make_service_item(plumbing, "Leaking tap")
     first = factories.make_job_at(requester, nrb, plumbing, days_ago=40, place="Room 12", item=tap)

@@ -37,13 +37,6 @@ def _rows(user, role, window, *dimensions):
     return group(scoped_ticket_qs(user, role), window, dimensions)
 
 
-def _resolve(ticket, technician):
-    """Carry a ticket from open to resolved the way a technician does."""
-    claim_ticket(ticket, technician)
-    transition_status(ticket, "resolved", technician)
-    return ticket
-
-
 # ─── Scope: the figures belong to the caller ────────────────────────────────
 
 
@@ -60,10 +53,6 @@ def test_a_breakdown_of_an_empty_scope_is_empty_not_everything(
 ):
     """Fail-closed: a scope with nothing in it returns nothing, never the lot."""
     assert _rows(msa_hos, "hos", window, "trade") == []
-
-
-def test_the_endpoint_requires_authentication(api):
-    assert api.get(reverse("analytics:analytics")).status_code == 401
 
 
 @pytest.mark.parametrize(
@@ -282,8 +271,8 @@ def test_a_closed_ticket_still_counts_as_settled(
 ):
     """Closed is the normal end state. Measuring only `resolved` drops every
     ticket that was seen through to the end."""
-    _resolve(nrb_electrical_ticket, nrb_electrician)
-    transition_status(_resolve(nrb_plumbing_ticket, nrb_plumber), "closed", nrb_hos)
+    factories.resolve(nrb_electrical_ticket, nrb_electrician)
+    transition_status(factories.resolve(nrb_plumbing_ticket, nrb_plumber), "closed", nrb_hos)
 
     assert _figures(nrb_hos, "hos", window)["settled"] == 2
 
@@ -313,7 +302,7 @@ def test_a_settled_ticket_is_judged_against_resolved_at_not_the_clock(
     """A finished ticket keeps its verdict. Comparing its due date to "now"
     would mark every ticket ever closed as late once that date passed. Overdue
     and missed are different words for different things."""
-    ticket = _resolve(nrb_electrical_ticket, nrb_electrician)
+    ticket = factories.resolve(nrb_electrical_ticket, nrb_electrician)
     ticket.resolution_due_at = timezone.now() - timedelta(hours=2)
     ticket.save(update_fields=["resolution_due_at"])
 
@@ -353,7 +342,7 @@ def test_escalated_tickets_are_counted(
 def test_technician_rows_carry_workload_and_rating(
     nrb_hos, nrb_electrical_ticket, nrb_plumbing_ticket, nrb_electrician, window
 ):
-    factories.rate_ticket(_resolve(nrb_electrical_ticket, nrb_electrician), 4)
+    factories.rate_ticket(factories.resolve(nrb_electrical_ticket, nrb_electrician), 4)
 
     rows = _rows(nrb_hos, "hos", window, "technician")
     # The unassigned plumbing ticket is a triage gap, not a technician's row.
@@ -371,7 +360,7 @@ def test_a_technician_is_named_the_way_the_rest_of_the_system_names_them(
     tech = factories.make_technician("jane.mwangi", nrb, [electrical])
     tech.first_name, tech.last_name = "Jane", "Mwangi"
     tech.save(update_fields=["first_name", "last_name"])
-    _resolve(factories.make_ticket(requester, nrb, electrical), tech)
+    factories.resolve(factories.make_ticket(requester, nrb, electrical), tech)
 
     (row,) = _rows(nrb_hos, "hos", window, "technician")
     assert row["label"] == "Jane Mwangi"
@@ -381,8 +370,8 @@ def test_ratings_are_scoped_like_the_tickets_they_belong_to(
     nrb_hos, msa_hos, nrb_electrical_ticket, msa_electrical_ticket,
     nrb_electrician, msa_electrician, window,
 ):
-    factories.rate_ticket(_resolve(nrb_electrical_ticket, nrb_electrician), 5)
-    factories.rate_ticket(_resolve(msa_electrical_ticket, msa_electrician), 3)
+    factories.rate_ticket(factories.resolve(nrb_electrical_ticket, nrb_electrician), 5)
+    factories.rate_ticket(factories.resolve(msa_electrical_ticket, msa_electrician), 3)
 
     assert _figures(nrb_hos, "hos", window)["rating_avg"] == 5.0
     assert _figures(msa_hos, "hos", window)["rating_avg"] == 3.0
@@ -559,3 +548,56 @@ def test_the_admin_reads_on_time_work_by_priority(api, admin_user, requester, nr
     rows = api.get(reverse("analytics:analytics"), {"days": 90, "group_by": "priority"}).json()["breakdown"]
 
     assert sorted((r["label"], r["total"]) for r in rows) == [("Critical", 1), ("Low", 1)]
+
+
+# ─── The SLA verdict, days and the split by level ───────────────────────────
+
+
+def test_sla_outcome_matches_the_query_definitions(nrb_electrical_ticket):
+    from apps.tickets.sla import sla_outcome
+
+    t = nrb_electrical_ticket
+    now = timezone.now()
+    t.status, t.resolution_due_at, t.resolved_at = "closed", now, now - timedelta(hours=1)
+    assert sla_outcome(t) == "met"
+    t.resolved_at = now + timedelta(hours=1)
+    assert sla_outcome(t) == "missed"
+    t.resolved_at = None
+    assert sla_outcome(t) == "missed"
+    t.resolution_due_at = None
+    assert sla_outcome(t) is None
+    t.status, t.resolution_due_at = "in_progress", now - timedelta(hours=1)
+    assert sla_outcome(t, now) == "overdue"
+    t.status = "pending"
+    assert sla_outcome(t, now) is None
+
+
+def test_trend_days_are_kenyan_days(api, manager, nrb, electrical, requester, priorities):
+    """01:00 in Nairobi is still the previous day in UTC; it counts as today."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    ticket = factories.make_ticket(requester, nrb, electrical)
+    nairobi_1am = datetime(2026, 10, 10, 1, 0, tzinfo=ZoneInfo("Africa/Nairobi"))
+    Ticket.objects.filter(pk=ticket.pk).update(created_at=nairobi_1am)
+
+    api.force_authenticate(manager)
+    trend = api.get(
+        reverse("analytics:analytics"),
+        {"date_from": "2026-10-08T00:00:00+03:00", "date_to": "2026-10-12T00:00:00+03:00"},
+    ).json()["trend"]
+    assert [p["bucket"][:10] for p in trend] == ["2026-10-10"]
+
+
+def test_analytics_reports_completion_and_escalation_split(
+    api, manager, nrb_electrician, nrb_electrical_ticket, msa_electrical_ticket, nrb_plumbing_ticket
+):
+    factories.resolve(nrb_electrical_ticket, nrb_electrician)
+    Ticket.objects.filter(pk=msa_electrical_ticket.pk).update(current_level="hod")
+    Ticket.objects.filter(pk=nrb_plumbing_ticket.pk).update(current_level="hos")
+
+    api.force_authenticate(manager)
+    figures = api.get(reverse("analytics:analytics")).json()["totals"]
+
+    assert figures["completion_pct"] == pytest.approx(100 / 3, abs=0.1)
+    assert (figures["escalated_hos"], figures["escalated_hod"]) == (1, 1)

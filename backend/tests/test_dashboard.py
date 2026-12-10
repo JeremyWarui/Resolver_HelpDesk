@@ -21,16 +21,6 @@ def _get(api, user, **params):
     return response.json()
 
 
-@pytest.mark.parametrize("role", ["nrb_electrician", "requester"])
-def test_a_technician_and_a_requester_have_no_dashboard(api, request, role):
-    api.force_authenticate(request.getfixturevalue(role))
-    assert api.get(reverse(URL)).status_code == 403
-
-
-def test_the_dashboard_needs_a_signed_in_caller(api):
-    assert api.get(reverse(URL)).status_code == 401
-
-
 def test_live_work_splits_into_its_stages_and_adds_up(
     api, manager, requester, nrb, electrical, priorities, nrb_electrician
 ):

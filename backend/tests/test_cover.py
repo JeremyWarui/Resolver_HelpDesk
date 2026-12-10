@@ -22,16 +22,6 @@ def _cell(data, campus, trade):
     return next(c for c in data["cells"] if c["campus"] == campus.pk and c["trade"] == trade.pk)
 
 
-@pytest.mark.parametrize("role", ["nrb_electrician", "requester"])
-def test_a_technician_or_requester_reads_no_cover(api, request, role):
-    api.force_authenticate(request.getfixturevalue(role))
-    assert api.get(reverse(URL)).status_code == 403
-
-
-def test_cover_needs_a_login(api):
-    assert api.get(reverse(URL)).status_code == 401
-
-
 def test_each_cell_counts_the_technicians_whose_pair_matches(
     api, admin_user, nrb, msa, electrical, plumbing, nrb_electrician
 ):

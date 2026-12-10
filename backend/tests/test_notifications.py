@@ -54,9 +54,7 @@ def test_a_comment_reaches_the_requester_only_when_they_may_read_it(
     from apps.notifications.notify import emit_comment_added
     from apps.tickets.models import TicketComment
 
-    nrb_electrical_ticket.assigned_to = nrb_electrician
-    nrb_electrical_ticket.status = status
-    nrb_electrical_ticket.save(update_fields=["assigned_to", "status"])
+    factories.hand_to(nrb_electrical_ticket, nrb_electrician, status)
     comment = TicketComment.objects.create(
         ticket=nrb_electrical_ticket, author=nrb_hos, body="Parts ordered"
     )
@@ -89,9 +87,7 @@ def test_the_assignee_is_not_told_of_their_own_comment(
     from apps.notifications.notify import emit_comment_added
     from apps.tickets.models import TicketComment
 
-    nrb_electrical_ticket.assigned_to = nrb_electrician
-    nrb_electrical_ticket.status = "pending"
-    nrb_electrical_ticket.save(update_fields=["assigned_to", "status"])
+    factories.hand_to(nrb_electrical_ticket, nrb_electrician, "pending")
     comment = TicketComment.objects.create(
         ticket=nrb_electrical_ticket, author=nrb_electrician, body="Waiting on stores"
     )
@@ -109,9 +105,7 @@ def test_an_escalation_tells_the_post_it_reached_and_the_assignee(
     technician has to know the job left their level."""
     from django.utils import timezone
 
-    nrb_electrical_ticket.assigned_to = nrb_electrician
-    nrb_electrical_ticket.status = "in_progress"
-    nrb_electrical_ticket.save(update_fields=["assigned_to", "status"])
+    factories.hand_to(nrb_electrical_ticket, nrb_electrician, "in_progress")
     factories.age_past(nrb_electrical_ticket, "escalate_to_hos_minutes")
 
     assert factories.escalate(nrb_electrical_ticket, timezone.now()) is True
@@ -377,16 +371,6 @@ def card_jobs(api, requester, nrb, electrical, somewhere, priorities):
     return body["card_no"], [Ticket.objects.get(pk=j["id"]) for j in body["jobs"]]
 
 
-def _resolve(ticket, technician, note):
-    from apps.tickets.lifecycle import transition_status
-
-    ticket.assigned_to = technician
-    ticket.save(update_fields=["assigned_to"])
-    for status in ("assigned", "in_progress"):
-        transition_status(ticket, status, technician, notify=False)
-    transition_status(ticket, "resolved", technician, reason=note)
-
-
 def _feed(api, user):
     api.force_authenticate(user)
     return api.get(reverse("notifications-list")).json()["results"]
@@ -394,8 +378,8 @@ def _feed(api, user):
 
 def test_jobs_resolved_on_one_card_arrive_as_one_message(api, requester, nrb_electrician, card_jobs):
     card_no, jobs = card_jobs
-    _resolve(jobs[0], nrb_electrician, "Replaced the bulb holder.")
-    _resolve(jobs[2], nrb_electrician, "Socket rewired.")
+    factories.resolve(jobs[0], nrb_electrician, "Replaced the bulb holder.")
+    factories.resolve(jobs[2], nrb_electrician, "Socket rewired.")
 
     (message,) = [n for n in _feed(api, requester) if n["event_type"] == "ticket_resolved"]
 
@@ -411,7 +395,7 @@ def test_jobs_resolved_on_one_card_arrive_as_one_message(api, requester, nrb_ele
 def test_rating_a_job_takes_it_off_what_the_message_waits_for(api, requester, nrb_electrician, card_jobs):
     _, jobs = card_jobs
     for job in jobs[:2]:
-        _resolve(job, nrb_electrician, "Done.")
+        factories.resolve(job, nrb_electrician, "Done.")
     api.post(reverse("ticket-feedback", args=[jobs[0].pk]), {"rating": 5}, format="json")
 
     (message,) = [n for n in _feed(api, requester) if n["event_type"] == "ticket_resolved"]
@@ -421,9 +405,9 @@ def test_rating_a_job_takes_it_off_what_the_message_waits_for(api, requester, nr
 
 def test_a_message_already_read_takes_no_more_jobs(api, requester, nrb_electrician, card_jobs):
     _, jobs = card_jobs
-    _resolve(jobs[0], nrb_electrician, "Done.")
+    factories.resolve(jobs[0], nrb_electrician, "Done.")
     Notification.objects.filter(user=requester).update(read=True)
-    _resolve(jobs[1], nrb_electrician, "Done too.")
+    factories.resolve(jobs[1], nrb_electrician, "Done too.")
 
     resolved = [n for n in _feed(api, requester) if n["event_type"] == "ticket_resolved"]
 

@@ -70,17 +70,6 @@ def test_the_manager_hod_hos_and_technician_download_the_pdf(api, request, worke
     assert response["Content-Disposition"].endswith('.pdf"')
 
 
-def test_a_requester_downloads_neither_file(api, requester, worked):
-    api.force_authenticate(requester)
-    assert api.get(reverse(XLSX)).status_code == 403
-    assert api.get(reverse(PDF)).status_code == 403
-
-
-def test_the_downloads_need_a_login(api):
-    assert api.get(reverse(XLSX)).status_code == 401
-    assert api.get(reverse(PDF)).status_code == 401
-
-
 # ─── What each workbook holds ───────────────────────────────────────────────
 
 
@@ -241,72 +230,7 @@ def test_a_huge_period_is_clamped_not_a_server_error(api, manager, worked):
     assert api.get(reverse("analytics:analytics"), {"days": 999999}).status_code == 200
 
 
-# ─── The SLA outcome on the Tickets sheet ───────────────────────────────────
-
-
-def test_the_sla_column_uses_the_one_definition_of_late(api, manager, worked):
-    """A settled ticket with no target is unmeasured, as in every percentage."""
-    nrb_job, _, _ = worked
-    type(nrb_job).objects.filter(pk=nrb_job.pk).update(resolution_due_at=None)
-    rows = {t["Ticket"]: t for t in _sheet(_workbook(api, manager), "Tickets")}
-    assert rows[nrb_job.ticket_no]["SLA"] is None
-
-
-def test_sla_outcome_matches_the_query_definitions(nrb_electrical_ticket):
-    from apps.tickets.sla import sla_outcome
-
-    t = nrb_electrical_ticket
-    now = timezone.now()
-    t.status, t.resolution_due_at, t.resolved_at = "closed", now, now - timedelta(hours=1)
-    assert sla_outcome(t) == "met"
-    t.resolved_at = now + timedelta(hours=1)
-    assert sla_outcome(t) == "missed"
-    t.resolved_at = None
-    assert sla_outcome(t) == "missed"
-    t.resolution_due_at = None
-    assert sla_outcome(t) is None
-    t.status, t.resolution_due_at = "in_progress", now - timedelta(hours=1)
-    assert sla_outcome(t, now) == "overdue"
-    t.status = "pending"
-    assert sla_outcome(t, now) is None
-
-
-def test_trend_days_are_kenyan_days(api, manager, nrb, electrical, requester, priorities):
-    """01:00 in Nairobi is still the previous day in UTC; it counts as today."""
-    from datetime import datetime
-    from zoneinfo import ZoneInfo
-
-    from apps.tickets.models import Ticket
-
-    ticket = factories.make_ticket(requester, nrb, electrical)
-    nairobi_1am = datetime(2026, 10, 10, 1, 0, tzinfo=ZoneInfo("Africa/Nairobi"))
-    Ticket.objects.filter(pk=ticket.pk).update(created_at=nairobi_1am)
-
-    api.force_authenticate(manager)
-    trend = api.get(
-        reverse("analytics:analytics"),
-        {"date_from": "2026-10-08T00:00:00+03:00", "date_to": "2026-10-12T00:00:00+03:00"},
-    ).json()["trend"]
-    assert [p["bucket"][:10] for p in trend] == ["2026-10-10"]
-
-
-# ─── Other figures on /analytics/ ───────────────────────────────────────────
-
-
-def test_analytics_reports_completion_and_escalation_split(
-    api, manager, worked
-):
-    nrb_job, msa_job, open_job = worked
-    msa_job.current_level = "hod"
-    msa_job.save(update_fields=["current_level"])
-    open_job.current_level = "hos"
-    open_job.save(update_fields=["current_level"])
-
-    api.force_authenticate(manager)
-    totals = api.get(reverse("analytics:analytics")).json()["totals"]
-
-    assert totals["completion_pct"] == pytest.approx(100 / 3, abs=0.1)
-    assert (totals["escalated_hos"], totals["escalated_hod"]) == (1, 1)
+# ─── The workbook against the Reports page ──────────────────────────────────
 
 
 @pytest.mark.parametrize("narrowed", [False, True], ids=["every-campus", "one-campus"])

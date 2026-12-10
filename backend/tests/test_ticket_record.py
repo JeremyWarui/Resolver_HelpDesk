@@ -1,10 +1,12 @@
 """The ticket row: its number, location, rating, resolution target and handover."""
 
 import re
+from datetime import timedelta
 
 import pytest
 from django.db import IntegrityError, transaction
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.tickets.lifecycle import transition_status
 from apps.tickets.models import Ticket
@@ -37,9 +39,7 @@ def test_the_ticket_number_survives_every_later_save(
     ticket = nrb_electrical_ticket
     original = ticket.ticket_no
 
-    ticket.assigned_to = nrb_electrician
-    ticket.save(update_fields=["assigned_to"])
-    transition_status(ticket, "assigned", nrb_electrician)
+    factories.hand_to(ticket, nrb_electrician)
     transition_status(ticket, "in_progress", nrb_electrician)
 
     ticket.refresh_from_db()
@@ -50,11 +50,7 @@ def test_a_rating_shows_on_the_ticket_it_belongs_to(
     api, requester, nrb_electrician, nrb_electrical_ticket
 ):
     """The stars on the list row and on the detail."""
-    ticket = nrb_electrical_ticket
-    ticket.assigned_to = nrb_electrician
-    ticket.save(update_fields=["assigned_to"])
-    for status in ("assigned", "in_progress", "resolved"):
-        transition_status(ticket, status, nrb_electrician)
+    ticket = factories.resolve(nrb_electrical_ticket, nrb_electrician)
 
     api.force_authenticate(requester)
     assert api.get(reverse("ticket-list")).json()["results"][0]["rating"] is None
@@ -69,10 +65,22 @@ def test_a_rating_shows_on_the_ticket_it_belongs_to(
     assert api.get(reverse("ticket-list")).json()["results"][0]["rating"] == 4
 
 
-def test_a_list_row_says_where_in_the_facility(api, nrb_hos, nrb_electrical_ticket):
-    Ticket.objects.filter(pk=nrb_electrical_ticket.pk).update(location_detail="Room 12")
+def test_a_list_row_says_where_in_the_facility_when_its_clock_started_and_when_its_hold_began(
+    api, nrb_hos, nrb_electrical_ticket
+):
+    """The SLA bar measures from the clock's last start: for a reopened ticket, the reopen."""
+    restarted, held = timezone.now() - timedelta(hours=1), timezone.now()
+    Ticket.objects.filter(pk=nrb_electrical_ticket.pk).update(
+        location_detail="Room 12", clock_started_at=restarted, status="pending", paused_at=held
+    )
     api.force_authenticate(nrb_hos)
-    assert api.get(reverse("ticket-list")).json()["results"][0]["location_detail"] == "Room 12"
+
+    (row,) = api.get(reverse("ticket-list")).json()["results"]
+
+    def iso(when):
+        return when.isoformat().replace("+00:00", "Z")
+
+    assert (row["location_detail"], row["clock_started_at"], row["paused_at"]) == ("Room 12", iso(restarted), iso(held))
 
 
 def test_the_detail_carries_the_resolution_target_and_the_list_row_does_not(api, nrb_hos, nrb_electrical_ticket):

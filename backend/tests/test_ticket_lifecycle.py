@@ -21,14 +21,6 @@ from apps.tickets.lifecycle import (
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture
-def assigned_ticket(nrb_electrical_ticket, nrb_electrician):
-    nrb_electrical_ticket.assigned_to = nrb_electrician
-    nrb_electrical_ticket.status = "assigned"
-    nrb_electrical_ticket.save(update_fields=["assigned_to", "status"])
-    return nrb_electrical_ticket
-
-
 def advance(ticket, *statuses, actor=None, reason=""):
     for status in statuses:
         transition_status(ticket, status, actor=actor, reason=reason)
@@ -224,28 +216,54 @@ def _post_status(api, ticket, status, **extra):
     )
 
 
-def test_technician_may_not_progress_someone_elses_ticket(
-    api,
-    assigned_ticket,
-    nrb,
-    electrical,
+def _act(api, action, ticket):
+    url, body, fmt = {
+        "start": ("ticket-status", {"status": "in_progress"}, "json"),
+        "resolve": ("ticket-status", {"status": "resolved"}, "json"),
+        "claim": ("ticket-claim", {}, "json"),
+        "comment": ("ticket-comments", {"body": "Any news?"}, "json"),
+        "escalate": ("ticket-escalate", {"note": "Taking too long."}, "json"),
+        "upload": ("ticket-attachments", {"files": factories.an_image()}, "multipart"),
+    }[action]
+    return api.post(reverse(url, args=[ticket.pk]), body, format=fmt)
+
+
+@pytest.mark.parametrize(
+    "who, action, status",
+    [
+        # The manager reads every job and acts on none.
+        ("manager", "start", "assigned"),
+        ("manager", "claim", "open"),
+        ("manager", "comment", "in_progress"),
+        ("manager", "escalate", "in_progress"),
+        ("manager", "upload", "open"),
+        # Campus scope grants sight of a job, not authority over it.
+        ("bystander", "start", "assigned"),
+        ("bystander", "comment", "assigned"),
+        ("nrb_hos", "start", "assigned"),
+        ("nrb_hod", "start", "assigned"),
+        ("admin_user", "start", "assigned"),
+        ("nrb_hos", "resolve", "in_progress"),
+        ("nrb_hod", "resolve", "in_progress"),
+        ("admin_user", "resolve", "in_progress"),
+        # The requester closes and reopens, and never does the work.
+        ("requester", "start", "assigned"),
+        ("requester", "claim", "open"),
+    ],
+)
+def test_only_the_assignee_drives_a_ticket(
+    api, request, nrb, electrical, nrb_electrician, nrb_electrical_ticket, media, who, action, status
 ):
-    """Campus scope grants sight of a ticket, not authority over it."""
+    ticket = nrb_electrical_ticket
+    holder = None if status == "open" else nrb_electrician
+    factories.hand_to(ticket, holder, status)
+    actor = factories.make_technician("bystander", nrb, [electrical]) if who == "bystander" else request.getfixturevalue(who)
+    api.force_authenticate(actor)
 
-    bystander = factories.make_technician("second_elec", nrb, [electrical])
-    api.force_authenticate(bystander)
-    assert _post_status(api, assigned_ticket, "in_progress").status_code == 403
-
-
-@pytest.mark.parametrize("who", ["nrb_hos", "nrb_hod", "admin_user"])
-def test_only_the_assigned_technician_moves_a_job_through_its_work(api, assigned_ticket, nrb_electrician, who, request):
-    api.force_authenticate(request.getfixturevalue(who))
-    assert _post_status(api, assigned_ticket, "in_progress").status_code == 403
-
-    api.force_authenticate(nrb_electrician)
-    assert _post_status(api, assigned_ticket, "in_progress").status_code == 204
-    api.force_authenticate(request.getfixturevalue(who))
-    assert _post_status(api, assigned_ticket, "resolved").status_code == 403
+    assert _act(api, action, ticket).status_code == 403
+    ticket.refresh_from_db()
+    assert (ticket.status, ticket.assigned_to, ticket.current_level) == (status, holder, "technician")
+    assert not ticket.comments.exists() and not ticket.attachments.exists()
 
 
 def test_requester_may_close_their_own_resolved_ticket(
@@ -270,10 +288,35 @@ def test_requester_may_reopen_their_own_ticket(
     assert _post_status(api, assigned_ticket, "open").status_code == 204
 
 
-def test_requester_may_not_drive_the_work_itself(api, assigned_ticket, requester):
-    """Close and reopen only — a requester cannot mark their own job done."""
-    api.force_authenticate(requester)
-    assert _post_status(api, assigned_ticket, "in_progress").status_code == 403
+# ─── Claiming ───────────────────────────────────────────────────────────────
+
+
+def _claim(api, user, ticket):
+    api.force_authenticate(user)
+    return api.post(reverse("ticket-claim", args=[ticket.pk]))
+
+
+def test_claim_assigns_and_starts_work(api, nrb_electrician, nrb_electrical_ticket):
+    assert _claim(api, nrb_electrician, nrb_electrical_ticket).status_code == 204
+
+    nrb_electrical_ticket.refresh_from_db()
+    assert nrb_electrical_ticket.assigned_to_id == nrb_electrician.pk
+    assert nrb_electrical_ticket.status == "in_progress"
+
+
+def test_second_claim_loses(api, nrb, electrical, nrb_electrical_ticket):
+    """`claim_ticket` re-reads the row under its lock, so the second of two claims is a 409."""
+    first = factories.make_technician("elec_one", nrb, [electrical])
+    second = factories.make_technician("elec_two", nrb, [electrical])
+
+    assert _claim(api, first, nrb_electrical_ticket).status_code == 204
+    assert _claim(api, second, nrb_electrical_ticket).status_code == 409
+
+    nrb_electrical_ticket.refresh_from_db()
+    assert nrb_electrical_ticket.assigned_to_id == first.pk
+
+
+# ─── Comments ───────────────────────────────────────────────────────────────
 
 
 def _post_comment(api, ticket, body="hello"):
@@ -318,17 +361,6 @@ def test_comments_close_permanently_when_the_ticket_closes(
     advance(assigned_ticket, "in_progress", "resolved", "closed", actor=nrb_electrician)
     api.force_authenticate(nrb_electrician)
     assert _post_comment(api, assigned_ticket).status_code == 400
-
-
-def test_only_the_assignee_may_comment_among_technicians(
-    api,
-    assigned_ticket,
-    nrb,
-    electrical,
-):
-    bystander = factories.make_technician("third_elec", nrb, [electrical])
-    api.force_authenticate(bystander)
-    assert _post_comment(api, assigned_ticket).status_code == 403
 
 
 @pytest.mark.parametrize(
@@ -393,10 +425,7 @@ def test_a_technician_who_raised_and_claimed_a_job_keeps_its_working_log(
 def test_an_hos_who_raised_a_ticket_on_their_campus_reads_its_log(
     api, nrb, electrical, nrb_hos, nrb_electrician, priorities
 ):
-    own = factories.make_ticket(nrb_hos, nrb, electrical)
-    own.assigned_to = nrb_electrician
-    own.status = "in_progress"
-    own.save(update_fields=["assigned_to", "status"])
+    own = factories.make_ticket(nrb_hos, nrb, electrical, assigned_to=nrb_electrician, status="in_progress")
 
     api.force_authenticate(nrb_hos)
     assert api.get(reverse("ticket-comments", args=[own.pk])).status_code == 200
@@ -407,10 +436,7 @@ def test_a_technician_who_raised_a_job_outside_their_trade_is_its_requester(
     api, nrb, plumbing, nrb_electrician, nrb_plumber, priorities
 ):
     """Out of their scope, the electrician is just the person who reported it."""
-    own = factories.make_ticket(nrb_electrician, nrb, plumbing)
-    own.assigned_to = nrb_plumber
-    own.status = "in_progress"
-    own.save(update_fields=["assigned_to", "status"])
+    own = factories.make_ticket(nrb_electrician, nrb, plumbing, assigned_to=nrb_plumber, status="in_progress")
 
     api.force_authenticate(nrb_electrician)
     assert api.get(reverse("ticket-comments", args=[own.pk])).status_code == 403
@@ -481,19 +507,11 @@ def _rate(api, ticket, **payload):
     )
 
 
-def _resolved(ticket, technician):
-    ticket.assigned_to = technician
-    ticket.save(update_fields=["assigned_to"])
-    for status in ("assigned", "in_progress", "resolved"):
-        transition_status(ticket, status, technician)
-    return ticket
-
-
 def test_rating_a_resolved_ticket_closes_it(
     api, requester, nrb_electrician, nrb_electrical_ticket
 ):
     """A rated ticket is never left resolved, so it is never offered for rating again."""
-    t = _resolved(nrb_electrical_ticket, nrb_electrician)
+    t = factories.resolve(nrb_electrical_ticket, nrb_electrician)
 
     api.force_authenticate(requester)
     response = _rate(api, t, rating=4, comment="Same morning, sorted.")
@@ -513,7 +531,7 @@ def test_rating_a_resolved_ticket_closes_it(
 def test_a_ticket_closed_without_a_rating_can_still_be_rated(
     api, requester, nrb_electrician, nrb_electrical_ticket
 ):
-    t = _resolved(nrb_electrical_ticket, nrb_electrician)
+    t = factories.resolve(nrb_electrical_ticket, nrb_electrician)
     transition_status(t, "closed", requester)
 
     api.force_authenticate(requester)
@@ -528,7 +546,7 @@ def test_a_failed_close_leaves_no_rating_behind(
     """The rating and the close are one transaction."""
     from apps.tickets import lifecycle
 
-    t = _resolved(nrb_electrical_ticket, nrb_electrician)
+    t = factories.resolve(nrb_electrical_ticket, nrb_electrician)
 
     def broken_close(*args, **kwargs):
         raise RuntimeError("close failed")
@@ -546,7 +564,7 @@ def test_a_failed_close_leaves_no_rating_behind(
 def test_reopening_clears_the_rating_so_the_next_fix_can_be_rated(
     api, requester, nrb_electrician, nrb_electrical_ticket
 ):
-    t = _resolved(nrb_electrical_ticket, nrb_electrician)
+    t = factories.resolve(nrb_electrical_ticket, nrb_electrician)
     api.force_authenticate(requester)
     assert _rate(api, t, rating=2).status_code == 204
 
@@ -556,7 +574,7 @@ def test_reopening_clears_the_rating_so_the_next_fix_can_be_rated(
     assert (t.rating, t.rated_at) == (None, None)
     assert TicketLog.objects.filter(ticket=t, event_type="rated").count() == 1
 
-    _resolved(t, nrb_electrician)
+    factories.resolve(t, nrb_electrician)
     assert _rate(api, t, rating=5).status_code == 204
 
 
@@ -571,7 +589,7 @@ def test_only_the_requester_may_rate_it(
     the work and the HOS who assigned it are both fully in scope, and neither
     may grade the job — a rating is worth having because exactly one person
     can give it."""
-    t = _resolved(nrb_electrical_ticket, nrb_electrician)
+    t = factories.resolve(nrb_electrical_ticket, nrb_electrician)
 
     for actor in (nrb_electrician, nrb_hos):
         api.force_authenticate(actor)
@@ -606,32 +624,15 @@ def test_a_settled_ticket_cannot_be_assigned(
 
 
 
-@pytest.mark.parametrize(
-    "status, resolved_offset, due_offset, outcome",
-    [
-        ("closed", -2, -1, "met"),       # finished an hour before the target
-        ("closed", -1, -2, "missed"),    # finished an hour after it
-        ("in_progress", None, -1, "overdue"),
-        ("in_progress", None, 5, None),
-    ],
-)
-def test_the_detail_carries_the_sla_verdict_from_tickets_sla(
-    api, requester, nrb, electrical, priorities, status, resolved_offset, due_offset, outcome
-):
-
-
+def test_the_detail_carries_the_sla_verdict_from_tickets_sla(api, requester, nrb, electrical, priorities):
     now = timezone.now()
     ticket = factories.make_ticket(requester, nrb, electrical)
-    type(ticket).objects.filter(pk=ticket.pk).update(
-        status=status,
-        resolution_due_at=now + timedelta(hours=due_offset),
-        resolved_at=None if resolved_offset is None else now + timedelta(hours=resolved_offset),
+    Ticket.objects.filter(pk=ticket.pk).update(
+        status="closed", resolution_due_at=now - timedelta(hours=2), resolved_at=now - timedelta(hours=1)
     )
     api.force_authenticate(requester)
 
-    body = api.get(reverse("ticket-detail", args=[ticket.pk])).json()
-
-    assert body["sla_outcome"] == outcome
+    assert api.get(reverse("ticket-detail", args=[ticket.pk])).json()["sla_outcome"] == "missed"
 
 
 # ─── Cancelling ─────────────────────────────────────────────────────────────

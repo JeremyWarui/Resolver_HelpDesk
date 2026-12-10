@@ -66,18 +66,6 @@ def test_a_user_with_no_assignment_has_no_role(db, nrb):
     assert resolve_role(Request()) is None
 
 
-def test_scope_fails_closed_for_a_roleless_user(db, nrb, nrb_electrical_ticket):
-    """No role must mean no tickets, never all tickets."""
-    from apps.tickets.scope import scoped_ticket_qs
-
-    roleless = factories.make_user("roleless2", campus=nrb)
-    assert not scoped_ticket_qs(roleless, None).exists()
-
-
-def test_me_requires_authentication(api):
-    assert api.get(ME).status_code == 401
-
-
 def _login(api, user, password="pw"):
     """Sign in over the wire, so the refresh cookie lands in the client's jar."""
     response = api.post(

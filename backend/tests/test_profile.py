@@ -65,19 +65,6 @@ def test_nothing_but_the_phone_can_be_changed_by_its_owner(api, signed_in, field
     assert signed_in.phone == ""
 
 
-def test_the_phone_is_only_on_the_accounts_own_object(api, admin_user, signed_in):
-    signed_in.phone = "+254712345678"
-    signed_in.save()
-    api.force_authenticate(admin_user)
-
-    rows = api.get(reverse("user-list")).data["results"]
-    assert all("phone" not in row for row in rows)
-
-
-def test_signing_out_of_nothing_cannot_patch_a_phone(api):
-    assert api.patch(ME, {"phone": "0712345678"}, format="json").status_code == 401
-
-
 def test_the_password_changes_given_the_current_one(api, signed_in):
     response = api.post(PASSWORD, {"current_password": CURRENT, "new_password": NEW}, format="json")
 

@@ -162,6 +162,12 @@ def nrb_plumbing_ticket(requester, nrb, plumbing, priorities):
 
 
 @pytest.fixture
+def assigned_ticket(nrb_electrical_ticket, nrb_electrician):
+    """The Nairobi electrical ticket, given to `nrb_electrician` and not yet started."""
+    return factories.hand_to(nrb_electrical_ticket, nrb_electrician)
+
+
+@pytest.fixture
 def msa_electrical_ticket(msa_requester, msa, electrical, priorities):
     return factories.make_ticket(msa_requester, msa, electrical)
 

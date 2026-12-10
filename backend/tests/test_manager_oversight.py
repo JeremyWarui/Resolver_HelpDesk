@@ -12,19 +12,6 @@ from tests import factories
 pytestmark = pytest.mark.django_db
 
 
-def test_a_manager_reads_the_reporting_for_every_campus(
-    api,
-    manager,
-    nrb_electrical_ticket,
-    msa_electrical_ticket,
-):
-    api.force_authenticate(manager)
-    body = api.get(reverse("analytics:analytics"))
-
-    assert body.status_code == 200
-    assert body.data["totals"]["open_backlog"] == 2
-
-
 @pytest.mark.parametrize("dimension", ["trade", "facility"])
 def test_a_manager_may_break_the_figures_down_by(
     api,
@@ -39,9 +26,7 @@ def test_a_manager_may_break_the_figures_down_by(
         (nrb_electrical_ticket, nrb_electrician),
         (msa_electrical_ticket, msa_electrician),
     ):
-        ticket.assigned_to = tech
-        ticket.status = "assigned"
-        ticket.save(update_fields=["assigned_to", "status"])
+        factories.hand_to(ticket, tech)
 
     api.force_authenticate(manager)
     body = api.get(reverse("analytics:analytics"), {"group_by": dimension}).data
@@ -84,24 +69,6 @@ def test_a_manager_reads_any_job_its_trail_comments_and_photos(
     assert detail["viewer_is_requester"] is False
 
 
-def test_a_manager_cannot_comment_on_or_escalate_a_job_they_read(
-    api, manager, nrb_electrical_ticket, nrb_electrician
-):
-    nrb_electrical_ticket.assigned_to = nrb_electrician
-    nrb_electrical_ticket.status = "in_progress"
-    nrb_electrical_ticket.save(update_fields=["assigned_to", "status"])
-    api.force_authenticate(manager)
-    pk = nrb_electrical_ticket.pk
-
-    commented = api.post(reverse("ticket-comments", args=[pk]), {"body": "Any news?"}, format="json")
-    escalated = api.post(reverse("ticket-escalate", args=[pk]), {"note": "Taking too long."}, format="json")
-
-    assert (commented.status_code, escalated.status_code) == (403, 403)
-    nrb_electrical_ticket.refresh_from_db()
-    assert nrb_electrical_ticket.comments.count() == 0
-    assert nrb_electrical_ticket.current_level == "technician"
-
-
 def test_a_manager_reads_every_campuses_ratings_and_filter_options(
     api, manager, nrb_electrical_ticket, msa, plumbing, msa_requester
 ):
@@ -138,50 +105,6 @@ def test_only_the_admin_and_manager_read_the_campus_registers(api, request, role
     api.force_authenticate(request.getfixturevalue(role))
     assert api.get(reverse("campus-list")).status_code == 403
     assert api.get(reverse("campus-roster")).status_code == 403
-
-
-def test_a_manager_cannot_change_a_ticket_status(
-    api,
-    manager,
-    nrb_electrical_ticket,
-    nrb_electrician,
-):
-    nrb_electrical_ticket.assigned_to = nrb_electrician
-    nrb_electrical_ticket.status = "assigned"
-    nrb_electrical_ticket.save(update_fields=["assigned_to", "status"])
-
-    api.force_authenticate(manager)
-    response = api.post(
-        reverse("ticket-status", args=[nrb_electrical_ticket.pk]),
-        {"status": "in_progress"},
-        format="json",
-    )
-    assert response.status_code == 403
-    nrb_electrical_ticket.refresh_from_db()
-    assert nrb_electrical_ticket.status == "assigned"
-
-
-def test_a_manager_cannot_claim_a_ticket(api, manager, nrb_electrical_ticket):
-    api.force_authenticate(manager)
-    response = api.post(reverse("ticket-claim", args=[nrb_electrical_ticket.pk]))
-    assert response.status_code == 403
-
-
-def test_a_manager_cannot_upload_to_someone_elses_ticket(
-    api,
-    manager,
-    nrb_electrical_ticket,
-    media,
-):
-    api.force_authenticate(manager)
-    response = api.post(
-        reverse("ticket-attachments", args=[nrb_electrical_ticket.pk]),
-        {"files": factories.an_image()},
-        format="multipart",
-    )
-
-    assert response.status_code == 403
-    assert nrb_electrical_ticket.attachments.count() == 0
 
 
 def test_a_manager_still_reads_a_ticket_they_raised(

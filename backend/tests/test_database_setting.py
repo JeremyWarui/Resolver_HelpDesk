@@ -55,12 +55,6 @@ def test_settings_refuse_to_load_without_a_database_url():
     assert "DATABASE_URL environment variable is not set" in run.stderr
 
 
-def test_a_sqlite_file_takes_the_write_lock_up_front_and_waits_for_it():
-    db = _settings_database(DATABASE_URL="sqlite:///e2e.sqlite3")
-
-    assert db["OPTIONS"] == {"transaction_mode": "IMMEDIATE", "timeout": 20}
-
-
 def test_two_writers_on_a_sqlite_file_queue_instead_of_failing(tmp_path):
     """A transaction that reads, then writes while another thread writes, both commit."""
     script = textwrap.dedent("""

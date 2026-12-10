@@ -225,15 +225,6 @@ def test_the_technician_roster_lists_only_the_trades_in_the_callers_scope(api, n
     assert (row["trade_ids"], row["trade_names"], row["campus_ids"]) == ([electrical.pk], [electrical.name], [nrb.pk])
 
 
-def test_a_user_row_carries_a_technicians_trade_ids(api, admin_user, nrb, msa, electrical, plumbing):
-    both = factories.make_technician("both", nrb, [electrical])
-    factories.link_technician(both, msa, plumbing)
-
-    row = _row(api, admin_user, both)
-
-    assert sorted(row["trade_ids"]) == sorted([electrical.pk, plumbing.pk])
-
-
 @pytest.mark.parametrize("param", ["campus", "trade"])
 def test_a_non_numeric_roster_filter_matches_nothing(api, admin_user, nrb_electrician, param):
     api.force_authenticate(admin_user)
@@ -268,3 +259,39 @@ def test_a_deactivated_account_can_still_be_edited_in_the_post_it_holds(api, adm
 
     assert response.status_code == 204
     assert RoleAssignment.objects.get(user=nrb_hos).role == "hos"
+
+
+# ─── The account register ───────────────────────────────────────────────────
+
+
+def test_an_account_row_carries_the_post_its_holder_has(api, admin_user, nrb_hos, nrb):
+    row = _row(api, admin_user, nrb_hos)
+
+    assert (row["role"], row["home_campus_name"]) == ("hos", nrb.name)
+    # The register reads neither: the greeting's name is on /auth/me/, a technician's post on /technicians/.
+    assert not {"first_name", "primary_campus_name", "phone"} & row.keys()
+
+
+def test_an_account_row_says_when_they_last_signed_in_and_a_technicians_trades(
+    api, admin_user, nrb, msa, electrical, plumbing
+):
+    tech = factories.make_technician("two.trades", nrb, [plumbing, electrical])
+    factories.link_technician(tech, msa, plumbing)
+    tech.last_login = timezone.now()
+    tech.save(update_fields=["last_login"])
+
+    row, admin_row = _row(api, admin_user, tech), _row(api, admin_user, admin_user)
+
+    assert sorted(row["trade_ids"]) == sorted([electrical.pk, plumbing.pk])
+    assert (row["trade_names"], row["last_login"] is not None) == (["Electrical", "Plumbing"], True)
+    assert (admin_row["trade_names"], admin_row["last_login"]) == ([], None)
+
+
+def test_there_is_no_django_admin_site(api):
+    """Roles go through assign_role and tickets through lifecycle; a back
+    office that edits either row directly would skip both."""
+    from django.apps import apps
+
+    assert not apps.is_installed("django.contrib.admin")
+    assert api.get("/admin/").status_code == 404
+    assert api.get("/admin/login/").status_code == 404

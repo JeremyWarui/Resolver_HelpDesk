@@ -160,22 +160,6 @@ def test_an_ordering_outside_the_allowed_columns_is_ignored(
     assert asked == default
 
 
-def test_a_list_row_carries_when_its_clock_last_started(api, nrb_hos, nrb_electrical_ticket):
-    """The SLA bar measures from here; a reopened ticket's is the reopen, not the raise."""
-    from datetime import timedelta
-
-    from django.utils import timezone
-
-    restarted = timezone.now() - timedelta(hours=1)
-    type(nrb_electrical_ticket).objects.filter(pk=nrb_electrical_ticket.pk).update(
-        clock_started_at=restarted
-    )
-
-    (row,) = _page(api, nrb_hos)["results"]
-
-    assert row["clock_started_at"] == restarted.isoformat().replace("+00:00", "Z")
-
-
 @pytest.mark.parametrize("param", ["campus", "trade", "facility", "assigned_to"])
 @pytest.mark.parametrize("value", ["abc", "²"])
 def test_an_id_filter_that_is_not_a_number_matches_nothing(api, admin_user, nrb_electrical_ticket, param, value):

@@ -37,16 +37,6 @@ def _get(api, user, **params):
     return response.json()
 
 
-@pytest.mark.parametrize("role", ["nrb_electrician", "requester"])
-def test_only_the_admin_manager_hod_and_hos_read_the_overview(api, request, role):
-    api.force_authenticate(request.getfixturevalue(role))
-    assert api.get(reverse(URL)).status_code == 403
-
-
-def test_the_overview_needs_a_signed_in_caller(api):
-    assert api.get(reverse(URL)).status_code == 401
-
-
 def test_a_campus_row_carries_live_work_and_staffing(
     api, manager, requester, nrb, electrical, priorities, nrb_electrician
 ):

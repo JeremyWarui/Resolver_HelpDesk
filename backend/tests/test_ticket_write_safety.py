@@ -41,62 +41,33 @@ def log_write_fails(monkeypatch):
     monkeypatch.setattr(TicketLog.objects, "create", broken)
 
 
-@pytest.fixture
-def assigned_ticket(nrb_electrical_ticket, nrb_electrician, nrb_hos):
-    assign_ticket(nrb_electrical_ticket, nrb_electrician, nrb_hos)
-    return nrb_electrical_ticket
+def _write(api, kind, ticket, technician, hos):
+    """Make one kind of ticket write through the API; True when it lands."""
+    if kind == "assign":
+        return factories.assign(api, hos, ticket, technician).json()["jobs"][0]["ok"]
+    url, body, fmt = {
+        "status": ("ticket-status", {"status": "in_progress"}, "json"),
+        "claim": ("ticket-claim", {}, "json"),
+        "comment": ("ticket-comments", {"body": "Breaker replaced."}, "json"),
+        "upload": ("ticket-attachments", {"files": factories.an_image()}, "multipart"),
+    }[kind]
+    api.force_authenticate(hos if kind == "upload" else technician)
+    return api.post(reverse(url, args=[ticket.pk]), body, format=fmt).status_code in (201, 204)
 
 
-def test_a_status_change_locks_the_row(api, assigned_ticket, nrb_electrician, locks):
-    api.force_authenticate(nrb_electrician)
-    response = api.post(
-        reverse("ticket-status", args=[assigned_ticket.pk]),
-        {"status": "in_progress"},
-        format="json",
-    )
+@pytest.mark.parametrize(
+    "kind, ticket", [
+        ("status", "assigned_ticket"),
+        ("assign", "nrb_electrical_ticket"),
+        ("claim", "nrb_electrical_ticket"),
+        ("comment", "assigned_ticket"),
+        ("upload", "nrb_electrical_ticket"),
+    ],
+)
+def test_every_ticket_write_locks_the_row(api, request, nrb_electrician, nrb_hos, media, locks, kind, ticket):
+    ticket = request.getfixturevalue(ticket)
 
-    assert response.status_code == 204, response.json()
-    assert locks == [("self",)]
-
-
-def test_an_assignment_locks_the_row(
-    api, nrb_hos, nrb_electrician, nrb_electrical_ticket, locks
-):
-    response = factories.assign(api, nrb_hos, nrb_electrical_ticket, nrb_electrician)
-
-    assert response.json()["jobs"][0]["ok"] is True, response.json()
-    assert locks == [("self",)]
-
-
-def test_a_claim_locks_the_row(api, nrb_electrician, nrb_electrical_ticket, locks):
-    api.force_authenticate(nrb_electrician)
-    response = api.post(reverse("ticket-claim", args=[nrb_electrical_ticket.pk]))
-
-    assert response.status_code == 204, response.json()
-    assert locks == [("self",)]
-
-
-def test_a_comment_locks_the_row(api, assigned_ticket, nrb_electrician, locks):
-    api.force_authenticate(nrb_electrician)
-    response = api.post(
-        reverse("ticket-comments", args=[assigned_ticket.pk]),
-        {"body": "Breaker replaced."},
-        format="json",
-    )
-
-    assert response.status_code == 201, response.json()
-    assert locks == [("self",)]
-
-
-def test_an_upload_locks_the_row(api, nrb_hos, nrb_electrical_ticket, media, locks):
-    api.force_authenticate(nrb_hos)
-    response = api.post(
-        reverse("ticket-attachments", args=[nrb_electrical_ticket.pk]),
-        {"files": factories.an_image()},
-        format="multipart",
-    )
-
-    assert response.status_code == 201, response.json()
+    assert _write(api, kind, ticket, nrb_electrician, nrb_hos) is True
     assert locks == [("self",)]
 
 

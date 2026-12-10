@@ -174,65 +174,6 @@ def test_each_technician_carries_the_campus_their_post_covers(api, nrb_hos, nrb_
     assert row["primary_campus_name"] == nrb.name
 
 
-@pytest.fixture
-def rated_electrical(nrb_electrical_ticket):
-    nrb_electrical_ticket.status = "closed"
-    nrb_electrical_ticket.save(update_fields=["status"])
-    return factories.rate_ticket(nrb_electrical_ticket, 5, "Quick work")
-
-
-@pytest.fixture
-def rated_plumbing(nrb_plumbing_ticket):
-    return factories.rate_ticket(nrb_plumbing_ticket, 2)
-
-
-def _feedback(api, user):
-    api.force_authenticate(user)
-    response = api.get(reverse("ticket-feedback-list"))
-    assert response.status_code == 200, response.json()
-    return response.json()["results"]
-
-
-def test_a_requester_has_no_ratings_list(api, requester, rated_electrical):
-    api.force_authenticate(requester)
-    assert api.get(reverse("ticket-feedback-list")).status_code == 403
-
-
-def test_a_technician_reads_the_ratings_on_jobs_assigned_to_them(
-    api, nrb, electrical, nrb_electrician, requester, priorities
-):
-    """What the requester said about their own work, not their trade-mates'."""
-    colleague = factories.make_technician("elec_two", nrb, [electrical])
-    mine = factories.make_ticket(
-        requester, nrb, electrical, assigned_to=nrb_electrician, status="closed"
-    )
-    theirs = factories.make_ticket(
-        requester, nrb, electrical, assigned_to=colleague, status="closed"
-    )
-    factories.rate_ticket(mine, 5, "Sorted the same day")
-    factories.rate_ticket(theirs, 1)
-
-    rows = _feedback(api, nrb_electrician)
-    assert [(r["ticket_no"], r["comment"]) for r in rows] == [
-        (mine.ticket_no, "Sorted the same day")
-    ]
-
-
-def test_an_hos_sees_the_ratings_on_their_campus_only(
-    api, nrb_hos, rated_electrical, rated_plumbing, msa_electrical_ticket
-):
-    factories.rate_ticket(msa_electrical_ticket, 3)
-    rows = _feedback(api, nrb_hos)
-    assert {row["ticket_no"] for row in rows} == {
-        rated_electrical.ticket_no,
-        rated_plumbing.ticket_no,
-    }
-
-
-def test_feedback_requires_authentication(api):
-    assert api.get(reverse("ticket-feedback-list")).status_code == 401
-
-
 def test_escalated_filter_returns_only_tickets_above_the_technician(
     api,
     nrb_hos,
@@ -248,25 +189,3 @@ def test_escalated_filter_returns_only_tickets_above_the_technician(
     assert [t["ticket_no"] for t in body["results"]] == [
         nrb_electrical_ticket.ticket_no
     ]
-
-
-def test_escalated_filter_narrows_scope_and_never_widens_it(
-    api,
-    nrb_hos,
-    nrb_electrical_ticket,
-    msa_electrical_ticket,
-):
-    """A filter is not a scope. Escalating another campus's ticket must not
-    pull it into this HOS's list."""
-    for t in (nrb_electrical_ticket, msa_electrical_ticket):
-        t.current_level = "hod"
-        t.save(update_fields=["current_level"])
-
-    api.force_authenticate(nrb_hos)
-    body = api.get(reverse("ticket-list"), {"escalated": "1"}).json()
-
-    assert body["count"] == 1
-    assert body["results"][0]["ticket_no"] == nrb_electrical_ticket.ticket_no
-
-
-

@@ -10,6 +10,7 @@ import pytest
 from django.urls import reverse
 
 from apps.accounts.models import TechnicianTrade
+from apps.tickets.models import Ticket
 from apps.tickets.scope import reporting_ticket_qs, scoped_ticket_qs
 from tests import factories
 
@@ -20,29 +21,11 @@ def visible(user, role):
     return set(scoped_ticket_qs(user, role).values_list("id", flat=True))
 
 
-def test_technician_sees_own_campus_and_trade(nrb_electrician, nrb_electrical_ticket):
+def test_technician_sees_own_campus_and_trade_only(
+    nrb_electrician, nrb_electrical_ticket, msa_electrical_ticket, nrb_plumbing_ticket
+):
+    """Not the same trade at another campus, nor another trade at their own."""
     assert visible(nrb_electrician, "technician") == {nrb_electrical_ticket.id}
-
-
-def test_technician_does_not_see_same_trade_at_another_campus(
-    nrb_electrician,
-    nrb_electrical_ticket,
-    msa_electrical_ticket,
-):
-    """Right trade, wrong campus. The link row carries the campus, so the one
-    for Electrical@Nairobi must not match a ticket in Electrical@Mombasa."""
-    assert msa_electrical_ticket.id not in visible(nrb_electrician, "technician")
-
-
-def test_technician_does_not_see_another_trade_at_own_campus(
-    nrb_electrician,
-    nrb_electrical_ticket,
-    nrb_plumbing_ticket,
-):
-    """Right campus, wrong trade — the boundary a campus-only scope cannot
-    see at all.
-    """
-    assert nrb_plumbing_ticket.id not in visible(nrb_electrician, "technician")
 
 
 def test_multi_campus_technician_sees_only_assigned_pairs(
@@ -83,31 +66,12 @@ def test_removing_a_trade_link_revokes_access(
     assert visible(nrb_electrician, "technician") == set()
 
 
-def test_hos_sees_every_trade_at_own_campus(
-    nrb_hos,
-    nrb_electrical_ticket,
-    nrb_plumbing_ticket,
+@pytest.mark.parametrize("role", ["hos", "hod"])
+def test_a_supervisor_sees_every_trade_at_their_own_campus_only(
+    request, role, nrb_electrical_ticket, nrb_plumbing_ticket, msa_electrical_ticket
 ):
-    assert visible(nrb_hos, "hos") == {
-        nrb_electrical_ticket.id,
-        nrb_plumbing_ticket.id,
-    }
-
-
-def test_hos_does_not_see_another_campus(nrb_hos, msa_electrical_ticket):
-    assert msa_electrical_ticket.id not in visible(nrb_hos, "hos")
-
-
-def test_hod_sees_own_campus_only(
-    nrb_hod,
-    nrb_electrical_ticket,
-    nrb_plumbing_ticket,
-    msa_electrical_ticket,
-):
-    assert visible(nrb_hod, "hod") == {
-        nrb_electrical_ticket.id,
-        nrb_plumbing_ticket.id,
-    }
+    user = request.getfixturevalue(f"nrb_{role}")
+    assert visible(user, role) == {nrb_electrical_ticket.id, nrb_plumbing_ticket.id}
 
 
 def test_manager_opens_no_ticket_but_reports_on_every_campus(
@@ -183,19 +147,15 @@ def _listed(api, user, **params):
     return {row["id"] for row in response.json()["results"]}
 
 
-def test_trade_filter_cannot_reach_another_campus(
-    api,
-    nrb_hos,
-    electrical,
-    nrb_electrical_ticket,
-    nrb_plumbing_ticket,
-    msa_electrical_ticket,
+@pytest.mark.parametrize("params", [{"trade": "electrical"}, {"status": "active"}, {"escalated": "1"}])
+def test_a_filter_narrows_scope_and_never_widens_it(
+    api, nrb_hos, electrical, nrb_electrical_ticket, msa_electrical_ticket, params
 ):
-    """Same trade, wrong campus — the filter narrows within scope, it does not
-    re-open it."""
-    assert _listed(api, nrb_hos, trade=electrical.pk) == {
-        nrb_electrical_ticket.id
-    }
+    """Both tickets match each filter; only the one in scope is listed."""
+    Ticket.objects.update(current_level="hod")
+    params = {k: electrical.pk if v == "electrical" else v for k, v in params.items()}
+
+    assert _listed(api, nrb_hos, **params) == {nrb_electrical_ticket.id}
 
 
 def test_trade_filter_outside_scope_returns_nothing_not_everything(
@@ -227,8 +187,6 @@ def test_filter_options_offer_only_trades_the_caller_can_see(
 def test_status_active_lists_live_work_only_and_still_narrows(
     api, requester, nrb, electrical, priorities, nrb_hos
 ):
-    from apps.tickets.models import Ticket
-
     by_status = {}
     for status in ("open", "assigned", "in_progress", "pending", "resolved", "closed"):
         ticket = factories.make_ticket(requester, nrb, electrical)
@@ -239,29 +197,3 @@ def test_status_active_lists_live_work_only_and_still_narrows(
     ids = {t["id"] for t in api.get(reverse("ticket-list"), {"status": "active", "page_size": 100}).json()["results"]}
 
     assert ids == {by_status[s] for s in ("open", "assigned", "in_progress", "pending")}
-
-
-def test_status_active_never_widens_past_scope(api, msa_hos, requester, nrb, electrical, priorities):
-    factories.make_ticket(requester, nrb, electrical)
-    factories.make_ticket(factories.make_user("msa_requester_two", campus=msa_hos.campus), msa_hos.campus, electrical)
-    api.force_authenticate(msa_hos)
-
-    body = api.get(reverse("ticket-list"), {"status": "active"}).json()
-
-    # Their own campus's live ticket, and not Nairobi's.
-    assert body["count"] == 1
-
-
-def test_a_list_row_says_when_its_hold_began(api, requester, nrb, electrical, priorities):
-    from django.utils import timezone
-
-    from apps.tickets.models import Ticket
-
-    held = factories.make_ticket(requester, nrb, electrical)
-    when = timezone.now()
-    Ticket.objects.filter(pk=held.pk).update(status="pending", paused_at=when)
-    api.force_authenticate(requester)
-
-    [row] = api.get(reverse("ticket-list"), {"mine": 1}).json()["results"]
-
-    assert row["paused_at"] is not None

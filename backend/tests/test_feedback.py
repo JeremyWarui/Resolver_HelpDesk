@@ -76,22 +76,28 @@ def test_a_bad_period_falls_back_to_the_default_rather_than_failing(
         assert api.get(reverse(SUMMARY), params).json()["count"] == 1
 
 
-def test_a_technicians_figures_are_their_own_jobs_only(
-    api, nrb, electrical, nrb_electrician, requester, priorities
+@pytest.mark.parametrize("name", [LIST, SUMMARY])
+def test_a_technician_reads_the_ratings_on_jobs_assigned_to_them_not_their_trade_mates(
+    api, nrb, electrical, nrb_electrician, requester, priorities, name
 ):
     colleague = factories.make_technician("elec_two", nrb, [electrical])
     _rated(requester, nrb, electrical, 5, assigned_to=nrb_electrician)
     _rated(requester, nrb, electrical, 1, assigned_to=colleague)
     api.force_authenticate(nrb_electrician)
 
-    summary = api.get(reverse(SUMMARY), {"days": 30}).json()
-
-    assert (summary["count"], summary["average"]) == (1, 5.0)
+    assert api.get(reverse(name), {"days": 30}).json()["count"] == 1
 
 
-def test_a_requester_reads_no_figures(api, requester):
-    api.force_authenticate(requester)
-    assert api.get(reverse(SUMMARY)).status_code == 403
+@pytest.mark.parametrize("name", [LIST, SUMMARY])
+def test_a_hos_reads_only_their_campuses_ratings(
+    api, nrb_hos, requester, msa_requester, nrb, msa, electrical, plumbing, priorities, name
+):
+    _rated(requester, nrb, electrical, 5)
+    _rated(requester, nrb, plumbing, 2)
+    _rated(msa_requester, msa, electrical, 1)
+    api.force_authenticate(nrb_hos)
+
+    assert api.get(reverse(name), {"days": 30}).json()["count"] == 2
 
 
 def test_the_figures_over_no_ratings_are_empty_not_zero(db):
@@ -119,22 +125,6 @@ def test_pages_over_a_fixed_window_are_disjoint_and_cover_it_all(
     assert api.get(reverse(SUMMARY), window).json()["count"] == 45
 
 
-def test_a_hos_reads_only_their_campuses_figures(
-    api, nrb_hos, requester, msa_requester, nrb, msa, electrical, priorities
-):
-    _rated(requester, nrb, electrical, 5)
-    _rated(msa_requester, msa, electrical, 1)
-    api.force_authenticate(nrb_hos)
-
-    summary = api.get(reverse(SUMMARY), {"days": 30}).json()
-
-    assert (summary["count"], summary["average"]) == (1, 5.0)
-
-
-def test_the_figures_need_a_signed_in_caller(api):
-    assert api.get(reverse(SUMMARY)).status_code == 401
-
-
 def test_the_figures_ignore_a_star_however_it_is_written(
     api, manager, requester, nrb, electrical, priorities
 ):
@@ -158,19 +148,17 @@ def test_several_stars_narrow_the_list_together(api, manager, requester, nrb, el
     assert api.get(reverse(LIST), {"rating": "1,7"}).status_code == 400
 
 
-def _resolved(requester, campus, trade, days_ago, assigned_to=None):
-    ticket = factories.make_ticket(requester, campus, trade, assigned_to=assigned_to, status="resolved")
-    Ticket.objects.filter(pk=ticket.pk).update(resolved_at=timezone.now() - timedelta(days=days_ago, hours=1))
-    return ticket
+def _resolved(requester, campus, trade, days_ago):
+    """A job resolved `days_ago` days and an hour ago."""
+    return factories.make_job_at(requester, campus, trade, days_ago=days_ago, hours=2)
 
 
 def test_the_summary_says_how_much_resolved_work_was_rated_and_what_still_waits(
-    api, nrb_hos, requester, nrb, electrical, nrb_electrician, priorities
+    api, nrb_hos, requester, nrb, electrical, priorities
 ):
-    rated = _resolved(requester, nrb, electrical, 3, nrb_electrician)
-    factories.rate_ticket(rated, 4)
-    _resolved(requester, nrb, electrical, 9, nrb_electrician)
-    _resolved(requester, nrb, electrical, 2, nrb_electrician)
+    factories.rate_ticket(_resolved(requester, nrb, electrical, 3), 4)
+    _resolved(requester, nrb, electrical, 9)
+    _resolved(requester, nrb, electrical, 2)
     api.force_authenticate(nrb_hos)
 
     summary = api.get(reverse(SUMMARY), {"days": 30}).json()
@@ -207,15 +195,6 @@ def test_a_technician_reads_no_one_elses_row_and_no_team_figures(api, requester,
 # ─── By section and campus ──────────────────────────────────────────────────
 
 SECTIONS = "ticket-feedback-sections"
-
-
-def test_ratings_by_section_are_for_the_admin_and_manager_only(api, nrb_hos, nrb_hod, nrb_electrician, requester, manager, admin_user):
-    for user in (nrb_hos, nrb_hod, nrb_electrician, requester):
-        api.force_authenticate(user)
-        assert api.get(reverse(SECTIONS)).status_code == 403
-    for user in (manager, admin_user):
-        api.force_authenticate(user)
-        assert api.get(reverse(SECTIONS)).status_code == 200
 
 
 def test_ratings_by_section_average_each_trade_at_each_campus(
@@ -326,7 +305,7 @@ def test_only_a_technician_is_given_their_trades_average(api, manager, requester
     assert "trades" not in api.get(reverse(SUMMARY), {"days": 30}).json()
 
 
-def test_a_rating_says_who_gave_it_and_where_the_job_was(api, manager, requester, nrb, electrical, priorities):
+def test_a_rating_says_who_gave_it_what_they_said_and_where_the_job_was(api, manager, requester, nrb, electrical, priorities):
     ticket = _rated(requester, nrb, electrical, 5, comment="Spotless")
     api.force_authenticate(manager)
 
@@ -336,6 +315,7 @@ def test_a_rating_says_who_gave_it_and_where_the_job_was(api, manager, requester
 
     assert row["requester"] == display_name(requester)
     assert row["facility"] == ticket.facility.name
+    assert row["comment"] == "Spotless"
 
 
 def test_the_ratings_list_reads_in_a_fixed_number_of_queries(api, manager, requester, nrb, electrical, priorities, django_assert_max_num_queries):

@@ -9,6 +9,7 @@ from django.urls import reverse
 
 from apps.notifications.models import Notification
 from apps.tickets.models import JobCard, Ticket, TicketLog
+from apps.tickets.phone import InvalidPhoneNumber, normalise_phone
 from apps.tickets.serializers import MAX_JOBS_PER_CARD
 from tests import factories
 
@@ -169,10 +170,6 @@ def test_someone_without_a_campus_cannot_raise_one(api, three_jobs, priorities):
     assert _raise(api, three_jobs).status_code == 400
 
 
-def test_signing_in_is_required(api, three_jobs):
-    assert _raise(api, three_jobs).status_code == 401
-
-
 def test_a_list_row_says_which_card_it_came_on(
     api, requester, three_jobs, nrb, electrical, priorities
 ):
@@ -241,3 +238,57 @@ def test_added_jobs_are_checked_as_a_new_card_is(api, requester, three_jobs, tap
     assert _add(api, card_no, []).status_code == 400
     assert _add(api, card_no, [_job(tap, elsewhere, "Room 1")]).status_code == 400
     assert Ticket.objects.count() == 3
+
+
+# ─── The contact number ─────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "given,stored",
+    [
+        ("0712 345 678", "+254712345678"),  # the way most people type it
+        ("+254-712-345678", "+254712345678"),
+        ("254712345678", "+254712345678"),
+        ("712345678", "+254712345678"),  # trunk zero omitted
+        ("+254 (0) 712 345 678", "+254712345678"),
+        ("0110 123 456", "+254110123456"),  # the newer 01 mobile range
+        ("(020) 2711000", "+254202711000"),  # Nairobi landline
+        ("  ", ""),
+    ],
+)
+def test_numbers_are_stored_in_one_dialable_form(given, stored):
+    assert normalise_phone(given) == stored
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        "07123",  # too short for a Kenyan mobile
+        "071234567890",  # too long
+        "not-a-number",
+        "12",
+        "+447700900000",  # a UK number, almost always a typo here
+        "0912345678",  # 09 is not an allocated Kenyan prefix
+    ],
+)
+def test_unusable_numbers_are_rejected(given):
+    with pytest.raises(InvalidPhoneNumber):
+        normalise_phone(given)
+
+
+def test_a_card_with_an_unusable_number_is_refused(api, requester, three_jobs, priorities):
+    api.force_authenticate(requester)
+    response = _raise(api, three_jobs, contact_phone="07123")
+
+    assert response.status_code == 400
+    assert "contact_phone" in response.json()
+    assert not Ticket.objects.exists()
+
+
+def test_a_card_raised_without_a_number_is_accepted(api, requester, three_jobs, priorities):
+    """The number is a convenience for the technician, not a gate on the repair."""
+    api.force_authenticate(requester)
+    response = _raise(api, three_jobs)
+
+    assert response.status_code == 201, response.json()
+    assert set(Ticket.objects.values_list("contact_phone", flat=True)) == {""}
