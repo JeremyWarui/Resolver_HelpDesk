@@ -720,8 +720,8 @@ class TicketFeedbackListView(generics.ListAPIView):
 class TicketFeedbackSummaryView(APIView):
     """GET /tickets/feedback/summary/: the period's figures, over every rating in it.
 
-    With them, the share of the period's resolved jobs rated, the jobs waiting
-    for a rating now, and for anyone but a technician a row per technician. A
+    Anyone but a technician also gets the share of the period's resolved jobs
+    rated, the jobs waiting for a rating now, and a row per technician. A
     technician gets instead each of their trades' average over the period,
     across everyone in it, to set their own against.
     `?rating` is ignored: the figures are always the whole period's.
@@ -732,18 +732,16 @@ class TicketFeedbackSummaryView(APIView):
     def get(self, request):
         role, qs, window = feedback_scope(request)
         rated = metrics.rated_in(qs, window)
-        waiting = metrics.waiting_for_rating(qs)
-        data = {
-            **metrics.ratings(rated),
-            "rated_pct": metrics.rated_share(qs, window),
-            "waiting": {"count": waiting["count"], "oldest_days": waiting["oldest_days"]},
-        }
+        data = metrics.ratings(rated)
         if role == "technician":
             section = metrics.rated_in(listed_ticket_qs(request.user, role), window)
             data["trades"] = metrics.trade_averages(section)
         else:
+            waiting = metrics.waiting_for_rating(qs)
             rows = metrics.technician_ratings(rated)
             labels = sections.technician_labels([r["id"] for r in rows])
+            data["rated_pct"] = metrics.rated_share(qs, window)
+            data["waiting"] = {"count": waiting["count"], "oldest_days": waiting["oldest_days"]}
             data["technicians"] = [{**r, "trade": labels.get(r["id"], ("", ""))[0]} for r in rows]
         return Response(data)
 

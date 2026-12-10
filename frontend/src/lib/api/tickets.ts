@@ -262,10 +262,10 @@ export interface FeedbackSummary {
   commented: number;
   /** Five stars down to one, always all five. */
   stars: { stars: number; count: number }[];
-  /** Of the jobs resolved in the period, the percentage rated since. */
-  rated_pct: number | null;
-  /** Resolved jobs not yet rated, now, and how many whole days the oldest has waited. */
-  waiting: { count: number; oldest_days: number | null };
+  /** Of the jobs resolved in the period, the percentage rated since; absent for a technician. */
+  rated_pct?: number | null;
+  /** Resolved jobs not yet rated, now, and how many whole days the oldest has waited; absent for a technician. */
+  waiting?: { count: number; oldest_days: number | null };
   /** A row per technician in scope; absent for a technician, who reads only their own. */
   technicians?: TechnicianRating[];
   /** A technician's only: each of their trades' average over everyone in it, to set their own against. */

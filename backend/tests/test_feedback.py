@@ -196,10 +196,12 @@ def test_the_summary_has_a_row_per_technician_with_their_stars(
     }
 
 
-def test_a_technician_reads_no_one_elses_row(api, requester, nrb, electrical, nrb_electrician, priorities):
+def test_a_technician_reads_no_one_elses_row_and_no_team_figures(api, requester, nrb, electrical, nrb_electrician, priorities):
     _rated(requester, nrb, electrical, 5, assigned_to=nrb_electrician)
     api.force_authenticate(nrb_electrician)
-    assert "technicians" not in api.get(reverse(SUMMARY), {"days": 30}).json()
+    summary = api.get(reverse(SUMMARY), {"days": 30}).json()
+    assert not {"technicians", "rated_pct", "waiting"} & summary.keys()
+    assert summary["count"] == 1
 
 
 # ─── By section and campus ──────────────────────────────────────────────────
