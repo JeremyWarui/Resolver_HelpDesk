@@ -217,6 +217,16 @@ def demo_priority(rng, priorities, status):
     return priorities[name]
 
 
+class Person(NamedTuple):
+    """A demo account to create: their name, their campus (None for none) and their post."""
+
+    first: str
+    last: str
+    campus_code: str | None
+    role: str
+    trade_codes: tuple = ()
+
+
 class Work(NamedTuple):
     """Where a demo job stands: its status, who has it and at what priority."""
 
@@ -555,11 +565,19 @@ class Command(BaseCommand):
         if SystemFeedback.objects.exists():
             return
         now = timezone.now()
-        for n, (first, last, category, message, page, device, status, reply) in enumerate(SYSTEM_FEEDBACK, start=1):
+        for n, (first, last, category, message, page, device, status, reply) in enumerate(
+            SYSTEM_FEEDBACK, start=1
+        ):
             author = User.objects.get(email=f"{first}.{last}@ksg.ac.ke".lower())
             entry = SystemFeedback.objects.create(
-                author=author, author_role=author.role_assignment.role, category=category,
-                message=message, page=page, device=device, status=status, reply=reply,
+                author=author,
+                author_role=author.role_assignment.role,
+                category=category,
+                message=message,
+                page=page,
+                device=device,
+                status=status,
+                reply=reply,
             )
             sent = now - timedelta(days=n * 3, hours=n)
             SystemFeedback.objects.filter(pk=entry.pk).update(
@@ -568,24 +586,33 @@ class Command(BaseCommand):
         self.stdout.write(f"  System feedback: {len(SYSTEM_FEEDBACK)}")
 
     def _seed_structure(self):
-        """Create the reference data. Returns priorities by name, and campuses and trades by code."""
+        """Create the reference data. Returns priorities by name, campuses and trades by code."""
         types = ensure_facility_types()
         self.stdout.write(f"  FacilityType: {len(types)}")
         priorities = ensure_priorities()
-        self.stdout.write(f"  Priority: {len(priorities)} (a job opens at its issue's default, else Low)")
-        campuses = {
-            code: Campus.objects.get_or_create(code=code, defaults={"name": name, "location": location})[0]
-            for name, code, location in CAMPUSES
-        }
+        self.stdout.write(
+            f"  Priority: {len(priorities)} (a job opens at its issue's default, else Low)"
+        )
+        campuses = {}
+        for name, code, location in CAMPUSES:
+            campuses[code], _ = Campus.objects.get_or_create(
+                code=code, defaults={"name": name, "location": location}
+            )
         self.stdout.write(f"  Campus: {len(campuses)}")
-        trades = {code: Trade.objects.get_or_create(name=name, defaults={"code": code})[0] for name, code in TRADES}
+        trades = {}
+        for name, code in TRADES:
+            trades[code], _ = Trade.objects.get_or_create(name=name, defaults={"code": code})
         self.stdout.write(f"  Trade: {len(trades)}")
-        for code, entries in FACILITIES.items():
+        count = 0
+        for campus_code, entries in FACILITIES.items():
             for name, type_code in entries:
                 Facility.objects.get_or_create(
-                    campus=campuses[code], name=name, defaults={"facility_type": types[type_code]}
+                    campus=campuses[campus_code],
+                    name=name,
+                    defaults={"facility_type": types[type_code]},
                 )
-        self.stdout.write(f"  Facility: {sum(map(len, FACILITIES.values()))}")
+                count += 1
+        self.stdout.write(f"  Facility: {count}")
         return priorities, campuses, trades
 
     def _make_user(self, first, last, password_hash, campus=None):
@@ -620,38 +647,47 @@ class Command(BaseCommand):
 
     @staticmethod
     def _people(campus_codes):
-        """Every demo account in creation order, as (first, last, campus code or None, role, trade codes)."""
-        yield "System", "Administrator", None, "admin", ()
-        yield "Wanjiku", "Kamau", None, "manager", ()
-        for code, (hod, hos) in SUPERVISORS.items():
-            yield *hod, code, "hod", ()
-            yield *hos, code, "hos", ()
+        """Every demo account as a Person, in creation order."""
+        yield Person("System", "Administrator", None, "admin")
+        yield Person("Wanjiku", "Kamau", None, "manager")
+        for campus_code, (hod, hos) in SUPERVISORS.items():
+            hod_first, hod_last = hod
+            hos_first, hos_last = hos
+            yield Person(hod_first, hod_last, campus_code, "hod")
+            yield Person(hos_first, hos_last, campus_code, "hos")
         # One technician per staffed trade; a name is an account, so none is reused.
         names = iter(TECHNICIAN_NAMES)
-        for code, trade_codes in TRADE_STAFFING.items():
+        for campus_code, trade_codes in TRADE_STAFFING.items():
             for trade_code in trade_codes:
-                yield *next(names), code, "technician", (trade_code,)
-        for code, first, last, trade_codes in MULTI_TRADE_TECHNICIANS:
-            yield first, last, code, "technician", trade_codes
+                first, last = next(names)
+                yield Person(first, last, campus_code, "technician", (trade_code,))
+        for campus_code, first, last, trade_codes in MULTI_TRADE_TECHNICIANS:
+            yield Person(first, last, campus_code, "technician", trade_codes)
         for index, (first, last) in enumerate(REQUESTER_NAMES):
-            yield first, last, campus_codes[index % len(campus_codes)], "user", ()
+            campus_code = campus_codes[index % len(campus_codes)]
+            yield Person(first, last, campus_code, "user")
 
     def _seed_people(self, campuses, trades, password_hash):
-        """Create every demo account with its post. Returns `({campus_code: [hod, hos]}, requesters)`."""
+        """Create every demo account. Returns `({campus_code: [hod, hos]}, requesters)`."""
         posts = defaultdict(list)
         requesters = []
         count = Counter()
-        for first, last, code, role, trade_codes in self._people(list(campuses)):
-            campus = campuses[code] if code else None
-            user = self._make_user(first, last, password_hash, campus)
-            scope = {"campus": campus} if role in CAMPUS_ROLES else {}
-            # The only writer of a role and of the TechnicianTrade links that pin a technician to (campus, trade).
-            assign_role(user, role, trades=[trades[t] for t in trade_codes], **scope)
-            self._roster.append((role, user.campus.code if user.campus else "-", user.email))
-            count[role] += 1
-            if role in ("hod", "hos"):
-                posts[code].append(user)
-            elif role == "user":
+        for person in self._people(list(campuses)):
+            campus = campuses[person.campus_code] if person.campus_code else None
+            user = self._make_user(person.first, person.last, password_hash, campus)
+            # The only writer of a role and of the TechnicianTrade links that pin a
+            # technician to (campus, trade).
+            assign_role(
+                user,
+                person.role,
+                campus=campus if person.role in CAMPUS_ROLES else None,
+                trades=[trades[code] for code in person.trade_codes],
+            )
+            self._roster.append((person.role, user.campus.code if user.campus else "-", user.email))
+            count[person.role] += 1
+            if person.role in ("hod", "hos"):
+                posts[person.campus_code].append(user)
+            elif person.role == "user":
                 requesters.append(user)
         self.stdout.write(f"  admin: {count['admin']}")
         self.stdout.write(f"  manager: {count['manager']} (director)")
@@ -672,7 +708,11 @@ class Command(BaseCommand):
         # the same data on any database.
         problems_by_trade = self._demo_problems(trades)
         facilities_by_campus = {
-            code: list(Facility.objects.filter(campus__code=code).select_related("facility_type").order_by("pk"))
+            code: list(
+                Facility.objects.filter(campus__code=code)
+                .select_related("facility_type")
+                .order_by("pk")
+            )
             for code in campuses
         }
         # Every technician on the pair, so multi-trade people get work in each trade.
@@ -680,8 +720,17 @@ class Command(BaseCommand):
         for link in TechnicianTrade.objects.select_related("user").order_by("pk"):
             technicians[(link.campus_id, link.trade_id)].append(link.user)
 
-        staffed_pairs = [(campus, trade) for campus, codes in TRADE_STAFFING.items() for trade in codes]
-        unstaffed_pairs = [(c, t) for c in campuses for t in trades if (c, t) not in staffed_pairs]
+        staffed_pairs = [
+            (campus_code, trade_code)
+            for campus_code, trade_codes in TRADE_STAFFING.items()
+            for trade_code in trade_codes
+        ]
+        unstaffed_pairs = [
+            (campus_code, trade_code)
+            for campus_code in campuses
+            for trade_code in trades
+            if (campus_code, trade_code) not in staffed_pairs
+        ]
 
         requesters_by_campus = defaultdict(list)
         for user in requesters:
@@ -719,20 +768,32 @@ class Command(BaseCommand):
             for n in range(1, jobs + 1):
                 trade_code = rng.choice(trade_codes)
                 trade = trades[trade_code]
-                work = demo_work(rng, age_minutes, technicians.get((campus.id, trade.id)), priorities)
+                candidates = technicians.get((campus.id, trade.id))
+                work = demo_work(rng, age_minutes, candidates, priorities)
                 # Most of a card is one building; now and then a job is in another.
                 if n > 1 and rng.random() < 0.3:
                     facility = self._pick_facility(facilities_by_campus[campus_code], rng)
                 problems = problems_by_trade[trade_code]
                 if not self._fitting(problems, facility):
-                    # Nothing of this trade's is offered there (no painting on a field): another building.
-                    facility = self._pick_facility(
-                        [f for f in facilities_by_campus[campus_code] if self._fitting(problems, f)], rng
-                    )
+                    # Nothing of this trade's is offered there (no painting on a field):
+                    # another building.
+                    offered = [
+                        f for f in facilities_by_campus[campus_code] if self._fitting(problems, f)
+                    ]
+                    facility = self._pick_facility(offered, rng)
                 item = rng.choice(self._fitting(problems, facility))
                 self._raise_job(
-                    rng, now, card=card, n=n, trade=trade, item=item, facility=facility,
-                    work=work, hos=posts[campus_code][1],
+                    rng=rng,
+                    now=now,
+                    card=card,
+                    n=n,
+                    requester=requester,
+                    created_at=created_at,
+                    trade=trade,
+                    item=item,
+                    facility=facility,
+                    work=work,
+                    hos=posts[campus_code][1],
                 )
                 created += 1
             index += 1
@@ -774,10 +835,19 @@ class Command(BaseCommand):
                 requester = rng.choice(requesters_by_campus[campus_code])
                 age = demo_age_minutes(rng)
                 work = demo_work(rng, age, technicians.get((campus.id, trade.id)), priorities)
-                card = self._create_card(requester, now - timedelta(minutes=age))
+                created_at = now - timedelta(minutes=age)
                 self._raise_job(
-                    rng, now, card=card, n=1, trade=trade, item=item, facility=facility,
-                    work=work, hos=posts[campus_code][1],
+                    rng=rng,
+                    now=now,
+                    card=self._create_card(requester, created_at),
+                    n=1,
+                    requester=requester,
+                    created_at=created_at,
+                    trade=trade,
+                    item=item,
+                    facility=facility,
+                    work=work,
+                    hos=posts[campus_code][1],
                 )
                 created += 1
         return created
@@ -826,15 +896,14 @@ class Command(BaseCommand):
             raised_by=requester, requester_campus=requester.campus, contact_phone=requester.phone,
         )
         JobCard.objects.filter(pk=card.pk).update(created_at=created_at)
-        card.created_at = created_at
         return card
 
-    def _raise_job(self, rng, now, *, card, n, trade, item, facility, work, hos):
-        """Raise job `n` on `card`, dated with the card, and write the history `work` implies."""
-        status, technician, priority = work
-        requester, created_at = card.raised_by, card.created_at
+    def _raise_job(
+        self, *, rng, now, card, n, requester, created_at, trade, item, facility, work, hos
+    ):
+        """Raise job `n` on `card` at `created_at`, and write the history `work` implies."""
         description = rng.choice(DESCRIPTIONS[item.code])
-        response_due_at, resolution_due_at = priority.due_dates(created_at)
+        response_due_at, resolution_due_at = work.priority.due_dates(created_at)
         ticket = Ticket.objects.create(
             job_card=card,
             ticket_no=f"{card.card_no}/{n}",
@@ -842,13 +911,13 @@ class Command(BaseCommand):
             requester_campus=requester.campus,
             service_item=item,
             trade=trade,
-            priority=priority,
-            assigned_to=None if status == "open" else technician,
+            priority=work.priority,
+            assigned_to=None if work.status == "open" else work.technician,
             facility=facility,
             location_detail=LOCATION_DETAILS[facility.facility_type.code](rng),
             description=description,
             contact_phone=card.contact_phone,
-            status=status,
+            status=work.status,
             response_due_at=response_due_at,
             resolution_due_at=resolution_due_at,
         )
@@ -857,7 +926,7 @@ class Command(BaseCommand):
             created_at=created_at, clock_started_at=created_at
         )
         ticket.refresh_from_db()
-        self._write_history(ticket, technician, created_at, rng, hos, now)
+        self._write_history(ticket, work.technician, created_at, rng, hos, now)
 
     @staticmethod
     def _demo_problems(trades):
