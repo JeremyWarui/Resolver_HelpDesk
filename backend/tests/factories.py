@@ -17,7 +17,7 @@ from apps.accounts.models import CAMPUS_ROLES, TechnicianTrade
 from apps.accounts.posts import assign_role
 from apps.facilities.models import Facility, FacilityType
 from apps.org.models import Campus, ServiceItem, Trade
-from apps.sla.models import PRIORITY_LEVELS, Priority
+from apps.sla.models import Priority, ensure_priorities
 from apps.tickets.models import JobCard, Ticket
 
 User = get_user_model()
@@ -125,19 +125,7 @@ def make_priorities():
     exercises the SLA windows the product actually runs on. Low (rank 1) is
     what `Priority.default()` returns.
     """
-    return [
-        Priority.objects.get_or_create(
-            rank=rank,
-            defaults={
-                "name": name,
-                "response_minutes": response,
-                "resolution_minutes": resolution,
-                "escalate_to_hos_minutes": hos_minutes,
-                "escalate_to_hod_minutes": hod_minutes,
-            },
-        )[0]
-        for name, rank, response, resolution, hos_minutes, hod_minutes in PRIORITY_LEVELS
-    ]
+    return list(ensure_priorities().values())
 
 
 def make_ticket(raised_by, campus, trade, service_item=None, **kwargs):

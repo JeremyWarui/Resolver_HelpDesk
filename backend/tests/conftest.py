@@ -134,12 +134,9 @@ def msa_requester(msa):
 def facility_types(db):
     """One row per facility type. Every ticket carries a location, so nearly
     every creation test needs at least one of these to exist."""
-    from apps.facilities.models import FACILITY_TYPES, FacilityType
+    from apps.facilities.models import ensure_facility_types
 
-    return {
-        code: FacilityType.objects.create(name=name, code=code)
-        for code, name in FACILITY_TYPES.items()
-    }
+    return ensure_facility_types()
 
 
 @pytest.fixture

@@ -14,6 +14,14 @@ FACILITY_TYPES = {
 }
 
 
+def ensure_facility_types():
+    """Create any FACILITY_TYPES row missing; returns every type, keyed by code."""
+    return {
+        code: FacilityType.objects.get_or_create(code=code, defaults={"name": name})[0]
+        for code, name in FACILITY_TYPES.items()
+    }
+
+
 class FacilityType(models.Model):
     """A kind of facility, used to group the register (e.g. office_block, hostel)."""
 

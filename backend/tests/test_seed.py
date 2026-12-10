@@ -178,3 +178,21 @@ def test_every_demo_job_is_on_a_catalogue_problem_offered_where_it_is(seeded):
         assert problem.is_active, ticket.ticket_no
         offered = set(problem.item.facility_types.values_list("code", flat=True))
         assert ticket.facility.facility_type.code in offered, ticket.ticket_no
+
+
+def test_the_demo_tables_cover_exactly_what_the_code_declares():
+    # A status, hold reason or facility type left out of these is never seeded, and nothing fails.
+    from apps.common.management.commands import seed
+    from apps.facilities.models import FACILITY_TYPES
+    from apps.sla.serializers import ORDERED_PAIRS
+    from apps.tickets.constants import ALL_STATUSES, PENDING_REASON_CODES
+
+    assert {code for _, weights in seed.STATUS_BY_AGE for code in weights} == set(ALL_STATUSES)
+    assert set(seed.PENDING_NOTES) == set(PENDING_REASON_CODES)
+    assert set(seed.LOCATION_DETAILS) == set(FACILITY_TYPES)
+    # A name is an account, so no technician's name serves two posts.
+    assert sum(map(len, seed.TRADE_STAFFING.values())) <= len(seed.TECHNICIAN_NAMES)
+    # The orderings `sla.serializers` refuses over the API.
+    for level in factories.make_priorities():
+        for earlier, later in ORDERED_PAIRS:
+            assert getattr(level, earlier) <= getattr(level, later), (level.name, earlier, later)

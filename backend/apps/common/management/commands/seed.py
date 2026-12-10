@@ -8,7 +8,7 @@ skipped entirely if any already exist.
 import io
 import os
 import random
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -21,9 +21,9 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.identity import display_name, local_part
-from apps.accounts.models import ROLE_CHOICES, TechnicianTrade
+from apps.accounts.models import CAMPUS_ROLES, ROLE_CHOICES, TechnicianTrade
 from apps.accounts.posts import assign_role
-from apps.facilities.models import FACILITY_TYPES, Facility, FacilityType
+from apps.facilities.models import Facility, ensure_facility_types
 from apps.notifications.models import Notification
 from apps.notifications import mailing
 from apps.notifications.notify import (
@@ -34,15 +34,9 @@ from apps.notifications.notify import (
     emit_ticket_status_changed,
 )
 from apps.org.models import Campus, ServiceItem, Trade
-from apps.sla.models import PRIORITY_LEVELS, Priority
-from apps.sla.serializers import ORDERED_PAIRS
+from apps.sla.models import ensure_priorities
 from apps.system_feedback.models import SystemFeedback
-from apps.tickets.models import (
-    ALL_STATUSES,
-    PENDING_REASON_CODES,
-    PENDING_REASON_LABELS,
-    TERMINAL_STATUSES,
-)
+from apps.tickets.models import PENDING_REASON_LABELS, TERMINAL_STATUSES
 from apps.tickets.models import JobCard, Ticket, TicketAttachment, TicketComment, TicketLog
 from apps.tickets.phone import normalise_phone
 
@@ -83,150 +77,59 @@ HANDOVER_NOTES = [
 # The catalogue problems demo jobs are raised on, by code, each with what a
 # requester writes in the description: their words, not the catalogue's.
 DESCRIPTIONS = {
-    "CARP-01-03": [
-        "Key turns but the lock will not open; had to go through the window.",
-        "Key sticks in the lock and will not turn.",
-    ],
-    "CARP-01-04": [
-        "Lock turns but the latch does not catch. Room cannot be secured.",
-        "Key goes round but the door stays open.",
-    ],
-    "CARP-02-02": [
-        "The door drags on the floor and will not close without a shove.",
-        "Door swells in the rain and has to be forced shut.",
-    ],
-    "CARP-02-05": [
-        "Top hinge has pulled out of the frame.",
-        "Frame has split by the hinge side; the door hangs loose.",
-    ],
-    "CARP-03-01": [
-        "Window will not shut fully and rain comes in.",
-        "Window frame warped; cannot close it at night.",
-    ],
-    "CARP-11-02": [
-        "Desk drawer runner snapped; the drawer falls out.",
-        "Top drawer jams half open.",
-    ],
-    "CARP-12-01": [
-        "Two chairs in the room have broken legs.",
-        "Chair back came off when I leaned on it.",
-    ],
-    "CARP-14-02": [
-        "Ceiling board sagging after the last rains, near the light.",
-        "A board fell in the corridor; the gap shows the roof.",
-    ],
-    "MAS-01-02": [
-        "Several tiles lifted by the entrance; people are tripping.",
-        "Floor tiles by the sink are loose and rocking.",
-    ],
-    "MAS-02-01": [
-        "Crack running from the window to the floor, getting wider.",
-        "Wall behind the sink is cracked and damp.",
-    ],
-    "MAS-02-03": [
-        "Plaster flaking off the wall behind the door.",
-        "Patch of plaster fell off after the socket was moved.",
-    ],
-    "MAS-03-01": [
-        "Roof leaks over the corner desk whenever it rains.",
-        "Water drips through the roof onto the bed.",
-    ],
-    "MAS-04-01": [
-        "Paving slabs sunk on the walkway to the hostel; water pools there.",
-        "Kerb broken at the car park entrance.",
-    ],
-    "MAS-04-02": [
-        "Drain cover missing on the path, deep gap.",
-        "Channel blocked with silt; water floods the walkway when it rains.",
-    ],
-    "PAINT-01-01": [
-        "Exterior paint blistering under the gutter.",
-        "Paint flaking off the corridor wall.",
-    ],
-    "PAINT-01-02": [
-        "Room walls are marked and peeling; due a repaint.",
-        "Outside wall facing the road is faded and streaked.",
-    ],
-    "PAINT-01-03": [
-        "Writing on the wall by the stairs.",
-        "Scuffs along the corridor from furniture moving.",
-    ],
-    "PAINT-02-02": [
-        "Water stain on the ceiling from the old leak.",
-        "Repaint needed after the leak repair, stains still showing.",
-    ],
-    "PAINT-03-01": [
-        "Reception counter varnish worn through.",
-        "Wooden doors on the block need varnish before the rains.",
-    ],
-    "PLUMB-01-02": [
-        "Pipe under the sink leaking into the cupboard.",
-        "Water pooling under the basin.",
-    ],
-    "PLUMB-01-06": [
-        "Tap in the washroom will not stop dripping.",
-        "Basin tap drips all night.",
-    ],
-    "PLUMB-02-02": [
-        "Sink drains very slowly and smells.",
-        "Kitchen sink blocked with grease; water standing.",
-    ],
-    "PLUMB-04-02": [
-        "Toilet blocked and overflowing; washroom closed.",
-        "Toilet will not clear after flushing.",
-    ],
-    "PLUMB-04-04": [
-        "Cistern keeps running after flushing.",
-        "Toilet keeps filling day and night.",
-    ],
-    "PLUMB-11-01": [
-        "No hot water in the shower block since morning.",
-        "Hot water gone in all the rooms on this floor.",
-    ],
-    "PLUMB-14-01": [
-        "No water in the block since last night.",
-        "Taps on the first floor dry; ground floor is fine.",
-    ],
-    "PLUMB-15-06": [
-        "Manhole behind the block overflowing onto the path.",
-        "Sewage coming up from the manhole by the car park.",
-    ],
-    "PLUMB-17-01": [
-        "Water spraying from the wall in the washroom.",
-        "Washroom wall is wet and water runs down it.",
-    ],
-    "ELEC-05-02": [
-        "Tube light flickering all day in the office.",
-        "Tube light buzzes and flickers on and off.",
-    ],
-    "ELEC-06-01": [
-        "Corridor lights out on the second floor.",
-        "Corridor dark at night; both bulbs gone.",
-    ],
-    "ELEC-09-03": [
-        "Security lights by the gate stay on all day.",
-        "Floodlight by the field does not come on at night.",
-    ],
-    "ELEC-10-03": [
-        "Light switch is loose and hot to touch.",
-        "Switch cover cracked; the switch hangs out of the wall.",
-    ],
-    "ELEC-11-04": [
-        "Socket by the desk sparks when a plug goes in.",
-        "Socket burnt black and sparks.",
-    ],
-    "ELEC-13-01": [
-        "No power in the room; the rest of the floor has power.",
-        "Sockets dead since the storm.",
-    ],
-    "ELEC-14-03": [
-        "Heater trips the power when switched on.",
-        "Boiler sparks at the switch when turned on.",
-    ],
-    "ELEC-16-01": [
-        "Water dispenser in the staff room not powering.",
-        "Dispenser light off; no cold water.",
-    ],
+    "CARP-01-03": ("Key turns but the lock will not open; had to go through the window.",
+                   "Key sticks in the lock and will not turn."),
+    "CARP-01-04": ("Lock turns but the latch does not catch. Room cannot be secured.",
+                   "Key goes round but the door stays open."),
+    "CARP-02-02": ("The door drags on the floor and will not close without a shove.",
+                   "Door swells in the rain and has to be forced shut."),
+    "CARP-02-05": ("Top hinge has pulled out of the frame.",
+                   "Frame has split by the hinge side; the door hangs loose."),
+    "CARP-03-01": ("Window will not shut fully and rain comes in.", "Window frame warped; cannot close it at night."),
+    "CARP-11-02": ("Desk drawer runner snapped; the drawer falls out.", "Top drawer jams half open."),
+    "CARP-12-01": ("Two chairs in the room have broken legs.", "Chair back came off when I leaned on it."),
+    "CARP-14-02": ("Ceiling board sagging after the last rains, near the light.",
+                   "A board fell in the corridor; the gap shows the roof."),
+    "MAS-01-02": ("Several tiles lifted by the entrance; people are tripping.",
+                  "Floor tiles by the sink are loose and rocking."),
+    "MAS-02-01": ("Crack running from the window to the floor, getting wider.",
+                  "Wall behind the sink is cracked and damp."),
+    "MAS-02-03": ("Plaster flaking off the wall behind the door.",
+                  "Patch of plaster fell off after the socket was moved."),
+    "MAS-03-01": ("Roof leaks over the corner desk whenever it rains.", "Water drips through the roof onto the bed."),
+    "MAS-04-01": ("Paving slabs sunk on the walkway to the hostel; water pools there.",
+                  "Kerb broken at the car park entrance."),
+    "MAS-04-02": ("Drain cover missing on the path, deep gap.",
+                  "Channel blocked with silt; water floods the walkway when it rains."),
+    "PAINT-01-01": ("Exterior paint blistering under the gutter.", "Paint flaking off the corridor wall."),
+    "PAINT-01-02": ("Room walls are marked and peeling; due a repaint.",
+                    "Outside wall facing the road is faded and streaked."),
+    "PAINT-01-03": ("Writing on the wall by the stairs.", "Scuffs along the corridor from furniture moving."),
+    "PAINT-02-02": ("Water stain on the ceiling from the old leak.",
+                    "Repaint needed after the leak repair, stains still showing."),
+    "PAINT-03-01": ("Reception counter varnish worn through.",
+                    "Wooden doors on the block need varnish before the rains."),
+    "PLUMB-01-02": ("Pipe under the sink leaking into the cupboard.", "Water pooling under the basin."),
+    "PLUMB-01-06": ("Tap in the washroom will not stop dripping.", "Basin tap drips all night."),
+    "PLUMB-02-02": ("Sink drains very slowly and smells.", "Kitchen sink blocked with grease; water standing."),
+    "PLUMB-04-02": ("Toilet blocked and overflowing; washroom closed.", "Toilet will not clear after flushing."),
+    "PLUMB-04-04": ("Cistern keeps running after flushing.", "Toilet keeps filling day and night."),
+    "PLUMB-11-01": ("No hot water in the shower block since morning.",
+                    "Hot water gone in all the rooms on this floor."),
+    "PLUMB-14-01": ("No water in the block since last night.", "Taps on the first floor dry; ground floor is fine."),
+    "PLUMB-15-06": ("Manhole behind the block overflowing onto the path.",
+                    "Sewage coming up from the manhole by the car park."),
+    "PLUMB-17-01": ("Water spraying from the wall in the washroom.", "Washroom wall is wet and water runs down it."),
+    "ELEC-05-02": ("Tube light flickering all day in the office.", "Tube light buzzes and flickers on and off."),
+    "ELEC-06-01": ("Corridor lights out on the second floor.", "Corridor dark at night; both bulbs gone."),
+    "ELEC-09-03": ("Security lights by the gate stay on all day.",
+                   "Floodlight by the field does not come on at night."),
+    "ELEC-10-03": ("Light switch is loose and hot to touch.",
+                   "Switch cover cracked; the switch hangs out of the wall."),
+    "ELEC-11-04": ("Socket by the desk sparks when a plug goes in.", "Socket burnt black and sparks."),
+    "ELEC-13-01": ("No power in the room; the rest of the floor has power.", "Sockets dead since the storm."),
+    "ELEC-14-03": ("Heater trips the power when switched on.", "Boiler sparks at the switch when turned on."),
+    "ELEC-16-01": ("Water dispenser in the staff room not powering.", "Dispenser light off; no cold water."),
 }
 
 # A rating's comment matches its stars. Most people leave none.
@@ -294,6 +197,15 @@ def demo_priority(rng, priorities, status):
     return priorities[name]
 
 
+def demo_work(rng, age_minutes, candidates, priorities):
+    """A demo job's (status, technician, priority); a job nobody can take stays open."""
+    status = status_for_age(rng, age_minutes)
+    technician = rng.choice(candidates) if candidates else None
+    if technician is None:
+        status = "open"
+    return status, technician, demo_priority(rng, priorities, status)
+
+
 def by_now(after, when, now, rng):
     """`when`, or if that is still to come, a moment between `after` and now."""
     if when <= now:
@@ -321,76 +233,36 @@ TRADES = [
 # campus_code → [(name, facility_type_code)]
 FACILITIES = {
     "NRB": [
-        ("Staff Quarters A", "residential"),
-        ("Staff Quarters B", "residential"),
-        ("Standby Generator", "equipment"),
-        ("Borehole Pump", "equipment"),
-        ("Habel Nyamu Library", "office_block"),
-        ("Administration Block", "office_block"),
-        ("Convention Center", "office_block"),
-        ("eLITI", "office_block"),
-        ("Conference Center", "building"),
-        ("Maasai Mara", "building"),
-        ("Gate House", "building"),
-        ("Margaret Kobia", "hostel"),
-        ("Gateere", "hostel"),
-        ("Wamalwa", "hostel"),
-        ("Sawe", "hostel"),
-        ("Mekatilili", "hostel"),
-        ("Kamoche", "building"),
-        ("Maandalizi", "building"),
-        ("Gas Point", "grounds"),
-        ("Sacho", "office_block"),
-        ("Field", "grounds"),
-        ("Mt. Kenya", "office_block"),
+        ("Staff Quarters A", "residential"), ("Staff Quarters B", "residential"), ("Standby Generator", "equipment"),
+        ("Borehole Pump", "equipment"), ("Habel Nyamu Library", "office_block"),
+        ("Administration Block", "office_block"), ("Convention Center", "office_block"), ("eLITI", "office_block"),
+        ("Conference Center", "building"), ("Maasai Mara", "building"), ("Gate House", "building"),
+        ("Margaret Kobia", "hostel"), ("Gateere", "hostel"), ("Wamalwa", "hostel"), ("Sawe", "hostel"),
+        ("Mekatilili", "hostel"), ("Kamoche", "building"), ("Maandalizi", "building"), ("Gas Point", "grounds"),
+        ("Sacho", "office_block"), ("Field", "grounds"), ("Mt. Kenya", "office_block"),
     ],
     "MSA": [
-        ("Car Park", "grounds"),
-        ("Staff Quarters", "residential"),
-        ("Standby Generator", "equipment"),
-        ("Water Pump", "equipment"),
-        ("Administration Block", "office_block"),
-        ("Galana", "hostel"),
+        ("Car Park", "grounds"), ("Staff Quarters", "residential"), ("Standby Generator", "equipment"),
+        ("Water Pump", "equipment"), ("Administration Block", "office_block"), ("Galana", "hostel"),
         ("Ultra Modern", "building"),
     ],
     "MTG": [
-        ("Car Park", "grounds"),
-        ("Staff Quarters", "residential"),
-        ("Standby Generator", "equipment"),
-        ("Kitchen Boiler", "equipment"),
-        ("Mwalughanje", "hostel"),
-        ("Administration Block", "office_block"),
-        ("Dining Hall", "building"),
-        ("Kitchen", "building"),
-        ("Customer Care", "office_block"),
+        ("Car Park", "grounds"), ("Staff Quarters", "residential"), ("Standby Generator", "equipment"),
+        ("Kitchen Boiler", "equipment"), ("Mwalughanje", "hostel"), ("Administration Block", "office_block"),
+        ("Dining Hall", "building"), ("Kitchen", "building"), ("Customer Care", "office_block"),
     ],
     "EMB": [
-        ("Car Park", "grounds"),
-        ("Staff Quarters", "residential"),
-        ("Standby Generator", "equipment"),
-        ("Borehole Pump", "equipment"),
-        ("Jumuiya", "hostel"),
-        ("Kiambere", "hostel"),
-        ("Administration Block", "office_block"),
-        ("Procurement", "building"),
-        ("Gate House", "building"),
+        ("Car Park", "grounds"), ("Staff Quarters", "residential"), ("Standby Generator", "equipment"),
+        ("Borehole Pump", "equipment"), ("Jumuiya", "hostel"), ("Kiambere", "hostel"),
+        ("Administration Block", "office_block"), ("Procurement", "building"), ("Gate House", "building"),
         ("Kitchen", "building"),
     ],
     "BAR": [
-        ("Car Park", "grounds"),
-        ("Staff Quarters", "residential"),
-        ("Standby Generator", "equipment"),
-        ("Gate House", "building"),
-        ("Administration Block", "office_block"),
-        ("Library", "office_block"),
-        ("Kipsunya", "building"),
-        ("Koilagen", "building"),
+        ("Car Park", "grounds"), ("Staff Quarters", "residential"), ("Standby Generator", "equipment"),
+        ("Gate House", "building"), ("Administration Block", "office_block"), ("Library", "office_block"),
+        ("Kipsunya", "building"), ("Koilagen", "building"),
     ],
 }
-
-
-# The minute columns of a PRIORITY_LEVELS row, in its order.
-PRIORITY_MINUTES = ("response_minutes", "resolution_minutes", "escalate_to_hos_minutes", "escalate_to_hod_minutes")
 
 # campus_code → (hod_first_last, hos_first_last)
 SUPERVISORS = {
@@ -428,6 +300,14 @@ TECHNICIAN_NAMES = [
     ("Purity", "Nyambura"), ("Robert", "Kiplagat"), ("Sarah", "Adhiambo"),
     ("Tom", "Wekesa"), ("Violet", "Chelimo"), ("Wilson", "Maina"),
     ("Zipporah", "Kilonzo"), ("Amos", "Rotich"), ("Beatrice", "Wangui"),
+]
+
+# Technicians working more than one trade, so the work-mix report is not every
+# technician at 100% of one craft: (campus_code, first, last, trade codes).
+MULTI_TRADE_TECHNICIANS = [
+    ("NRB", "Anthony", "Gitau", ("CARP", "PAINT")),
+    ("MSA", "Miriam", "Odongo", ("PLUMB", "ELEC")),
+    ("EMB", "Daniel", "Kiptoo", ("MAS", "PLUMB", "PAINT")),
 ]
 
 REQUESTER_NAMES = [
@@ -499,26 +379,17 @@ class Command(BaseCommand):
 
         if options["tickets"] < MIN_DEMO_TICKETS:
             raise CommandError(f"--tickets must be at least {MIN_DEMO_TICKETS}: the repeat faults alone take that many.")
-        self._check_demo_tables()
         # Every demo account shares the one password, so it is hashed once.
         password_hash = make_password(password)
+        self._usernames = set()
+        self._roster = []
 
         # The demo's history is made up: its messages are written, never emailed.
         with transaction.atomic(), mailing.muted():
-            self._seed_facility_types()
-            priorities = self._seed_priorities()
-
-            campuses = self._seed_campuses()
-            trades = self._seed_trades()
-            self._seed_facilities(campuses)
+            priorities, campuses, trades = self._seed_structure()
             # The issue catalogue, as the admin imports it; demo jobs are raised on its problems.
             call_command("import_catalogue", stdout=self.stdout)
-
-            self._seed_admin(password_hash)
-            self._seed_director(password_hash)
-            posts = self._seed_supervisors(campuses, password_hash)
-            self._seed_technicians(campuses, trades, password_hash)
-            requesters = self._seed_requesters(campuses, password_hash)
+            posts, requesters = self._seed_people(campuses, trades, password_hash)
 
             if options["no_demo"]:
                 self.stdout.write("  Demo tickets: skipped (--no-demo)")
@@ -534,59 +405,13 @@ class Command(BaseCommand):
         self._print_demo_logins()
         self.stdout.write(self.style.SUCCESS("Seed complete."))
 
-    def _check_demo_tables(self):
-        """Fail before writing anything if a demo table has drifted from the code
-        that declares it.
-
-        Seed follows the declarations, it never defines them, and the failure it
-        guards against is silent: an unlisted status simply never gets generated.
-        """
-        self._same_keys(
-            {code for _, weights in STATUS_BY_AGE for code in weights},
-            ALL_STATUSES,
-            "demo statuses by age",
-        )
-        self._same_keys(PENDING_NOTES, PENDING_REASON_CODES, "hold-reason notes")
-        self._same_keys(LOCATION_DETAILS, FACILITY_TYPES, "demo location details")
-
-        # One name is one email is one account, so the pool cannot be reused.
-        needed = sum(len(codes) for codes in TRADE_STAFFING.values())
-        if needed > len(TECHNICIAN_NAMES):
-            raise CommandError(
-                f"TRADE_STAFFING needs {needed} technicians but TECHNICIAN_NAMES "
-                f"has {len(TECHNICIAN_NAMES)}. Add {needed - len(TECHNICIAN_NAMES)} "
-                f"more name(s); they cannot be reused."
-            )
-
-        # The orderings `sla.serializers` refuses over the API.
-        for name, _, *minutes in PRIORITY_LEVELS:
-            level = dict(zip(PRIORITY_MINUTES, minutes))
-            for earlier, later in ORDERED_PAIRS:
-                if level[earlier] > level[later]:
-                    raise CommandError(
-                        f"PRIORITY_LEVELS['{name}'] is out of order: "
-                        f"{earlier} ({level[earlier]}) must not exceed {later} ({level[later]})."
-                    )
-
-    @staticmethod
-    def _same_keys(demo, declared, what):
-        """Raise unless a demo table covers exactly the keys the code declares."""
-        missing = set(declared) - set(demo)
-        unknown = set(demo) - set(declared)
-        if missing or unknown:
-            raise CommandError(
-                f"seed's {what} has drifted from the code that declares it: "
-                f"missing {sorted(missing)}, unknown {sorted(unknown)}."
-            )
-
     def _print_demo_logins(self):
         """One account per role. Sign-in is by email and the addresses are
         people's names, so the role is not guessable from the address."""
-        roster = self._roster or []
         self.stdout.write("")
         self.stdout.write("  Demo logins (password: $SEED_DEFAULT_PASSWORD)")
         for role, _ in reversed(ROLE_CHOICES):
-            rows = [row for row in roster if row[0] == role]
+            rows = [row for row in self._roster if row[0] == role]
             if not rows:
                 continue
             # Prefer Nairobi: it is the campus every other demo path starts from.
@@ -666,20 +491,11 @@ class Command(BaseCommand):
         if SystemFeedback.objects.exists():
             return
         now = timezone.now()
-        admin = User.objects.filter(role_assignment__role="admin").first()
-        for n, (first, last, category, message, page, device, status, reply) in enumerate(
-            SYSTEM_FEEDBACK, start=1
-        ):
+        for n, (first, last, category, message, page, device, status, reply) in enumerate(SYSTEM_FEEDBACK, start=1):
             author = User.objects.get(email=f"{first}.{last}@ksg.ac.ke".lower())
             entry = SystemFeedback.objects.create(
-                author=author,
-                author_role=author.role_assignment.role,
-                category=category,
-                message=message,
-                page=page,
-                device=device,
-                status=status,
-                reply=reply,
+                author=author, author_role=author.role_assignment.role, category=category,
+                message=message, page=page, device=device, status=status, reply=reply,
             )
             sent = now - timedelta(days=n * 3, hours=n)
             SystemFeedback.objects.filter(pk=entry.pk).update(
@@ -687,53 +503,26 @@ class Command(BaseCommand):
             )
         self.stdout.write(f"  System feedback: {len(SYSTEM_FEEDBACK)}")
 
-    def _seed_facility_types(self):
-        for code, name in FACILITY_TYPES.items():
-            FacilityType.objects.get_or_create(code=code, defaults={"name": name})
-        self.stdout.write(f"  FacilityType: {len(FACILITY_TYPES)}")
-
-    def _seed_priorities(self):
-        priorities = {}
-        for name, rank, *minutes in PRIORITY_LEVELS:
-            priorities[name] = Priority.objects.get_or_create(
-                rank=rank, defaults={"name": name, **dict(zip(PRIORITY_MINUTES, minutes))},
-            )[0]
+    def _seed_structure(self):
+        """Create the reference data. Returns priorities by name, and campuses and trades by code."""
+        types = ensure_facility_types()
+        self.stdout.write(f"  FacilityType: {len(types)}")
+        priorities = ensure_priorities()
         self.stdout.write(f"  Priority: {len(priorities)} (a job opens at its issue's default, else Low)")
-        return priorities
-
-    def _seed_campuses(self):
-        campuses = {}
-        for name, code, location in CAMPUSES:
-            campuses[code] = Campus.objects.get_or_create(
-                code=code, defaults={"name": name, "location": location}
-            )[0]
+        campuses = {
+            code: Campus.objects.get_or_create(code=code, defaults={"name": name, "location": location})[0]
+            for name, code, location in CAMPUSES
+        }
         self.stdout.write(f"  Campus: {len(campuses)}")
-        return campuses
-
-    def _seed_trades(self):
-        trades = {}
-        for name, code in TRADES:
-            trades[code] = Trade.objects.get_or_create(
-                name=name, defaults={"code": code}
-            )[0]
+        trades = {code: Trade.objects.get_or_create(name=name, defaults={"code": code})[0] for name, code in TRADES}
         self.stdout.write(f"  Trade: {len(trades)}")
-        return trades
-
-    def _seed_facilities(self, campuses):
-        types = {ft.code: ft for ft in FacilityType.objects.all()}
-        count = 0
-        for campus_code, entries in FACILITIES.items():
+        for code, entries in FACILITIES.items():
             for name, type_code in entries:
                 Facility.objects.get_or_create(
-                    campus=campuses[campus_code],
-                    name=name,
-                    defaults={"facility_type": types[type_code]},
+                    campus=campuses[code], name=name, defaults={"facility_type": types[type_code]}
                 )
-                count += 1
-        self.stdout.write(f"  Facility: {count}")
-
-
-    _usernames = None
+        self.stdout.write(f"  Facility: {sum(map(len, FACILITIES.values()))}")
+        return priorities, campuses, trades
 
     def _make_user(self, first, last, password_hash, campus=None):
         """Create a person from their name the way the admin creates one from an email: `first.last@ksg.ac.ke`,
@@ -741,8 +530,6 @@ class Command(BaseCommand):
         """
         email = f"{first}.{last}@ksg.ac.ke".lower()
         username = local_part(email)
-        if self._usernames is None:
-            self._usernames = set()
         if username in self._usernames:
             raise CommandError(
                 f"Two seeded people are called {first} {last}: both would be "
@@ -752,11 +539,7 @@ class Command(BaseCommand):
 
         user, created = User.objects.get_or_create(
             username=username,
-            defaults={
-                "first_name": first,
-                "last_name": last,
-                "email": email,
-            },
+            defaults={"first_name": first, "last_name": last, "email": email},
         )
         if created:
             user.password = password_hash
@@ -771,103 +554,48 @@ class Command(BaseCommand):
             user.save(update_fields=["campus"])
         return user
 
-    _roster = None
-
-    def _set_role(self, user, role, trades=(), **scope):
-        """One call writes the role and the trade links that grant it.
-
-        Delegates to `accounts.posts.assign_role`, the only writer of both. A
-        seed keeping its own copy would seed a state the running app cannot
-        produce.
-        """
-        assign_role(user, role, trades=trades, **scope)
-        if self._roster is None:
-            self._roster = []
-        campus = user.campus
-        self._roster.append((role, campus.code if campus else "-", user.email))
-
-    def _seed_admin(self, password_hash):
-        user = self._make_user("System", "Administrator", password_hash)
-        self._set_role(user, "admin")
-        self.stdout.write("  admin: 1")
-
-    def _seed_director(self, password_hash):
-        """The manager: reads every campus and opens no ticket."""
-        user = self._make_user("Wanjiku", "Kamau", password_hash)
-        self._set_role(user, "manager")
-        self.stdout.write("  manager: 1 (director)")
-
-    def _seed_supervisors(self, campuses, password_hash):
-        """Create both posts per campus. Returns `{campus_code: (hod, hos)}`."""
-        posts = {}
-        for campus_code, ((hod_first, hod_last), (hos_first, hos_last)) in SUPERVISORS.items():
-            campus = campuses[campus_code]
-
-            hod = self._make_user(hod_first, hod_last, password_hash, campus)
-            self._set_role(hod, "hod", campus=campus)
-
-            hos = self._make_user(hos_first, hos_last, password_hash, campus)
-            self._set_role(hos, "hos", campus=campus)
-
-            posts[campus_code] = (hod, hos)
-
-        self.stdout.write(f"  hod: {len(SUPERVISORS)}   hos: {len(SUPERVISORS)}")
-        return posts
-
-    def _seed_technicians(self, campuses, trades, password_hash):
-        """One technician per staffed trade, plus a multi-trade finisher at Nairobi.
-
-        The role row alone grants a technician nothing — access comes from the
-        TechnicianTrade links, which is what pins them to (campus, trade).
-        """
+    @staticmethod
+    def _people(campus_codes):
+        """Every demo account in creation order, as (first, last, campus code or None, role, trade codes)."""
+        yield "System", "Administrator", None, "admin", ()
+        yield "Wanjiku", "Kamau", None, "manager", ()
+        for code, (hod, hos) in SUPERVISORS.items():
+            yield *hod, code, "hod", ()
+            yield *hos, code, "hos", ()
+        # One technician per staffed trade; a name is an account, so none is reused.
         names = iter(TECHNICIAN_NAMES)
-        count = 0
-        for campus_code, trade_codes in TRADE_STAFFING.items():
-            campus = campuses[campus_code]
+        for code, trade_codes in TRADE_STAFFING.items():
             for trade_code in trade_codes:
-                first, last = next(names)
-                user = self._make_user(first, last, password_hash, campus)
-                self._set_role(
-                    user,
-                    "technician",
-                    campus=campus,
-                    trades=[trades[trade_code]],
-                )
-                count += 1
-
-        # Technicians working more than one trade, so the work-mix report is not every
-        # technician at 100% of one craft.
-        multi_trade = [
-            ("NRB", "Anthony", "Gitau", ("CARP", "PAINT")),
-            ("MSA", "Miriam", "Odongo", ("PLUMB", "ELEC")),
-            ("EMB", "Daniel", "Kiptoo", ("MAS", "PLUMB", "PAINT")),
-        ]
-        for campus_code, first, last, trade_codes in multi_trade:
-            campus = campuses[campus_code]
-            user = self._make_user(first, last, password_hash, campus)
-            self._set_role(
-                user,
-                "technician",
-                campus=campus,
-                trades=[trades[code] for code in trade_codes],
-            )
-            count += 1
-
-        self.stdout.write(f"  technician: {count}")
-
-    def _seed_requesters(self, campuses, password_hash):
-        codes = list(campuses)
-        requesters = []
+                yield *next(names), code, "technician", (trade_code,)
+        for code, first, last, trade_codes in MULTI_TRADE_TECHNICIANS:
+            yield first, last, code, "technician", trade_codes
         for index, (first, last) in enumerate(REQUESTER_NAMES):
-            campus_code = codes[index % len(codes)]
-            user = self._make_user(
-                first, last, password_hash, campuses[campus_code]
-            )
-            self._set_role(user, "user")
-            requesters.append(user)
-        self.stdout.write(f"  user: {len(requesters)}")
-        return requesters
+            yield first, last, campus_codes[index % len(campus_codes)], "user", ()
 
+    def _seed_people(self, campuses, trades, password_hash):
+        """Create every demo account with its post. Returns `({campus_code: [hod, hos]}, requesters)`.
+
+        Each post goes through `accounts.posts.assign_role`, the only writer of a role and of
+        the TechnicianTrade links that pin a technician to (campus, trade).
+        """
+        posts, requesters, count = defaultdict(list), [], Counter()
+        for first, last, code, role, trade_codes in self._people(list(campuses)):
+            campus = campuses[code] if code else None
+            user = self._make_user(first, last, password_hash, campus)
+            scope = {"campus": campus} if role in CAMPUS_ROLES else {}
+            assign_role(user, role, trades=[trades[t] for t in trade_codes], **scope)
+            self._roster.append((role, user.campus.code if user.campus else "-", user.email))
+            count[role] += 1
+            if role in ("hod", "hos"):
+                posts[code].append(user)
+            elif role == "user":
+                requesters.append(user)
+        self.stdout.write(f"  admin: {count['admin']}")
+        self.stdout.write(f"  manager: {count['manager']} (director)")
+        self.stdout.write(f"  hod: {count['hod']}   hos: {count['hos']}")
+        self.stdout.write(f"  technician: {count['technician']}")
+        self.stdout.write(f"  user: {count['user']}")
+        return posts, requesters
 
     def _seed_demo_tickets(self, campuses, trades, requesters, priorities, posts, total):
         """Exactly `total` demo tickets: the repeat faults first, then job cards until the count is reached."""
@@ -881,10 +609,7 @@ class Command(BaseCommand):
         # the same data on any database.
         problems_by_trade = self._demo_problems(trades)
         facilities_by_campus = {
-            code: list(
-                Facility.objects.filter(campus__code=code)
-                .select_related("facility_type").order_by("pk")
-            )
+            code: list(Facility.objects.filter(campus__code=code).select_related("facility_type").order_by("pk"))
             for code in campuses
         }
         # Every technician on the pair, so multi-trade people get work in each trade.
@@ -892,22 +617,8 @@ class Command(BaseCommand):
         for link in TechnicianTrade.objects.select_related("user").order_by("pk"):
             technicians[(link.campus_id, link.trade_id)].append(link.user)
 
-        staffed_pairs = [
-            (campus_code, trade_code)
-            for campus_code, trade_codes in TRADE_STAFFING.items()
-            for trade_code in trade_codes
-        ]
-        unstaffed_pairs = [
-            (campus_code, trade_code)
-            for campus_code in campuses
-            for trade_code in trades
-            if (campus_code, trade_code) not in staffed_pairs
-        ]
-
-        # Everyone raises tickets, not only the `user` role (invariant 5).
-        staff_raisers = {
-            code: [hod, hos] for code, (hod, hos) in posts.items()
-        }
+        staffed_pairs = [(campus, trade) for campus, codes in TRADE_STAFFING.items() for trade in codes]
+        unstaffed_pairs = [(c, t) for c in campuses for t in trades if (c, t) not in staffed_pairs]
 
         requesters_by_campus = defaultdict(list)
         for user in requesters:
@@ -930,9 +641,10 @@ class Command(BaseCommand):
             pool = unstaffed_pairs if unstaffed else staffed_pairs
             campus_code, _ = rng.choice(pool)
             campus = campuses[campus_code]
-            # Raised by someone based at that campus; one in eight by staff.
-            if index % 8 == 3 and staff_raisers.get(campus_code):
-                requester = rng.choice(staff_raisers[campus_code])
+            # Raised by someone based at that campus; one in eight by its HOD or HOS,
+            # since everyone raises tickets, not only the `user` role (invariant 5).
+            if index % 8 == 3 and posts.get(campus_code):
+                requester = rng.choice(posts[campus_code])
             else:
                 requester = rng.choice(requesters_by_campus[campus_code])
             created_at = now - timedelta(minutes=age_minutes)
@@ -944,12 +656,7 @@ class Command(BaseCommand):
             for n in range(1, jobs + 1):
                 trade_code = rng.choice(trade_codes)
                 trade = trades[trade_code]
-                status = status_for_age(rng, age_minutes)
-                candidates = technicians.get((campus.id, trade.id)) or []
-                technician = rng.choice(candidates) if candidates else None
-                if technician is None:
-                    status = "open"
-                priority = demo_priority(rng, priorities, status)
+                work = demo_work(rng, age_minutes, technicians.get((campus.id, trade.id)), priorities)
                 # Most of a card is one building; now and then a job is in another.
                 if n > 1 and rng.random() < 0.3:
                     facility = self._pick_facility(facilities_by_campus[campus_code], rng)
@@ -960,18 +667,7 @@ class Command(BaseCommand):
                         [f for f in facilities_by_campus[campus_code] if self._fitting(problems, f)], rng
                     )
                 item = rng.choice(self._fitting(problems, facility))
-                ticket = self._create_ticket(
-                    requester=requester, trade=trade,
-                    item=item, priority=priority, status=status,
-                    technician=technician, created_at=created_at,
-                    facility=facility, rng=rng,
-                    description=rng.choice(DESCRIPTIONS[item.code]),
-                    card=card, n=n,
-                )
-                self._write_history(
-                    ticket, technician, created_at, rng,
-                    posts[campus_code][1], now,
-                )
+                self._raise_job(rng, now, card, n, trade, item, facility, work, hos=posts[campus_code][1])
                 created += 1
             index += 1
 
@@ -1008,28 +704,12 @@ class Command(BaseCommand):
             item = next(p for p in problems_by_trade[trade_code] if p.code == problem_code)
             facility = next(f for f in facilities_by_campus[campus_code] if f.name == facility_name)
 
-            candidates = technicians.get((campus.id, trade.id)) or []
             for _ in range(rng.randint(2, 3)):
                 requester = rng.choice(requesters_by_campus[campus_code])
                 age = demo_age_minutes(rng)
-                status = status_for_age(rng, age)
-                technician = rng.choice(candidates) if candidates else None
-                if technician is None:
-                    status = "open"
-                priority = demo_priority(rng, priorities, status)
-                created_at = now - timedelta(minutes=age)
-                ticket = self._create_ticket(
-                    requester=requester, trade=trade,
-                    item=item, priority=priority, status=status,
-                    technician=technician, created_at=created_at,
-                    facility=facility, rng=rng,
-                    description=rng.choice(DESCRIPTIONS[item.code]),
-                    card=self._create_card(requester, created_at), n=1,
-                )
-                self._write_history(
-                    ticket, technician, created_at, rng,
-                    posts[campus_code][1], now,
-                )
+                work = demo_work(rng, age, technicians.get((campus.id, trade.id)), priorities)
+                card = self._create_card(requester, now - timedelta(minutes=age))
+                self._raise_job(rng, now, card, 1, trade, item, facility, work, hos=posts[campus_code][1])
                 created += 1
         return created
 
@@ -1077,11 +757,17 @@ class Command(BaseCommand):
             raised_by=requester, requester_campus=requester.campus, contact_phone=requester.phone,
         )
         JobCard.objects.filter(pk=card.pk).update(created_at=created_at)
+        card.created_at = created_at
         return card
 
-    def _create_ticket(self, *, requester, trade, item, priority,
-                       status, technician, created_at, facility, rng, description, card, n):
-        """Create job `n` on `card` and back-date it to `created_at`. The campus is the requester's own."""
+    def _raise_job(self, rng, now, card, n, trade, item, facility, work, hos):
+        """Raise job `n` on `card`, dated with the card, and write the history its status implies.
+
+        `work` is `demo_work`'s (status, technician, priority). The campus is the requester's own.
+        """
+        status, technician, priority = work
+        requester, created_at = card.raised_by, card.created_at
+        description = rng.choice(DESCRIPTIONS[item.code])
         response_due_at, resolution_due_at = priority.due_dates(created_at)
         ticket = Ticket.objects.create(
             job_card=card,
@@ -1105,7 +791,7 @@ class Command(BaseCommand):
             created_at=created_at, clock_started_at=created_at
         )
         ticket.refresh_from_db()
-        return ticket
+        self._write_history(ticket, technician, created_at, rng, hos, now)
 
     @staticmethod
     def _demo_problems(trades):

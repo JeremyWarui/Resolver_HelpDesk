@@ -19,6 +19,15 @@ PRIORITY_LEVELS = [
 ]
 
 
+def ensure_priorities():
+    """Create any PRIORITY_LEVELS row missing; returns every level, keyed by name."""
+    fields = ("response_minutes", "resolution_minutes", "escalate_to_hos_minutes", "escalate_to_hod_minutes")
+    return {
+        name: Priority.objects.get_or_create(rank=rank, defaults={"name": name, **dict(zip(fields, minutes))})[0]
+        for name, rank, *minutes in PRIORITY_LEVELS
+    }
+
+
 class Priority(models.Model):
     """A named priority level with its SLA targets and escalation thresholds.
 
