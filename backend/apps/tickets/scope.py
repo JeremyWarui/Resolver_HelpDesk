@@ -12,7 +12,7 @@ from apps.accounts.scope import role_holds_campus
 
 
 def ticket_base_qs():
-    """The one Ticket queryset every read starts from.
+    """The one Ticket queryset every read starts from, most recently updated first.
 
     Carries the relations `TicketReadSerializer` touches. A second copy
     elsewhere costs a query per row.
@@ -28,7 +28,7 @@ def ticket_base_qs():
         "requester_campus",
         "job_card",
         "facility",
-    )
+    ).order_by("-updated_at")
 
 
 def with_handover_note(qs):
@@ -57,7 +57,7 @@ def scoped_ticket_qs(user, role):
     ticket list and any one job on it (`listed_ticket_qs`) and the figures
     (`reporting_ticket_qs`).
     """
-    base = ticket_base_qs().order_by("-updated_at")
+    base = ticket_base_qs()
 
     if role == "admin":
         return base
@@ -91,7 +91,7 @@ def listed_ticket_qs(user, role):
     campus's rows and reads any one of them, but acts on none.
     """
     if role == "manager":
-        return ticket_base_qs().order_by("-updated_at")
+        return ticket_base_qs()
     return scoped_ticket_qs(user, role)
 
 
@@ -102,10 +102,10 @@ def reporting_ticket_qs(user, role):
     to them, not their whole trade: the report is about their own work. A
     cancelled job was never work, so no figure counts it.
     """
-    from apps.tickets.constants import CANCELLED
+    from apps.tickets.models import CANCELLED
 
     if role == "technician":
-        qs = ticket_base_qs().order_by("-updated_at").filter(assigned_to=user)
+        qs = ticket_base_qs().filter(assigned_to=user)
     else:
         qs = listed_ticket_qs(user, role)
     return qs.exclude(status=CANCELLED)

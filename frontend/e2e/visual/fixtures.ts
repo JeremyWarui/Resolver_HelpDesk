@@ -184,8 +184,8 @@ const S2_LOGS = [
   log(1, 'created', '08:45', CAROLINE),
 ];
 const S2_PHOTOS = [
-  { id: 1, original_name: 'before.jpg', mime_type: 'image/jpeg', url: photo('#78716c', '#a8a29e'), created_at: at('08:45'), stage: 'before' },
-  { id: 2, original_name: 'after.jpg', mime_type: 'image/jpeg', url: photo('#0e7490', '#67e8f9'), created_at: at('11:25'), stage: 'after' },
+  { id: 1, original_name: 'before.jpg', mime_type: 'image/jpeg', url: photo('#78716c', '#a8a29e'), stage: 'before' },
+  { id: 2, original_name: 'after.jpg', mime_type: 'image/jpeg', url: photo('#0e7490', '#67e8f9'), stage: 'after' },
 ];
 
 export const S2: Handler[] = [shell(PETER, 3), (path, q) => {

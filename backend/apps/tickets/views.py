@@ -22,8 +22,12 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 from django.utils import timezone
 
-from apps.tickets import bulk, escalation
+from apps.tickets import escalation
 from apps.tickets.models import (
+    ACTIVE_STATUSES,
+    ESCALATED_LEVELS,
+    PENDING_REASONS,
+    REQUESTER_COMMENT_STATUSES,
     BulkAssignment,
     EscalationRun,
     JobCard,
@@ -47,12 +51,6 @@ from apps.tickets.serializers import (
     TicketLogSerializer,
     TicketAttachmentSerializer,
 )
-from apps.tickets.constants import (
-    ACTIVE_STATUSES,
-    ESCALATED_LEVELS,
-    PENDING_REASONS,
-    REQUESTER_COMMENT_STATUSES,
-)
 from apps.tickets.attachments import (
     process_upload,
     MAX_ATTACHMENTS_PER_TICKET,
@@ -60,11 +58,13 @@ from apps.tickets.attachments import (
 )
 from apps.tickets.lifecycle import (
     AlreadyRated,
+    bulk_assign,
     cancel_ticket,
     claim_ticket,
     rate_ticket,
     transition_status,
     TransitionError,
+    undo_bulk_assign,
 )
 from apps.tickets.scope import (
     listed_ticket_qs,
@@ -205,7 +205,7 @@ class TicketBulkAssignView(APIView):
         serializer = BulkAssignSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        return Response(bulk.bulk_assign(
+        return Response(bulk_assign(
             _supervisor_fetch(request), data["jobs"], data["assigned_to"], request.user,
             priority=data.get("priority"), note=data["note"], force=data["force"],
         ))
@@ -223,7 +223,7 @@ class TicketBulkUndoView(APIView):
         except (BulkAssignment.DoesNotExist, DjangoValidationError, ValueError):
             return Response({"detail": "Nothing to undo."}, status=status.HTTP_404_NOT_FOUND)
         try:
-            bulk.undo(record, _supervisor_fetch(request), request.user)
+            undo_bulk_assign(record, _supervisor_fetch(request), request.user)
         except TransitionError as e:
             return Response({"detail": str(e)}, status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -761,21 +761,11 @@ class TicketFeedbackSectionsView(APIView):
 RECENT_RUNS = 10
 
 
-def _outcome(run):
-    """failed (an error, finished or not), finished, running, or did_not_finish: stopped with
-    no error, as a killed task does."""
-    if run.error:
-        return "failed"
-    if run.finished_at:
-        return "finished"
-    return "running" if escalation.in_progress(run, timezone.now()) else "did_not_finish"
-
-
 def _run_row(run):
     """One escalation run as the SLA Rules page lists it."""
     took = (run.finished_at - run.started_at).total_seconds() if run.finished_at else None
     return {
-        "outcome": _outcome(run),
+        "outcome": escalation.run_outcome(run, timezone.now()),
         "id": run.pk,
         "started_at": run.started_at,
         "finished_at": run.finished_at,

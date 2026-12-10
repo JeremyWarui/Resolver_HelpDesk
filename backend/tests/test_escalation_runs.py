@@ -59,7 +59,7 @@ def test_a_second_run_moves_nothing_already_moved(two_due):
 
 
 def test_a_ticket_that_fails_is_skipped_and_named_and_the_rest_still_climb(monkeypatch, two_due):
-    real = escalation._escalate
+    real = escalation.next_step
     bad = two_due[0].pk
 
     def fails_on_one(ticket, now):
@@ -67,7 +67,7 @@ def test_a_ticket_that_fails_is_skipped_and_named_and_the_rest_still_climb(monke
             raise RuntimeError("priority missing")
         return real(ticket, now)
 
-    monkeypatch.setattr(escalation, "_escalate", fails_on_one)
+    monkeypatch.setattr(escalation, "next_step", fails_on_one)
 
     run = escalation.record_run()
 
@@ -181,7 +181,7 @@ def test_the_preview_runs_no_write_and_takes_no_lock(monkeypatch, two_due):
 
 
 def test_a_run_killed_part_way_still_says_what_it_moved(monkeypatch, two_due):
-    real = escalation._escalate
+    real = escalation.next_step
     calls = []
 
     def killed_second(ticket, now):
@@ -190,7 +190,7 @@ def test_a_run_killed_part_way_still_says_what_it_moved(monkeypatch, two_due):
             raise KeyboardInterrupt  # what the process sees when the task is stopped
         return real(ticket, now)
 
-    monkeypatch.setattr(escalation, "_escalate", killed_second)
+    monkeypatch.setattr(escalation, "next_step", killed_second)
 
     with pytest.raises(KeyboardInterrupt):
         escalation.record_run()
@@ -293,7 +293,7 @@ def test_a_skipped_ticket_is_named_before_a_kill_can_lose_it(monkeypatch, two_du
             raise RuntimeError("priority missing")
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(escalation, "_escalate", skip_then_killed)
+    monkeypatch.setattr(escalation, "next_step", skip_then_killed)
 
     with pytest.raises(KeyboardInterrupt):
         escalation.record_run(scheduled=True)

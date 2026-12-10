@@ -8,7 +8,7 @@ queryset; `apps.sla` holds the policy and knows nothing about tickets.
 from django.db.models import F, Q
 from django.utils import timezone
 
-from apps.tickets.constants import RUNNING_STATUSES, TERMINAL_STATUSES
+from apps.tickets.models import RUNNING_STATUSES, TERMINAL_STATUSES
 
 
 def _now(now=None):

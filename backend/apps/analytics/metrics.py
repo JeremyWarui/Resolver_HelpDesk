@@ -33,7 +33,7 @@ from django.db.models.functions import (
 from django.utils import timezone
 
 from apps.org.models import problem_label
-from apps.tickets.constants import (
+from apps.tickets.models import (
     ACTIVE_STATUSES,
     ESCALATED_LEVELS,
     PENDING_REASON_LABELS,

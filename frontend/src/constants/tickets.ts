@@ -56,7 +56,7 @@ export function priorityTone(name: string): PillTone {
 }
 
 // The hold vocabulary is not declared here. It is defined in
-// `apps/tickets/constants.py` and arrives with `GET /tickets/filter-options/`;
+// `apps/tickets/models.py` and arrives with `GET /tickets/filter-options/`;
 // read it with `useTicketFilterOptions()`.
 
 // The one frontend mirror of the backend lifecycle map
@@ -87,7 +87,7 @@ export const PANEL: Record<PanelViewer, { tabs: PanelTab[]; fact: 'technician' |
 };
 
 /** When the requester may read their ticket's comments. Mirrors
- *  `REQUESTER_COMMENT_STATUSES` in `apps/tickets/constants.py`. */
+ *  `REQUESTER_COMMENT_STATUSES` in `apps/tickets/models.py`. */
 export const REQUESTER_COMMENT_STATUSES: Ticket['status'][] = ['pending', 'resolved'];
 
 /** Resolved or closed: the work is done, rated or not. */

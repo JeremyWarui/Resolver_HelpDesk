@@ -20,7 +20,7 @@ from django.utils import timezone
 from apps.accounts.identity import display_name
 from apps.accounts.models import RoleAssignment, TechnicianTrade
 from apps.common.roles import DESK_ROLES, EVERY_CAMPUS_ROLES
-from apps.tickets.constants import ACTIVE_STATUSES, LEVELS, PENDING_REASON_LABELS, STATUSES
+from apps.tickets.models import ACTIVE_STATUSES, LEVELS, PENDING_REASON_LABELS, STATUSES
 from apps.tickets.scope import reporting_ticket_qs
 from apps.tickets.sla import q_overdue, sla_outcome
 

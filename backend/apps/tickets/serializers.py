@@ -19,16 +19,17 @@ from apps.tickets.phone import (
 from apps.sla.models import Priority
 from apps.facilities.models import Facility
 from apps.tickets.models import (
+    ALL_STATUSES,
+    PENDING_REASON_CODES,
     JobCard,
     Ticket,
     TicketAttachment,
     TicketComment,
     TicketLog,
 )
-from apps.tickets.constants import ALL_STATUSES, PENDING_REASON_CODES
 from apps.tickets.sla import is_overdue, sla_outcome
 from apps.accounts.serializers import UserMinSerializer
-from apps.tickets.attachment_links import signed_url
+from apps.tickets.attachments import signed_url
 
 User = get_user_model()
 
@@ -415,7 +416,6 @@ class TicketAttachmentSerializer(serializers.ModelSerializer):
             "mime_type",
             "stage",
             "url",
-            "created_at",
         ]
         read_only_fields = fields
 

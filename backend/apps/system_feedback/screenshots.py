@@ -1,6 +1,6 @@
 """Signed, expiring links to the screenshot sent with system feedback.
 
-The same arrangement as a ticket's attachments (`tickets/attachment_links.py`):
+The same arrangement as a ticket's attachments (`tickets/attachments.py`):
 only the admin's list hands out a link, and holding it is the permission.
 """
 
@@ -11,7 +11,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_GET
 
 from apps.system_feedback.models import SystemFeedback
-from apps.tickets.attachment_links import serve_stored
+from apps.tickets.attachments import serve_stored
 
 SALT = "system-feedback.screenshot"
 

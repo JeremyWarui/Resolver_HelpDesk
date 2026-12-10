@@ -23,7 +23,7 @@ from apps.accounts.identity import display_name
 from apps.accounts.scope import post_holder
 from apps.notifications import mailing
 from apps.notifications.models import Notification
-from apps.tickets.constants import CANCELLED, REQUESTER_COMMENT_STATUSES
+from apps.tickets.models import CANCELLED, REQUESTER_COMMENT_STATUSES
 
 logger = logging.getLogger(__name__)
 

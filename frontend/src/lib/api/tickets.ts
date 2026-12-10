@@ -184,7 +184,6 @@ export interface TicketAttachmentRow {
   original_name: string;
   mime_type: string;
   url: string;
-  created_at: string;
   /** Taken before the work or after it; null when the upload did not say. */
   stage: PhotoStage | null;
 }

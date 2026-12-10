@@ -7,7 +7,7 @@ Every `/tickets/<pk>/` route re-checks scope through
 
 from django.urls import path
 
-from apps.tickets.attachment_links import attachment_file
+from apps.tickets.attachments import attachment_file
 from apps.tickets.views import (
     EscalationPreviewView,
     EscalationRunView,
@@ -82,6 +82,6 @@ urlpatterns = [
         TicketAttachmentView.as_view(),
         name="ticket-attachments",
     ),
-    # Signed per viewer, so it needs no login: see apps/tickets/attachment_links.py.
+    # Signed per viewer, so it needs no login: see apps/tickets/attachments.py.
     path("attachments/<str:token>/", attachment_file, name="attachment-file"),
 ]

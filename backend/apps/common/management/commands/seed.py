@@ -37,7 +37,7 @@ from apps.org.models import Campus, ServiceItem, Trade
 from apps.sla.models import PRIORITY_LEVELS, Priority
 from apps.sla.serializers import ORDERED_PAIRS
 from apps.system_feedback.models import SystemFeedback
-from apps.tickets.constants import (
+from apps.tickets.models import (
     ALL_STATUSES,
     PENDING_REASON_CODES,
     PENDING_REASON_LABELS,

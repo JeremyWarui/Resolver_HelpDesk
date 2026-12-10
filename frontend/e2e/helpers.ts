@@ -319,7 +319,7 @@ export async function raiseCard(request: APIRequestContext, trade: { trade: stri
   return (await res.json()) as { card_no: string; jobs: { id: number; ticket_no: string }[] };
 }
 
-/** How long a bulk assign holds its messages back for its undo. Mirrors `UNDO_SECONDS` in `tickets/bulk.py`. */
+/** How long a bulk assign holds its messages back for its undo. Mirrors `UNDO_SECONDS` in `tickets/lifecycle.py`. */
 const UNDO_MS = 10_000;
 
 /**

@@ -20,9 +20,8 @@ from django.utils import timezone
 from apps.accounts.scope import post_holder
 from apps.notifications import mailing
 from apps.notifications.notify import emit_ticket_escalated
-from apps.tickets.constants import ACTIVE_STATUSES, LEVEL_ORDER, LEVELS
 from apps.tickets.lifecycle import TransitionError
-from apps.tickets.models import EscalationRun, Ticket, TicketLog
+from apps.tickets.models import ACTIVE_STATUSES, LEVEL_ORDER, LEVELS, EscalationRun, Ticket, TicketLog
 
 logger = logging.getLogger(__name__)
 
@@ -90,15 +89,6 @@ def _move(ticket, level, holder, actor=None, note=""):
     emit_ticket_escalated(ticket, holder, actor=actor, note=note)
 
 
-def _escalate(ticket, now):
-    """Escalate one ticket if it is past its next threshold; the level it reached, or None."""
-    step = next_step(ticket, now)
-    if step is None:
-        return None
-    _move(ticket, *step)
-    return step[0]
-
-
 @transaction.atomic
 def escalate_now(ticket, actor, note):
     """Raise a job being worked to the next level with someone in post, now, with why.
@@ -119,14 +109,14 @@ def escalate_now(ticket, actor, note):
     return ticket
 
 
+def _climbable():
+    """Every live ticket below the HOD, the ones that might climb, in pk order."""
+    return Ticket.objects.filter(status__in=ACTIVE_STATUSES).exclude(current_level="hod").order_by("pk")
+
+
 def _candidates():
     """Every ticket that might climb, as (pk, current_level) read now."""
-    return list(
-        Ticket.objects.filter(status__in=ACTIVE_STATUSES)
-        .exclude(current_level="hod")
-        .order_by("pk")
-        .values_list("pk", "current_level")
-    )
+    return list(_climbable().values_list("pk", "current_level"))
 
 
 def _escalate_candidates(candidates, now, on_move=None, on_error=None):
@@ -148,19 +138,19 @@ def _escalate_candidates(candidates, now, on_move=None, on_error=None):
                     .filter(pk=pk, current_level=level, status__in=ACTIVE_STATUSES)
                     .first()
                 )
-                if ticket is None:
+                step = ticket and next_step(ticket, now)
+                if not step:
                     continue
-                reached = _escalate(ticket, now)
-                if reached and on_move:
-                    on_move(reached)
+                _move(ticket, *step)
+                if on_move:
+                    on_move(step[0])
         except Exception as exc:
             if on_error is None:
                 raise
             logger.exception("Escalating ticket %s failed", pk)
             on_error(f"ticket {pk}: {type(exc).__name__}: {exc}")
             continue
-        if reached:
-            yield ticket, level, reached
+        yield ticket, level, step[0]
 
 
 def run_escalations():
@@ -212,14 +202,8 @@ def preview():
     and locks nothing.
     """
     now = timezone.now()
-    tickets = (
-        Ticket.objects.filter(status__in=ACTIVE_STATUSES)
-        .exclude(current_level="hod")
-        .select_related("priority", "requester_campus")
-        .order_by("pk")
-    )
     moves = []
-    for ticket in tickets:
+    for ticket in _climbable().select_related("priority", "requester_campus"):
         step = next_step(ticket, now)
         if step:
             moves.append((ticket, ticket.current_level, step[0]))
@@ -231,7 +215,7 @@ def overdue_after():
     return timedelta(minutes=settings.ESCALATION_INTERVAL_MINUTES * MISSED_RUNS_BEFORE_STALE)
 
 
-def schedule_state(now=None):
+def schedule_state():
     """The schedule's state, with its last finished run. Only scheduled runs count.
 
     "never": none has ever started. "stale": none has started within
@@ -239,7 +223,7 @@ def schedule_state(now=None):
     no longer in progress failed, or never finished, as one killed at its time
     limit does. "running" otherwise, a run still in progress included.
     """
-    now = now or timezone.now()
+    now = timezone.now()
     scheduled = EscalationRun.objects.filter(scheduled=True)
     latest = scheduled.first()
     last = scheduled.filter(finished_at__isnull=False).first()
@@ -247,12 +231,15 @@ def schedule_state(now=None):
         return "never", None
     if now - latest.started_at > overdue_after():
         return "stale", last
-    settled = next((run for run in scheduled[:2] if not in_progress(run, now)), None)
-    if settled is not None and (settled.error or settled.finished_at is None):
-        return "failing", last
-    return "running", last
+    settled = next((o for o in (run_outcome(run, now) for run in scheduled[:2]) if o != "running"), None)
+    return ("failing" if settled in ("failed", "did_not_finish") else "running"), last
 
 
-def in_progress(run, now):
-    """Still going: neither finished nor failed, and younger than a run is allowed to be."""
-    return run.finished_at is None and not run.error and now - run.started_at <= overdue_after()
+def run_outcome(run, now):
+    """failed (an error, finished or not), finished, running, or did_not_finish: stopped with
+    no error, as a killed task is."""
+    if run.error:
+        return "failed"
+    if run.finished_at:
+        return "finished"
+    return "running" if now - run.started_at <= overdue_after() else "did_not_finish"

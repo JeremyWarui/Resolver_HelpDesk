@@ -71,10 +71,6 @@ def together():
             transaction.on_commit(functools.partial(_after_commit, gathered["ids"], until, until is not None, False))
 
 
-def worth_emailing(row) -> bool:
-    return not (row.event_type == "ticket_status_changed" and row.to_status in QUIET_MOVES)
-
-
 def queue(ids, until=None, card=False) -> None:
     """Email these messages once their transaction commits; held ones once `until` has passed.
 
@@ -138,7 +134,8 @@ def send_due(ids, held_margin=timedelta(0)) -> None:
     outgoing, done = [], []
     # Only rows still under this claim: one a job joined since is the merge's to send.
     for row in Notification.objects.filter(pk__in=claimed, emailed_at=now).select_related("user", "actor"):
-        if not (worth_emailing(row) and row.user.is_active and row.user.email):
+        quiet = row.event_type == "ticket_status_changed" and row.to_status in QUIET_MOVES
+        if quiet or not (row.user.is_active and row.user.email):
             done.append(row.pk)
             continue
         try:

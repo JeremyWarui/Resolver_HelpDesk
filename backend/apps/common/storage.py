@@ -3,7 +3,7 @@
 Vercel's functions keep no files between requests, so on Vercel uploads go to
 Blob instead of MEDIA_ROOT. The store is private: nothing in it has a public
 URL. Files reach a browser only through `attachment-file`, whose links are
-signed and expire (see apps.tickets.attachment_links).
+signed and expire (see apps.tickets.attachments).
 
 settings.py switches to this backend when BLOB_READ_WRITE_TOKEN (or
 BLOB_STORE_ID with Vercel's OIDC token) is set; otherwise files stay on disk,

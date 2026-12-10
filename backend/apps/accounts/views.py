@@ -36,7 +36,7 @@ from apps.accounts.serializers import (
 from apps.common.params import is_an_id
 from apps.common.roles import IsAdminGroup, IsAdminOrManagerReadOnly, resolve_role
 from apps.org.models import Campus
-from apps.tickets.constants import ACTIVE_STATUSES
+from apps.tickets.models import ACTIVE_STATUSES
 from apps.tickets.phone import InvalidPhoneNumber, normalise_phone
 from apps.tickets.scope import listed_ticket_qs
 
