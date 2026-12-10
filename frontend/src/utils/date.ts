@@ -11,10 +11,10 @@ function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
-/** "25 Nov", or "25 Nov 2025" when it is not this year: every date the app shows. */
-export function formatDate(iso: string): string {
+/** "25 Nov", or "25 Nov 2025" when it is not this year or `withYear` asks for it: every date the app shows. */
+export function formatDate(iso: string, withYear = false): string {
   const d = new Date(iso);
-  const thisYear = d.getFullYear() === new Date().getFullYear();
+  const thisYear = !withYear && d.getFullYear() === new Date().getFullYear();
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(thisYear ? {} : { year: 'numeric' }) });
 }
 

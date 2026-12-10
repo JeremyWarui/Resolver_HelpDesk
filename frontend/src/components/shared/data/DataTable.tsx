@@ -29,13 +29,17 @@ import { useCampuses } from '@/hooks/useOrganizations';
 import { usePermissions, useRole } from '@/lib/auth/permissions';
 import { getTickets } from '@/lib/api/tickets';
 import { cn } from '@/lib/utils';
-import { isDone } from '@/constants/tickets';
+import { escalatedTo, isDone } from '@/constants/tickets';
+import { ESCALATION_LEVEL } from '@/constants/roles';
 import { COLUMNS, VIEWS, seesPriority, type ColumnId, type TicketActions, type TicketView, type ViewConfig } from '@/constants/ticketColumns';
 import type { BulkResult, CardTotals, Ticket, TicketsParams } from '@/types';
 import { plural } from '@/utils/format';
 
 const PAGE_SIZE = 20;
 const SELECT_TRACK = '28px';
+
+/** An escalated row's colour, by the level it reached. */
+const ESCALATED_ROW = { hos: 'bg-row-with-hos', hod: 'bg-row-with-hod' } as const;
 /** How long a row stays tinted after a bulk action changed it, or failed to. */
 const FLASH_MS = 5000;
 
@@ -201,6 +205,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
     if (!r) return null;
     const ticked = selected.has(ticket.id);
     const flashed = flash.get(ticket.id);
+    const level = config.tintEscalated ? escalatedTo(ticket) : null;
     const open = openable(onOpen && (() => onOpen(ticket)));
     return (
       <div
@@ -209,12 +214,14 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
         data-job
         aria-selected={selects ? ticked : undefined}
         aria-current={ticket.id === current || undefined}
+        data-escalated={level ?? undefined}
         {...open}
         style={grid}
         className={cn(
           // The line sits above the row's 44px, as the kit draws it.
           'box-content grid h-11 items-center gap-3 border-t border-divider px-3.5 text-ui',
           open.className,
+          level && ESCALATED_ROW[level],
           ticked && 'bg-row-selected hover:bg-row-selected',
           flashed === true && 'bg-row-done',
           flashed === false && 'bg-row-failed',
@@ -311,7 +318,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
       <div className="overflow-x-auto rounded-lg border border-card-border bg-card">
         <div role="table" aria-label="Tickets" aria-rowcount={totalTickets}>
           <div role="rowgroup">
-            <div role="row" style={grid} className="grid h-9.5 items-center gap-3 px-3.5 text-xs font-medium text-text-muted">
+            <div role="row" style={grid} className="grid h-9.5 items-center gap-3 px-3.5 text-ui font-bold text-text-body">
               {selects && (
                 <span role="columnheader">
                   <Checkbox checked={tickState(tickets)} onCheckedChange={(on) => tick(tickets, on === true)} aria-label="Select all" disabled={!tickets.length} />
@@ -361,6 +368,17 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
           ))}
         </div>
       </div>
+      )}
+
+      {config.tintEscalated && (
+        <p className="flex flex-wrap items-center gap-4 text-detail text-text-muted">
+          {(['hos', 'hod'] as const).map((l) => (
+            <span key={l} className="flex items-center gap-2">
+              <span className={cn('h-3.5 w-5.5 rounded-sm border border-card-border', ESCALATED_ROW[l])} aria-hidden />
+              Escalated to {ESCALATION_LEVEL[l].short}
+            </span>
+          ))}
+        </p>
       )}
 
       {config.note && (

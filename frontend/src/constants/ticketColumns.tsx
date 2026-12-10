@@ -10,7 +10,7 @@ import { RateJobs } from '@/components/shared/ticket/RateJobs';
 import { JobMenu } from '@/components/shared/ticket/JobMenu';
 import { placeOf } from '@/components/shared/data/groups';
 import type { UpdateAction } from '@/constants/tickets';
-import { ago, dueLabel, formatDateTime } from '@/utils/date';
+import { dueLabel, formatDate, formatDateTime } from '@/utils/date';
 import type { Ticket, TicketsParams, UserRole } from '@/types';
 
 /** What a row's buttons do, handed to the table by the page that owns them. */
@@ -41,14 +41,14 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
     cell: ({ row }) => <span className="font-mono text-xs text-text-body">{row.original.ticket_no}</span>,
   },
   issue: {
-    id: 'issue', header: 'Issue', track: 'minmax(0,1.2fr)',
+    id: 'issue', header: 'Issue', track: 'minmax(0,1fr)',
     cell: ({ row }) => {
       const text = row.original.service_item;
       return <span className="block truncate font-medium" title={text}>{text}</span>;
     },
   },
   trade: {
-    id: 'trade', header: 'Trade', sortField: 'trade__name', track: '96px',
+    id: 'trade', header: 'Section', sortField: 'trade__name', track: '96px',
     cell: ({ row }) => <TradeBadge code={row.original.trade?.code} name={row.original.trade?.name} />,
   },
   campus: {
@@ -56,7 +56,7 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
     cell: ({ row }) => <span className="block truncate">{row.original.requester_campus?.name}</span>,
   },
   where: {
-    id: 'where', header: 'Where', track: 'minmax(0,1fr)',
+    id: 'where', header: 'Default Area', track: 'minmax(0,1fr)',
     cell: ({ row }) => {
       const text = placeOf(row.original);
       return text ? <span className="block truncate text-text-body" title={text}>{text}</span> : muted('—');
@@ -67,7 +67,7 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
     cell: ({ row }) => <Pill priority={row.original.priority} />,
   },
   status: {
-    id: 'status', header: 'Status', sortField: 'status', track: '170px',
+    id: 'status', header: 'Status', sortField: 'status', track: '200px',
     // A view with a Due column says the lateness there.
     cell: ({ row, table }) => <JobStatus ticket={row.original} late={!table.getAllLeafColumns().some((c) => c.id === 'due')} />,
   },
@@ -81,8 +81,8 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
     },
   },
   age: {
-    id: 'age', header: 'Age', sortField: '-created_at', track: '56px',
-    cell: ({ row }) => <span className="block truncate tabular-nums text-text-muted" title={formatDateTime(row.original.created_at)}>{ago(row.original.created_at)}</span>,
+    id: 'age', header: 'Raised', sortField: '-created_at', track: '100px',
+    cell: ({ row }) => <span className="block truncate tabular-nums text-text-muted" title={formatDateTime(row.original.created_at)}>{formatDate(row.original.created_at, true)}</span>,
   },
   due: {
     id: 'due', header: 'Due', sortField: 'resolution_due_at', track: '120px',
@@ -128,6 +128,7 @@ const UNASSIGNED: Chip = { key: 'open', label: 'Unassigned', params: { status: '
 const IN_PROGRESS: Chip = { key: 'in_progress', label: 'In progress', params: { status: 'in_progress' } };
 const ON_HOLD: Chip = { key: 'pending', label: 'On hold', params: { status: 'pending' } };
 const OVERDUE: Chip = { key: 'overdue', label: 'Overdue', params: { overdue: '1' } };
+const ESCALATED: Chip = { key: 'escalated', label: 'Escalated', params: { escalated: '1' } };
 const RESOLVED: Chip = { key: 'resolved', label: 'Resolved', params: { status: 'resolved' } };
 
 export type TicketView = 'tickets' | 'campusTickets' | 'section' | 'myJobs' | 'myTickets' | 'bulkResult';
@@ -148,6 +149,8 @@ export interface ViewConfig {
   tradeFilter?: true;
   /** The campus dropdown, for a role that reads every campus. */
   campusFilter?: true;
+  /** Escalated rows take the colour of the level they reached, with a key under the table. */
+  tintEscalated?: true;
   /** A line under the table. */
   note?: string;
   /** No toolbar: the rows alone. */
@@ -164,14 +167,14 @@ export const VIEWS: Record<TicketView, ViewConfig> = {
     columns: ['job', 'issue', 'trade', 'where', 'priority', 'status', 'technician', 'age'],
     hidden: ['raisedBy'],
     // Resolved is what waits for the requester's rating; the Ratings page links to it.
-    chips: [ALL, UNASSIGNED, IN_PROGRESS, ON_HOLD, OVERDUE, RESOLVED],
-    groups: 'counts', bulk: 'assign', tradeFilter: true,
+    chips: [ALL, UNASSIGNED, IN_PROGRESS, ON_HOLD, OVERDUE, ESCALATED, RESOLVED],
+    groups: 'counts', bulk: 'assign', tradeFilter: true, tintEscalated: true,
   },
   // Every campus, read only: the manager's A4. Nothing ticks; a row opens the job to read.
   campusTickets: {
     columns: ['job', 'issue', 'trade', 'campus', 'where', 'status', 'technician', 'age'],
-    chips: [{ key: 'active', label: 'All live', params: { status: 'active' } }, UNASSIGNED, ON_HOLD, OVERDUE],
-    groups: 'campus', tradeFilter: true, campusFilter: true,
+    chips: [{ key: 'active', label: 'All live', params: { status: 'active' } }, UNASSIGNED, ON_HOLD, OVERDUE, ESCALATED],
+    groups: 'campus', tradeFilter: true, campusFilter: true, tintEscalated: true,
     note: 'Read only. You see every campus; the section heads assign and act.',
   },
   // A technician's trades at their campus, whoever has the job; live work first.
@@ -188,7 +191,7 @@ export const VIEWS: Record<TicketView, ViewConfig> = {
       { key: 'active', label: 'Active', params: { status: 'active' } },
       { key: 'available', label: 'Available', params: { status: 'open', assigned_to: undefined } },
       ON_HOLD,
-      { key: 'escalated', label: 'Escalated', params: { escalated: '1' } },
+      ESCALATED,
       { key: 'all', label: 'All my jobs', params: {} },
     ],
     groups: 'handover', bulk: 'work', phoneList: true,

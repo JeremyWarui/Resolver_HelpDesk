@@ -27,9 +27,10 @@ test('how long ago says just now, then minutes, hours and days, then the date fr
   expect(ago(before(-5), now)).toBe('just now');  // a server clock a little ahead of the browser's
 });
 
-test('a date has its day before its month, and its year only when it is not this year', () => {
+test('a date has its day before its month, and its year only when it is not this year or is asked for', () => {
   const year = new Date().getFullYear();
   expect(formatDate(new Date(year, 10, 25, 9).toISOString())).toBe('25 Nov');
+  expect(formatDate(new Date(year, 10, 25, 9).toISOString(), true)).toBe(`25 Nov ${year}`);
   expect(formatDate(new Date(year - 1, 10, 25, 9).toISOString())).toBe(`25 Nov ${year - 1}`);
   expect(formatDateTime(new Date(year, 10, 25, 14, 30).toISOString())).toBe('25 Nov, 14:30');
   expect(bucketLabel(new Date(year, 10, 19, 9).toISOString(), 'day', 0)).toBe('19 Nov');

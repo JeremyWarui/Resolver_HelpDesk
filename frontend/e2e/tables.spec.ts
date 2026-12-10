@@ -126,14 +126,16 @@ test('the top bar search opens the ticket table already searched, from any page'
   await expect(rows).toHaveCount(0);
 });
 
-test('the short ticket columns fit what they hold, and a cut Issue or Where says the rest on hover', async ({ page }) => {
+test('the short ticket columns fit what they hold, and a cut Issue or Default Area says the rest on hover', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page, USERS.hos);
   await page.goto('/hos/tickets');
   await expect(jobRows(page).first()).toBeVisible({ timeout: 20_000 });
 
   const report = await page.evaluate(() => {
-    const heads = [...document.querySelectorAll('[role=columnheader]')].map((h) => (h.textContent ?? '').trim());
+    const headers = [...document.querySelectorAll<HTMLElement>('[role=columnheader]')];
+    const heads = headers.map((h) => (h.textContent ?? '').trim());
+    const cutHeads = headers.filter((h) => h.scrollWidth > h.clientWidth + 1).map((h) => h.textContent);
     const rows = [...document.querySelectorAll('[role=row]')].map((r) => [...r.querySelectorAll('[role=cell]')]).filter((c) => c.length === heads.length);
     const cut: string[] = [];
     const untitled: string[] = [];
@@ -142,12 +144,37 @@ test('the short ticket columns fit what they hold, and a cut Issue or Where says
       range.selectNodeContents(cell);
       const over = range.getBoundingClientRect().right - cell.getBoundingClientRect().right > 1;
       const clipped = [...cell.querySelectorAll<HTMLElement>('.truncate')].find((e) => e.scrollWidth > e.clientWidth);
-      if (['Job', 'Trade', 'Priority', 'Age'].includes(heads[i]) && (over || clipped)) cut.push(`${heads[i]}: ${cell.textContent}`);
-      if (['Issue', 'Where'].includes(heads[i]) && clipped && clipped.title !== clipped.textContent) untitled.push(`${heads[i]}: ${cell.textContent}`);
+      if (['Job', 'Section', 'Priority', 'Raised'].includes(heads[i]) && (over || clipped)) cut.push(`${heads[i]}: ${cell.textContent}`);
+      if (['Issue', 'Default Area'].includes(heads[i]) && clipped && clipped.title !== clipped.textContent) untitled.push(`${heads[i]}: ${cell.textContent}`);
     });
-    return { rows: rows.length, cut, untitled };
+    return { rows: rows.length, cut, untitled, cutHeads };
   });
   expect(report.rows).toBeGreaterThan(0);
+  expect(report.cutHeads, 'every header shows its whole name').toEqual([]);
   expect(report.cut, 'a short column cuts what it holds').toEqual([]);
   expect(report.untitled, 'a cut cell keeps its full text on hover').toEqual([]);
+});
+
+test('the Escalated chip lists the live escalated jobs, each row coloured by the level it reached', async ({ page }) => {
+  await login(page, USERS.hos);
+  await page.goto('/hos/tickets');
+  await expect(jobRows(page).first()).toBeVisible({ timeout: 20_000 });
+  const escalated = (await apiGet(page, '/tickets/?escalated=1&page_size=1')).count as number;
+  expect(escalated, 'the seed escalates some live jobs at the HOS campus').toBeGreaterThan(0);
+
+  await page.getByRole('button', { name: /^Escalated/ }).click();
+  const rows = jobRows(page);
+  await expect(rows).toHaveCount(Math.min(escalated, 100), { timeout: 20_000 });
+  const levels = await rows.evaluateAll((els) => els.map((e) => [e.getAttribute('data-escalated'), getComputedStyle(e).backgroundColor]));
+  for (const [level, bg] of levels) {
+    expect(['hos', 'hod']).toContain(level);
+    expect(bg, 'an escalated row is coloured').not.toMatch(/rgba\(0, 0, 0, 0\)|rgb\(255, 255, 255\)/);
+  }
+  await expect(page.getByText('Escalated to HOD')).toBeVisible();
+
+  // Every other job, a finished one too whatever level it reached, keeps the plain row.
+  await page.getByRole('button', { name: /^All/ }).click();
+  const plain = jobRows(page).and(page.locator(':not([data-escalated])')).first();
+  await expect(plain).toBeVisible({ timeout: 20_000 });
+  expect(await plain.evaluate((e) => getComputedStyle(e).backgroundColor)).toMatch(/rgba\(0, 0, 0, 0\)|rgb\(255, 255, 255\)/);
 });

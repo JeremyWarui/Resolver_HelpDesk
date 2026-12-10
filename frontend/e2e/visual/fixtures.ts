@@ -479,8 +479,8 @@ const A4_ROWS = [
   at4('JC-NRB-00042/5', 'Lighting fault', TRADES[1], 'NRB', 'Mekatilili', 'Room 14', 'in_progress', KEVIN, 1440),
   at4('JC-NRB-00042/10', 'Plaster repair', TRADES[3], 'NRB', 'Main Kitchen', 'Store', 'open', null, 1440),
   at4('JC-EMB-00017/1', 'Broken door handle', TRADES[2], 'EMB', 'Hostel A', 'Room 7', 'assigned', person(31, 'John', 'Mutiso', 'technician'), 180, { raised_by: JOSEPH } as Partial<Ticket>),
-  at4('JC-EMB-00017/2', 'No water supply', PLUMBING, 'EMB', 'Hostel A', 'Block B', 'open', null, 180, { raised_by: JOSEPH, is_breaching: true, resolution_due_at: ago(60) } as Partial<Ticket>),
-  at4('TKT-BAR-00211', 'Ceiling board repair', TRADES[3], 'BAR', 'Staff Quarters', 'Unit 4', 'open', null, 60 * 24 * 4, { is_breaching: true, resolution_due_at: ago(60 * 24 * 3) }),
+  at4('JC-EMB-00017/2', 'No water supply', PLUMBING, 'EMB', 'Hostel A', 'Block B', 'open', null, 180, { raised_by: JOSEPH, is_breaching: true, resolution_due_at: ago(60), current_level: 'hos' } as Partial<Ticket>),
+  at4('TKT-BAR-00211', 'Ceiling board repair', TRADES[3], 'BAR', 'Staff Quarters', 'Unit 4', 'open', null, 60 * 24 * 4, { is_breaching: true, resolution_due_at: ago(60 * 24 * 3), current_level: 'hod' }),
   at4('TKT-MSA-00098', 'Socket sparks', TRADES[1], 'MSA', 'Library', 'Ground floor', 'in_progress', person(32, 'Samuel', 'Njoroge', 'technician'), 360),
 ];
 /** The whole of each card, for its done count: twelve on Caroline's with five done, three on Joseph's. */
@@ -497,7 +497,7 @@ const A4_QUEUES: Record<string, Ticket[]> = {
   pending: Array.from({ length: 22 }, (_, i) => job(`TKT-NRB-0${2000 + i}`, 'Fault', 'Wamalwa', 'Room 1', { status: 'pending', paused_at: ago(i < 5 ? 60 * 24 * 9 : 60 * 24 * 2) } as Partial<Ticket>)),
   overdue: Array.from({ length: 18 }, (_, i) => job(`TKT-NRB-0${3000 + i}`, 'Fault', 'Wamalwa', 'Room 1', { is_breaching: true, current_level: i < 17 ? 'hod' : 'hos' })),
 };
-const A4_COUNTS: Record<string, number> = { active: 214, open: 31, pending: 22, overdue: 18 };
+const A4_COUNTS: Record<string, number> = { active: 214, open: 31, pending: 22, overdue: 18, escalated: 21 };
 
 export const A4: Handler[] = [shell(WANJIKU, 3), (path, q) => {
   if (path === '/tickets/filter-options/') return { trades: TRADES.map(({ id, name }) => ({ id, name })), pending_reasons: [] };
@@ -506,7 +506,7 @@ export const A4: Handler[] = [shell(WANJIKU, 3), (path, q) => {
   if (path !== '/tickets/') return undefined;
   const search = q.get('search');
   if (search) return paged(A4_CARDS[search] ?? []);
-  const key = q.get('overdue') ? 'overdue' : q.get('status') ?? 'all';
+  const key = q.get('overdue') ? 'overdue' : q.get('escalated') ? 'escalated' : q.get('status') ?? 'all';
   if (q.get('page_size') === '1') return paged([], A4_COUNTS[key] ?? 0);
   if (q.get('page_size') === '100') return paged(A4_QUEUES[key] ?? [], A4_QUEUES[key]?.length);
   return paged(A4_ROWS);

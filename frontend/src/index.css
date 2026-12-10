@@ -43,6 +43,8 @@
   --row-selected: #f3f8ff;
   --row-done: #f7fdf9;
   --row-failed: #fef2f2;
+  --row-with-hos: #fff8e6;
+  --row-with-hod: #fdeeee;
 
   /* The dark bulk bar and result toast */
   --dark: #18181b;
@@ -187,6 +189,8 @@
   --color-row-selected: var(--row-selected);
   --color-row-done: var(--row-done);
   --color-row-failed: var(--row-failed);
+  --color-row-with-hos: var(--row-with-hos);
+  --color-row-with-hod: var(--row-with-hod);
   --color-dark: var(--dark);
   --color-dark-raised: var(--dark-raised);
   --color-dark-line: var(--dark-line);

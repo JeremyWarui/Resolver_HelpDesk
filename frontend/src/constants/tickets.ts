@@ -97,6 +97,12 @@ export const isDone = (t: Pick<Ticket, 'status'>) => t.status === 'resolved' || 
  *  ACTIVE_STATUSES less `open`, which is by definition held by nobody. */
 export const HELD_STATUSES: Ticket['status'][] = ['assigned', 'in_progress', 'pending'];
 
+/** Who a live job has climbed to, or null. As `?escalated=1` filters: a settled job keeps its level but is no longer escalated. */
+export function escalatedTo(t: Pick<Ticket, 'status' | 'current_level'>): 'hos' | 'hod' | null {
+  const live = t.status === 'open' || HELD_STATUSES.includes(t.status);
+  return live && (t.current_level === 'hos' || t.current_level === 'hod') ? t.current_level : null;
+}
+
 /** A move on the job panel's Update tab. */
 export type UpdateAction = 'start' | 'hold' | 'resume' | 'reason' | 'resolve' | 'escalate';
 
