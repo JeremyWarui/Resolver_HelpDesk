@@ -21,7 +21,7 @@ from apps.org.models import Campus, Trade
 from apps.tickets.scope import reporting_ticket_qs
 
 from . import cover, dashboard, export, hotspots, overview, quality
-from .metrics import before, group, public, resolve_window, totals, trend
+from .metrics import SLA_TARGET_PCT, before, group, public, resolve_window, totals, trend
 from .role_config import resolve_group_by
 
 # What each download format is served as.
@@ -114,7 +114,7 @@ class ReportExportView(ReportingView):
 
 
 class AnalyticsView(ReportingView):
-    """GET /analytics/: the period's totals and the period before's, its trend, and a breakdown when `group_by` asks for one.
+    """GET /analytics/: the period's totals and the period before's, its trend, the on-time target, and a breakdown when `group_by` asks for one.
 
     `resolve_group_by` checks `group_by` against the role's list before it reaches the engine.
     """
@@ -129,6 +129,7 @@ class AnalyticsView(ReportingView):
                 "previous": before(qs, window),
                 "breakdown": [public(row) for row in group(qs, window, dimensions)] if dimensions else [],
                 "trend": trend(qs, window, window["bucket"]),
+                "target_pct": SLA_TARGET_PCT,
             }
         )
 

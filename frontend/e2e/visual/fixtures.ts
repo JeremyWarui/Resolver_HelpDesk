@@ -814,7 +814,7 @@ export const N5: Handler[] = [shell(ESTHER, 2), (path, q) => {
   if (path === '/tickets/filter-options/') return { trades: [{ id: PLUMBING.id, name: PLUMBING.name }], pending_reasons: [] };
   if (path !== '/analytics/') return undefined;
   if (q.get('group_by') === 'service_item') {
-    return { totals: {}, previous: {}, trend: [], breakdown: [
+    return { totals: {}, previous: {}, trend: [], target_pct: 75, breakdown: [
       byIssue(1, 'Leaking tap or pipe', 14, 93, hm(4, 5), 4.8), byIssue(2, 'Blocked toilet, sink or drain', 11, 82, hm(5, 30), 4.6),
       byIssue(3, 'Burst pipe', 4, 75, hm(3, 10), 4.9), byIssue(4, 'No water supply', 5, 60, hm(9, 40), 4.4),
       byIssue(5, 'Water heater not working', 4, 75, hm(12, 5), 4.5),

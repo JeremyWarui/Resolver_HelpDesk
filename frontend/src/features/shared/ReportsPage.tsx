@@ -1,11 +1,11 @@
-import { Check, Clock, Inbox, Pause, Star } from 'lucide-react';
+import { Pause } from 'lucide-react';
 import { Pill } from '@/components/shared/ticket/Pill';
-import { StatCardRow, type StatCardProps } from '@/components/shared/data/StatCard';
+import { StatCardRow, periodFigures, type StatCardProps } from '@/components/shared/data/StatCard';
 import { Panel } from '@/components/shared/data/Panel';
 import { DayBars } from '@/components/shared/data/DayBars';
 import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
 import { TabBar } from '@/components/shared/data/TabBar';
-import PeriodPicker from '@/components/shared/data/PeriodPicker';
+import HeaderSelect from '@/components/shared/data/HeaderSelect';
 import RangeSelector from '@/components/shared/data/RangeSelector';
 import ReportDownloads from '@/components/shared/data/ReportDownloads';
 import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
@@ -18,8 +18,8 @@ import { useRole } from '@/lib/auth/permissions';
 import { cn } from '@/lib/utils';
 import { periodBefore, periodParams, REPORT_TABS, type ReportPeriod } from '@/constants/analytics';
 import { EVERY_CAMPUS_ROLES } from '@/constants/roles';
-import { bucketLabel, duration } from '@/utils/date';
-import { belowTarget, formatPct as pct, formatRating, plural } from '@/utils/format';
+import { bucketLabel } from '@/utils/date';
+import { belowTarget, formatPct as pct, formatRating } from '@/utils/format';
 import type { OverviewEnvelope, OverviewInsight, QualityParams } from '@/types';
 import FacilityHotspotsPage from './FacilityHotspotsPage';
 import ServiceQualityPage from './ServiceQualityPage';
@@ -135,11 +135,11 @@ export function ReportsActions() {
   return (
     <div className="flex flex-wrap items-center gap-2">
       {everyCampus && (
-        <PeriodPicker label="Campus" value={campus ? String(campus) : 'all'} onChange={(v) => setCampus(v === 'all' ? null : Number(v))}
+        <HeaderSelect label="Campus" value={campus ? String(campus) : 'all'} onChange={(v) => setCampus(v === 'all' ? null : Number(v))}
           options={[{ value: 'all', label: 'All campuses' }, ...campuses.map((c) => ({ value: String(c.id), label: c.name }))]} />
       )}
       {quality && (
-        <PeriodPicker label="Trade" value={trade ? String(trade) : 'all'} onChange={(v) => setTrade(v === 'all' ? null : Number(v))}
+        <HeaderSelect label="Trade" value={trade ? String(trade) : 'all'} onChange={(v) => setTrade(v === 'all' ? null : Number(v))}
           options={[{ value: 'all', label: 'All trades' }, ...trades.map((t) => ({ value: String(t.id), label: t.name }))]} />
       )}
       <RangeSelector value={period} onChange={setPeriod} />
@@ -166,16 +166,14 @@ function Attention({ data }: { data: OverviewEnvelope }) {
 }
 
 function cards(data: OverviewEnvelope | null, period: ReportPeriod): (StatCardProps & { id: string })[] {
-  const c = data?.current;
-  const p = data?.previous;
-  const before = periodBefore(period);
+  const f = periodFigures(data?.current, data?.previous, periodBefore(period));
   const held = (data?.bottlenecks ?? []).reduce((sum, row) => sum + row.total, 0);
   return [
-    { id: 'raised', label: 'Raised', value: c?.total ?? 0, detail: `${p?.total ?? 0} ${before}`, icon: Inbox, tone: 'blue' },
-    { id: 'resolved', label: 'Resolved', value: c?.settled ?? 0, detail: `${p?.settled ?? 0} ${before}`, icon: Check, tone: 'green' },
+    f.raised,
+    f.resolved,
     { id: 'held', label: 'On hold now', value: held, detail: 'paused right now', icon: Pause, tone: 'violet' },
-    { id: 'on-time', label: 'On time', value: pct(c?.resolution_sla_pct), detail: `${pct(p?.resolution_sla_pct)} ${before}`, icon: Check, tone: 'green' },
-    { id: 'fix', label: 'Time to resolve', value: duration(c?.resolution_seconds_avg ?? null), detail: `${duration(p?.resolution_seconds_avg ?? null)} ${before}`, icon: Clock, tone: 'violet' },
-    { id: 'rating', label: 'Rating', value: formatRating(c?.rating_avg), detail: plural(c?.rating_count ?? 0, 'rating'), icon: Star, tone: 'gold' },
+    f.onTime,
+    f.time,
+    f.rating,
   ];
 }

@@ -1,16 +1,16 @@
 import { useState } from 'react';
-import { Check, Clock, Inbox, Star } from 'lucide-react';
-import { StatCardRow, type StatCardProps } from '@/components/shared/data/StatCard';
+import { Clock } from 'lucide-react';
+import { StatCardRow, periodFigures, type StatCardProps } from '@/components/shared/data/StatCard';
 import { Panel } from '@/components/shared/data/Panel';
 import { DayBars } from '@/components/shared/data/DayBars';
 import { OpenWorkBars } from '@/components/shared/data/OpenWorkBars';
 import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
-import PeriodPicker from '@/components/shared/data/PeriodPicker';
+import HeaderSelect from '@/components/shared/data/HeaderSelect';
 import { EmptyState } from '@/components/shared/feedback/EmptyState';
 import { useDashboard } from '@/hooks/useAnalytics';
 import { cn } from '@/lib/utils';
 import { bucketLabel, duration } from '@/utils/date';
-import { belowTarget, formatPct as pct, formatRating, plural } from '@/utils/format';
+import { belowTarget, formatPct as pct, formatRating } from '@/utils/format';
 import type { DashboardEnvelope, DashboardPeriod, OverviewCampus } from '@/types';
 
 const PERIODS = [7, 30, 90] as const;
@@ -41,7 +41,7 @@ export default function Dashboard() {
         <Panel
           title={trend?.bucket === 'week' ? 'Raised and resolved, week by week' : 'Raised and resolved, day by day'}
           right={(
-            <PeriodPicker label="Raised and resolved period" value={String(trendDays)}
+            <HeaderSelect label="Raised and resolved period" value={String(trendDays)}
               onChange={(v) => setTrendDays(Number(v) as DashboardPeriod)}
               options={PERIODS.map((d) => ({ value: String(d), label: PERIOD_LABEL[d] }))} />
           )}
@@ -78,14 +78,13 @@ function columns(first: string, rows: OverviewCampus[] | null, target: number | 
 
 function cards(data: DashboardEnvelope | null): (StatCardProps & { id: string })[] {
   const live = data?.live;
-  const now = data?.this_week;
-  const before = data?.last_week;
+  const f = periodFigures(data?.this_week, data?.last_week, 'last week');
   return [
-    { id: 'raised', label: 'Raised', value: now?.total ?? 0, detail: `${before?.total ?? 0} last week`, icon: Inbox, tone: 'blue' },
-    { id: 'resolved', label: 'Resolved', value: now?.settled ?? 0, detail: `${before?.settled ?? 0} last week`, icon: Check, tone: 'green' },
+    f.raised,
+    f.resolved,
     { id: 'overdue', label: 'Overdue now', value: live?.overdue ?? 0, detail: `${live?.at_hod ?? 0} with the HOD`, icon: Clock, tone: 'red', alert: !!live?.overdue },
-    { id: 'on-time', label: 'On time', value: pct(now?.resolution_sla_pct), detail: `${pct(before?.resolution_sla_pct)} last week`, icon: Check, tone: 'green' },
-    { id: 'fix', label: 'Time to resolve', value: duration(now?.resolution_seconds_avg ?? null), detail: `${duration(before?.resolution_seconds_avg ?? null)} last week`, icon: Clock, tone: 'violet' },
-    { id: 'rating', label: 'Rating', value: formatRating(now?.rating_avg), detail: `${plural(now?.rating_count ?? 0, 'rating')} this week`, icon: Star, tone: 'gold' },
+    f.onTime,
+    f.time,
+    { ...f.rating, detail: `${f.rating.detail} this week` },
   ];
 }

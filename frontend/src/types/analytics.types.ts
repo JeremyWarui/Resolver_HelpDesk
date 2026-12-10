@@ -40,7 +40,7 @@ interface TrendPoint {
 }
 
 /** The figures a report sets beside the period before. */
-type PeriodBefore = Pick<Totals, 'total' | 'settled' | 'resolution_sla_pct' | 'resolution_seconds_avg'>;
+export type PeriodBefore = Pick<Totals, 'total' | 'settled' | 'resolution_sla_pct' | 'resolution_seconds_avg'>;
 
 export interface AnalyticsEnvelope {
   totals: Totals;
@@ -48,6 +48,8 @@ export interface AnalyticsEnvelope {
   previous: PeriodBefore;
   breakdown: BreakdownRow[];
   trend: TrendPoint[];
+  /** The on-time share every report reads red below. */
+  target_pct: number;
 }
 
 // The shape of GET /api/v1/analytics/overview/ — the HOD's and HOS's Reports page.

@@ -6,7 +6,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.analytics.metrics import bottlenecks, group, totals, trend
+from apps.analytics.metrics import SLA_TARGET_PCT, bottlenecks, group, totals, trend
 from apps.analytics.role_config import resolve_group_by
 from apps.facilities.models import Facility
 from apps.tickets.lifecycle import claim_ticket, transition_status
@@ -507,7 +507,7 @@ def test_the_envelope_carries_every_reported_section(
     api.force_authenticate(nrb_hos)
     body = api.get(reverse("analytics:analytics")).json()
 
-    assert set(body) == {"totals", "previous", "breakdown", "trend"}
+    assert set(body) == {"totals", "previous", "breakdown", "trend", "target_pct"}
     assert body["breakdown"] == []
 
 
@@ -525,6 +525,15 @@ def test_the_period_before_is_the_same_length_and_ends_where_this_one_starts(
     body = api.get(reverse("analytics:analytics"), {"days": 30}).json()
 
     assert (body["totals"]["total"], body["previous"]["total"]) == (1, 1)
+
+
+def test_my_reports_reads_the_same_on_time_target_as_every_other_report(api, nrb_electrician):
+    """An issue under target reads red on My Reports at the line the HOS's reports draw."""
+    api.force_authenticate(nrb_electrician)
+
+    body = api.get(reverse("analytics:analytics")).json()
+
+    assert body["target_pct"] == SLA_TARGET_PCT
 
 
 def test_a_technician_reads_their_own_work_by_issue(api, nrb_electrician, requester, nrb, electrical, priorities):

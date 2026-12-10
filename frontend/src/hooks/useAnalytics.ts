@@ -79,21 +79,15 @@ export function useCover() {
   return { cover: data ?? null };
 }
 
-interface FacilityTradeSlice {
-  trade: string;
-  total: number;
-}
-
 export interface FacilityHealthRow {
   id: number;
   name: string;
   campus: string;
   type: string;
-  /** The register row itself, for the details sheet and the edit form. */
+  /** The register row itself, for the edit form. */
   facility: Facility;
   total: number;
   open: number;
-  trades: FacilityTradeSlice[];
   /** Null on a tie as well as on silence: a leader drawn from a tie is a claim
    *  the data does not support. */
   topTrade: string | null;
@@ -106,7 +100,7 @@ export function useFacilityHealth(params?: AnalyticsParams) {
   const { data, loading } = useAnalytics({ ...params, group_by: 'facility,trade' });
 
   const rows = useMemo<FacilityHealthRow[]>(() => {
-    type Figures = Pick<FacilityHealthRow, 'total' | 'open' | 'trades'>;
+    type Figures = Pick<FacilityHealthRow, 'total' | 'open'> & { trades: { trade: string; total: number }[] };
     const byFacility = new Map<number, Figures>();
     for (const row of data?.breakdown ?? []) {
       const id = Number(row.key);
@@ -129,7 +123,6 @@ export function useFacilityHealth(params?: AnalyticsParams) {
           facility: f,
           total: figures?.total ?? 0,
           open: figures?.open ?? 0,
-          trades,
           topTrade:
             trades.length && (trades.length === 1 || trades[0].total > trades[1].total)
               ? trades[0].trade

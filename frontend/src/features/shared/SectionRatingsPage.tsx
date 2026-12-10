@@ -3,7 +3,7 @@ import { StatCard } from '@/components/shared/data/StatCard';
 import { Panel } from '@/components/shared/data/Panel';
 import { PersonCell } from '@/components/shared/data/Initials';
 import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
-import PeriodPicker from '@/components/shared/data/PeriodPicker';
+import HeaderSelect from '@/components/shared/data/HeaderSelect';
 import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { Average } from '@/components/shared/ticket/Stars';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
@@ -56,7 +56,7 @@ export default function SectionRatingsPage() {
       </div>
 
       <Panel title="Average rating by section and campus" right={(
-        <PeriodPicker label="Ratings period" value={period.kind === 'range' ? period.key : 'quarter'}
+        <HeaderSelect label="Ratings period" value={period.kind === 'range' ? period.key : 'quarter'}
           onChange={(v) => setPeriod(periodFromKey(v))} options={PERIODS.map((p) => ({ value: p, label: `This ${p}` }))} />
       )}>
         {!data || !grid ? <SkeletonRows label="Loading…" /> : (

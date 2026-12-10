@@ -1,5 +1,4 @@
-import { Check, Clock, Star } from 'lucide-react';
-import { StatCardRow, type StatCardProps } from '@/components/shared/data/StatCard';
+import { StatCardRow, periodFigures } from '@/components/shared/data/StatCard';
 import { Panel } from '@/components/shared/data/Panel';
 import { DayBars } from '@/components/shared/data/DayBars';
 import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
@@ -10,18 +9,17 @@ import { useReportFilters } from '@/hooks/useReportFilters';
 import { useTechnicianLine } from '@/hooks/useTechnicianLine';
 import { periodBefore, periodLabel, periodParams } from '@/constants/analytics';
 import { bucketLabel, duration } from '@/utils/date';
-import { formatRating, plural, roundPct as pct } from '@/utils/format';
-import type { BreakdownRow, Totals } from '@/types';
+import { belowTarget, formatRating, roundPct as pct } from '@/utils/format';
+import { cn } from '@/lib/utils';
+import type { BreakdownRow } from '@/types';
 
-/** Below this share on time an issue's figure reads red. */
-const ON_TIME_FLOOR = 70;
-
-const BY_ISSUE: FigureColumn<BreakdownRow>[] = [
+/** The by-issue table; an on-time share under `target` reads red, as on every report. */
+const byIssueColumns = (target: number | undefined): FigureColumn<BreakdownRow>[] => [
   { header: 'Issue', track: 'minmax(0,1.5fr)', cell: (r) => <span className="font-medium">{r.label}</span> },
   { header: 'Resolved', track: '90px', right: true, cell: (r) => r.settled },
   {
     header: 'On time', track: '100px', right: true,
-    cell: (r) => <span className={r.resolution_sla_pct != null && r.resolution_sla_pct < ON_TIME_FLOOR ? 'font-semibold text-tone-red' : 'font-semibold'}>{pct(r.resolution_sla_pct)}</span>,
+    cell: (r) => <span className={cn('font-semibold', belowTarget(r.resolution_sla_pct, target) && 'text-tone-red')}>{pct(r.resolution_sla_pct)}</span>,
   },
   { header: 'Time to resolve', track: '120px', right: true, cell: (r) => duration(r.resolution_seconds_avg) },
   { header: 'Rating', track: '90px', right: true, cell: (r) => formatRating(r.rating_avg, false) },
@@ -29,9 +27,6 @@ const BY_ISSUE: FigureColumn<BreakdownRow>[] = [
 
 /** Points with work below which a trend says nothing: four days or weeks, or two months. */
 const fewPoints = (bucket: string | undefined) => (bucket === 'month' ? 2 : 4);
-
-/** "31 the month before": a figure from the period before, in words. */
-const before = (value: string | number | null | undefined, when: string) => (value == null || value === '—' ? `None ${when}` : `${value} ${when}`);
 
 /**
  * A technician's report on their own work (N5): what they resolved, how much
@@ -45,23 +40,10 @@ export default function TechnicianReportsPage() {
   const params = periodParams(period);
   const { data, loading } = useAnalytics(params);
   const byIssue = useAnalytics({ ...params, group_by: 'service_item' });
-  const t: Partial<Totals> = data?.totals ?? {};
-  const p: Partial<Totals> = data?.previous ?? {};
-  const when = periodBefore(period);
   const thin = !!data && data.trend.filter((point) => point.total || point.settled).length < fewPoints(params.bucket);
 
-  const stats: (StatCardProps & { id: string })[] = [
-    { id: 'resolved', label: 'Resolved', value: t.settled ?? 0, detail: before(p.settled, when), icon: Check, tone: 'green' },
-    { id: 'on-time', label: 'On time', value: pct(t.resolution_sla_pct), detail: before(pct(p.resolution_sla_pct), when), icon: Check, tone: 'green' },
-    {
-      id: 'time', label: 'Time to resolve', value: duration(t.resolution_seconds_avg ?? null), icon: Clock, tone: 'violet',
-      detail: before(p.resolution_seconds_avg == null ? null : duration(p.resolution_seconds_avg), when),
-    },
-    {
-      id: 'rating', label: 'Rating', value: formatRating(t.rating_avg), icon: Star, tone: 'gold',
-      detail: plural(t.rating_count ?? 0, 'rating'),
-    },
-  ];
+  const f = periodFigures(data?.totals, data?.previous, periodBefore(period));
+  const stats = [f.resolved, f.onTime, f.time, f.rating];
 
   return (
     <div className="flex flex-col gap-3.5 px-5 py-4">
@@ -78,7 +60,7 @@ export default function TechnicianReportsPage() {
           )}
         </Panel>
         <Panel title="By issue">
-          <FigureTable label="By issue" columns={BY_ISSUE} rows={byIssue.data?.breakdown ?? null} rowKey={(r) => r.key}
+          <FigureTable label="By issue" columns={byIssueColumns(byIssue.data?.target_pct)} rows={byIssue.data?.breakdown ?? null} rowKey={(r) => r.key}
             empty={{ title: 'No jobs this period', body: 'Jobs assigned to you show here by issue.' }} />
         </Panel>
       </div>
