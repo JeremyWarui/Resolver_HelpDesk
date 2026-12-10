@@ -6,11 +6,10 @@ A row matches the problem with its code, or else one under the same item and
 name that has no code or a code the file no longer lists, which then takes the
 row's code. A match takes the row's name and item; every item in the file is
 shown where the file says. The import that first leaves out a problem turns it
-off, and the file listing it again turns it back on. Otherwise on or off,
-Urgent and the default priority stay as the admin set them, and a problem the
-admin added (no code) is left alone. A note that says a problem is a safety
-risk marks it Urgent when it is added. Issues from before the catalogue (no
-item) are turned off, and the jobs raised against them keep them.
+off, and the file listing it again turns it back on. Otherwise on or off and
+the default priority stay as the admin set them, and a problem the admin added
+(no code) is left alone. Issues from before the catalogue (no item) are turned
+off, and the jobs raised against them keep them.
 """
 
 import csv
@@ -31,8 +30,6 @@ LONGEST = {
     "item": Item._meta.get_field("name").max_length,
     "problem": ServiceItem._meta.get_field("name").max_length,
 }
-# A note with this marks a new problem Urgent, as the team flags it for the HOS to raise.
-URGENT_NOTE = "safety risk"
 
 
 class CatalogueError(ValueError):
@@ -74,7 +71,7 @@ def _row(n: int, row: dict) -> dict:
     unknown = [s for s in shown if s not in SHOWN_IN]
     if unknown:
         raise CatalogueError(f"Row {n} is shown in {', '.join(unknown)}, which is not a facility type.")
-    return values | {"shown": [SHOWN_IN[s] for s in shown], "urgent": URGENT_NOTE in _key(row.get("notes") or ""), "row": n}
+    return values | {"shown": [SHOWN_IN[s] for s in shown], "row": n}
 
 
 def import_csv(text: str) -> dict:
@@ -165,7 +162,7 @@ def import_csv(text: str) -> dict:
         for row, trade, item, problem in plan:
             if problem is None:
                 ServiceItem.objects.create(
-                    trade=trade, item=item, name=row["problem"], code=row["code"], urgent=row["urgent"],
+                    trade=trade, item=item, name=row["problem"], code=row["code"],
                     asks_description=item.asks_description,
                 )
                 report["problems_added"] += 1

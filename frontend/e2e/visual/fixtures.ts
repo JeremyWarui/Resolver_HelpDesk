@@ -290,7 +290,7 @@ const CATALOG = ([
   [2, 'Masonry', 'MAS', ['Plaster repair', 'Cracked floor tile']],
   [3, 'Painting', 'PAINT', ['Peeling paint']],
 ] as const).map(([id, name, code, items]) => ({
-  id, name, code, items: items.map((item, i) => ({ id: id * 100 + i, name: item, item: null, shown_in: null, urgent: false, asks_description: false })),
+  id, name, code, items: items.map((item, i) => ({ id: id * 100 + i, name: item, item: null, shown_in: null, asks_description: false })),
 }));
 
 const FACILITY_TYPE: Record<string, [number, string]> = {
@@ -323,15 +323,15 @@ export const N1: Handler[] = [shell({ ...CAROLINE, phone: '+254712345678' }, 4),
 // ── S5d: the issue field searching the catalogue at Mekatilili ──
 
 const HOSTEL_ROOMS = ['hostel', 'office_block', 'building', 'residential'];
-const problem = (id: number, name: string, item: string, extra: { urgent?: boolean } = {}) => ({
-  id, name, item, shown_in: HOSTEL_ROOMS, urgent: false, asks_description: false, ...extra,
+const problem = (id: number, name: string, item: string) => ({
+  id, name, item, shown_in: HOSTEL_ROOMS, asks_description: false,
 });
 const S5D_CATALOG = CATALOG.map((t) => (t.code !== 'PLUMB' ? t : {
   ...t,
   items: [
     problem(401, 'Tap dripping', 'Hand wash basin'), problem(402, 'Tap loose', 'Hand wash basin'), problem(403, 'Tap blocked', 'Hand wash basin'),
     problem(404, 'Shower tap leaking', 'Shower'), problem(405, 'Hot water tap dry', 'Hot water'),
-    problem(406, 'Tap faulty or dripping', 'Laundry sink'), problem(407, 'Bathroom or room flooding', 'Leaks & flooding', { urgent: true }),
+    problem(406, 'Tap faulty or dripping', 'Laundry sink'), problem(407, 'Bathroom or room flooding', 'Leaks & flooding'),
   ],
 }));
 export const S5D: Handler[] = [shell({ ...CAROLINE, phone: '+254712345678' }, 4), (path, q) => {
@@ -763,9 +763,9 @@ export const N4: Handler[] = [shell(JEREMY, 3), A3[1], (path) => {
 // ── Jeremy's Service Catalogue (N3): the maintenance team's catalogue, Bathroom or room flooding open ──
 
 /** The catalogue CSV the backend imports, read as it stands: every count on the page is the real one. */
-function catalogueRows(): { trade: string; item: string; problem: string; shown_in: FacilityTypeValue[]; urgent: boolean }[] {
+function catalogueRows(): { trade: string; item: string; problem: string; shown_in: FacilityTypeValue[] }[] {
   const text = readFileSync(new URL('../../../backend/apps/org/data/issue_catalogue.csv', import.meta.url), 'utf-8');
-  const cells = (line: string) => [...line.matchAll(/("([^"]*)"|[^,]*)(,|$)/g)].map((m) => m[2] ?? m[1]).slice(0, 6);
+  const cells = (line: string) => [...line.matchAll(/("([^"]*)"|[^,]*)(,|$)/g)].map((m) => m[2] ?? m[1]).slice(0, 5);
   const codes = new Map(SHOWN_IN.map((s) => [s.label.toLowerCase(), s.code]));
   const code = (label: string) => {
     const found = codes.get(label.trim().toLowerCase());
@@ -773,8 +773,8 @@ function catalogueRows(): { trade: string; item: string; problem: string; shown_
     return found;
   };
   return text.trim().split(/\r?\n/).slice(1).map((line) => {
-    const [, trade, item, problem, shown, notes] = cells(line);
-    return { trade, item, problem, shown_in: shown.split(',').map(code), urgent: /safety risk/i.test(notes ?? '') };
+    const [, trade, item, problem, shown] = cells(line);
+    return { trade, item, problem, shown_in: shown.split(',').map(code) };
   });
 }
 /** As `/trades/` serves it: kinds of work, items and problems by name, each numbered in the CSV's order as the import adds them. */
@@ -791,7 +791,7 @@ const N3_TRADES = (() => {
       items: mine.map((r, n) => ({
         id: t.id * 1000 + n, name: r.problem, is_active: true, default_priority: priorityOf(r.problem, r.item),
         jobs_total: 9, item_id: itemId.get(`${t.name}|${r.item}`)!,
-        urgent: r.urgent, asks_description: r.item.startsWith('Other'),
+        asks_description: r.item.startsWith('Other'),
       })).sort((x, y) => x.name.localeCompare(y.name)),
     };
   });

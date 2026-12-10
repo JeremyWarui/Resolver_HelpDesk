@@ -57,7 +57,6 @@ export const IssuePicker = forwardRef<HTMLButtonElement, {
       chosen={chosen ? (
         <>
           <span className="truncate">{chosen.name}</span>
-          {chosen.urgent && <Urgent />}
           {chosen.item && <span className="truncate text-text-muted">· {chosen.item}</span>}
         </>
       ) : null}
@@ -70,7 +69,6 @@ export const IssuePicker = forwardRef<HTMLButtonElement, {
           <span className="min-w-0 flex-1 truncate">
             {marked(p.name, query)}{p.item && <span className="text-text-muted"> · {marked(p.item, query)}</span>}
           </span>
-          {p.urgent && <Urgent />}
           {p.tradeId !== tradeId && <TradeBadge code={p.tradeCode} name={p.tradeName} />}
           {here(p) ? <span className="shrink-0 text-xs text-text-muted tabular-nums">{here(p)} here</span> : null}
         </>
@@ -88,8 +86,3 @@ export const IssuePicker = forwardRef<HTMLButtonElement, {
     />
   );
 });
-
-/** The red tag of a problem whose job is Urgent; the requester never picks a priority. */
-export function Urgent() {
-  return <span className="shrink-0 rounded-full bg-pill-overdue-bg px-1.75 py-px text-micro font-bold text-pill-overdue">Urgent</span>;
-}

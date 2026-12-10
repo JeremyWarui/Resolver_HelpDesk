@@ -175,7 +175,7 @@ CARP-11-03,Carpentry,Table / desk,Handle or knob loose,"Hostel, Office block, Bu
 CARP-12-01,Carpentry,Chair,Loose or broken,"Hostel, Office block, Building, Staff quarters",
 CARP-12-02,Carpentry,Chair,Arm rest loose,"Hostel, Office block, Building, Staff quarters",
 CARP-12-03,Carpentry,Chair,Swivel chair loose,"Hostel, Office block, Building, Staff quarters",
-CARP-12-04,Carpentry,Chair,Auditorium seat faulty,"Hostel, Office block, Building, Staff quarters",
+CARP-12-04,Carpentry,Auditorium seating,Auditorium seat faulty,"Office block, Building",Conference centres sit under Building
 CARP-13-01,Carpentry,Wardrobe / cabinet,Door faulty,"Hostel, Office block, Building, Staff quarters",
 CARP-13-02,Carpentry,Wardrobe / cabinet,Handle loose,"Hostel, Office block, Building, Staff quarters",
 CARP-13-03,Carpentry,Wardrobe / cabinet,Holder loose,"Hostel, Office block, Building, Staff quarters",

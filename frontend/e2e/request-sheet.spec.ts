@@ -127,11 +127,6 @@ test('the issue field searches problem and item, offers the most reported first,
   await expect(plumbing.getByRole('button', { name: 'Issue for row 1', exact: true })).toContainText(PLUMBING.item);
   await expect(page.getByRole('combobox', { name: 'Issue for row 2' })).toBeFocused();
   await expect(plumbing.getByRole('textbox', { name: /^Office for row 2$/ })).toHaveValue('Office 7');
-
-  // An Urgent problem says so; the requester never picks a priority.
-  await page.getByRole('combobox', { name: 'Issue for row 2' }).fill('room flooding');
-  await expect(page.getByRole('option').filter({ hasText: 'Bathroom or room flooding' }).first()).toContainText('Urgent');
-  await page.keyboard.press('Escape');
 });
 
 test('a problem from another kind of work moves the row there, and an Other problem needs a description', async ({ page }) => {

@@ -109,8 +109,6 @@ class ServiceItem(models.Model):
         related_name="+",
     )
     item = models.ForeignKey(Item, null=True, blank=True, on_delete=models.PROTECT, related_name="problems")
-    # A job on it is marked Urgent and its section head told at once; the requester never sets this.
-    urgent = models.BooleanField(default=False)
     # An "Other ..." problem: the requester must say what is wrong.
     asks_description = models.BooleanField(default=False)
     # The catalogue CSV's code ("PLUMB-01-02"), which a re-import matches on; empty for one the admin added.

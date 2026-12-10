@@ -10,7 +10,6 @@ from django.urls import reverse
 
 from apps.org.catalogue import CatalogueError, import_csv
 from apps.org.models import Item, ServiceItem
-from apps.tickets.models import Ticket
 
 from . import factories
 
@@ -29,13 +28,16 @@ def trades(plumbing, electrical):
     factories.make_trade("Painting", "PAINT")
 
 
-def test_the_supplied_catalogue_imports_as_62_items_and_205_problems(facility_types, trades):
+def test_the_supplied_catalogue_imports_as_63_items_and_205_problems(facility_types, trades):
     report = import_csv(REAL.read_text(encoding="utf-8-sig"))
 
-    assert (report["items_added"], report["problems_added"]) == (62, 205)
-    assert Item.objects.count() == 62 and ServiceItem.objects.filter(item__isnull=False).count() == 205
+    assert (report["items_added"], report["problems_added"]) == (63, 205)
+    assert Item.objects.count() == 63 and ServiceItem.objects.filter(item__isnull=False).count() == 205
     basin = Item.objects.get(name="Hand wash basin")
     assert sorted(basin.facility_types.values_list("code", flat=True)) == ["building", "hostel", "office_block", "residential"]
+    # Conference centres are Buildings; auditorium seats are not in hostels or staff quarters.
+    seating = Item.objects.get(name="Auditorium seating")
+    assert sorted(seating.facility_types.values_list("code", flat=True)) == ["building", "office_block"]
 
 
 def test_importing_again_matches_every_row_and_adds_nothing(facility_types, trades):
@@ -76,24 +78,12 @@ def test_a_problem_the_file_drops_and_older_issues_are_turned_off_and_their_jobs
     assert ServiceItem.objects.count() == 3  # turned off, never deleted
 
 
-def test_a_safety_risk_note_marks_a_new_problem_urgent_and_an_other_item_asks_for_a_description(facility_types, plumbing):
+def test_only_an_other_item_asks_for_a_description(facility_types, plumbing):
     import_csv(HEADER + 'P1,Plumbing,Leaks & flooding,Bathroom or room flooding,Hostel,"Safety risk; HOS to set High or Critical"\n'
                "P2,Plumbing,Other plumbing,Describe the problem,Hostel,Catch-all\n")
 
-    flooding = ServiceItem.objects.get(name="Bathroom or room flooding")
-    other = ServiceItem.objects.get(name="Describe the problem")
-    assert (flooding.urgent, flooding.asks_description) == (True, False)
-    assert (other.urgent, other.asks_description) == (False, True)
-
-
-def test_the_admins_choice_of_urgent_survives_another_import(facility_types, plumbing):
-    row = 'P1,Plumbing,Leaks & flooding,Bathroom or room flooding,Hostel,"Safety risk"\n'
-    import_csv(HEADER + row)
-    ServiceItem.objects.filter(name="Bathroom or room flooding").update(urgent=False)
-
-    import_csv(HEADER + row)
-
-    assert ServiceItem.objects.get(name="Bathroom or room flooding").urgent is False
+    assert ServiceItem.objects.get(name="Bathroom or room flooding").asks_description is False
+    assert ServiceItem.objects.get(name="Describe the problem").asks_description is True
 
 
 @pytest.mark.parametrize("text, said", [
@@ -139,7 +129,7 @@ def test_the_command_imports_the_supplied_catalogue(facility_types, trades):
     assert ServiceItem.objects.filter(item__isnull=False).count() == 205
 
 
-def test_the_catalogue_serves_each_problems_item_where_it_is_shown_and_its_flags(api, requester, facility_types, plumbing):
+def test_the_catalogue_serves_each_problems_item_where_it_is_shown_and_whether_it_asks_for_a_description(api, requester, facility_types, plumbing):
     import_csv(HEADER + 'P1,Plumbing,Leaks & flooding,Bathroom or room flooding,"Hostel, Building","Safety risk"\n')
     api.force_authenticate(requester)
 
@@ -148,7 +138,7 @@ def test_the_catalogue_serves_each_problems_item_where_it_is_shown_and_its_flags
     (problem,) = [p for p in trade["items"] if p["name"] == "Bathroom or room flooding"]
 
     assert problem["item"] == "Leaks & flooding" and sorted(problem["shown_in"]) == ["building", "hostel"]
-    assert (problem["urgent"], problem["asks_description"]) == (True, False)
+    assert problem["asks_description"] is False
 
 
 def _raise(api, user, problem, facility, description=""):
@@ -164,19 +154,6 @@ def test_an_other_problem_needs_a_description(api, requester, nrb, facility_type
 
     assert _raise(api, requester, other, block).status_code == 400
     assert _raise(api, requester, other, block, "Drain smells").status_code == 201
-
-
-def test_a_job_on_an_urgent_problem_is_urgent_as_raised(api, requester, nrb, facility_types, plumbing, priorities):
-    import_csv(HEADER + 'P1,Plumbing,Leaks & flooding,Bathroom or room flooding,Building,"Safety risk"\n')
-    flooding = ServiceItem.objects.get(name="Bathroom or room flooding")
-
-    created = _raise(api, requester, flooding, factories.make_facility(nrb))
-    ServiceItem.objects.filter(pk=flooding.pk).update(urgent=False)  # a later change leaves the job as it was
-
-    job = Ticket.objects.get(pk=created.json()["jobs"][0]["id"])
-    assert job.urgent is True
-    api.force_authenticate(requester)
-    assert api.get(reverse("ticket-list"), {"mine": "1"}).json()["results"][0]["urgent"] is True
 
 
 def test_the_sheet_reads_how_often_each_problem_was_raised_at_a_facility(api, requester, nrb, facility_types, plumbing, priorities):
@@ -421,13 +398,13 @@ def test_an_import_leaves_what_the_admin_sets_and_the_problems_the_admin_added(a
     import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\n")
     leak = ServiceItem.objects.get()
     api.force_authenticate(admin_user)
-    api.patch(reverse("serviceitem-detail", args=[leak.pk]), {"is_active": False, "urgent": True, "default_priority": priorities[3].pk}, format="json")
+    api.patch(reverse("serviceitem-detail", args=[leak.pk]), {"is_active": False, "default_priority": priorities[3].pk}, format="json")
     assert api.post(reverse("serviceitem-list"), {"item_id": leak.item_id, "name": "No hot water"}, format="json").status_code == 201
 
     import_csv(HEADER + "P1,Plumbing,Shower,Leaking,Hostel,\n")
 
     leak.refresh_from_db()
-    assert (leak.is_active, leak.urgent, leak.default_priority) == (False, True, priorities[3])
+    assert (leak.is_active, leak.default_priority) == (False, priorities[3])
     assert ServiceItem.objects.get(name="No hot water").is_active
 
 

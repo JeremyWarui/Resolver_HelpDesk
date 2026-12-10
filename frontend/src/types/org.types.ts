@@ -80,8 +80,6 @@ export interface ServiceItem {
   item_id?: number | null;
   /** On `/catalog/`: the facility type codes it is offered at; null, offered everywhere. */
   shown_in?: string[] | null;
-  /** A job on it is marked Urgent and its section head told at once. */
-  urgent: boolean;
   /** An "Other" problem: the requester must describe it. */
   asks_description: boolean;
 }

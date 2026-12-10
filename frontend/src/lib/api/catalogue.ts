@@ -8,7 +8,7 @@ import type { FacilityTypeValue } from '@/constants/catalogue';
 // It takes no campus: all five trades run at every campus, so there is nothing
 // for a campus to narrow.
 
-export type CatalogItem = Pick<ServiceItem, 'id' | 'name' | 'item' | 'shown_in' | 'urgent' | 'asks_description'>;
+export type CatalogItem = Pick<ServiceItem, 'id' | 'name' | 'item' | 'shown_in' | 'asks_description'>;
 
 export type CatalogTrade = Pick<Trade, 'id' | 'name' | 'code'> & { items: CatalogItem[] };
 
@@ -56,7 +56,6 @@ interface ProblemInput {
   item_id: number;
   shown_in?: FacilityTypeValue[];
   is_active: boolean;
-  urgent: boolean;
   default_priority: number | null;
 }
 

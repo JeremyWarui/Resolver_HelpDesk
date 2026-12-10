@@ -13,7 +13,6 @@ import { SwitchRow } from '@/components/shared/forms/SwitchRow';
 import { useDelete } from '@/hooks/useDelete';
 import { Pill } from '@/components/shared/ticket/Pill';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
-import { Urgent } from '@/components/shared/request/IssuePicker';
 import { createServiceItem, deleteServiceItem, importCatalogue, updateServiceItem } from '@/lib/api/catalogue';
 import { useTrades } from '@/hooks/useCatalogue';
 import { usePriorities } from '@/hooks/usePriorities';
@@ -45,7 +44,7 @@ function catalogueRows(trades: Trade[]): Row[] {
   });
 }
 
-/** "5 kinds of work · 62 items · 205 problems requesters can pick": what the request sheet offers now. */
+/** "5 kinds of work · 63 items · 205 problems requesters can pick": what the request sheet offers now. */
 export function CatalogueLine() {
   const { trades } = useTrades();
   const live = trades.filter((t) => t.is_active);
@@ -73,7 +72,7 @@ export default function CataloguePage() {
   const columns: FigureColumn<Row>[] = [
     {
       header: 'Item and problem', track: 'minmax(0,1.7fr)',
-      cell: (r) => <span className="flex min-w-0 items-center gap-1.5 pl-5"><span className="truncate">{r.problem.name}</span>{r.problem.urgent && <Urgent />}</span>,
+      cell: (r) => <span className="block truncate pl-5">{r.problem.name}</span>,
     },
     { header: 'Default priority', track: '130px', cell: (r) => <Pill priority={opensAt(r.problem, priorities)} /> },
     {
@@ -181,7 +180,6 @@ function ProblemForm({ row, trades, priorities, onSaved, onClose }: {
   // stays null ("the lowest") on a problem that sets none, so it follows SLA Rules.
   const [pressed, setPriority] = useState<number | null>(null);
   const priority = pressed ?? opensAt(problem, priorities)?.id ?? null;
-  const [urgent, setUrgent] = useState(problem?.urgent ?? false);
   const [active, setActive] = useState(problem?.is_active ?? true);
   const [saving, setSaving] = useState(false);
   const done = () => { onSaved(); onClose(); };
@@ -207,7 +205,7 @@ function ProblemForm({ row, trades, priorities, onSaved, onClose }: {
     setSaving(true);
     try {
       const payload = {
-        name: name.trim(), item_id: item.id, is_active: active, urgent,
+        name: name.trim(), item_id: item.id, is_active: active,
         default_priority: pressed ?? problem?.default_priority ?? null,
         ...([...shownIn].sort().join() !== [...item.shown_in].sort().join() && { shown_in: shownIn }),
       };
@@ -266,7 +264,6 @@ function ProblemForm({ row, trades, priorities, onSaved, onClose }: {
           {chosen ? `Target ${formatMinutes(chosen.resolution_minutes)}, from SLA Rules. ` : ''}The section head can still change it.
         </span>
       </div>
-      <SwitchRow label="Urgent" value={urgent} onChange={setUrgent} help="Marks the job Urgent and tells the section head at once." />
       <SwitchRow value={active} onChange={setActive} help="Turn off to hide it from New Ticket. Past jobs keep it." />
       {problem && del.dialog}
     </SideForm>

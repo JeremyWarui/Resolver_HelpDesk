@@ -9,7 +9,7 @@ const rows = (page: Page) => table(page).locator('[role="row"]').filter({ has: p
 const search = (page: Page) => page.getByRole('searchbox', { name: 'Search the catalogue' });
 const chip = (page: Page, name: string) => page.getByRole('group', { name: 'Show' }).getByRole('button', { name: new RegExp(`^${name}`) });
 
-test('a problem added under an item opens at its priority, marked Urgent, then is renamed and deleted', async ({ page }) => {
+test('a problem added under an item opens at its priority, then is renamed and deleted', async ({ page }) => {
   const name = `E2E problem ${uniqueSuffix()}`;
   await login(page, USERS.admin);
   await page.goto('/dashboard/catalogue');
@@ -23,7 +23,6 @@ test('a problem added under an item opens at its priority, marked Urgent, then i
   await form.getByLabel('Problem').fill(name);
   await expect(form).toContainText(`${name} · Shower`);
   await form.getByRole('radio', { name: 'High' }).click();
-  await form.getByRole('switch', { name: 'Urgent' }).click();
   await form.getByRole('button', { name: 'Add problem' }).click();
   await expect(form).toBeHidden();
 
@@ -31,7 +30,6 @@ test('a problem added under an item opens at its priority, marked Urgent, then i
   await search(page).fill(name);
   const row = rows(page).filter({ hasText: name });
   await expect(row).toContainText('High');
-  await expect(row).toContainText('Urgent');
   await expect(table(page).getByRole('rowheader')).toContainText('Shower');
 
   await row.click();

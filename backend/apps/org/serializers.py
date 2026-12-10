@@ -31,7 +31,7 @@ class CatalogItemSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ServiceItem
-        fields = ["id", "name", "item", "shown_in", "urgent", "asks_description"]
+        fields = ["id", "name", "item", "shown_in", "asks_description"]
 
     def get_shown_in(self, problem):
         return [t.code for t in problem.item.facility_types.all()] if problem.item else None
@@ -56,7 +56,7 @@ class ServiceItemSerializer(serializers.ModelSerializer):
         model = ServiceItem
         fields = [
             "id", "name", "is_active", "default_priority", "jobs_total",
-            "item_id", "shown_in", "urgent", "asks_description",
+            "item_id", "shown_in", "asks_description",
         ]
         read_only_fields = ["asks_description"]
 

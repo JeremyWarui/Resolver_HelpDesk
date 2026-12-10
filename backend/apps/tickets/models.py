@@ -116,8 +116,6 @@ class Ticket(models.Model):
         on_delete=models.PROTECT,
         related_name="tickets",
     )
-    # Raised on a problem the catalogue marks Urgent, as it was then; its section head is told at once.
-    urgent = models.BooleanField(default=False)
     location_detail = models.CharField(max_length=200, blank=True)
 
     description = models.TextField(blank=True)

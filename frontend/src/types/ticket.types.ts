@@ -60,8 +60,6 @@ export interface Ticket {
   facility?: string;
   /** Where in the facility, in the requester's words. */
   location_detail: string;
-  /** Raised on a problem the catalogue marked Urgent at the time. */
-  urgent: boolean;
   /** What the HOS wrote when they last assigned it; empty to its requester. */
   handover_note: string;
 
