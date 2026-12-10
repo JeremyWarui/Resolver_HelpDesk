@@ -7,7 +7,7 @@ const DAY = 86_400_000;
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 
 /** "14:30": a time of day, 24-hour. */
-export function formatTime(iso: string): string {
+function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 

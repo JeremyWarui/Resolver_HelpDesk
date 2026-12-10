@@ -61,10 +61,10 @@ export function JobList({ groups, totals, note, selected, onTick, onOpen }: {
             <div className="flex flex-col gap-1.5 px-3.5 py-3">
               <span className="flex items-center gap-2">
                 <span className="flex-1 text-lead font-semibold">{g.card}</span>
-                {sum && <span className="text-xs leading-natural tabular-nums text-text-muted">{doneOf(sum)}</span>}
+                {sum && <span className="text-xs leading-natural tabular-nums text-text-muted">{doneOf({ done: sum.done, of: sum.kept })}</span>}
               </span>
               <span className="truncate text-xs leading-natural text-text-muted">{note ? cardNote(g, sum) : sum?.requester}</span>
-              {sum && <CardProgress done={sum.done} jobs={sum.jobs} />}
+              {sum && <CardProgress done={sum.done} of={sum.kept} />}
             </div>
             {[...byFacility].map(([facility, jobs]) => (
               <div key={facility}>

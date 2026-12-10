@@ -220,7 +220,10 @@ export interface BulkResult {
 export interface CardTotals {
   card_no: string;
   requester: string;
+  /** Every job on the card, cancelled ones included. */
   jobs: number;
+  /** The jobs not cancelled, which `done` and `rated` count against. */
+  kept: number;
   facilities: number;
   done: number;
   /** How many carry the requester's stars. */

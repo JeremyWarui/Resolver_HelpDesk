@@ -13,11 +13,13 @@ import { Pill } from '@/components/shared/ticket/Pill';
 import { Stars } from '@/components/shared/ticket/Stars';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import { RateJobs } from '@/components/shared/ticket/RateJobs';
-import { cardStatus, firstRaised, kept, placeOf, toRate } from '@/components/shared/data/groups';
+import { cardStatus, firstRaised, kept, placeOf, toRate, tradesOn } from '@/components/shared/data/groups';
+import { CardProgress } from '@/components/shared/data/CardProgress';
 import { isDone as done } from '@/constants/tickets';
 import { useCardJobs } from '@/hooks/tickets/useCardTotals';
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
-import { cancelJob, uploadAttachments } from '@/lib/api/tickets';
+import { cancelJob } from '@/lib/api/tickets';
+import { useAddPhotos } from '@/hooks/tickets/useAddPhotos';
 import { formatDateTime } from '@/utils/date';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -50,9 +52,7 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
   if (loading) return <SkeletonRows label="Loading the job card…" className="px-5 py-4" />;
   if (jobs.length === 0) return <EmptyState kind="error" title="Job card not found" body="It may not exist, or it was raised by someone else." />;
 
-  const sections = [...new Map(jobs.map((t) => [t.trade.name, t.trade])).values()].map((trade) => ({
-    trade, jobs: jobs.filter((t) => t.trade.name === trade.name),
-  }));
+  const sections = tradesOn(jobs).map((trade) => ({ trade, jobs: jobs.filter((t) => t.trade.code === trade.code) }));
   // A section opens by itself when it holds something to do: a job to rate, or one that can still be withdrawn.
   const isOpen = (name: string, list: Ticket[]) => opened[name] ?? list.some((t) => toRate(t) || cancellable(t));
   const shown = sections.filter((s) => isOpen(s.trade.name, s.jobs));
@@ -60,7 +60,6 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
   const places = new Set(jobs.map((t) => t.facility)).size;
   const live = kept(jobs).length;
   const finished = jobs.filter(done).length;
-  const share = (n: number) => `${live ? (n / live) * 100 : 0}%`;
   const working = jobs.filter((t) => t.status === 'in_progress').length;
   const rateable = jobs.filter(toRate);
 
@@ -82,10 +81,7 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
             <span className="font-semibold">{finished} of {live} done</span>
             {rateable.length > 0 && <span className="text-text-muted">{rateable.length} to rate</span>}
           </div>
-          <span className="flex h-1.5 overflow-hidden rounded-full bg-chip-border">
-            <span className="bg-tone-green" style={{ width: share(finished) }} />
-            <span className="bg-tone-amber" style={{ width: share(working) }} />
-          </span>
+          <CardProgress done={finished} of={live} working={working} className="h-1.5" />
         </div>
         <Button variant="outline" onClick={onAddJobs}><Plus />Add jobs</Button>
         {rateable.length > 0 && <RateJobs jobs={rateable} primary label={`Rate all ${rateable.length} resolved`} />}
@@ -173,17 +169,9 @@ function RowMenu({ job, n, others }: { job: Ticket; n: string; others: number })
     }
   }
 
+  const addPhotos = useAddPhotos();
   async function attach(files: File[]) {
-    if (!files.length) return;
-    try {
-      await uploadAttachments(job.id, files, 'before');
-      toast.success(files.length === 1 ? 'Photo added.' : `${files.length} photos added.`);
-      setOpen(false);
-    } catch {
-      toast.error('Could not add the photo.');
-    } finally {
-      invalidate(job.id);
-    }
+    if (await addPhotos(job.id, files, 'before')) setOpen(false);
   }
 
   return (

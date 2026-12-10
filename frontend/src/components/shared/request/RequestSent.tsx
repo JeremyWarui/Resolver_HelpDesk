@@ -48,7 +48,7 @@ export function RequestSent({ cardNo, jobs, added = false, lines, onAnother, onO
         <Check className="size-6 text-tone-green" strokeWidth={2.5} aria-hidden />
       </span>
       <div className="flex flex-col gap-1.5">
-        <DialogTitle className="text-[22px] leading-natural font-extrabold tracking-[-0.02em]">Request sent</DialogTitle>
+        <DialogTitle className="text-brand leading-natural font-extrabold tracking-[-0.02em]">Request sent</DialogTitle>
         <DialogDescription className="text-sm leading-normal text-text-label">
           Job card <b className="font-mono text-ui">{cardNo}</b> has {plural(jobs, added ? 'new job' : 'job')}. Each section has its own jobs and will assign a technician.
         </DialogDescription>

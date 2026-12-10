@@ -2,7 +2,7 @@ import { MoreHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { UPDATE_LABEL, updateActions, type UpdateAction } from '@/constants/tickets';
-import { oneTapAction, useJobActions } from '@/hooks/tickets/useJobActions';
+import { canClaim, useClaim } from '@/hooks/tickets/useClaim';
 import { useAuthStore } from '@/stores/authStore';
 import type { Ticket } from '@/types';
 
@@ -12,8 +12,8 @@ import type { Ticket } from '@/types';
  */
 export function JobMenu({ ticket, onUpdate }: { ticket: Ticket; onUpdate?: (ticket: Ticket, action: UpdateAction) => void }) {
   const me = useAuthStore((s) => s.user?.id);
-  const jobs = useJobActions();
-  const claim = oneTapAction(ticket, me) === 'claim';
+  const jobs = useClaim();
+  const claim = canClaim(ticket);
   const moves = ticket.assigned_to?.id === me ? updateActions(ticket) : [];
   if (!claim && (!onUpdate || moves.length === 0)) return null;
 
@@ -27,7 +27,7 @@ export function JobMenu({ ticket, onUpdate }: { ticket: Ticket; onUpdate?: (tick
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {claim ? (
-            <DropdownMenuItem disabled={jobs.busy.has(ticket.id)} onSelect={() => jobs.run(ticket, 'claim')}>Claim</DropdownMenuItem>
+            <DropdownMenuItem disabled={jobs.busy.has(ticket.id)} onSelect={() => jobs.claim(ticket)}>Claim</DropdownMenuItem>
           ) : (
             moves.map((a) => <DropdownMenuItem key={a} onSelect={() => onUpdate?.(ticket, a)}>{UPDATE_LABEL[a]}…</DropdownMenuItem>)
           )}

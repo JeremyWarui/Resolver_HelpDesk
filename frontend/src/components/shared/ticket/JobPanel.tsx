@@ -29,11 +29,13 @@ import {
 } from '@/hooks/tickets/useTicketDetail';
 import { useCardJobs } from '@/hooks/tickets/useCardTotals';
 import { useTickets } from '@/hooks/tickets/useTickets';
-import { oneTapAction, useJobActions } from '@/hooks/tickets/useJobActions';
+import { canClaim, useClaim } from '@/hooks/tickets/useClaim';
 import { useBulkAssign } from '@/hooks/tickets/useBulkAssign';
 import { useFitTechnicians } from '@/hooks/useTechnicians';
 import { usePermissions, useRole } from '@/lib/auth/permissions';
-import { addComment, isPhoto, reopenTicket, uploadAttachments, type TicketAttachmentRow } from '@/lib/api/tickets';
+import { addComment, isPhoto, reopenTicket, type TicketAttachmentRow } from '@/lib/api/tickets';
+import { placeOf, toRate } from '@/components/shared/data/groups';
+import { useAddPhotos } from '@/hooks/tickets/useAddPhotos';
 import { useAuthStore } from '@/stores/authStore';
 import { ROLE_BASE } from '@/constants/roles';
 import { cardHref } from '@/constants/roleNav';
@@ -124,8 +126,6 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
   const tab = tabs.includes(chosenTab) ? chosenTab : tabs[0];
   const counts: Partial<Record<PanelTab, number>> = { comments: comments.length, photos: attachments.length };
 
-  const where = [ticket.facility, ticket.location_detail].filter(Boolean).join(' · ');
-
   return (
     <>
       <header className="flex flex-col gap-2.5 px-4.5 py-3.5">
@@ -159,7 +159,7 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
         </div>
       </header>
 
-      {viewer === 'requester' && ticket.status === 'resolved' && ticket.rating == null && (
+      {viewer === 'requester' && toRate(ticket) && (
         <section aria-label="Rate this fix" className="mx-4.5 mb-3 flex items-center gap-3 rounded-lg border border-divider bg-row-group px-3.5 py-3">
           <div className="flex flex-1 flex-col gap-0.5">
             <span className="text-ui font-semibold">Rate this fix</span>
@@ -175,7 +175,7 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
       </div>
 
       <dl className="mx-4.5 mt-4 mb-1 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-divider pt-3.5">
-        <Fact label="Where" value={where || ticket.requester_campus?.name || '—'} />
+        <Fact label="Where" value={placeOf(ticket) || ticket.requester_campus?.name || '—'} />
         {PANEL[viewer].fact === 'requester' ? (
           <Fact label="Requester" value={<>
             {ticket.raised_by?.full_name}
@@ -231,15 +231,14 @@ function HeaderActions({ ticket, viewer, canAssign, canReopen }: {
   canAssign: boolean;
   canReopen: boolean;
 }) {
-  const me = useAuthStore((s) => s.user);
   const role = useRole();
   const navigate = useNavigate();
-  const jobs = useJobActions();
+  const jobs = useClaim();
   const [reopening, setReopening] = useState(false);
   const [busy, setBusy] = useState(false);
   const invalidate = useTicketInvalidate();
 
-  const claim = viewer === 'technician' && oneTapAction(ticket, me?.id) === 'claim';
+  const claim = viewer === 'technician' && canClaim(ticket);
 
   async function reopen() {
     setBusy(true);
@@ -264,7 +263,7 @@ function HeaderActions({ ticket, viewer, canAssign, canReopen }: {
     <>
       {canAssign && viewer === 'supervisor' && <AssignMenu ticket={ticket} />}
       {claim && (
-        <Button size="sm" className="h-7.5 text-detail" disabled={jobs.busy.has(ticket.id)} onClick={() => jobs.run(ticket, 'claim')}>
+        <Button size="sm" className="h-7.5 text-detail" disabled={jobs.busy.has(ticket.id)} onClick={() => jobs.claim(ticket)}>
           {jobs.busy.has(ticket.id) ? 'Claiming…' : 'Claim'}
         </Button>
       )}
@@ -349,7 +348,7 @@ function CommentBox({ ticket, onSent }: { ticket: Ticket; onSent: () => void }) 
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  const invalidate = useTicketInvalidate();
+  const addPhotos = useAddPhotos();
 
   async function send() {
     const text = body.trim();
@@ -363,18 +362,6 @@ function CommentBox({ ticket, onSent }: { ticket: Ticket; onSent: () => void }) 
       toast.error('Could not send the comment.');
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function attach(files: File[]) {
-    if (!files.length) return;
-    try {
-      await uploadAttachments(ticket.id, files);
-      toast.success(files.length === 1 ? 'Photo added.' : `${files.length} photos added.`);
-    } catch {
-      toast.error('Could not add the photo.');
-    } finally {
-      invalidate(ticket.id);
     }
   }
 
@@ -392,7 +379,7 @@ function CommentBox({ ticket, onSent }: { ticket: Ticket; onSent: () => void }) 
       />
       <Button variant="ghost" size="icon" className="size-8" aria-label="Attach photo" onClick={() => fileInput.current?.click()}><Camera /></Button>
       <input ref={fileInput} type="file" accept="image/*" multiple hidden
-        onChange={(e) => { attach(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
+        onChange={(e) => { addPhotos(ticket.id, Array.from(e.target.files ?? [])); e.target.value = ''; }} />
       <Button size="icon" className="size-8 rounded-full" aria-label="Send" disabled={!body.trim() || busy} onClick={send}><Send /></Button>
     </div>
   );

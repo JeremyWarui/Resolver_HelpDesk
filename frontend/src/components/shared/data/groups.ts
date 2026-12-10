@@ -49,5 +49,8 @@ export function cardStatus(all: Ticket[]): Ticket['status'] {
   return jobs.some((t) => t.status !== 'open') ? 'in_progress' : 'open';
 }
 
-/** How far a job card has got: "5/12 done". */
-export const doneOf = ({ done, jobs }: { done: number; jobs: number }) => `${done}/${jobs} done`;
+/** How far a job card has got: "5/12 done", out of the jobs not cancelled. */
+export const doneOf = ({ done, of }: { done: number; of: number }) => `${done}/${of} done`;
+
+/** Each trade on some jobs, once, in order of first appearance. */
+export const tradesOn = (jobs: Ticket[]) => [...new Map(jobs.map((t) => [t.trade.code, t.trade])).values()];

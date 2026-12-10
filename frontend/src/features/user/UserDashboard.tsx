@@ -7,7 +7,8 @@ import { Pill } from '@/components/shared/ticket/Pill';
 import { RateJobs } from '@/components/shared/ticket/RateJobs';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import type { RequestStart } from '@/components/shared/request/NewRequestSheet';
-import { cardStatus, firstRaised, kept, placeOf, toRate } from '@/components/shared/data/groups';
+import { cardStatus, firstRaised, kept, placeOf, toRate, tradesOn } from '@/components/shared/data/groups';
+import { CardProgress } from '@/components/shared/data/CardProgress';
 import { isDone } from '@/constants/tickets';
 import { useCatalog } from '@/hooks/useCatalogue';
 import { useCards } from '@/hooks/tickets/useCardTotals';
@@ -110,7 +111,6 @@ function RequestRow({ request, onOpen }: { request: Request; onOpen: () => void 
   const counted = kept(jobs);
   const done = counted.filter(isDone).length;
   const places = jobs.length === 1 ? placeOf(jobs[0]) : [...new Set(jobs.map((t) => t.facility).filter(Boolean))].join(', ');
-  const trades = [...new Map(jobs.map((t) => [t.trade.code, t.trade])).values()];
   const rateable = jobs.filter(toRate);
 
   return (
@@ -128,13 +128,11 @@ function RequestRow({ request, onOpen }: { request: Request; onOpen: () => void 
       </div>
       <span className="truncate text-ui text-text-body">{places}</span>
       <div className="flex items-center gap-3">
-        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-divider">
-          <span className="block h-full bg-tone-green" style={{ width: `${counted.length ? (done / counted.length) * 100 : 0}%` }} />
-        </span>
+        <CardProgress done={done} of={counted.length} className="h-1.5 flex-1" />
         <span className="text-detail font-semibold tabular-nums">{done} of {counted.length} done</span>
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-        {trades.map((trade) => {
+        {tradesOn(jobs).map((trade) => {
           const mine = kept(jobs.filter((t) => t.trade.code === trade.code));
           return (
             <span key={trade.code} className="inline-flex items-center gap-1.5 text-xs">

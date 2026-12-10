@@ -62,7 +62,7 @@ export function priorityTone(name: string): PillTone {
 // The one frontend mirror of the backend lifecycle map
 // (`apps/tickets/lifecycle.py::ALLOWED`). Keep the two in step. `open` is the
 // unassigned state and the way out of it is claim, not a status change.
-export const VALID_NEXT_STATUS: Partial<Record<Ticket['status'], Ticket['status'][]>> = {
+const VALID_NEXT_STATUS: Partial<Record<Ticket['status'], Ticket['status'][]>> = {
   assigned: ['in_progress'],
   in_progress: ['pending', 'resolved'],
   pending: ['in_progress', 'resolved'],

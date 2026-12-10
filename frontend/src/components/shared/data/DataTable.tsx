@@ -22,7 +22,7 @@ import { useIsPhone } from '@/hooks/useIsPhone';
 import { JobList } from '@/components/shared/data/JobList';
 import { CardProgress } from '@/components/shared/data/CardProgress';
 import { openable } from '@/components/shared/data/openable';
-import { cardNote, doneOf, groupByCard, type Group } from '@/components/shared/data/groups';
+import { cardNote, doneOf, groupByCard, kept, type Group } from '@/components/shared/data/groups';
 import { formatDate } from '@/utils/date';
 import { useTradeCodes } from '@/hooks/useCatalogue';
 import { useCampuses } from '@/hooks/useOrganizations';
@@ -148,7 +148,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
 
   const foldsAlone = (g: Group) => {
     const t = g.card ? totals.get(g.card) : undefined;
-    return config.groups === 'own' && !!t && t.rated === t.jobs;
+    return config.groups === 'own' && !!t && t.rated === t.kept;
   };
   const isFolded = (g: Group) => toggled.has(g.key) !== foldsAlone(g);
   const [typed, setTyped] = useState(search);
@@ -402,9 +402,9 @@ function GroupHeader({ group, mode, totals, tradeName, open, onToggle, ticked, o
   const n = group.jobs.length;
   const campuses = new Set(group.jobs.map((t) => t.requester_campus?.name)).size;
   // Across every campus the tickets raised alone are counted where they stand, on this page.
-  const progress = totals ?? ((mode === 'campus' || mode === 'own') && !group.card
-    ? { done: group.jobs.filter(isDone).length, jobs: n }
-    : undefined);
+  const progress = totals ? { done: totals.done, of: totals.kept } : (mode === 'campus' || mode === 'own') && !group.card
+    ? { done: group.jobs.filter(isDone).length, of: kept(group.jobs).length }
+    : undefined;
   const meta = group.card && mode === 'handover'
     ? cardNote(group, totals)
     : mode === 'campus'
@@ -417,7 +417,7 @@ function GroupHeader({ group, mode, totals, tradeName, open, onToggle, ticked, o
           totals && `Raised ${formatDate(totals.raised)}`,
           plural(totals?.jobs ?? n, 'job'),
           totals && totals.facilities > 1 ? `${totals.facilities} facilities` : null,
-          totals && totals.rated === totals.jobs ? 'all rated' : null,
+          totals && totals.rated === totals.kept ? 'all rated' : null,
         ].filter(Boolean).join(' · ')
       : plural(n, 'ticket'))
     : group.card
@@ -448,7 +448,7 @@ function GroupHeader({ group, mode, totals, tradeName, open, onToggle, ticked, o
         {progress && (
           <span className="ml-auto flex shrink-0 items-center gap-2">
             <span className="text-xs tabular-nums text-text-muted">{doneOf(progress)}</span>
-            <CardProgress done={progress.done} jobs={progress.jobs} className="w-22.5" />
+            <CardProgress done={progress.done} of={progress.of} className="w-22.5" />
           </span>
         )}
       </span>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check, Clock, Info, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -16,7 +16,7 @@ import { sectionHref } from '@/constants/roleNav';
 import { RATINGS_PAGE } from '@/constants/analytics';
 import { ago, duration } from '@/utils/date';
 import { formatRating, plural, roundPct } from '@/utils/format';
-import type { FeedbackWindow, TechnicianRating } from '@/lib/api/tickets';
+import type { FeedbackWindow, TechnicianRating, TicketFeedbackRow } from '@/lib/api/tickets';
 
 const DAY = 86_400_000;
 
@@ -93,17 +93,9 @@ function TeamRatings() {
           ) : (
             <ul>
               {comments.map((r) => (
-                <li key={r.id} className="flex flex-col gap-1.5 border-t border-divider px-4 py-3.5">
-                  <span className="flex items-center gap-2">
-                    <Stars value={r.rating} size="sm" />
-                    <span className="flex-1" />
-                    <span className="text-xs text-text-muted">{ago(r.created_at)}</span>
-                  </span>
-                  <p className="text-ui leading-normal">“{r.comment.trim()}”</p>
-                  <span className="text-xs text-text-muted">
-                    {r.assigned_to?.full_name ?? 'Unassigned'} · <span className="font-mono text-text-body">{r.ticket_no}</span>
-                  </span>
-                </li>
+                <RatingRow key={r.id} rating={r} foot={<>
+                  {r.assigned_to?.full_name ?? 'Unassigned'} · <span className="font-mono text-text-body">{r.ticket_no}</span>
+                </>} />
               ))}
             </ul>
           )}
@@ -176,24 +168,33 @@ function OwnRatings() {
         ) : (
           <ul>
             {list.ratings.map((r) => (
-              <li key={r.id} className="flex flex-col gap-1.5 border-t border-divider px-4 py-3.5">
-                <span className="flex items-center gap-2">
-                  <Stars value={r.rating} size="sm" />
-                  <span className="text-ui font-semibold">{r.service_item}</span>
-                  <span className="font-mono text-xs text-text-body">{r.ticket_no}</span>
-                  <span className="flex-1" />
-                  <span className="text-xs text-text-muted">{ago(r.created_at)}</span>
-                </span>
-                {r.comment.trim()
-                  ? <p className="text-ui leading-normal">“{r.comment.trim()}”</p>
-                  : <p className="text-detail text-text-muted">No comment</p>}
-                <span className="text-xs text-text-muted">{[r.requester, r.facility].filter(Boolean).join(' · ')}</span>
-              </li>
+              <RatingRow key={r.id} rating={r} foot={[r.requester, r.facility].filter(Boolean).join(' · ')} title={<>
+                <span className="text-ui font-semibold">{r.service_item}</span>
+                <span className="font-mono text-xs text-text-body">{r.ticket_no}</span>
+              </>} />
             ))}
           </ul>
         )}
       </Panel>
     </div>
+  );
+}
+
+/** One rating in a list: its stars, what the job was when `title` says, when it was given, what was said, and `foot` under it. */
+function RatingRow({ rating: r, title, foot }: { rating: TicketFeedbackRow; title?: ReactNode; foot: ReactNode }) {
+  return (
+    <li className="flex flex-col gap-1.5 border-t border-divider px-4 py-3.5">
+      <span className="flex items-center gap-2">
+        <Stars value={r.rating} size="sm" />
+        {title}
+        <span className="flex-1" />
+        <span className="text-xs text-text-muted">{ago(r.created_at)}</span>
+      </span>
+      {r.comment.trim()
+        ? <p className="text-ui leading-normal">“{r.comment.trim()}”</p>
+        : <p className="text-detail text-text-muted">No comment</p>}
+      <span className="text-xs text-text-muted">{foot}</span>
+    </li>
   );
 }
 

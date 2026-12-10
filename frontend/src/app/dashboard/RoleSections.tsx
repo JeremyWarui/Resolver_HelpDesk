@@ -20,7 +20,6 @@ import SectionRatingsPage, { SectionRatingsLine } from '@/features/shared/Sectio
 import TechnicianReportsPage, { TechnicianReportsActions, TechnicianReportsLine } from '@/features/technician/TechnicianReportsPage';
 import { MyJobsLine } from '@/features/technician/MyJobsLine';
 import UserDashboard from '@/features/user/UserDashboard';
-import MyTicketsPage from '@/features/user/MyTicketsPage';
 import NotificationsPage from '@/features/shared/NotificationsPage';
 import JobCardView from '@/features/shared/JobCardView';
 import type { UserRole } from '@/types';
@@ -77,7 +76,12 @@ const sectionRatings = (): OwnHeader => ({ page: <SectionRatingsPage />, title: 
 function myRequests({ onTicketSelect, onNavigate, onCardOpen }: SectionCtx): OwnHeader {
   const raise = () => onNavigate('submitTicket');
   return {
-    page: <MyTicketsPage onRaise={raise} onTicketSelect={onTicketSelect} onCardOpen={onCardOpen} />,
+    page: (
+      <div className="px-5 py-4">
+        <DataTable view="myTickets" onOpen={(t) => onTicketSelect(t.id)} onCard={onCardOpen}
+          empty={{ title: 'No requests yet', body: 'When you report something, you can follow every job here.', action: <NewRequestButton onClick={raise} /> }} />
+      </div>
+    ),
     subtitle: 'Every request you have raised, newest first',
     actions: <NewRequestButton onClick={raise} />,
   };
