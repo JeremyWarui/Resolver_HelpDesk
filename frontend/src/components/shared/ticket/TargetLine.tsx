@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Clock, Pause } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { dueWhen, span } from '@/utils/date';
+import { dueWhen, duration } from '@/utils/date';
 import { isDone } from '@/constants/tickets';
 import type { Ticket } from '@/types';
 
@@ -28,9 +28,9 @@ export function TargetLine({ ticket }: { ticket: Ticket }) {
     const missed = ticket.sla_outcome === 'missed';
     tone = missed ? 'red' : ticket.sla_outcome === 'met' ? 'green' : 'plain';
     Icon = Check;
-    lead = `Done in ${span(new Date(ticket.resolved_at).getTime() - started)}`;
+    lead = `Done in ${duration((new Date(ticket.resolved_at).getTime() - started) / 1000)}`;
     const verdict = missed ? ', missed' : ticket.sla_outcome === 'met' ? ', on time' : '';
-    if (target) rest = `, target ${span(target * 60_000)}${verdict}`;
+    if (target) rest = `, target ${duration(target * 60)}${verdict}`;
   } else if (ticket.paused_at) {
     Icon = Pause;
     lead = 'Clock paused';
@@ -39,13 +39,13 @@ export function TargetLine({ ticket }: { ticket: Ticket }) {
     const due = new Date(ticket.resolution_due_at).getTime();
     if (ticket.is_breaching || due <= now) {
       tone = 'red';
-      lead = `Overdue by ${span(now - due)}`;
+      lead = `Overdue by ${duration((now - due) / 1000)}`;
       rest = ` · was due ${dueWhen(ticket.resolution_due_at, now)}`;
     } else {
       const when = dueWhen(ticket.resolution_due_at, now);
       tone = when.startsWith('today') ? 'amber' : 'plain';
       lead = `Due ${when}`;
-      rest = ` · ${span(due - now)} left`;
+      rest = ` · ${duration((due - now) / 1000)} left`;
     }
   } else {
     return null;

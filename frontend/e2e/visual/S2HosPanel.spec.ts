@@ -8,7 +8,7 @@ test('S2: the HOS reads a resolved job in the side panel, beside the table', asy
   const panel = page.getByRole('dialog', { name: 'Leaking tap or pipe' });
   await expect(panel.getByText('job 1 of 12')).toBeVisible();
   await expect(panel.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Resolved');
-  await expect(panel.getByText('Done in 2h 40m, target 24h, on time')).toBeVisible();
+  await expect(panel.getByText('Done in 2h 40m, target 1d, on time')).toBeVisible();
   await expect(panel.getByRole('tab')).toHaveText(['Activity', 'Comments 1', 'Photos 2']);
   await expect(panel.getByRole('list', { name: 'Activity' }).getByRole('listitem')).toHaveCount(4);
   await expect(page.locator('[role=row][aria-current=true]')).toContainText('JC-NRB-00042/1');

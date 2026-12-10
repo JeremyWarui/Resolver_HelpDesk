@@ -175,6 +175,21 @@ def make_ticket(raised_by, campus, trade, service_item=None, **kwargs):
     )
 
 
+def make_job_at(requester, campus, trade, *, days_ago=3, hours=0, place="", facility=None, item=None, repaired=True):
+    """A job raised `days_ago` days and `hours` hours ago at `facility` (the campus's block unless given), `place`
+    inside it, and repaired an hour later unless `repaired` is False."""
+    ticket = make_ticket(
+        requester, campus, trade, service_item=item, facility=facility or make_facility(campus),
+        location_detail=place,
+    )
+    raised = timezone.now() - timedelta(days=days_ago, hours=hours)
+    fields = {"created_at": raised, "clock_started_at": raised}
+    if repaired:
+        fields |= {"status": "resolved", "resolved_at": raised + timedelta(hours=1)}
+    Ticket.objects.filter(pk=ticket.pk).update(**fields)
+    return ticket
+
+
 def raise_job(api, service_item, location=None, description="Needs fixing", **card):
     """POST a job card holding one job, which is how every ticket is raised."""
     job = {"service_item": service_item.pk, "description": description}

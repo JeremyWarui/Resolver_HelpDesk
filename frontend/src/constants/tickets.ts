@@ -21,10 +21,16 @@ export const STATUS_LABELS: Record<Ticket['status'], string> = {
  *  priorities. `Pill` is the only reader. */
 export type PillTone = Ticket['status'] | 'overdue' | 'low' | 'medium' | 'high' | 'critical';
 
-/** A status is a round pill; a priority, a squarer tag. */
+/**
+ * A status is a round pill; a priority, a squarer one; a count, a bold one that hugs its figure; a label, a bold
+ * one centred in the width its list gives it; a tag, a small round label beside a name.
+ */
 export const PILL_SHAPE = {
   status: 'h-6 rounded-full px-2.5 font-semibold',
   priority: 'h-5.5 rounded-sm px-2 font-medium',
+  count: 'rounded-full px-2.25 py-0.5 font-bold',
+  label: 'shrink-0 justify-center rounded-full px-2.5 py-0.75 leading-natural font-bold',
+  tag: 'shrink-0 rounded-full px-2 py-px text-micro font-semibold',
 } as const;
 
 /** `colours` are the background and text classes. */

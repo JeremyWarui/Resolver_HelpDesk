@@ -7,7 +7,7 @@ test('N4: the admin reads each priority’s targets, how many finished on time, 
 
   const table = page.getByRole('table', { name: 'Priorities' });
   await expect(table.getByRole('row').nth(1)).toContainText('Critical');
-  await expect(table.getByRole('row').nth(1)).toContainText('2 h past target');
+  await expect(table.getByRole('row').nth(1)).toContainText('2h past target');
   await expect(page.getByLabel('Escalation check', { exact: true })).toContainText('Last run 08:45, 15m ago');
   await page.mouse.move(0, 899);
 

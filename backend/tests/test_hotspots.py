@@ -16,21 +16,6 @@ pytestmark = pytest.mark.django_db
 HOTSPOTS = "analytics:hotspots"
 
 
-def _job(requester, campus, trade, *, days_ago=3, hours=0, place="", facility=None, item=None, repaired=True):
-    """A job raised `days_ago` days and `hours` hours ago at `facility` (the campus's block unless given), `place`
-    inside it, and repaired an hour later unless `repaired` is False."""
-    ticket = factories.make_ticket(
-        requester, campus, trade, service_item=item, facility=facility or factories.make_facility(campus),
-        location_detail=place,
-    )
-    raised = timezone.now() - timedelta(days=days_ago, hours=hours)
-    fields = {"created_at": raised, "clock_started_at": raised}
-    if repaired:
-        fields |= {"status": "resolved", "resolved_at": raised + timedelta(hours=1)}
-    Ticket.objects.filter(pk=ticket.pk).update(**fields)
-    return ticket
-
-
 def _page(api, user, **params):
     api.force_authenticate(user)
     response = api.get(reverse(HOTSPOTS), {"days": 30, **params})
@@ -49,10 +34,10 @@ def test_the_tab_is_the_admins_and_the_managers_only(api, nrb_hos, nrb_hod, nrb_
 
 def test_a_repeat_is_the_same_issue_at_the_same_place_within_90_days(requester, nrb, plumbing, priorities):
     tap = factories.make_service_item(plumbing, "Leaking tap")
-    first = _job(requester, nrb, plumbing, days_ago=40, place="Room 12", item=tap)
-    again = _job(requester, nrb, plumbing, days_ago=5, place=" room  12", item=tap)  # one place, written differently
-    elsewhere = _job(requester, nrb, plumbing, days_ago=4, place="Room 14", item=tap)
-    other_issue = _job(requester, nrb, plumbing, days_ago=3, place="Room 12")
+    first = factories.make_job_at(requester, nrb, plumbing, days_ago=40, place="Room 12", item=tap)
+    again = factories.make_job_at(requester, nrb, plumbing, days_ago=5, place=" room  12", item=tap)  # one place, written differently
+    elsewhere = factories.make_job_at(requester, nrb, plumbing, days_ago=4, place="Room 14", item=tap)
+    other_issue = factories.make_job_at(requester, nrb, plumbing, days_ago=3, place="Room 12")
     window = metrics.resolve_window({"days": "30"})
 
     found = metrics.repeats(Ticket.objects.all(), window, 3)
@@ -63,8 +48,8 @@ def test_a_repeat_is_the_same_issue_at_the_same_place_within_90_days(requester, 
 
 
 def test_a_job_more_than_90_days_after_the_last_is_no_repeat(requester, nrb, plumbing, priorities):
-    _job(requester, nrb, plumbing, days_ago=120, place="Room 12")
-    later = _job(requester, nrb, plumbing, days_ago=3, place="Room 12")
+    factories.make_job_at(requester, nrb, plumbing, days_ago=120, place="Room 12")
+    later = factories.make_job_at(requester, nrb, plumbing, days_ago=3, place="Room 12")
     window = metrics.resolve_window({"days": "30"})
 
     assert later.pk not in metrics.repeats(Ticket.objects.all(), window, 3)["ids"]
@@ -75,7 +60,7 @@ def test_three_at_one_place_within_90_days_is_a_case_with_its_span_and_suggestio
 ):
     tap = factories.make_service_item(plumbing, "Leaking tap")
     for days in (70, 30, 2):
-        _job(requester, nrb, plumbing, days_ago=days, place="Room 12", item=tap)
+        factories.make_job_at(requester, nrb, plumbing, days_ago=days, place="Room 12", item=tap)
 
     page = _page(api, manager)
 
@@ -87,8 +72,8 @@ def test_three_at_one_place_within_90_days_is_a_case_with_its_span_and_suggestio
 
 
 def test_two_at_one_place_is_a_repeat_but_not_a_case(api, manager, requester, nrb, plumbing, priorities):
-    _job(requester, nrb, plumbing, days_ago=20, place="Room 12")
-    _job(requester, nrb, plumbing, days_ago=2, place="Room 12")
+    factories.make_job_at(requester, nrb, plumbing, days_ago=20, place="Room 12")
+    factories.make_job_at(requester, nrb, plumbing, days_ago=2, place="Room 12")
 
     page = _page(api, manager)
 
@@ -101,9 +86,9 @@ def test_the_cards_name_the_busiest_facility_and_most_frequent_issue(
     hostel = factories.make_facility(nrb, "Mekatilili", factories.make_facility_type("hostel", "Hostel"))
     tap = factories.make_service_item(plumbing, "Leaking tap")
     for place in ("Room 1", "Room 2", "Room 3"):
-        _job(requester, nrb, plumbing, facility=hostel, place=place, item=tap)
-    _job(msa_requester, msa, plumbing, item=tap)
-    _job(requester, nrb, electrical)
+        factories.make_job_at(requester, nrb, plumbing, facility=hostel, place=place, item=tap)
+    factories.make_job_at(msa_requester, msa, plumbing, item=tap)
+    factories.make_job_at(requester, nrb, electrical)
 
     cards = _page(api, manager)["cards"]
 
@@ -117,8 +102,8 @@ def test_a_facility_row_has_its_type_top_issue_repeats_and_four_months(
 ):
     tap = factories.make_service_item(plumbing, "Leaking tap")
     for days in (20, 10, 2):
-        _job(requester, nrb, plumbing, days_ago=days, place="Room 12", item=tap)
-    _job(requester, nrb, plumbing, days_ago=5)
+        factories.make_job_at(requester, nrb, plumbing, days_ago=days, place="Room 12", item=tap)
+    factories.make_job_at(requester, nrb, plumbing, days_ago=5)
 
     (row,) = _page(api, manager)["facilities"]
 
@@ -129,9 +114,9 @@ def test_a_facility_row_has_its_type_top_issue_repeats_and_four_months(
 
 def test_the_grid_counts_jobs_by_kind_of_work_and_facility_type(api, manager, requester, nrb, plumbing, electrical, priorities):
     hostel = factories.make_facility(nrb, "Mekatilili", factories.make_facility_type("hostel", "Hostel"))
-    _job(requester, nrb, plumbing, facility=hostel)
-    _job(requester, nrb, plumbing, facility=hostel)
-    _job(requester, nrb, electrical)
+    factories.make_job_at(requester, nrb, plumbing, facility=hostel)
+    factories.make_job_at(requester, nrb, plumbing, facility=hostel)
+    factories.make_job_at(requester, nrb, electrical)
 
     grid = _page(api, manager)["grid"]
 
@@ -141,8 +126,8 @@ def test_the_grid_counts_jobs_by_kind_of_work_and_facility_type(api, manager, re
 
 
 def test_a_trade_narrows_the_tab(api, manager, requester, nrb, plumbing, electrical, priorities):
-    _job(requester, nrb, plumbing)
-    _job(requester, nrb, electrical)
+    factories.make_job_at(requester, nrb, plumbing)
+    factories.make_job_at(requester, nrb, electrical)
 
     assert _page(api, manager, trade=electrical.pk)["cards"]["issue"]["jobs"] == 1
 
@@ -150,8 +135,8 @@ def test_a_trade_narrows_the_tab(api, manager, requester, nrb, plumbing, electri
 def test_the_ticket_list_narrows_to_one_facility_and_never_past_scope(
     api, manager, nrb_hos, requester, msa_requester, nrb, msa, plumbing, priorities
 ):
-    here = _job(requester, nrb, plumbing)
-    there = _job(msa_requester, msa, plumbing)
+    here = factories.make_job_at(requester, nrb, plumbing)
+    there = factories.make_job_at(msa_requester, msa, plumbing)
 
     api.force_authenticate(manager)
     rows = api.get(reverse("ticket-list"), {"facility": here.facility_id}).json()["results"]
@@ -170,7 +155,7 @@ def test_the_management_downloads_carry_the_facilities(api, manager, requester, 
     from openpyxl import load_workbook
 
     for days in (70, 30, 2):
-        _job(requester, nrb, plumbing, days_ago=days, place="Room 12")
+        factories.make_job_at(requester, nrb, plumbing, days_ago=days, place="Room 12")
     api.force_authenticate(manager)
 
     wb = load_workbook(BytesIO(api.get(reverse("analytics:export-management-xlsx"), {"days": 30}).content))
@@ -183,7 +168,7 @@ def test_the_management_downloads_carry_the_facilities(api, manager, requester, 
 
 def test_each_run_of_repeats_at_one_place_is_its_own_case(requester, nrb, plumbing, priorities):
     for days in (300, 290, 280, 40, 30, 20):
-        _job(requester, nrb, plumbing, days_ago=days, place="Room 12")
+        factories.make_job_at(requester, nrb, plumbing, days_ago=days, place="Room 12")
     window = metrics.resolve_window({"days": "365"})
 
     cases = metrics.repeats(Ticket.objects.all(), window, 3)["cases"]
@@ -195,7 +180,7 @@ def test_three_repairs_on_one_day_are_said_to_be_on_one_day(api, manager, reques
     # 08:00, 10:00 and 12:00 yesterday in Kenya, each repaired within the hour: one calendar day, whatever the hour now.
     morning = timezone.localtime(timezone.now(), metrics.REPORT_TZ).replace(hour=8, minute=0) - timedelta(days=1)
     for at in (morning, morning + timedelta(hours=2), morning + timedelta(hours=4)):
-        job = _job(requester, nrb, plumbing, place="Room 12")
+        job = factories.make_job_at(requester, nrb, plumbing, place="Room 12")
         Ticket.objects.filter(pk=job.pk).update(created_at=at, clock_started_at=at, resolved_at=at + timedelta(hours=1))
 
     (case,) = _page(api, manager)["cases"]
@@ -207,9 +192,9 @@ def test_reports_of_one_fault_before_it_is_repaired_are_one_occurrence_not_repea
     api, manager, requester, nrb, plumbing, priorities
 ):
     # Three people report the same burst pipe one morning; the first job is still open when the others come in.
-    _job(requester, nrb, plumbing, days_ago=2, hours=3, place="Kitchen", repaired=False)
-    _job(requester, nrb, plumbing, days_ago=2, hours=2, place="Kitchen", repaired=False)
-    _job(requester, nrb, plumbing, days_ago=2, hours=1, place="Kitchen")
+    factories.make_job_at(requester, nrb, plumbing, days_ago=2, hours=3, place="Kitchen", repaired=False)
+    factories.make_job_at(requester, nrb, plumbing, days_ago=2, hours=2, place="Kitchen", repaired=False)
+    factories.make_job_at(requester, nrb, plumbing, days_ago=2, hours=1, place="Kitchen")
 
     page = _page(api, manager)
 
@@ -225,7 +210,7 @@ def test_the_page_shows_six_cases_and_says_how_many_there_are_and_the_workbook_l
 
     for room in range(8):
         for days in (20, 10, 2):
-            _job(requester, nrb, plumbing, days_ago=days, place=f"Room {room}")
+            factories.make_job_at(requester, nrb, plumbing, days_ago=days, place=f"Room {room}")
 
     page = _page(api, manager)
     wb = load_workbook(BytesIO(api.get(reverse("analytics:export-management-xlsx"), {"days": 30}).content))
@@ -235,7 +220,7 @@ def test_the_page_shows_six_cases_and_says_how_many_there_are_and_the_workbook_l
 
 
 def test_the_trend_is_named_by_its_months(api, manager, requester, nrb, plumbing, priorities):
-    _job(requester, nrb, plumbing)
+    factories.make_job_at(requester, nrb, plumbing)
 
     page = _page(api, manager)
 

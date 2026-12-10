@@ -18,3 +18,6 @@ DATABASES = {
 
 # Fast hasher — PBKDF2 dominates suite runtime otherwise (every fixture user).
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+# The test client's logout() opens a session; this keeps it off the database.
+SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"

@@ -9,6 +9,7 @@ import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuRadioGroup,
   DropdownMenuRadioItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { chipClass } from '@/components/shared/data/chip';
 import { FilterPills } from '@/components/shared/data/FilterPills';
 import { SearchBox } from '@/components/shared/data/SearchBox';
 import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
@@ -22,7 +23,7 @@ import { JobList } from '@/components/shared/data/JobList';
 import { CardProgress } from '@/components/shared/data/CardProgress';
 import { openable } from '@/components/shared/data/openable';
 import { cardNote, doneOf, groupByCard, type Group } from '@/components/shared/data/groups';
-import { dayMonth } from '@/utils/date';
+import { formatDate } from '@/utils/date';
 import { useTradeCodes } from '@/hooks/useCatalogue';
 import { useCampuses } from '@/hooks/useOrganizations';
 import { usePermissions, useRole } from '@/lib/auth/permissions';
@@ -249,7 +250,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
           <button
             type="button"
             onClick={() => setUrlParams((p) => { p.delete('search'); return p; })}
-            className="inline-flex h-7.5 items-center gap-1.5 rounded-full border border-chip-border bg-page px-3 text-ui font-semibold text-text-body hover:bg-subtle"
+            className={chipClass(false)}
             aria-label={`Clear the search for ${search}`}
           >
             “{search}” <X className="size-3.5" aria-hidden />
@@ -263,7 +264,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
         {config.groups && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline">Group: {grouped ? 'Job card' : 'None'} <ChevronDown /></Button>
+              <Button variant="outline" className="h-8">Group: {grouped ? 'Job card' : 'None'} <ChevronDown /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuRadioGroup value={grouped ? 'card' : 'none'} onValueChange={(v) => setGrouped(v === 'card')}>
@@ -275,7 +276,7 @@ export function DataTable({ view, params, skip = false, onOpen, actions = {}, em
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="icon" aria-label="Columns"><Filter /></Button>
+            <Button variant="outline" size="icon" className="size-8" aria-label="Columns"><Filter /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {[...config.columns, ...(config.hidden ?? [])].filter((id) => id !== 'job' && typeof COLUMNS[id].header === 'string').map((id) => (
@@ -413,7 +414,7 @@ function GroupHeader({ group, mode, totals, tradeName, open, onToggle, ticked, o
     : mode === 'own'
     ? (group.card
       ? [
-          totals && `Raised ${dayMonth(totals.raised)}`,
+          totals && `Raised ${formatDate(totals.raised)}`,
           plural(totals?.jobs ?? n, 'job'),
           totals && totals.facilities > 1 ? `${totals.facilities} facilities` : null,
           totals && totals.rated === totals.jobs ? 'all rated' : null,
@@ -504,7 +505,7 @@ function OptionFilter<T extends { id: number; name: string }>({ noun, all, optio
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" aria-label={`${noun}: ${current?.name ?? all.toLowerCase()}`}>
+        <Button variant="outline" className="h-8" aria-label={`${noun}: ${current?.name ?? all.toLowerCase()}`}>
           {current ? show(current) : all}
           <ChevronDown />
         </Button>

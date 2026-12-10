@@ -5,6 +5,7 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SideField, SideForm } from '@/components/shared/forms/SideForm';
 import { SwitchRow } from '@/components/shared/forms/SwitchRow';
+import { ChipToggles } from '@/components/shared/forms/ChipToggles';
 import { Initials } from '@/components/shared/data/Initials';
 import { CampusSelect } from '@/components/shared/forms/CampusSelect';
 import { createRoleAssignment, createUser, deactivateUser, reactivateUser, updateUser } from '@/lib/api/users';
@@ -14,7 +15,7 @@ import { useRefreshPeople } from '@/hooks/useRefreshPeople';
 import { cn } from '@/lib/utils';
 import { handleDRFError } from '@/utils/handleDRFError';
 import { deriveIdentity } from '@/utils/identity';
-import { shortDateTime } from '@/utils/date';
+import { formatDateTime } from '@/utils/date';
 import { personColour } from '@/constants/colors';
 import { ROLE_ORDER, ROLE_SHORT, ROLES_REQUIRING_CAMPUS } from '@/constants/roles';
 import type { User, UserRole } from '@/types';
@@ -88,7 +89,7 @@ export function UserForm({ user, technician = false, preset, onClose }: {
   return (
     <SideForm
       title={user ? user.full_name : 'New user'}
-      subtitle={user ? (user.last_login ? `Last signed in ${shortDateTime(user.last_login)}` : 'Not signed in yet') : 'Their name comes from the email'}
+      subtitle={user ? (user.last_login ? `Last signed in ${formatDateTime(user.last_login)}` : 'Not signed in yet') : 'Their name comes from the email'}
       lead={name ? <Initials name={name} className={cn('size-10 text-sm font-bold text-white', user ? personColour(user.id) : 'bg-tone-teal')} /> : undefined}
       saving={saving}
       submitLabel={user ? 'Save changes' : 'Create'}
@@ -114,17 +115,7 @@ export function UserForm({ user, technician = false, preset, onClose }: {
           {role === 'technician' && (
             <div className="flex flex-col gap-2">
               <span className="text-detail font-semibold">Trades</span>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Trades">
-                {trades.map((t) => {
-                  const on = tradeIds.includes(t.id);
-                  return (
-                    <button key={t.id} type="button" aria-pressed={on} onClick={() => setTradeIds(on ? tradeIds.filter((x) => x !== t.id) : [...tradeIds, t.id])}
-                      className={cn('h-7.5 rounded-full border px-3 text-ui font-semibold', on ? 'border-dark bg-dark text-white' : 'border-chip-border bg-page text-text-body hover:bg-subtle')}>
-                      {t.name}
-                    </button>
-                  );
-                })}
-              </div>
+              <ChipToggles label="Trades" options={trades.map((t) => ({ value: t.id, label: t.name }))} chosen={tradeIds} onChange={setTradeIds} />
               <span className="text-xs text-text-muted">
                 {tradeNames.length && campusName && first ? `${first} gets ${tradeNames.join(', ')} jobs at ${campusName}.` : 'At least one: a technician sees a job only where the campus and the trade both line up.'}
               </span>

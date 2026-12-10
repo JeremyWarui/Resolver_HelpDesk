@@ -6,13 +6,15 @@ import { ESCALATION_LEVEL } from '@/constants/roles';
 import type { Priority, Ticket } from '@/types';
 
 type PillProps = { className?: string } & (
-  | { tone: PillTone; children?: ReactNode; title?: string }
+  | { tone: PillTone; shape?: keyof typeof PILL_SHAPE; children?: ReactNode; title?: string }
   | { priority: Pick<Priority, 'name'> | null | undefined }
   | { level: Ticket['current_level'] }
+  | { colours: string | undefined; shape?: keyof typeof PILL_SHAPE; children: ReactNode }
 );
 
 /**
- * A status, priority, escalation level or SLA word in its colours.
+ * A status, priority, escalation level or SLA word in its colours, or any other
+ * word in `colours` of the caller's, at the status shape or the smaller tag.
  *
  * A missing priority, and a ticket still at the technician, render nothing.
  */
@@ -20,6 +22,9 @@ export function Pill(props: PillProps) {
   if ('priority' in props) {
     if (!props.priority) return null;
     return <Shape tone={priorityTone(props.priority.name)} className={props.className}>{props.priority.name}</Shape>;
+  }
+  if ('colours' in props) {
+    return <Shape shape={props.shape ?? 'status'} colours={props.colours} className={props.className}>{props.children}</Shape>;
   }
   if ('level' in props) {
     if (!props.level || props.level === 'technician') return null;
@@ -31,12 +36,15 @@ export function Pill(props: PillProps) {
       </Shape>
     );
   }
-  return <Shape tone={props.tone} title={props.title} className={props.className}>{props.children ?? PILL[props.tone].label}</Shape>;
+  return <Shape tone={props.tone} shape={props.shape} title={props.title} className={props.className}>{props.children ?? PILL[props.tone].label}</Shape>;
 }
 
-function Shape({ tone, title, className, children }: { tone: PillTone; title?: string; className?: string; children: ReactNode }) {
+function Shape({ tone, shape, colours, title, className, children }: {
+  tone?: PillTone; shape?: keyof typeof PILL_SHAPE; colours?: string; title?: string; className?: string; children: ReactNode;
+}) {
   return (
-    <span title={title} className={cn('inline-flex items-center gap-1 whitespace-nowrap text-xs', PILL_SHAPE[PILL[tone].shape], PILL[tone].colours, className)}>
+    <span title={title} className={cn('inline-flex items-center gap-1 whitespace-nowrap text-xs',
+      PILL_SHAPE[shape ?? PILL[tone!].shape], colours ?? (tone && PILL[tone].colours), className)}>
       {children}
     </span>
   );

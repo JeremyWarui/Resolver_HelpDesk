@@ -1,4 +1,5 @@
 import { SetupPage, type SetupChip } from '@/components/shared/data/SetupPage';
+import { Pill } from '@/components/shared/ticket/Pill';
 import type { FigureColumn } from '@/components/shared/data/FigureTable';
 import { useFacilityHealth, type FacilityHealthRow } from '@/hooks/useAnalytics';
 import { FacilityForm } from './FacilityForm';
@@ -8,7 +9,7 @@ const ALL_TIME = { days: 3650 };
 
 const COLUMNS: FigureColumn<FacilityHealthRow>[] = [
   { header: 'Facility', track: 'minmax(0,1.5fr)', cell: (f) => <span className="block truncate font-semibold">{f.name}</span> },
-  { header: 'Type', track: '130px', cell: (f) => <span className="inline-flex h-6 items-center rounded-full bg-subtle px-2.5 text-xs font-semibold text-text-label">{f.type}</span> },
+  { header: 'Type', track: '130px', cell: (f) => <Pill colours="bg-subtle text-text-label">{f.type}</Pill> },
   { header: 'Campus', track: '110px', cell: (f) => f.campus },
   { header: 'Jobs', track: '80px', right: true, cell: (f) => f.total },
   { header: 'Open', track: '80px', right: true, cell: (f) => f.open },

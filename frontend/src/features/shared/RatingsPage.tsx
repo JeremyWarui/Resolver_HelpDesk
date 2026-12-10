@@ -14,7 +14,7 @@ import { useRole } from '@/lib/auth/permissions';
 import { cn } from '@/lib/utils';
 import { sectionHref } from '@/constants/roleNav';
 import { RATINGS_PAGE } from '@/constants/analytics';
-import { said, shortAgo } from '@/utils/date';
+import { ago, duration } from '@/utils/date';
 import { formatRating, plural, roundPct } from '@/utils/format';
 import type { FeedbackWindow, TechnicianRating } from '@/lib/api/tickets';
 
@@ -63,7 +63,7 @@ function TeamRatings() {
         <StatCard icon={Check} tone="green" label="Rated" loading={loading}
           value={roundPct(summary?.rated_pct)} detail="of resolved jobs" />
         <StatCard icon={Clock} tone="amber" label="Waiting for a rating" loading={loading} warn
-          value={waiting?.count ?? '—'} detail={waiting?.oldest_days != null ? `oldest ${waiting.oldest_days} days` : undefined} />
+          value={waiting?.count ?? '—'} detail={waiting?.oldest_days != null ? `oldest ${duration(waiting.oldest_days * 86_400)}` : undefined} />
         <StatCard icon={Info} tone="red" label="Low ratings" loading={!recent} alert={!!lowCount}
           value={lowCount ?? '—'} detail="1 or 2 stars · last 30 days" />
       </div>
@@ -97,7 +97,7 @@ function TeamRatings() {
                   <span className="flex items-center gap-2">
                     <Stars value={r.rating} size="sm" />
                     <span className="flex-1" />
-                    <span className="text-xs text-text-muted">{said(r.created_at)}</span>
+                    <span className="text-xs text-text-muted">{ago(r.created_at)}</span>
                   </span>
                   <p className="text-ui leading-normal">“{r.comment.trim()}”</p>
                   <span className="text-xs text-text-muted">
@@ -182,7 +182,7 @@ function OwnRatings() {
                   <span className="text-ui font-semibold">{r.service_item}</span>
                   <span className="font-mono text-xs text-text-body">{r.ticket_no}</span>
                   <span className="flex-1" />
-                  <span className="text-xs text-text-muted">{shortAgo(r.created_at)}</span>
+                  <span className="text-xs text-text-muted">{ago(r.created_at)}</span>
                 </span>
                 {r.comment.trim()
                   ? <p className="text-ui leading-normal">“{r.comment.trim()}”</p>

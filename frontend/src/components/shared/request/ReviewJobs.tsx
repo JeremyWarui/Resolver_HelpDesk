@@ -1,6 +1,7 @@
 import { problemLabel } from '@/components/shared/request/match';
 import { Camera, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Panel } from '@/components/shared/data/Panel';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import { placesIn, type TradeDraft } from '@/components/shared/request/draft';
 import { FACILITY_TILES } from '@/constants/catalogue';
@@ -52,16 +53,12 @@ export function ReviewJobs({ trades, catalog, facilities, campus, onEdit }: {
   return (
     <>
       {sections.map(({ trade, rows }) => trade && (
-        <section key={trade.id} aria-label={trade.name} className="overflow-hidden rounded-lg border border-card-border bg-card">
-          <div className="flex items-center gap-2.5 px-4 py-3">
-            <TradeBadge code={trade.code} />
-            <h3 className="text-sm font-bold">{trade.name}</h3>
-            <span className="truncate text-detail text-text-muted">
-              {plural(rows.length, 'job')} · goes to the {trade.name} section{campus && `, ${campus}`}
-            </span>
-            <span className="flex-1" />
-            <Button variant="ghost" className="h-7 text-link" onClick={onEdit} aria-label={`Edit ${trade.name}`}>Edit</Button>
-          </div>
+        <Panel key={trade.id} title={trade.name} lead={<TradeBadge code={trade.code} />} right={<>
+          <span className="truncate text-detail text-text-muted">
+            {plural(rows.length, 'job')} · goes to the {trade.name} section{campus && `, ${campus}`}
+          </span>
+          <Button variant="ghost" className="h-7 text-link" onClick={onEdit} aria-label={`Edit ${trade.name}`}>Edit</Button>
+        </>}>
           {rows.map((r) => (
             <div key={r.n} className="flex flex-col gap-0.5 border-t border-divider px-4 py-2.5 text-ui sm:box-content sm:grid sm:min-h-10 sm:grid-cols-[24px_minmax(0,1.3fr)_minmax(0,1.4fr)_minmax(0,1.3fr)_40px] sm:items-center sm:gap-2.5 sm:py-0">
               <span className="text-xs tabular-nums text-text-muted sm:text-center">{r.n}</span>
@@ -73,7 +70,7 @@ export function ReviewJobs({ trades, catalog, facilities, campus, onEdit }: {
               </span>
             </div>
           ))}
-        </section>
+        </Panel>
       ))}
       {splits.map((text) => (
         <p key={text} className="flex items-center gap-3 rounded-lg border border-card-border bg-card px-4 py-3.5 text-ui">

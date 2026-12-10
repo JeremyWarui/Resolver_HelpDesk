@@ -700,6 +700,11 @@ def outcomes_by_month(qs, window: dict) -> list:
 REPEAT_DAYS = 90
 
 
+def span_words(count: int, days: int) -> str:
+    """A repeat case as the reports say it: "5 times in 74 days", "3 times in 1 day", "3 times on one day"."""
+    return f"{count} times on one day" if days == 0 else f"{count} times in {days} day{'' if days == 1 else 's'}"
+
+
 def repeats(qs, window: dict, at_least: int) -> dict:
     """The repeat jobs raised in the window, and the cases of `at_least` jobs at one place within REPEAT_DAYS.
 

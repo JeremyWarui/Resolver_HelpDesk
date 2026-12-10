@@ -9,7 +9,7 @@ import { useAnalytics } from '@/hooks/useAnalytics';
 import { useReportFilters } from '@/hooks/useReportFilters';
 import { useTechnicianLine } from '@/hooks/useTechnicianLine';
 import { periodBefore, periodLabel, periodParams } from '@/constants/analytics';
-import { bucketLabel, formatSeconds } from '@/utils/date';
+import { bucketLabel, duration } from '@/utils/date';
 import { formatRating, plural, roundPct as pct } from '@/utils/format';
 import type { BreakdownRow, Totals } from '@/types';
 
@@ -23,7 +23,7 @@ const BY_ISSUE: FigureColumn<BreakdownRow>[] = [
     header: 'On time', track: '100px', right: true,
     cell: (r) => <span className={r.resolution_sla_pct != null && r.resolution_sla_pct < ON_TIME_FLOOR ? 'font-semibold text-tone-red' : 'font-semibold'}>{pct(r.resolution_sla_pct)}</span>,
   },
-  { header: 'Time to resolve', track: '120px', right: true, cell: (r) => formatSeconds(r.resolution_seconds_avg) },
+  { header: 'Time to resolve', track: '120px', right: true, cell: (r) => duration(r.resolution_seconds_avg) },
   { header: 'Rating', track: '90px', right: true, cell: (r) => formatRating(r.rating_avg, false) },
 ];
 
@@ -54,8 +54,8 @@ export default function TechnicianReportsPage() {
     { id: 'resolved', label: 'Resolved', value: t.settled ?? 0, detail: before(p.settled, when), icon: Check, tone: 'green' },
     { id: 'on-time', label: 'On time', value: pct(t.resolution_sla_pct), detail: before(pct(p.resolution_sla_pct), when), icon: Check, tone: 'green' },
     {
-      id: 'time', label: 'Time to resolve', value: formatSeconds(t.resolution_seconds_avg ?? null), icon: Clock, tone: 'violet',
-      detail: before(p.resolution_seconds_avg == null ? null : formatSeconds(p.resolution_seconds_avg), when),
+      id: 'time', label: 'Time to resolve', value: duration(t.resolution_seconds_avg ?? null), icon: Clock, tone: 'violet',
+      detail: before(p.resolution_seconds_avg == null ? null : duration(p.resolution_seconds_avg), when),
     },
     {
       id: 'rating', label: 'Rating', value: formatRating(t.rating_avg), icon: Star, tone: 'gold',

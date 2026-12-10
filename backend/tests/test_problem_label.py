@@ -14,7 +14,7 @@ from apps.tickets.lifecycle import rate_ticket
 
 from . import factories
 from .test_catalogue_import import HEADER, _raise
-from .test_hotspots import _job
+from .factories import make_job_at
 
 pytestmark = pytest.mark.django_db
 
@@ -78,7 +78,7 @@ def test_the_report_downloads_name_the_issue_with_the_item(two_leaks):
 def test_a_recurring_case_names_the_issue_with_the_item(api, manager, two_leaks, requester, nrb, plumbing):
     shower = two_leaks[0].service_item
     for days in (70, 30, 2):
-        _job(requester, nrb, plumbing, days_ago=days, place="Room 12", item=shower)
+        make_job_at(requester, nrb, plumbing, days_ago=days, place="Room 12", item=shower)
     api.force_authenticate(manager)
     [case] = api.get(reverse("analytics:hotspots"), {"days": 30}).json()["cases"]
     assert case["issue"] == "Leaking · Shower"

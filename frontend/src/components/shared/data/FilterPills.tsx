@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { chipClass } from '@/components/shared/data/chip';
 import type { FilterPill } from '@/types';
 
 /** A row of chips above a list: one chosen at a time, each with its count when known. */
@@ -18,12 +19,7 @@ export function FilterPills({ pills, active, onChange, className }: {
             type="button"
             aria-pressed={on}
             onClick={() => onChange(pill.key)}
-            className={cn(
-              'inline-flex h-7.5 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-ui font-semibold transition-colors',
-              on ? 'border-dark bg-dark text-white'
-                : pill.warn ? 'border-chip-warn-border bg-chip-warn-bg text-pill-medium hover:bg-pill-medium-bg'
-                  : 'border-chip-border bg-page text-text-body hover:bg-subtle',
-            )}
+            className={chipClass(on, pill.warn)}
           >
             {pill.label}
             {pill.count != null && <span className="tabular-nums opacity-70">{pill.count}</span>}

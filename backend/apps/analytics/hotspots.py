@@ -3,11 +3,9 @@ Facilities and recurring issues for management (M2): where the work keeps
 coming from, the same issue at the same place again and again, and the jobs
 by kind of work and facility type.
 
-Nothing here counts tickets itself; every number comes from `metrics`. A case
-takes A2's count (`overview.REPEAT_AT`) and its suggestion per trade
-(`overview.SUGGESTIONS`), but is stricter than A2's flag: the same place inside
-the facility, within `metrics.REPEAT_DAYS`, where A2 counts an issue across a building over
-the whole period.
+Nothing here counts tickets itself; every number comes from `metrics`. A repeat
+is `metrics.repeats` at `overview.REPEAT_AT`, the rule Reports' Facility Health
+flags by too, with its suggestion per trade from `overview.SUGGESTIONS`.
 """
 
 from apps.facilities.models import Facility
@@ -30,11 +28,6 @@ def _top_issue(by_item, facility_id):
     return {"name": top["label_2"], "count": top["total"]} if top else None
 
 
-def _span(count: int, days: int) -> str:
-    """ "5 times in 74 days", "3 times in 1 day", "3 times on one day"."""
-    return f"{count} times on one day" if days == 0 else f"{count} times in {days} day{'' if days == 1 else 's'}"
-
-
 def _case(case, facilities, items) -> dict:
     facility = facilities[case["facility_id"]]
     return {
@@ -43,7 +36,7 @@ def _case(case, facilities, items) -> dict:
         "location": case["location"],
         "issue": items[case["service_item_id"]],
         "count": case["count"],
-        "span": _span(case["count"], case["days"]),
+        "span": metrics.span_words(case["count"], case["days"]),
         "note": f"Suggested: {SUGGESTIONS.get(case['trade_code'], 'an inspection of the fixture').lower()}.",
     }
 

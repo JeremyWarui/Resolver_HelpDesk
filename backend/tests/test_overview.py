@@ -84,15 +84,40 @@ def test_a_building_whose_fault_keeps_coming_back_is_flagged_with_its_trade(
 ):
     pipe = factories.make_service_item(plumbing, "Burst pipe")
     hostel = factories.make_facility(nrb, "Wamalwa")
-    for _ in range(overview.REPEAT_AT):
-        factories.make_ticket(requester, nrb, plumbing, service_item=pipe, facility=hostel)
+    for days_ago in range(overview.REPEAT_AT):  # each fixed before the next was raised
+        factories.make_job_at(requester, nrb, plumbing, days_ago=days_ago + 1, item=pipe, facility=hostel)
     factories.make_ticket(requester, nrb, plumbing)  # one elsewhere: no pattern
 
     rows = _get(api, manager, days=30)["facilities"]
 
     assert [r["label"] for r in rows] == ["Wamalwa"]
     assert rows[0]["flag"] == "act" and rows[0]["suggestion"] == "Plumbing overhaul"
-    assert rows[0]["repeats"] == [{"label": "Burst pipe", "total": overview.REPEAT_AT}]
+    assert rows[0]["repeats"] == [{"label": "Burst pipe", "total": overview.REPEAT_AT, "span": "3 times in 2 days"}]
+
+
+def test_reports_count_a_fault_reported_again_before_its_fix_once_as_hotspots_do(
+    api, manager, requester, nrb, plumbing, priorities
+):
+    pipe = factories.make_service_item(plumbing, "Burst pipe")
+    hostel = factories.make_facility(nrb, "Wamalwa")
+    for hours in range(overview.REPEAT_AT):  # all still open: one fault, reported three times
+        factories.make_job_at(requester, nrb, plumbing, hours=hours, item=pipe, facility=hostel, repaired=False)
+
+    assert _get(api, manager, days=30)["facilities"] == []
+
+
+def test_a_repeat_counted_from_before_the_period_is_said_over_its_own_span_not_the_period(
+    api, manager, requester, nrb, plumbing, priorities
+):
+    pipe = factories.make_service_item(plumbing, "Burst pipe")
+    hostel = factories.make_facility(nrb, "Wamalwa")
+    for days_ago in (60, 45, 5):  # two before the 30-day period, one in it
+        factories.make_job_at(requester, nrb, plumbing, days_ago=days_ago, item=pipe, facility=hostel)
+
+    data = _get(api, manager, days=30)
+    assert data["facilities"][0]["repeats"][0]["total"] == 3
+    text = next(i["text"] for i in data["insights"] if i["kind"] == "facility")
+    assert text == "Wamalwa, Nairobi: burst pipe 3 times in 55 days. See Facility Health."
 
 
 def test_a_fault_seen_fewer_times_than_the_repeat_mark_is_no_pattern(
@@ -100,8 +125,8 @@ def test_a_fault_seen_fewer_times_than_the_repeat_mark_is_no_pattern(
 ):
     pipe = factories.make_service_item(plumbing, "Burst pipe")
     hostel = factories.make_facility(nrb, "Wamalwa")
-    for _ in range(overview.REPEAT_AT - 1):
-        factories.make_ticket(requester, nrb, plumbing, service_item=pipe, facility=hostel)
+    for days_ago in range(overview.REPEAT_AT - 1):
+        factories.make_job_at(requester, nrb, plumbing, days_ago=days_ago + 1, item=pipe, facility=hostel)
 
     assert _get(api, manager, days=30)["facilities"] == []
 

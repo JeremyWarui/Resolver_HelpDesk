@@ -1,4 +1,5 @@
 import { Check, Clock, Inbox, Pause, Star } from 'lucide-react';
+import { Pill } from '@/components/shared/ticket/Pill';
 import { StatCardRow, type StatCardProps } from '@/components/shared/data/StatCard';
 import { Panel } from '@/components/shared/data/Panel';
 import { DayBars } from '@/components/shared/data/DayBars';
@@ -17,7 +18,7 @@ import { useRole } from '@/lib/auth/permissions';
 import { cn } from '@/lib/utils';
 import { periodBefore, periodParams, REPORT_TABS, type ReportPeriod } from '@/constants/analytics';
 import { EVERY_CAMPUS_ROLES } from '@/constants/roles';
-import { bucketLabel, formatSeconds } from '@/utils/date';
+import { bucketLabel, duration } from '@/utils/date';
 import { belowTarget, formatPct as pct, formatRating, plural } from '@/utils/format';
 import type { OverviewEnvelope, OverviewInsight, QualityParams } from '@/types';
 import FacilityHotspotsPage from './FacilityHotspotsPage';
@@ -156,7 +157,7 @@ function Attention({ data }: { data: OverviewEnvelope }) {
     <ul>
       {data.insights.map((i) => (
         <li key={`${i.kind}:${i.text}`} className="flex items-center gap-3 border-t border-divider px-4 py-3 text-ui leading-natural">
-          <span className={cn('w-19 shrink-0 rounded-full px-2.5 py-0.75 text-center text-xs leading-natural font-bold', KIND[i.kind].pill)}>{KIND[i.kind].text}</span>
+          <Pill colours={KIND[i.kind].pill} shape="label" className="w-19">{KIND[i.kind].text}</Pill>
           <span className="flex-1">{i.text}</span>
         </li>
       ))}
@@ -174,7 +175,7 @@ function cards(data: OverviewEnvelope | null, period: ReportPeriod): (StatCardPr
     { id: 'resolved', label: 'Resolved', value: c?.settled ?? 0, detail: `${p?.settled ?? 0} ${before}`, icon: Check, tone: 'green' },
     { id: 'held', label: 'On hold now', value: held, detail: 'paused right now', icon: Pause, tone: 'violet' },
     { id: 'on-time', label: 'On time', value: pct(c?.resolution_sla_pct), detail: `${pct(p?.resolution_sla_pct)} ${before}`, icon: Check, tone: 'green' },
-    { id: 'fix', label: 'Time to resolve', value: formatSeconds(c?.resolution_seconds_avg ?? null), detail: `${formatSeconds(p?.resolution_seconds_avg ?? null)} ${before}`, icon: Clock, tone: 'violet' },
+    { id: 'fix', label: 'Time to resolve', value: duration(c?.resolution_seconds_avg ?? null), detail: `${duration(p?.resolution_seconds_avg ?? null)} ${before}`, icon: Clock, tone: 'violet' },
     { id: 'rating', label: 'Rating', value: formatRating(c?.rating_avg), detail: plural(c?.rating_count ?? 0, 'rating'), icon: Star, tone: 'gold' },
   ];
 }

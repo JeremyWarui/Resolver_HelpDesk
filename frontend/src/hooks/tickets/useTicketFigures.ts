@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { useAnalytics } from '@/hooks/useAnalytics';
 import { getTickets } from '@/lib/api/tickets';
-import { age } from '@/utils/date';
+import { ago } from '@/utils/date';
 import type { StatCardProps } from '@/components/shared/data/StatCard';
 import type { Page } from '@/lib/api/client';
 import type { Ticket, TicketsParams } from '@/types';
@@ -47,13 +47,13 @@ export function useTicketFigures(): { cards: Card[]; loading: boolean } {
     loading: queues.some((q) => q.isLoading) || week.loading,
     cards: [
       { id: 'open', icon: Inbox, tone: 'blue', label: 'Unassigned', value: open?.count ?? 0,
-        detail: oldest ? `${plural(cards, 'job card')} · oldest ${age(oldest.created_at)}` : 'Nothing waiting' },
+        detail: oldest ? `${plural(cards, 'job card')} · oldest ${ago(oldest.created_at)}` : 'Nothing waiting' },
       { id: 'working', icon: Wrench, tone: 'amber', label: 'In progress', value: working?.count ?? 0,
         detail: `across ${plural(technicians, 'technician')}` },
       { id: 'held', icon: PauseCircle, tone: 'violet', label: 'On hold', value: held?.count ?? 0,
         detail: `${stalled} held over a week` },
       { id: 'overdue', icon: Clock, tone: 'red', label: 'Overdue', value: overdue?.count ?? 0,
-        detail: `with the HOD: ${atHod}`, alert: (overdue?.count ?? 0) > 0 },
+        detail: `${atHod} with the HOD`, alert: (overdue?.count ?? 0) > 0 },
       { id: 'on-time', icon: Check, tone: 'green', label: 'Resolved on time', value: pct == null ? '—' : `${pct}%`,
         detail: 'last 7 days' },
     ],

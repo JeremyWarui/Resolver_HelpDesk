@@ -18,7 +18,7 @@ import { isDone as done } from '@/constants/tickets';
 import { useCardJobs } from '@/hooks/tickets/useCardTotals';
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
 import { cancelJob, uploadAttachments } from '@/lib/api/tickets';
-import { shortDateTime } from '@/utils/date';
+import { formatDateTime } from '@/utils/date';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import type { Ticket } from '@/types';
@@ -73,7 +73,7 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
             <Pill tone={cardStatus(jobs)} />
           </div>
           <p className="text-ui text-text-muted">
-            Raised {shortDateTime(firstRaised(jobs))} · {plural(jobs.length, 'job')} · {plural(places, 'facility', 'facilities')} · {plural(sections.length, 'section')}
+            Raised {formatDateTime(firstRaised(jobs))} · {plural(jobs.length, 'job')} · {plural(places, 'facility', 'facilities')} · {plural(sections.length, 'section')}
           </p>
         </div>
         <span className="flex-1" />

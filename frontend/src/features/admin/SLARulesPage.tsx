@@ -9,7 +9,7 @@ import { SideField, SideForm } from '@/components/shared/forms/SideForm';
 import { useAnalytics } from '@/hooks/useAnalytics';
 import { usePriorities, useUpdatePriority } from '@/hooks/usePriorities';
 import { useSetupEdit } from '@/hooks/useSetupEdit';
-import { formatMinutes } from '@/utils/date';
+import { duration } from '@/utils/date';
 import { drfMessages } from '@/utils/handleDRFError';
 import { roundPct } from '@/utils/format';
 import type { Priority } from '@/types';
@@ -31,7 +31,7 @@ const ON_TIME_DAYS = 90;
 /** When a job reaches the HOD, said against its resolution target. */
 function toHod(p: Priority): string {
   const past = p.escalate_to_hod_minutes - p.resolution_minutes;
-  return past > 0 ? `${formatMinutes(past)} past target` : past === 0 ? 'At the target' : `${formatMinutes(-past)} before target`;
+  return past > 0 ? `${duration(past * 60)} past target` : past === 0 ? 'At the target' : `${duration(-past * 60)} before target`;
 }
 
 /**
@@ -46,8 +46,8 @@ export default function SLARulesPage() {
   const pct = (p: Priority) => onTime?.breakdown.find((r) => Number(r.key) === p.rank)?.resolution_sla_pct;
   const columns: FigureColumn<Priority>[] = [
     { header: 'Priority', track: '160px', cell: (p) => <Pill priority={p} /> },
-    { header: 'Assign within', track: 'minmax(0,1fr)', cell: (p) => <span className="font-semibold tabular-nums">{formatMinutes(p.response_minutes)}</span> },
-    { header: 'Resolve within', track: 'minmax(0,1fr)', cell: (p) => <span className="font-semibold tabular-nums">{formatMinutes(p.resolution_minutes)}</span> },
+    { header: 'Assign within', track: 'minmax(0,1fr)', cell: (p) => <span className="font-semibold tabular-nums">{duration(p.response_minutes * 60)}</span> },
+    { header: 'Resolve within', track: 'minmax(0,1fr)', cell: (p) => <span className="font-semibold tabular-nums">{duration(p.resolution_minutes * 60)}</span> },
     { header: 'Goes to the HOD after', track: 'minmax(0,1fr)', cell: (p) => <span className="tabular-nums">{toHod(p)}</span> },
     { header: 'Jobs on time', track: '140px', cell: (p) => <span className="text-text-muted">{roundPct(pct(p))}</span> },
   ];
@@ -91,7 +91,7 @@ function PriorityForm({ priority, onClose }: { priority: Priority; onClose: () =
       {FIELDS.map((f) => (
         <SideField key={f.key} label={f.label} htmlFor={`priority-${f.key}`}>
           <Input id={`priority-${f.key}`} type="number" min={1} value={draft[f.key]} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} className="h-9" />
-          <span className="text-xs text-text-muted">{f.measures}{parsed(f.key) >= 1 ? `: ${formatMinutes(parsed(f.key))}` : ''}</span>
+          <span className="text-xs text-text-muted">{f.measures}{parsed(f.key) >= 1 ? `: ${duration(parsed(f.key) * 60)}` : ''}</span>
         </SideField>
       ))}
     </SideForm>

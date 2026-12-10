@@ -1,10 +1,10 @@
 import { PersonCell } from '@/components/shared/data/Initials';
+import { Pill } from '@/components/shared/ticket/Pill';
 import { SetupPage, type SetupChip } from '@/components/shared/data/SetupPage';
 import type { FigureColumn } from '@/components/shared/data/FigureTable';
 import { UserForm } from '@/features/shared/users/UserForm';
 import { useUsers } from '@/hooks/useRefreshPeople';
 import { useCampuses } from '@/hooks/useOrganizations';
-import { cn } from '@/lib/utils';
 import { EVERY_CAMPUS_ROLES, ROLE_BADGE_STYLES, ROLE_SHORT } from '@/constants/roles';
 import type { User } from '@/types';
 
@@ -22,7 +22,7 @@ const CHIPS: SetupChip<User>[] = [
 
 const COLUMNS: FigureColumn<User>[] = [
   { header: 'Person', track: 'minmax(0,1.5fr)', cell: (u) => <PersonCell name={u.full_name} colourKey={u.id} sub={u.email} /> },
-  { header: 'Role', track: '120px', cell: (u) => <span className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-xs font-semibold', ROLE_BADGE_STYLES[u.role])}>{ROLE_SHORT[u.role]}</span> },
+  { header: 'Role', track: '120px', cell: (u) => <Pill colours={ROLE_BADGE_STYLES[u.role]}>{ROLE_SHORT[u.role]}</Pill> },
   { header: 'Campus', track: '110px', cell: (u) => (EVERY_CAMPUS_ROLES.includes(u.role) ? 'Every campus' : u.home_campus_name ?? '—') },
   {
     header: 'Trades', track: 'minmax(0,1.3fr)', cell: (u) => (

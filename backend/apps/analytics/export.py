@@ -66,20 +66,53 @@ WATCHLIST_ROWS = 12
 JOB_ROWS = 40
 
 # The columns of every breakdown sheet and table, in order: (key, heading).
-BREAKDOWN_COLUMNS = [
-    ("total", "Raised"),
-    ("settled", "Settled"),
-    ("open", "Open"),
-    ("completion_pct", "Completion %"),
-    ("response_seconds_avg", "Time to respond"),
-    ("resolution_seconds_avg", "Time to resolve"),
-    ("resolution_sla_pct", "Resolved on time %"),
-    ("response_sla_pct", "Responded on time %"),
-    ("missed", "Missed"),
-    ("escalated", "Escalated"),
-    ("rating_avg", "Rating"),
-    ("rating_count", "Ratings"),
+# Each table's headings, written once: the workbook and the PDF print the same columns under the same words.
+STATUS_HEADINGS = ["Status", "Tickets"]
+PRIORITY_HEADINGS = ["Priority", "Tickets"]
+MOVEMENT_HEADINGS = ["In the period", "Times"]
+LIVE_HEADINGS = ["Right now", "Tickets"]
+HOLD_HEADINGS = ["Reason", "On hold now", "By trade", "Oldest hold since"]
+WAITING_HEADINGS = ["Ticket", "Campus", "Service", "Facility", "Status", "Waiting on", "Clock started", "Days"]
+SETTLED_HEADINGS = ["Trade", "Settled"]
+SERVICE_HEADINGS = ["Figure", "Value"]
+HEALTH_HEADINGS = ["Building", "Campus", "Type", "Faults", "By trade", "Keeps coming back", "Suggests", "Open now"]
+INDICATOR_HEADINGS = ["Code", "Indicator", "Target", "Period", "Financial year to date", "Progress"]
+CAMPUS_HEADINGS = ["Campus", "Raised", "Open now", "Overdue", "With HOD", "Resolved on time", "Time to resolve",
+                   "Rating", "Technicians", "Jobs per technician"]
+TECHNICIAN_HEADINGS = ["Technician", "Jobs", "Open now", "Resolved on time", "Time to resolve", "Rating"]
+TRADE_HEADINGS = ["Trade", "Raised", "Settled", "Resolved on time", "Rating"]
+ATTENTION_HEADINGS = ["About", "Point"]
+WATCHLIST_HEADINGS = ["Ticket", "Campus", "Service", "Facility", "Due", "Days late", "Level", "With"]
+JOB_HEADINGS = ["Raised", "Ticket", "Service", "Where", "Status", "Outcome"]
+# The technician's jobs by issue: (key, heading, kind).
+ISSUE_COLUMNS = [
+    ("total", "Raised", "count"), ("settled", "Settled", "count"), ("open", "Open", "count"),
+    ("resolution_sla_pct", "Resolved on time", "pct"), ("resolution_seconds_avg", "Time to resolve", "duration"),
+    ("escalated", "Escalated", "count"), ("rating_avg", "Rating", "number"),
 ]
+MONTH_HEADINGS = ["Month", "Requests", "Resolved within target", "Resolved late", "Within target"]
+FINDING_HEADINGS = ["About", "Finding"]
+CASE_HEADINGS = ["Issue", "Facility", "Campus", "Where", "Times", "How often", "Suggested"]
+
+
+def facility_headings(months):
+    """The busiest facilities' headings, each trend month short ("Sep") so the PDF's narrow columns hold it."""
+    return ["Facility", "Type", "Campus", "Jobs", "Most frequent issue", "Times", "Repeats", *(m[:3] for m in months)]
+
+
+def trade_campus_headings(trades):
+    """The trades-by-campus grid's headings: a column per trade, then the campus's total."""
+    return ["Campus", *trades, "All"]
+
+
+def kind_headings(types):
+    """The kind-of-work grid's headings: a column per facility type."""
+    return ["Kind of work", *types]
+
+
+def status_rows(by_status):
+    """(label, count) for each status the period's tickets stand at, open said as nobody has it yet."""
+    return [("Not yet assigned" if code == "open" else STATUS_LABELS[code], n) for code, n in by_status.items()]
 
 # The service indicators section 5 reports: (code, indicator, figure, kind, target %).
 # Only the on-time share has an agreed target; the others print "Not set".
@@ -337,7 +370,7 @@ def overview_summary(data):
             lines.append(f"{_cell(now['resolution_sla_pct'], 'pct')} of settled work finished on time, "
                          f"against a target of {ov['target_pct']}%.")
         if now["resolution_seconds_avg"]:
-            lines.append(f"A ticket took {hours_minutes(now['resolution_seconds_avg'])} to resolve on average, "
+            lines.append(f"A ticket took {duration(now['resolution_seconds_avg'])} to resolve on average, "
                          f"time on hold left out.")
     held = data["live"]["on_hold"]
     lines.append(f"Right now {plural(now['open_backlog'], 'ticket')} "
@@ -475,8 +508,8 @@ def quality_cards(q):
     c = q["cards"]
     within = _cell(c["within_pct"], "pct")
     before = "" if c["within_pct_before"] is None else f" · {c['within_pct_before']}% in {q['previous_label']}"
-    median = "none past target" if c["late_median_seconds"] is None else f"median {past_target(c['late_median_seconds'])} past target"
-    oldest = "none right now" if c["overdue_oldest_seconds"] is None else f"oldest {past_target(c['overdue_oldest_seconds'])} past target"
+    median = "none past target" if c["late_median_seconds"] is None else f"median {duration(c['late_median_seconds'])} past target"
+    oldest = "none right now" if c["overdue_oldest_seconds"] is None else f"oldest {duration(c['overdue_oldest_seconds'])} past target"
     rating = "—" if c["rating_avg"] is None else f"{c['rating_avg']:.1f}"
     rated = "" if c["rated_pct"] is None else f" · {c['rated_pct']}% of resolved"
     return [
@@ -499,12 +532,6 @@ def hotspot_cards(h):
         ("Most frequent issue", plural(issue["jobs"], "job") if issue else "—",
          f"{issue['name']}, at {plural(issue['facilities'], 'facility', 'facilities')}" if issue else ""),
     ]
-
-
-def past_target(seconds):
-    """How far past target, in whole days, or hours under a day, halves up as the page rounds: "3 days", "5 hours"."""
-    hours = max(1, quality.whole(seconds / 3600))
-    return plural(hours, "hour") if hours < 24 else plural(quality.whole(seconds / 86_400), "day")
 
 
 def summary_rows(data):
@@ -597,19 +624,26 @@ def trades_text(row):
     return " · ".join(f"{t['label']} {t['total']}" for t in row["trades"])
 
 
-def hours_minutes(seconds):
-    """28h 16m, as the Reports page writes a time to resolve."""
+def duration(seconds):
+    """A length of time as the app says every one: "40m", "2h 15m", then "3d 4h" from a day. Mirrors `duration`
+    in the frontend's `utils/date.ts`."""
     if seconds is None:
         return "—"
-    hours, rest = divmod(int(seconds), 3600)
-    return f"{hours}h {rest // 60}m" if hours else f"{rest // 60}m"
+    minutes = max(0, quality.whole(seconds / 60))
+    hours, mins = divmod(minutes, 60)
+    if hours == 0:
+        return f"{mins}m"
+    if hours < 24:
+        return f"{hours}h {mins}m" if mins else f"{hours}h"
+    days, hours = divmod(hours, 24)
+    return f"{days}d {hours}h" if hours else f"{days}d"
 
 
 def facility_pattern(row):
     """What keeps coming back at a building, or its time to resolve when nothing repeats."""
     if row["repeats"]:
-        return ", ".join(f"{r['label']} {r['total']}×" for r in row["repeats"])
-    return f"Time to resolve {hours_minutes(row['resolution_seconds_avg'])}" if row["resolution_seconds_avg"] else "—"
+        return ", ".join(f"{r['label']} {r['span']}" for r in row["repeats"])
+    return f"Time to resolve {duration(row['resolution_seconds_avg'])}" if row["resolution_seconds_avg"] else "—"
 
 
 def job_outcome(row):
@@ -665,11 +699,11 @@ def filename(data, extension):
 def _cell(value, kind):
     if value is None:
         return "—"
-    # Both as the web pages write them: "72.3%", "100%"; "28h 16m".
+    # Both as the web pages write them: "72.3%", "100%"; "1d 4h".
     if kind == "pct":
         return f"{value:g}%"
     if kind == "duration":
-        return hours_minutes(value)
+        return duration(value)
     if kind == "number":
         return f"{value:.2f}".rstrip("0").rstrip(".")
     return str(value)
@@ -680,12 +714,7 @@ def _cell(value, kind):
 PCT_FORMAT = "0.0%"
 # Service quality's percentages, whole as its page shows them.
 WHOLE_PCT_FORMAT = "0%"
-DURATION_FORMAT = "[h]:mm"
 DATE_FORMAT = "yyyy-mm-dd hh:mm"
-KINDS = {
-    "completion_pct": "pct", "resolution_sla_pct": "pct", "response_sla_pct": "pct",
-    "response_seconds_avg": "duration", "resolution_seconds_avg": "duration",
-}
 TICKET_COLUMNS = [
     ("ticket_no", "Ticket"), ("campus", "Campus"), ("trade", "Trade"),
     ("service", "Service"), ("facility", "Facility"), ("where", "Where"),
@@ -737,8 +766,7 @@ def _widths(ws, minimum=10, maximum=48, skip=()):
 
 def _put(cell, value, kind):
     if kind == "duration":
-        cell.value = None if value is None else timedelta(seconds=value)
-        cell.number_format = DURATION_FORMAT
+        cell.value = None if value is None else duration(value)
     elif kind in ("pct", "whole_pct"):
         # A fraction, so Excel's own percent arithmetic and formatting work.
         cell.value = None if value is None else value / 100
@@ -808,7 +836,7 @@ def _pairs_sheet(wb, name, headings, rows, total=None, after=()):
 
 
 def _holds_sheet(wb, name, holds):
-    ws = _sheet(wb, name, ["Reason", "On hold now", "By trade", "Oldest hold since"])
+    ws = _sheet(wb, name, HOLD_HEADINGS)
     for row in holds:
         _append(ws, [row["label"], row["total"], trades_text(row), local(row["since"])])
         ws.cell(row=ws.max_row, column=4).number_format = DATE_FORMAT
@@ -854,17 +882,20 @@ def build_workbook(data) -> bytes:
 
     _pairs_sheet(wb, "2 Areas of work", ["Trade", "Campus"], data["areas"])
 
-    _tickets_sheet(wb, "3 Jobs", data["tickets"])
+    ws = _sheet(wb, "3 Jobs", JOB_HEADINGS)
+    for j in data["tickets"]:
+        _append(ws, [j["raised"], j["ticket_no"], j["service"], f"{j['facility']}, {j['campus']}", j["status"],
+                     job_outcome(j)])
+        ws.cell(row=ws.max_row, column=1).number_format = DATE_FORMAT
+    _widths(ws)
 
-    ws = _sheet(wb, "4 By issue", ["Issue"] + [h for _, h in BREAKDOWN_COLUMNS])
+    ws = _sheet(wb, "4 By issue", ["Issue"] + [h for _, h, _ in ISSUE_COLUMNS])
     for row in data["by_issue"]:
-        _append(ws, [row["label"]])
-        r = ws.max_row
-        for i, (key, _) in enumerate(BREAKDOWN_COLUMNS, start=2):
-            _put(ws.cell(row=r, column=i), row.get(key), KINDS.get(key, "number"))
+        _row(ws, [(row["label"], "text")] + [(row.get(key), kind) for key, _, kind in ISSUE_COLUMNS])
     _widths(ws)
 
     _holds_sheet(wb, "5 On hold", data["holds"])
+    _tickets_sheet(wb, "Tickets", data["tickets"])
     return _saved(wb)
 
 
@@ -881,12 +912,12 @@ def build_management_workbook(data) -> bytes:
     for label, value, detail in quality_cards(q) + hotspot_cards(data["hotspots"]):
         _append(ws, [label, value, detail])
     _append(ws, [])
-    _header(ws, ["What management should know", ""])
+    _header(ws, FINDING_HEADINGS)
     for finding in q["findings"]:
         _append(ws, [FINDING_NAMES[finding["kind"]], finding["text"]])
     _widths(ws, maximum=90, skip=prose)
 
-    ws = _sheet(wb, "2 By month", ["Month", "Requests", "Resolved within target", "Resolved late", "Within target"])
+    ws = _sheet(wb, "2 By month", MONTH_HEADINGS)
     for m in q["months"]:
         _row(ws, [(m["label"], None), (m["total"], None), (m["met"], None), (m["missed"], None),
                   (m["resolution_sla_pct"], "whole_pct")])
@@ -899,17 +930,16 @@ def build_management_workbook(data) -> bytes:
         _widths(ws)
 
     h = data["hotspots"]
-    ws = _sheet(wb, "5 Facilities", ["Facility", "Type", "Campus", "Jobs", "Most frequent issue", "Times", "Repeats",
-                                     *h["trend_months"]])
+    ws = _sheet(wb, "5 Facilities", facility_headings(h["trend_months"]))
     for f in h["facilities"]:
         issue = f["issue"] or {"name": "", "count": None}
         _append(ws, [f["name"], f["type"], f["campus"], f["jobs"], issue["name"], issue["count"], f["repeats"], *f["trend"]])
     _widths(ws)
-    ws = _sheet(wb, "6 Same issue, same place", ["Issue", "Facility", "Campus", "Where", "Times", "How often", "Suggested"])
+    ws = _sheet(wb, "6 Same issue, same place", CASE_HEADINGS)
     for c in h["cases"]:
         _append(ws, [c["issue"], c["facility"], c["campus"], c["location"] or "No place given", c["count"], c["span"], c["note"]])
     _widths(ws)
-    ws = _sheet(wb, "7 By kind and type", ["Kind of work"] + h["grid"]["types"])
+    ws = _sheet(wb, "7 By kind and type", kind_headings(h["grid"]["types"]))
     for row in h["grid"]["rows"]:
         _append(ws, [row["trade"]] + [row["jobs"].get(t, 0) for t in h["grid"]["types"]])
     _widths(ws)
@@ -931,29 +961,30 @@ def _overview_workbook(data) -> bytes:
         _row(ws, [(label, "text"), (value, kind), (before, kind), (note, "text")])
     _widths(ws, maximum=60, skip=prose)
 
-    _pairs_sheet(wb, "2 Status", ["Status", "Tickets"],
-                 [(STATUS_LABELS[code], n) for code, n in data["by_status"].items()],
+    _pairs_sheet(wb, "2 Status", STATUS_HEADINGS, status_rows(data["by_status"]),
                  total=("Total", sum(data["by_status"].values())))
-    _pairs_sheet(wb, "2 Priority", ["Priority", "Tickets"], data["by_priority"],
+    _pairs_sheet(wb, "2 Priority", PRIORITY_HEADINGS, data["by_priority"],
                  total=("Total", sum(n for _, n in data["by_priority"])))
-    _pairs_sheet(wb, "3 Movement", ["In the period", "Times"],
+    _pairs_sheet(wb, "3 Movement", MOVEMENT_HEADINGS,
                  [(label, data["movement"][key]) for key, label in MOVEMENT_ROWS])
-    _pairs_sheet(wb, "3 Live now", ["Right now", "Tickets"],
+    _pairs_sheet(wb, "3 Live now", LIVE_HEADINGS,
                  [(label, data["live"][key]) for key, label in LIVE_ROWS],
                  total=("Open now", data["live"]["open_now"]),
                  after=[(label, data["live"][key]) for key, label in LIVE_PARTS])
 
     _holds_sheet(wb, "3 On hold", ov["bottlenecks"])
 
-    ws = _sheet(wb, "3 Waiting longest", ["Ticket", "Campus", "Service", "Facility", "Status", "Waiting on",
-                                          "Clock started", "Days"])
+    ws = _sheet(wb, "3 Waiting longest", WAITING_HEADINGS)
     for row in data["waiting"]["rows"]:
         _append(ws, [row["ticket_no"], row["campus"], row["service"], row["facility"], row["status"],
                      row["waiting_on"], row["since"], row["days"]])
         ws.cell(row=ws.max_row, column=7).number_format = DATE_FORMAT
     _widths(ws)
 
-    ws = _sheet(wb, "4 Service delivered", ["Figure", "Value"])
+    _pairs_sheet(wb, "4 Settled by trade", SETTLED_HEADINGS, [(row["label"], row["settled"]) for row in ov["trades"]],
+                 total=("Total settled", sum(row["settled"] for row in ov["trades"])))
+
+    ws = _sheet(wb, "4 Service delivered", SERVICE_HEADINGS)
     for label, value, kind in service_rows(ov["current"]):
         _row(ws, [(label, "text"), (value, kind)])
     _widths(ws)
@@ -964,23 +995,22 @@ def _overview_workbook(data) -> bytes:
         ws.cell(row=ws.max_row, column=1).number_format = "yyyy-mm-dd"
     _widths(ws, minimum=12)
 
-    ws = _sheet(wb, "4 Facility Health", ["Building", "Campus", "Type", "Faults", "By trade", "Keeps coming back",
-                                          "Suggests", "Open now"])
+    ws = _sheet(wb, "4 Facility Health", HEALTH_HEADINGS)
     for row in ov["facilities"]:
         _append(ws, [row["label"], row["campus"], row["type"], row["total"], trades_text(row),
                      facility_pattern(row), row["suggestion"], row["open_now"]])
     _widths(ws)
 
-    ws = _sheet(wb, "5 Indicators", ["Code", "Indicator", "Target", "Period", "Financial year to date"])
+    ws = _sheet(wb, "5 Indicators", INDICATOR_HEADINGS)
     for row in data["indicators"]:
         _row(ws, [(row["code"], "text"), (row["label"], "text"),
                   (row["target"], "pct") if row["target"] is not None else ("Not set", "text"),
-                  (row["period"], row["kind"]), (row["fy"], row["kind"])])
+                  (row["period"], row["kind"]), (row["fy"], row["kind"]),
+                  (None if row["progress"] is None else row["progress"] * 100, "whole_pct")])
     _widths(ws)
 
     if "campuses" in ov:
-        ws = _sheet(wb, "6 Campuses", ["Campus", "Raised", "Open now", "Overdue", "With HOD", "Resolved on time",
-                                       "Time to resolve", "Rating", "Technicians", "Jobs each"])
+        ws = _sheet(wb, "6 Campuses", CAMPUS_HEADINGS)
         for row in ov["campuses"]:
             _row(ws, [(row["label"], "text"), (row["total"], "count"), (row["open_now"], "count"),
                       (row["overdue"], "count"), (row["at_hod"], "count"), (row["resolution_sla_pct"], "pct"),
@@ -989,15 +1019,14 @@ def _overview_workbook(data) -> bytes:
         _widths(ws)
 
     if "technicians" in ov:
-        ws = _sheet(wb, "6 Technicians", ["Technician", "Jobs", "Open now", "Resolved on time", "Time to resolve",
-                                          "Rating"])
+        ws = _sheet(wb, "6 Technicians", TECHNICIAN_HEADINGS)
         for row in ov["technicians"]:
             _row(ws, [(row["label"], "text"), (row["total"], "count"), (row["open_now"], "count"),
                       (row["resolution_sla_pct"], "pct"), (row["resolution_seconds_avg"], "duration"),
                       (row["rating_avg"], "number")])
         _widths(ws)
 
-    ws = _sheet(wb, "6 Trades", ["Trade", "Raised", "Settled", "Resolved on time", "Rating"])
+    ws = _sheet(wb, "6 Trades", TRADE_HEADINGS)
     for row in ov["trades"]:
         _row(ws, [(row["label"], "text"), (row["total"], "count"), (row["settled"], "count"),
                   (row["resolution_sla_pct"], "pct"), (row["rating_avg"], "number")])
@@ -1005,18 +1034,18 @@ def _overview_workbook(data) -> bytes:
 
     if "trade_by_campus" in ov:
         grid = ov["trade_by_campus"]
-        ws = _sheet(wb, "6 Trades by campus", ["Campus", *grid["trades"], "All"])
+        ws = _sheet(wb, "6 Trades by campus", trade_campus_headings(grid["trades"]))
         for row in grid["rows"]:
             _append(ws, [row["campus"], *(row["counts"].get(t, 0) for t in grid["trades"]), row["total"]])
         _total_row(ws, ["All", *(grid["totals"].get(t, 0) for t in grid["trades"]), grid["total"]])
         _widths(ws)
 
-    ws = _sheet(wb, "7 Attention", ["About", "Point"])
+    ws = _sheet(wb, "7 Attention", ATTENTION_HEADINGS)
     for item in ov["insights"]:
         _append(ws, [INSIGHT_KINDS.get(item["kind"], item["kind"]), item["text"]])
     _widths(ws, maximum=100)
 
-    ws = _sheet(wb, "8 Watchlist", ["Ticket", "Campus", "Service", "Facility", "Due", "Days late", "Level", "With"])
+    ws = _sheet(wb, "8 Watchlist", WATCHLIST_HEADINGS)
     for row in data["watchlist"]["rows"]:
         _append(ws, [row["ticket_no"], row["campus"], row["service"], row["facility"], row["due"],
                      row["days_late"], row["level"], row["with"]])
@@ -1336,8 +1365,8 @@ def build_pdf(data) -> bytes:
     def holds_table(holds):
         rows = [[row["label"], str(row["total"]), trades_text(row),
                  short_date(local(row["since"])) if row["since"] else "—"] for row in holds]
-        return table(["Reason", "Tickets", "By trade", "Oldest hold since"],
-                     rows or [["Nothing is on hold", "", "", ""]], (0.38, 0.12, 0.32, 0.18), text_columns=(0, 2))
+        return table(HOLD_HEADINGS, rows or [["Nothing is on hold", "", "", ""]], (0.36, 0.14, 0.32, 0.18),
+                     text_columns=(0, 2))
 
     def bars(points):
         """Raised and settled per bucket, every bucket of the period drawn, empty ones too."""
@@ -1396,35 +1425,34 @@ def build_pdf(data) -> bytes:
                              f"Rating ({plural(now['rating_count'], 'rating')})", brown),
                         ]))
 
-        statuses = [["Not yet assigned" if code == "open" else STATUS_LABELS[code], str(n)]
-                    for code, n in data["by_status"].items()]
+        statuses = [[label, str(n)] for label, n in status_rows(data["by_status"])]
         statuses.append(["Total", str(sum(data["by_status"].values()))])
         priorities = [[label, str(n)] for label, n in data["by_priority"]] or [["No tickets", ""]]
         priorities.append(["Total", str(sum(n for _, n in data["by_priority"]))])
         story += opened(2, "Work status", pair(
-            (["Status of tickets raised", "Tickets"], statuses, True),
-            (["Priority set", "Tickets"], priorities, True),
+            (STATUS_HEADINGS, statuses, True),
+            (PRIORITY_HEADINGS, priorities, True),
         ), Spacer(1, 1.5 * mm), Paragraph("Of the tickets raised in the period, where each stands now.", note))
 
         moved = [[label, str(data["movement"][key])] for key, label in MOVEMENT_ROWS]
         right_now = ([[label, str(live[key])] for key, label in LIVE_ROWS] + [["Open now", str(live["open_now"])]]
                      + [[label, str(live[key])] for key, label in LIVE_PARTS])
         story += opened(3, "Backlog and holds", pair(
-            (["Movement in the period", "No."], moved, False),
-            (["Live work right now", "No."], right_now, len(LIVE_ROWS)),
+            (MOVEMENT_HEADINGS, moved, False),
+            (LIVE_HEADINGS, right_now, len(LIVE_ROWS)),
         ), Spacer(1, 1.5 * mm), Paragraph(
             "Movement counts what happened in the period, whenever the ticket was raised. "
             "Live work is as of now, whatever the period.", note))
         story += titled(Paragraph("On hold now, by reason", sub), Spacer(1, 1.5 * mm), holds_table(ov["bottlenecks"]))
         waiting = data["waiting"]
-        rows = [[r["ticket_no"], f"{r['service']}, {r['facility']} ({r['campus']})",
-                 Pill(r["status"], STATUS_TONES[r["status_code"]]), r["waiting_on"], str(r["days"])]
+        rows = [[r["ticket_no"], r["campus"], r["service"], r["facility"],
+                 Pill(r["status"], STATUS_TONES[r["status_code"]]), r["waiting_on"], short_date(r["since"]),
+                 str(r["days"])]
                 for r in waiting["rows"]]
         story += titled(
             Paragraph("Waiting longest", sub), Spacer(1, 1.5 * mm),
-            table(["Ticket", "Job and where", "Status", "Waiting on", "Days"],
-                  rows or [["Nothing is open", "", "", "", ""]], (0.17, 0.38, 0.13, 0.24, 0.08),
-                  text_columns=(0, 1, 2, 3)),
+            table(WAITING_HEADINGS, rows or [["Nothing is open", "", "", "", "", "", "", ""]],
+                  (0.17, 0.09, 0.17, 0.15, 0.11, 0.13, 0.11, 0.07), text_columns=(0, 1, 2, 3, 4, 5, 6)),
             Spacer(1, 1.5 * mm),
             Paragraph(f"Showing the {plural(len(waiting['rows']), 'ticket')} waiting longest of "
                       f"{waiting['count']} open. Days count from when the clock last started.", note),
@@ -1434,8 +1462,8 @@ def build_pdf(data) -> bytes:
         settled.append(["Total settled", str(sum(row["settled"] for row in ov["trades"]))])
         delivered = [[label, _cell(value, kind)] for label, value, kind in service_rows(now)]
         story += opened(4, "Work done", pair(
-            (["Settled by trade", "No."], settled, True),
-            (["Service delivered", "Value"], delivered, False),
+            (SETTLED_HEADINGS, settled, True),
+            (SERVICE_HEADINGS, delivered, False),
         ), Spacer(1, 1.5 * mm), Paragraph(
             "Time to respond runs from raised to first assigned; time to resolve leaves out time on hold.", note))
         story += [Spacer(1, 3 * mm), KeepTogether([
@@ -1443,16 +1471,16 @@ def build_pdf(data) -> bytes:
             Paragraph("Of the tickets raised in each, how many are settled now. Weeks start on Monday.", note),
             bars(ov["trend"]),
         ])]
-        health = [[f"{row['label']} ({row['campus']}, {row['type']})", str(row["total"]), trades_text(row),
+        health = [[row["label"], row["campus"], row["type"], str(row["total"]), trades_text(row),
                    facility_pattern(row).replace("h ", "h\u00a0"), row["suggestion"], str(row["open_now"])]
                   for row in ov["facilities"]]
         story += titled(
             Paragraph("Facility Health", sub),
-            Paragraph("Buildings where faults keep coming back this period, and in which trade.", note),
+            Paragraph(f"Buildings where one fault came back at one place {overview.REPEAT_AT} times or more within "
+                      f"{REPEAT_DAYS} days, or that are busy or slow to fix, and in which trade.", note),
             Spacer(1, 1.5 * mm),
-            table(["Building", "Faults", "By trade", "Pattern", "Suggests", "Open"],
-                  health or [["No building shows a pattern this period.", "", "", "", "", ""]],
-                  (0.25, 0.08, 0.21, 0.19, 0.19, 0.08), text_columns=(0, 2, 3, 4)),
+            table(HEALTH_HEADINGS, health or [["No building shows a pattern.", "", "", "", "", "", "", ""]],
+                  (0.17, 0.1, 0.12, 0.08, 0.15, 0.17, 0.14, 0.07), text_columns=(0, 1, 2, 4, 5, 6)),
         )
 
         indicators = []
@@ -1463,10 +1491,10 @@ def build_pdf(data) -> bytes:
             indicators.append([row["code"], row["label"], target, _cell(row["period"], row["kind"]),
                                _cell(row["fy"], row["kind"]), progress])
         story += opened(5, "Indicator performance (service targets)", table(
-            ["Code", "Indicator", "Target", "Period", "FY to date", "Progress"], indicators,
+            INDICATOR_HEADINGS, indicators,
             (0.07, 0.41, 0.1, 0.12, 0.15, 0.15), text_columns=(0, 1),
         ), Spacer(1, 1.5 * mm), Paragraph(
-            f"FY to date runs from 1 July to the end of the period. Only the on-time share has an agreed "
+            f"The financial year to date runs from 1 July to the end of the period. Only the on-time share has an agreed "
             f"target ({ov['target_pct']}%); the bar shows how close the period came to it.", note))
 
         target = ov["target_pct"]
@@ -1479,9 +1507,7 @@ def build_pdf(data) -> bytes:
             ]
             story += opened(6, "Campuses and trades", Paragraph("Campuses", sub),
                             Paragraph(f"Target: {target}% on time.", note), Spacer(1, 1.5 * mm),
-                            table(["Campus", "Raised", "Open now", "Overdue", "With HOD", "Resolved on time",
-                                   "Time to resolve", "Rating", "Technicians", "Jobs per technician"],
-                                  campuses or [["No tickets"] + [""] * 9],
+                            table(CAMPUS_HEADINGS, campuses or [["No tickets"] + [""] * 9],
                                   (0.1, 0.08, 0.08, 0.1, 0.08, 0.1, 0.11, 0.08, 0.12, 0.15)))
         else:
             people = [
@@ -1492,15 +1518,13 @@ def build_pdf(data) -> bytes:
             story += opened(6, "Technicians and trades", Paragraph("Technicians", sub),
                             Paragraph(f"Jobs raised this period and assigned to each. Target: {target}% on time.",
                                       note), Spacer(1, 1.5 * mm),
-                            table(["Technician", "Jobs", "Open now", "Resolved on time", "Time to resolve",
-                                   "Rating"], people or [["No technicians", "", "", "", "", ""]],
+                            table(TECHNICIAN_HEADINGS, people or [["No technicians", "", "", "", "", ""]],
                                   (0.3, 0.1, 0.12, 0.17, 0.17, 0.14)))
         trades = [[row["label"], str(row["total"]), str(row["settled"]), _cell(row["resolution_sla_pct"], "pct"),
                    _cell(row["rating_avg"], "number")] for row in ov["trades"]]
         story += titled(
             Paragraph("Trades", sub), Spacer(1, 1.5 * mm),
-            table(["Trade", "Raised", "Settled", "Resolved on time", "Rating"],
-                  trades or [["No tickets", "", "", "", ""]], (0.36, 0.16, 0.16, 0.16, 0.16)),
+            table(TRADE_HEADINGS, trades or [["No tickets", "", "", "", ""]], (0.36, 0.16, 0.16, 0.16, 0.16)),
         )
         if "trade_by_campus" in ov:
             grid = ov["trade_by_campus"]
@@ -1511,7 +1535,7 @@ def build_pdf(data) -> bytes:
             story += titled(
                 Paragraph("Trades by campus", sub),
                 Paragraph("Tickets raised in each trade at each campus.", note), Spacer(1, 1.5 * mm),
-                table(["Campus", *grid["trades"], "All"], cells, [0.2] + [share] * (len(grid["trades"]) + 1),
+                table(trade_campus_headings(grid["trades"]), cells, [0.2] + [share] * (len(grid["trades"]) + 1),
                       total=True),
             )
 
@@ -1543,13 +1567,12 @@ def build_pdf(data) -> bytes:
         ])]
 
         watch = data["watchlist"]
-        late = [[r["ticket_no"], f"{r['service']}, {r['facility']} ({r['campus']})", short_date(r["due"]),
+        late = [[r["ticket_no"], r["campus"], r["service"], r["facility"], short_date(r["due"]),
                  str(r["days_late"]), Pill(r["level"], LEVEL_TONES[r["level_code"]]), r["with"]]
                 for r in watch["rows"]]
         story += opened(8, "Overdue and escalation watchlist", table(
-            ["Ticket", "Job and where", "Due", "Days late", "Level", "With"],
-            late or [["Nothing is overdue right now.", "", "", "", "", ""]],
-            (0.17, 0.31, 0.12, 0.09, 0.13, 0.18), text_columns=(0, 1, 4, 5),
+            WATCHLIST_HEADINGS, late or [["Nothing is overdue right now.", "", "", "", "", "", "", ""]],
+            (0.17, 0.09, 0.17, 0.15, 0.11, 0.07, 0.09, 0.15), text_columns=(0, 1, 2, 3, 4, 6, 7),
         ), Spacer(1, 1.5 * mm), Paragraph(
             f"The {plural(len(watch['rows']), 'ticket')} furthest past {'its' if len(watch['rows']) == 1 else 'their'}"
             f" deadline, of {watch['count']} overdue now. On-hold work is never overdue.", note))
@@ -1601,7 +1624,7 @@ def build_pdf(data) -> bytes:
         story += opened(2, "Areas of work", area_box)
 
         jobs = data["tickets"]
-        rows = [[short_date(j["raised"]), f"{j['ticket_no']}: {j['service']}", f"{j['facility']}, {j['campus']}",
+        rows = [[short_date(j["raised"]), j["ticket_no"], j["service"], f"{j['facility']}, {j['campus']}",
                  Pill(j["status"], STATUS_TONES[j["status_code"]]), job_outcome(j)] for j in jobs[:JOB_ROWS]]
         s = data["by_status"]
         finished = s["resolved"] + s["closed"]
@@ -1610,17 +1633,14 @@ def build_pdf(data) -> bytes:
         if len(jobs) > JOB_ROWS:
             counts += f" The first {JOB_ROWS} are shown; the workbook lists all {len(jobs)}."
         story += opened(3, "Jobs in the period", table(
-            ["Date", "Job", "Where", "Status", "Outcome"], rows or [["No jobs this period", "", "", "", ""]],
-            (0.13, 0.34, 0.22, 0.13, 0.18), text_columns=(0, 1, 2, 3, 4),
+            JOB_HEADINGS, rows or [["No jobs this period", "", "", "", "", ""]],
+            (0.12, 0.17, 0.24, 0.2, 0.12, 0.15), text_columns=(0, 1, 2, 3, 4, 5),
         ), Spacer(1, 1.5 * mm), Paragraph(escape(counts), note))
 
         story += opened(4, "Achievements and outcomes", Paragraph(escape(data["summary"]), body))
         # An issue with no jobs in the period is no row.
         if data["by_issue"]:
-            columns = [("total", "Raised", "count"), ("settled", "Settled", "count"), ("open", "Open", "count"),
-                       ("resolution_sla_pct", "On time", "pct"),
-                       ("resolution_seconds_avg", "Time to resolve", "duration"),
-                       ("escalated", "Escalated", "count"), ("rating_avg", "Rating", "number")]
+            columns = ISSUE_COLUMNS
             story += titled(
                 Paragraph("By issue", sub), Spacer(1, 1.5 * mm),
                 table(["Issue"] + [h for _, h, _ in columns],
@@ -1650,41 +1670,44 @@ def build_pdf(data) -> bytes:
         story += opened(1, "Headline figures", tiles(cards))
         findings = [[FINDING_NAMES[f["kind"]], f["text"]] for f in q["findings"]]
         story += opened(2, "What management should know", table(
-            ["", "Finding"], findings or [["", NOTHING_RAISED]], (0.18, 0.82), text_columns=(0, 1)))
+            FINDING_HEADINGS, findings or [["", NOTHING_RAISED]], (0.18, 0.82), text_columns=(0, 1)))
         months = [[m["label"], str(m["total"]), str(m["met"]), str(m["missed"]),
                    _cell(m["resolution_sla_pct"], "pct")] for m in q["months"]]
         story += opened(3, "Month by month", table(
-            ["Month", "Requests", "Within target", "Late", "Within target %"],
+            MONTH_HEADINGS,
             months or [["Nothing raised", "", "", "", ""]], (0.32, 0.17, 0.17, 0.17, 0.17)))
         for number, words, heading, rows in ((4, "By section", "Section", q["sections"]),
                                              (5, "By campus", "Campus", q["campuses"])):
-            body = [[r["label"], str(r["requests"]), str(r["resolved"]), _cell(r["within_pct"], "pct"),
-                     str(r["open_late"]), "—" if r["rating_avg"] is None else f"{r['rating_avg']:.1f} ({r['rating_count']})"]
+            body = [[r["label"]] + ["—" if r[key] is None else f"{r[key]:.1f}" if key == "rating_avg"
+                                    else _cell(r[key], kind) for key, _, kind in QUALITY_COLUMNS]
                     for r in rows]
             story += opened(number, words, table(
-                [heading, "Requests", "Resolved", "Within target", "Open late", "Rating"],
-                body or [["Nothing raised", "", "", "", "", ""]], (0.3, 0.13, 0.13, 0.15, 0.13, 0.16)))
+                [heading] + [h for _, h, _ in QUALITY_COLUMNS],
+                body or [["Nothing raised", "", "", "", "", "", ""]], (0.28, 0.12, 0.12, 0.12, 0.14, 0.11, 0.11)))
         h = data["hotspots"]
         story += opened(6, "Facilities at a glance", tiles([(value, f"{label}: {detail}" if detail else label, tone)
                                                              for (label, value, detail), tone in
                                                              zip(hotspot_cards(h), (red, amber, brown, brown))]))
         busiest = [[f["name"], f["type"], f["campus"], str(f["jobs"]),
-                    f"{f['issue']['name']} ×{f['issue']['count']}" if f["issue"] else "—", str(f["repeats"]),
-                    ", ".join(str(n) for n in f["trend"])]
+                    f["issue"]["name"] if f["issue"] else "—", str(f["issue"]["count"]) if f["issue"] else "",
+                    str(f["repeats"]), *(str(n) for n in f["trend"])]
                    for f in h["facilities"]]
+        months = len(h["trend_months"])
         story += opened(7, "Facilities with the most jobs", table(
-            ["Facility", "Type", "Campus", "Jobs", "Most frequent issue", "Repeats", f"{h['trend_months'][0]} to {h['trend_months'][-1]}"],
-            busiest or [["Nothing raised", "", "", "", "", "", ""]], (0.2, 0.12, 0.11, 0.07, 0.26, 0.09, 0.15),
-            text_columns=(0, 1, 2, 4, 6)))
-        cases = [[c["issue"], f"{c['facility']}, {c['campus']} · {c['location'] or 'no place given'}", c["span"], c["note"]]
-                 for c in h["cases"]]
+            facility_headings(h["trend_months"]),
+            busiest or [["Nothing raised", *("" for _ in range(6 + months))]],
+            (0.15, 0.11, 0.1, 0.06, 0.19, 0.07, 0.09, *(0.23 / months for _ in range(months))),
+            text_columns=(0, 1, 2, 4)))
+        cases = [[c["issue"], c["facility"], c["campus"], c["location"] or "No place given", str(c["count"]), c["span"],
+                  c["note"]] for c in h["cases"]]
         story += opened(8, "Same issue, same place", table(
-            ["Issue", "Where", "How often", "Suggested"],
-            cases or [[f"No issue came back {overview.REPEAT_AT} times at one place", "", "", ""]], (0.24, 0.32, 0.16, 0.28), text_columns=(0, 1, 2, 3)))
+            CASE_HEADINGS,
+            cases or [[f"No issue came back {overview.REPEAT_AT} times at one place", "", "", "", "", "", ""]],
+            (0.2, 0.13, 0.09, 0.13, 0.07, 0.15, 0.23), text_columns=(0, 1, 2, 3, 5, 6)))
         types = h["grid"]["types"]
         width = 0.7 / max(1, len(types))
         story += opened(9, "Jobs by kind of work and facility type", table(
-            ["Kind of work", *types], [[r["trade"], *(str(r["jobs"].get(t, 0)) for t in types)] for r in h["grid"]["rows"]]
+            kind_headings(types), [[r["trade"], *(str(r["jobs"].get(t, 0)) for t in types)] for r in h["grid"]["rows"]]
             or [["Nothing raised", *("" for _ in types)]], (0.3, *(width for _ in types))))
         story += [Spacer(1, 4 * mm), Paragraph(escape(
             f"Within target is resolved jobs that finished by their target, of those with one; the target is "

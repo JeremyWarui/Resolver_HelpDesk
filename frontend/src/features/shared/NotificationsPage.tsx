@@ -7,7 +7,7 @@ import { useNotificationHistory, useNotifications } from '@/hooks/useNotificatio
 import { cn } from '@/lib/utils';
 import { TONE } from '@/constants/colors';
 import { NOTIFICATION_FILTERS, notificationLook } from '@/constants/notifications';
-import { dayHeading, said } from '@/utils/date';
+import { ago, dayHeading } from '@/utils/date';
 import { plural } from '@/utils/format';
 import type { AppNotification } from '@/types';
 
@@ -113,7 +113,7 @@ function Message({ n, onRead, onTicketSelect, onCardOpen }: {
             className={cn('flex-1 text-left text-sm leading-natural', unread ? 'font-semibold' : 'font-medium')}>
             {n.title}
           </button>
-          <span className="text-xs text-text-muted">{said(n.created_at)}</span>
+          <span className="text-xs text-text-muted">{ago(n.created_at)}</span>
           {unread && <span className="size-2 rounded-full bg-tone-blue" role="img" aria-label="Unread" />}
         </div>
         <p className="text-ui leading-normal text-text-label">{n.body}</p>

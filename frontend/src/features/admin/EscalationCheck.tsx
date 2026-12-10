@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Pill } from '@/components/shared/ticket/Pill';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -9,7 +10,7 @@ import { useEscalationStatus, useRunEscalations } from '@/hooks/useEscalations';
 import { previewEscalations } from '@/lib/api/tickets';
 import { ESCALATION_LEVEL, ESCALATION_SCHEDULE } from '@/constants/roles';
 import type { EscalationRun, EscalationStatus } from '@/types';
-import { age, formatDateTime } from '@/utils/date';
+import { ago, clockTime, formatDateTime } from '@/utils/date';
 import { cn } from '@/lib/utils';
 
 
@@ -19,8 +20,6 @@ const OUTCOME = {
   running: 'Running…',
   did_not_finish: 'Did not finish',
 } as const;
-
-const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
 /** Whether the scheduled escalation check is alive, in one line, with a preview of what it would move and the way to run it by hand.
  *  Its recent runs open on demand; how to schedule it again shows once a schedule has stopped. Every figure comes from `/escalations/`. */
@@ -50,9 +49,9 @@ export default function EscalationCheck() {
     <section aria-label="Escalation check" className="flex flex-col gap-3 rounded-lg border border-card-border bg-card px-4 py-3">
       <div className="flex flex-wrap items-center gap-3 text-detail text-text-muted">
         <h2 className="text-sm font-bold text-text">Escalation check</h2>
-        <span className={cn('inline-flex h-5.5 items-center rounded-full px-2.25 text-xs font-semibold', look.alert ? 'bg-pill-overdue-bg text-pill-overdue' : 'bg-pill-resolved-bg text-pill-resolved')}>{look.label}</span>
+        <Pill tone={look.alert ? 'overdue' : 'resolved'}>{look.label}</Pill>
         <span>Every {status.interval_minutes} minutes</span>
-        <span>{last ? `Last run ${clock(last)}, ${age(last)} ago` : status.state === 'running' ? 'First run in progress' : 'No run has finished'}</span>
+        <span>{last ? `Last run ${clockTime(last, true)}, ${ago(last)}` : status.state === 'running' ? 'First run in progress' : 'No run has finished'}</span>
         <span>Due now: <span>{status.due.hos || status.due.hod ? `${status.due.hos} to the HOS · ${status.due.hod} to the HOD` : 'None'}</span></span>
         <span className="flex-1" />
         {status.runs.length > 0 && (

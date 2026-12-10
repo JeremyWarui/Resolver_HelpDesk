@@ -86,13 +86,13 @@ def test_the_downloads_need_a_login(api):
 
 SECTION_SHEETS = [
     "1 Summary", "2 Status", "2 Priority", "3 Movement", "3 Live now", "3 On hold", "3 Waiting longest",
-    "4 Service delivered", "4 Tickets raised", "4 Facility Health", "5 Indicators",
+    "4 Settled by trade", "4 Service delivered", "4 Tickets raised", "4 Facility Health", "5 Indicators",
 ]
 EVERY_CAMPUS_SHEETS = SECTION_SHEETS + [
     "6 Campuses", "6 Trades", "6 Trades by campus", "7 Attention", "8 Watchlist", "Tickets",
 ]
 ONE_CAMPUS_SHEETS = SECTION_SHEETS + ["6 Technicians", "6 Trades", "7 Attention", "8 Watchlist", "Tickets"]
-TECHNICIAN_SHEETS = ["1 Overview", "2 Areas of work", "3 Jobs", "4 By issue", "5 On hold"]
+TECHNICIAN_SHEETS = ["1 Overview", "2 Areas of work", "3 Jobs", "4 By issue", "5 On hold", "Tickets"]
 
 
 @pytest.mark.parametrize(
@@ -121,7 +121,7 @@ def test_a_technician_workbook_is_their_own_jobs_without_colleagues(
     wb = _workbook(api, nrb_electrician)
     assert wb.sheetnames == TECHNICIAN_SHEETS
     assert _sheet(wb, "2 Areas of work") == [{"Trade": "Electrical", "Campus": "Nairobi"}]
-    assert {t["Assigned to"] for t in _sheet(wb, "3 Jobs")} == {display_name(nrb_electrician)}
+    assert {t["Assigned to"] for t in _sheet(wb, "Tickets")} == {display_name(nrb_electrician)}
 
 
 def _pct(value):
@@ -143,7 +143,7 @@ def test_the_workbook_says_what_the_reports_page_says(api, nrb_electrician, work
     assert summary["Resolved on time"] == _pct(totals["resolution_sla_pct"])
     assert summary["Average rating (of 5)"] == totals["rating_avg"]
     assert summary["Jobs finished"] == totals["settled"]
-    assert summary["Time to resolve"] == timedelta(seconds=totals["resolution_seconds_avg"])
+    assert summary["Time to resolve"] == _duration_text(totals["resolution_seconds_avg"])
     # Assigning work is the HOS's, so no figure about it is theirs.
     for supervisors_only in ("Open (not yet assigned)", "Time to respond", "Responded on time"):
         assert supervisors_only not in summary
@@ -154,7 +154,7 @@ def test_the_workbook_says_what_the_reports_page_says(api, nrb_electrician, work
     for row in page["breakdown"]:
         assert sheet[row["label"]]["Raised"] == row["total"]
         assert sheet[row["label"]]["Open"] == row["open"]
-        assert sheet[row["label"]]["Completion %"] == _pct(row["completion_pct"])
+        assert sheet[row["label"]]["Resolved on time"] == _pct(row["resolution_sla_pct"])
 
 
 def test_the_tickets_sheet_carries_the_rating_and_sla_outcome(api, manager, worked):
@@ -364,11 +364,9 @@ def test_a_supervisors_pdf_prints_the_pages_technician_figures(
 
 
 def _duration_text(seconds):
-    """formatSeconds in src/utils/date.ts."""
-    if seconds is None:
-        return "—"
-    hours, rest = divmod(int(seconds), 3600)
-    return f"{hours}h {rest // 60}m" if hours else f"{rest // 60}m"
+    from apps.analytics.export import duration
+
+    return duration(seconds)
 
 
 def _rating_text(value):
@@ -376,7 +374,7 @@ def _rating_text(value):
 
 
 def _seconds(value):
-    return None if value is None else timedelta(seconds=value)
+    return None if value is None else _duration_text(value)
 
 
 def _assert_workbook_matches(wb, page):
@@ -418,7 +416,7 @@ def _assert_workbook_matches(wb, page):
             "Campus": c["label"], "Raised": c["total"], "Open now": c["open_now"], "Overdue": c["overdue"],
             "With HOD": c["at_hod"], "Resolved on time": _pct(c["resolution_sla_pct"]),
             "Time to resolve": _seconds(c["resolution_seconds_avg"]), "Rating": c["rating_avg"],
-            "Technicians": c["technicians"], "Jobs each": c["jobs_each"],
+            "Technicians": c["technicians"], "Jobs per technician": c["jobs_each"],
         }
 
     assert _sheet(wb, "6 Trades") == [
@@ -473,9 +471,9 @@ def _cell_text(pct):
 def test_the_pdf_writes_durations_and_percentages_as_the_page_does():
     from apps.analytics.export import _cell
 
-    # formatSeconds and formatPct in src/utils.
-    assert (_cell(8100, "duration"), _cell(101_760, "duration"), _cell(900, "duration")) == (
-        "2h 15m", "28h 16m", "15m",
+    # duration and formatPct in src/utils.
+    assert (_cell(8100, "duration"), _cell(101_760, "duration"), _cell(900, "duration"), _cell(7200, "duration")) == (
+        "2h 15m", "1d 4h", "15m", "2h",
     )
     assert (_cell(100.0, "pct"), _cell(72.3, "pct")) == ("100%", "72.3%")
 
@@ -485,14 +483,14 @@ def test_the_manager_workbook_lists_facility_health_and_attention(
 ):
     block = factories.make_facility(nrb, "Wamalwa")
     socket = factories.make_service_item(electrical)
-    for _ in range(3):
-        factories.make_ticket(requester, nrb, electrical, service_item=socket, facility=block)
+    for days_ago in range(3):
+        factories.make_job_at(requester, nrb, electrical, days_ago=days_ago + 1, item=socket, facility=block)
 
     wb = _workbook(api, manager, days=30)
 
     (row,) = _sheet(wb, "4 Facility Health")
     assert (row["Building"], row["Campus"], row["Faults"], row["By trade"]) == ("Wamalwa", "Nairobi", 3, "Electrical 3")
-    assert row["Keeps coming back"] == "Faulty socket 3×"
+    assert row["Keeps coming back"] == "Faulty socket 3 times in 2 days"
     assert row["Suggests"] == "Electrical survey"
     attention = [r for r in _sheet(wb, "7 Attention") if r["About"] == "Facility"]
     assert attention and "Wamalwa" in attention[0]["Point"]
@@ -606,8 +604,8 @@ def test_a_one_trade_technicians_pdf_has_no_trade_sections(
         "5. CHALLENGES ENCOUNTERED", "6. RECOMMENDATIONS AND WAY FORWARD", "7. VERIFICATION",
     ]
     assert "1. Electrical at Nairobi campus." in words
-    (job,) = _table(tables, "Date", "Job")
-    assert job[1] == f"{nrb_electrical_ticket.ticket_no}: {nrb_electrical_ticket.service_item.name}"
+    (job,) = _table(tables, "Raised", "Ticket")
+    assert job[1:3] == [nrb_electrical_ticket.ticket_no, nrb_electrical_ticket.service_item.name]
     assert {r[0] for r in _table(tables, "Issue", "Raised")} == {nrb_electrical_ticket.service_item.name}
     # Response time is how fast work is assigned, which is the HOS's figure.
     assert "Time to respond" not in words
@@ -690,7 +688,7 @@ def test_status_and_priority_total_the_tickets_raised(api, manager, worked):
     status = {r["Status"]: r["Tickets"] for r in _sheet(wb, "2 Status")}
 
     assert status["Total"] == raised == 3
-    assert (status["Closed"], status["On hold"], status["Open"]) == (1, 1, 1)
+    assert (status["Closed"], status["On hold"], status["Not yet assigned"]) == (1, 1, 1)
     assert {r["Priority"]: r["Tickets"] for r in _sheet(wb, "2 Priority")}["Total"] == raised
 
 
@@ -829,3 +827,28 @@ def test_no_data_table_is_held_whole_on_one_page(api, monkeypatch, request, work
 
     kinds = {kind(t) for t in held}
     assert held and kinds <= {"band", "sign-off", "write-in"}, kinds
+
+
+@pytest.mark.parametrize("who, xlsx, pdf, prose", [
+    ("manager", XLSX, "analytics:export-pdf", {"1 Summary", "4 Tickets raised", "7 Attention", "Tickets"}),
+    ("nrb_hos", XLSX, "analytics:export-pdf", {"1 Summary", "4 Tickets raised", "7 Attention", "Tickets"}),
+    ("nrb_electrician", XLSX, "analytics:export-pdf", {"1 Overview", "2 Areas of work", "Tickets"}),
+    ("manager", "analytics:export-management-xlsx", "analytics:export-management-pdf", {"1 Summary"}),
+])
+def test_every_table_in_the_workbook_is_in_the_pdf_under_the_same_headings(
+    api, monkeypatch, request, worked, who, xlsx, pdf, prose
+):
+    user = request.getfixturevalue(who)
+    api.force_authenticate(user)
+    wb = load_workbook(io.BytesIO(api.get(reverse(xlsx), {"days": 30}).content))
+    _, tables = _pdf(api, user, monkeypatch, route=pdf, days=30)
+
+    printed = set()
+    for t in tables:
+        if t:  # a pair of tables side by side reads as one row, split by an empty cell
+            row = tuple(t[0])
+            printed |= {row} | ({row[:row.index("")], row[row.index("") + 1:]} if "" in row else set())
+    for name in wb.sheetnames:
+        if name not in prose:
+            headings = next(wb[name].iter_rows(values_only=True))
+            assert tuple(headings) in printed, name

@@ -6,7 +6,7 @@ test('N8: the admin reads new feedback, where it was sent from, and replies by n
   await open(page, '/dashboard/system-feedback?edit=1');
 
   const panel = page.getByRole('dialog', { name: 'Caroline Wafula' });
-  await expect(panel).toContainText('Sent 10 min ago from My Tickets, on a phone');
+  await expect(panel).toContainText('Sent 10m ago from My Tickets, on a phone');
   await expect(panel.getByPlaceholder('Caroline gets this by notification')).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Close without reply' })).toBeVisible();
   await page.mouse.move(0, 899);

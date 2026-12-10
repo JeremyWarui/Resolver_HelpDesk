@@ -2,6 +2,7 @@
 // row in a grid on a computer, a small card of its own on a phone.
 
 import { useEffect, useRef } from 'react';
+import { Pill } from '@/components/shared/ticket/Pill';
 import { Camera, Copy, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -66,9 +67,7 @@ export function IssueRow({ n, issue, problems, tradeId, facilityName, counts, fo
           <input ref={place} aria-label={`${where} for row ${n}`} aria-invalid={gap?.field === 'where' || undefined} placeholder={tile?.hint ?? 'Pick the facility first'} value={issue.where}
             onChange={(e) => set({ where: e.target.value })} className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-muted" />
           {jobs > 1 && (
-            <span className="hidden shrink-0 rounded-full bg-pill-open-bg px-1.75 py-px text-micro font-semibold text-pill-open sm:inline">
-              {jobs} jobs
-            </span>
+            <Pill tone="open" shape="tag" className="hidden sm:inline-flex">{jobs} jobs</Pill>
           )}
         </label>
         <span className="flex shrink-0 justify-end gap-2 sm:order-last sm:gap-0">

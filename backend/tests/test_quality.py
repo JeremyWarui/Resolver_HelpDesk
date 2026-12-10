@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from apps.analytics import metrics
 from apps.analytics import quality
-from apps.analytics.export import past_target
+from apps.analytics.export import duration
 from apps.analytics.sections import period_label
 from apps.tickets.models import Ticket
 
@@ -356,7 +356,7 @@ def test_the_pdf_for_management_prints_the_pages_findings_and_sections(
     assert "SERVICE QUALITY AND FACILITIES REPORT" in words
     for finding in page["findings"]:
         assert finding["text"] in words
-    assert _table(tables, "Section", "Requests") == [["Electrical", "2", "2", "50%", "0", "—"]]
+    assert _table(tables, "Section", "Requests") == [["Electrical", "2", "2", "50%", "0", "—", "0"]]
 
 
 # ─── Round figures and edge readings ────────────────────────────────────────
@@ -371,10 +371,12 @@ def test_a_share_and_a_rating_are_rounded_once_from_their_counts_halves_up():
     assert metrics.tenths(0, 0) is None
 
 
-def test_lateness_is_said_in_hours_under_a_day_and_whole_days_from_one():
-    assert [past_target(h * HOUR) for h in (0.2, 2.5, 23.4, 23.6, 36, 60)] == [
-        "1 hour", "3 hours", "23 hours", "1 day", "2 days", "3 days",
+def test_lateness_is_said_as_every_duration_is():
+    assert [duration(h * HOUR) for h in (0.2, 2.5, 23.4, 23.6, 24, 36, 60)] == [
+        "12m", "2h 30m", "23h 24m", "23h 36m", "1d", "1d 12h", "2d 12h",
     ]
+    # Rounded to the minute first, so a minute short of the hour or the day is the hour or the day.
+    assert [duration(s) for s in (0, 29, 3570, 86_376, 86_400)] == ["0m", "0m", "1h", "1d", "1d"]
 
 
 def test_a_section_at_35_of_47_on_time_is_74_percent_and_below_target(

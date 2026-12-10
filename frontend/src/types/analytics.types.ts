@@ -161,8 +161,8 @@ export interface OverviewFacility {
   type: string;
   total: number;
   trades: { label: string; code: string | null; total: number }[];
-  /** The same fault this many times or more in the period. */
-  repeats: { label: string; total: number }[];
+  /** Each fault that came back at one place REPEAT_AT times or more within 90 days, and over how long. */
+  repeats: { label: string; total: number; span: string }[];
   open_now: number;
   resolution_seconds_avg: number | null;
   /** `act`: a repeated fault; `watch`: many faults or slow to fix. */

@@ -13,10 +13,9 @@ import { useCatalog } from '@/hooks/useCatalogue';
 import { useCards } from '@/hooks/tickets/useCardTotals';
 import { useNotifications } from '@/hooks/useNotifications';
 import { useTickets } from '@/hooks/tickets/useTickets';
-import { tradeLook } from '@/constants/catalogue';
 import { TONE } from '@/constants/colors';
 import { notificationLook } from '@/constants/notifications';
-import { clockTime, dayMonth } from '@/utils/date';
+import { clockTime, formatDate } from '@/utils/date';
 import type { Ticket } from '@/types';
 
 /** Requests shown at first, and how many each Show more adds. */
@@ -120,7 +119,7 @@ function RequestRow({ request, onOpen }: { request: Request; onOpen: () => void 
       <div className="flex items-center gap-2.5">
         <span className="font-mono text-xs text-text-body">{no}</span>
         <Pill tone={jobs.length === 1 ? jobs[0].status : cardStatus(jobs)} />
-        <span className="text-detail text-text-muted">Raised {dayMonth(firstRaised(jobs))}</span>
+        <span className="text-detail text-text-muted">Raised {formatDate(firstRaised(jobs))}</span>
         <span className="flex-1" />
         {rateable.length > 0 && (
           <span onClick={(e) => e.stopPropagation()}><RateJobs jobs={rateable} label={`Rate ${rateable.length}`} /></span>
@@ -134,13 +133,12 @@ function RequestRow({ request, onOpen }: { request: Request; onOpen: () => void 
         </span>
         <span className="text-detail font-semibold tabular-nums">{done} of {counted.length} done</span>
       </div>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-x-4 gap-y-1.5">
         {trades.map((trade) => {
           const mine = kept(jobs.filter((t) => t.trade.code === trade.code));
-          const { icon: Icon, tone } = tradeLook(trade.code);
           return (
-            <span key={trade.code} className="inline-flex h-6.5 items-center gap-1.5 rounded-full bg-subtle px-2.5 text-xs font-semibold">
-              <Icon className={`size-3.25 ${TONE[tone].ink}`} aria-hidden />{trade.name}
+            <span key={trade.code} className="inline-flex items-center gap-1.5 text-xs">
+              <TradeBadge code={trade.code} name={trade.name} />
               <span className="tabular-nums text-text-muted">{mine.filter(isDone).length}/{mine.length}</span>
             </span>
           );
@@ -154,7 +152,7 @@ function RequestRow({ request, onOpen }: { request: Request; onOpen: () => void 
 function RateYourFixes({ jobs, total, loading }: { jobs: Ticket[]; total: number; loading: boolean }) {
   return (
     <Panel title="Rate your fixes" lead={<Star className="size-4.25 text-tone-gold" aria-hidden />}
-      right={total > 0 && <span className="rounded-full bg-pill-progress-bg px-2.25 py-0.5 text-xs font-bold tabular-nums text-pill-progress">{total}</span>}>
+      right={total > 0 && <Pill tone="in_progress" shape="count" className="tabular-nums">{total}</Pill>}>
       {loading ? <SkeletonRows label="Loading fixes to rate…" className="px-4 pb-4" />
         : jobs.length === 0 ? <p className="border-t border-divider px-4 py-3.5 text-detail text-text-muted">Nothing to rate. Resolved jobs wait here for your stars.</p>
         : jobs.map((t) => (

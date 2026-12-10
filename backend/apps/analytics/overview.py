@@ -20,7 +20,7 @@ SUGGESTIONS = {
     "CARP": "Carpentry repairs or replacement",
     "PAINT": "Repaint",
 }
-# The same fault this many times at one building in the period is a pattern.
+# The same fault this many times at one place within `metrics.REPEAT_DAYS` is a pattern.
 REPEAT_AT = 3
 # How many buildings Facility Health lists.
 FACILITY_ROWS = 7
@@ -163,8 +163,9 @@ def _staffing_gaps(qs, staffed) -> list:
 def facilities(qs, window) -> list:
     """Buildings with a pattern worth acting on, most urgent first.
 
-    A building whose same fault came back REPEAT_AT times is flagged to act on,
-    with a suggestion from that fault's trade. Without a repeat, a building is
+    A building with a repeat case from `metrics.repeats` (the same fault at the
+    same place REPEAT_AT times within REPEAT_DAYS, as Facilities and recurring
+    issues counts it) is flagged to act on, with a suggestion from that fault's trade. Without a repeat, a building is
     worth watching when it has twice the typical building's faults, or takes
     half as long again as the average to fix.
     """
@@ -172,11 +173,17 @@ def facilities(qs, window) -> list:
     if not by_building:
         return []
     by_trade = metrics.group(qs, window, ["facility", "trade"])
-    by_item = metrics.group(qs, window, ["facility", "service_item"])
     live = {row["key"]: row for row in metrics.snapshot(qs, ["facility"])}
-    item_trade = dict(
-        ServiceItem.objects.filter(pk__in={r["key_2"] for r in by_item}).values_list("pk", "trade__code")
-    )
+    # Each building's repeat cases, one entry per issue: the case with the most jobs at any one place.
+    cases: dict = {}
+    for case in metrics.repeats(qs, window, REPEAT_AT)["cases"]:
+        issues = cases.setdefault(case["facility_id"], {})
+        if case["count"] > issues.get(case["service_item_id"], {}).get("total", 0):
+            issues[case["service_item_id"]] = {
+                "total": case["count"], "span": metrics.span_words(case["count"], case["days"]), "trade": case["trade_code"],
+            }
+    labels = {p.pk: p.label for p in ServiceItem.objects.select_related("item").filter(
+        pk__in={item for issues in cases.values() for item in issues})}
     trade_codes = dict(Trade.objects.values_list("name", "code"))
     places = {
         f.pk: f for f in Facility.objects.filter(pk__in=by_building).select_related("campus", "facility_type")
@@ -196,8 +203,7 @@ def facilities(qs, window) -> list:
             key=lambda t: (-t["total"], t["label"]),
         )
         repeats = sorted(
-            ({"label": i["label_2"], "total": i["total"], "trade": item_trade.get(i["key_2"])}
-             for i in by_item if i["key"] == key and i["total"] >= REPEAT_AT),
+            ({"label": labels[item], **found} for item, found in cases.get(key, {}).items()),
             key=lambda i: (-i["total"], i["label"]),
         )
         fix = row["resolution_seconds_avg"]
@@ -224,7 +230,7 @@ def facilities(qs, window) -> list:
             "type": place.facility_type.name if place else "",
             "total": row["total"],
             "trades": trades,
-            "repeats": [{"label": r["label"], "total": r["total"]} for r in repeats],
+            "repeats": [{"label": r["label"], "total": r["total"], "span": r["span"]} for r in repeats],
             "open_now": live.get(key, {}).get("open_now", 0),
             "resolution_seconds_avg": fix,
             "flag": flag,
@@ -300,8 +306,8 @@ def _insights(campuses, trade_rows, cells, gaps, facilities, technicians, qs, wi
         repeat = place["repeats"][0]
         out.append({
             "kind": "facility",
-            "text": f"{place['label']}, {place['campus']}: {repeat['label'].lower()} {repeat['total']} times "
-                    f"this period. See Facility Health.",
+            "text": f"{place['label']}, {place['campus']}: {repeat['label'].lower()} {repeat['span']}. "
+                    f"See Facility Health.",
         })
 
     escalated = [c for c in campuses if c["at_hod"]]

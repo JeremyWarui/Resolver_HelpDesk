@@ -13,7 +13,7 @@ import { useTradeCodes } from '@/hooks/useCatalogue';
 import { useTickets } from '@/hooks/tickets/useTickets';
 import { useReportFilters } from '@/hooks/useReportFilters';
 import { cn } from '@/lib/utils';
-import { shortDateTime } from '@/utils/date';
+import { formatDateTime } from '@/utils/date';
 import { plural } from '@/utils/format';
 import type { HotspotsEnvelope } from '@/types';
 
@@ -99,7 +99,7 @@ function Cases({ cases, total }: { cases: HotspotsEnvelope['cases']; total: numb
         <li key={`${c.campus}:${c.facility}:${c.location}:${c.issue}:${c.span}`} className="flex flex-col gap-1 border-t border-divider px-4 py-3">
           <span className="flex items-center gap-2">
             <b className="flex-1 text-ui font-bold">{c.issue}</b>
-            <span className="rounded-full bg-pill-overdue-bg px-2.25 py-0.5 text-xs font-bold text-pill-overdue">{c.span}</span>
+            <Pill tone="overdue" shape="count">{c.span}</Pill>
           </span>
           <span className="text-xs text-text-muted">{c.facility}, {c.campus} · {c.location || 'no place given'}</span>
           <span className="text-xs text-text-body">{c.note}</span>
@@ -160,7 +160,7 @@ function History({ facility, onClose }: { facility: FacilityRow; onClose: () => 
                 <span className="flex-1 text-ui font-semibold">{t.service_item}</span>
                 <Pill tone={t.status} />
               </span>
-              <span className="text-xs text-text-muted">{t.ticket_no}{t.location_detail ? ` · ${t.location_detail}` : ''} · {shortDateTime(t.created_at)}</span>
+              <span className="text-xs text-text-muted">{t.ticket_no}{t.location_detail ? ` · ${t.location_detail}` : ''} · {formatDateTime(t.created_at)}</span>
             </li>
           ))}
         </ul>

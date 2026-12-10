@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Pill } from '@/components/shared/ticket/Pill';
 import { Check, Clock, Inbox, Star } from 'lucide-react';
 import { StatCardRow, type StatCardProps } from '@/components/shared/data/StatCard';
 import { Panel } from '@/components/shared/data/Panel';
@@ -11,7 +12,7 @@ import { useQuality } from '@/hooks/useAnalytics';
 import { useTradeCodes } from '@/hooks/useCatalogue';
 import { useReportFilters } from '@/hooks/useReportFilters';
 import { cn } from '@/lib/utils';
-import { pastTarget } from '@/utils/date';
+import { duration } from '@/utils/date';
 import { formatRating, plural, roundPct as round } from '@/utils/format';
 import type { QualityEnvelope, QualityFinding, QualityRow } from '@/types';
 
@@ -108,7 +109,7 @@ function Findings({ findings }: { findings: QualityFinding[] }) {
     <ul>
       {findings.map((f) => (
         <li key={f.kind} className="flex items-start gap-3 border-t border-divider px-4 py-3 text-ui leading-normal">
-          <span className={cn('mt-0.5 w-21 shrink-0 rounded-full py-0.75 text-center text-xs leading-natural font-bold', FINDING[f.kind].pill)}>{FINDING[f.kind].text}</span>
+          <Pill colours={FINDING[f.kind].pill} shape="label" className="mt-0.5 w-21 px-0">{FINDING[f.kind].text}</Pill>
           <span className="flex-1">{f.text}</span>
         </li>
       ))}
@@ -127,11 +128,11 @@ function cards(data: QualityEnvelope | null): (StatCardProps & { id: string })[]
     },
     {
       id: 'late', label: 'Resolved late', value: c?.late ?? 0, alert: !!c?.late, icon: Clock, tone: 'red',
-      detail: c?.late_median_seconds == null ? 'none past target' : `median ${pastTarget(c.late_median_seconds)} past target`,
+      detail: c?.late_median_seconds == null ? 'none past target' : `median ${duration(c.late_median_seconds)} past target`,
     },
     {
       id: 'overdue', label: 'Open past target', value: c?.overdue ?? 0, alert: !!c?.overdue, icon: Clock, tone: 'red',
-      detail: c?.overdue_oldest_seconds == null ? 'none right now' : `oldest ${pastTarget(c.overdue_oldest_seconds)} past target`,
+      detail: c?.overdue_oldest_seconds == null ? 'none right now' : `oldest ${duration(c.overdue_oldest_seconds)} past target`,
     },
     {
       id: 'satisfaction', label: 'Satisfaction', value: formatRating(c?.rating_avg), icon: Star, tone: 'gold',

@@ -10,6 +10,7 @@ import type { FigureColumn } from '@/components/shared/data/FigureTable';
 import { SideField, SideForm } from '@/components/shared/forms/SideForm';
 import { FIELD } from '@/components/shared/forms/field';
 import { SwitchRow } from '@/components/shared/forms/SwitchRow';
+import { ChipToggles } from '@/components/shared/forms/ChipToggles';
 import { useDelete } from '@/hooks/useDelete';
 import { Pill } from '@/components/shared/ticket/Pill';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
@@ -18,7 +19,7 @@ import { useTrades } from '@/hooks/useCatalogue';
 import { usePriorities } from '@/hooks/usePriorities';
 import { cn } from '@/lib/utils';
 import { SHOWN_IN, type FacilityTypeValue } from '@/constants/catalogue';
-import { formatMinutes } from '@/utils/date';
+import { duration } from '@/utils/date';
 import { handleDRFError } from '@/utils/handleDRFError';
 import type { CatalogueItem, Priority, ServiceItem, Trade } from '@/types';
 
@@ -101,7 +102,7 @@ export default function CataloguePage() {
               <span className="flex-1" />
               <span className="hidden gap-1 sm:flex">
                 {SHOWN_IN.filter((s) => item.shown_in.includes(s.code)).map((s) => (
-                  <span key={s.code} className="rounded-full bg-subtle px-1.75 py-px text-micro font-semibold whitespace-nowrap text-text-label">{s.label}</span>
+                  <Pill key={s.code} colours="bg-subtle text-text-label" shape="tag">{s.label}</Pill>
                 ))}
               </span>
             </>
@@ -243,25 +244,14 @@ function ProblemForm({ row, trades, priorities, onSaved, onClose }: {
       </SideField>
       <div className="flex flex-col gap-1.5">
         <span className="text-detail font-semibold">Shown in</span>
-        <div role="group" aria-label="Shown in" className="flex flex-wrap gap-1.5">
-          {SHOWN_IN.map((s) => {
-            const on = shownIn.includes(s.code);
-            return (
-              <button key={s.code} type="button" aria-pressed={on} disabled={!item}
-                onClick={() => setShownIn(on ? shownIn.filter((c) => c !== s.code) : [...shownIn, s.code])}
-                className={cn('h-8 rounded-full border px-3 text-ui font-semibold', on ? 'border-dark bg-dark text-white' : 'border-chip-border bg-page text-text-body hover:bg-subtle')}>
-                {s.label}
-              </button>
-            );
-          })}
-        </div>
+        <ChipToggles label="Shown in" options={SHOWN_IN.map((s) => ({ value: s.code, label: s.label }))} chosen={shownIn} onChange={setShownIn} disabled={!item} />
         <span className="text-xs leading-tight text-text-muted">Set for the whole item. Requesters only see it at these facility types.</span>
       </div>
       <div className="flex flex-col gap-1.5">
         <span className="text-detail font-semibold">Default priority</span>
         <PriorityChoice priorities={priorities} value={priority} onChange={setPriority} />
         <span className="text-xs leading-tight text-text-muted">
-          {chosen ? `Target ${formatMinutes(chosen.resolution_minutes)}, from SLA Rules. ` : ''}The section head can still change it.
+          {chosen ? `Target ${duration(chosen.resolution_minutes * 60)}, from SLA Rules. ` : ''}The section head can still change it.
         </span>
       </div>
       <SwitchRow value={active} onChange={setActive} help="Turn off to hide it from New Ticket. Past jobs keep it." />

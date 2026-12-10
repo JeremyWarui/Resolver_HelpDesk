@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Pill } from '@/components/shared/ticket/Pill';
 import { SetupPage, type SetupChip } from '@/components/shared/data/SetupPage';
 import type { FigureColumn } from '@/components/shared/data/FigureTable';
 import { PersonCell, PersonInitials } from '@/components/shared/data/Initials';
@@ -11,7 +12,7 @@ import { cn } from '@/lib/utils';
 import { FEEDBACK_CATEGORIES, FEEDBACK_MESSAGE_MAX, FEEDBACK_STATUS } from '@/constants/systemFeedback';
 import { ROLE_SHORT } from '@/constants/roles';
 import { ROLE_NAV, sectionFromPath, sectionTitle } from '@/constants/roleNav';
-import { shortAgo, shortDateTime } from '@/utils/date';
+import { ago, formatDateTime } from '@/utils/date';
 import type { SystemFeedbackEntry, UserRole } from '@/types';
 
 const CHIPS: SetupChip<SystemFeedbackEntry>[] = [
@@ -34,7 +35,7 @@ function sentFrom(e: SystemFeedbackEntry): string {
 
 function Kind({ entry }: { entry: SystemFeedbackEntry }) {
   const kind = kindOf(entry);
-  return <span className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-xs font-semibold', kind?.tint)}>{kind?.label ?? entry.category}</span>;
+  return <Pill colours={kind?.tint}>{kind?.label ?? entry.category}</Pill>;
 }
 
 const COLUMNS: FigureColumn<SystemFeedbackEntry>[] = [
@@ -42,7 +43,7 @@ const COLUMNS: FigureColumn<SystemFeedbackEntry>[] = [
   { header: 'Kind', track: '110px', cell: (e) => <Kind entry={e} /> },
   { header: 'Message', track: 'minmax(0,2fr)', cell: (e) => <span className={cn('block truncate', e.status === 'new' && 'font-semibold')}>{e.message}</span> },
   { header: 'Status', track: '110px', cell: (e) => <span className="text-text-muted">{FEEDBACK_STATUS[e.status]}</span> },
-  { header: 'When', track: '90px', cell: (e) => <span className="block text-right text-text-muted">{shortAgo(e.created_at)}</span> },
+  { header: 'When', track: '90px', cell: (e) => <span className="block text-right text-text-muted">{ago(e.created_at)}</span> },
 ];
 
 /**
@@ -86,7 +87,7 @@ function FeedbackRead({ entry, onClose }: { entry: SystemFeedbackEntry; onClose:
     >
       <div className="flex items-center gap-2">
         <Kind entry={entry} />
-        <span className="text-detail text-text-muted">Sent {shortAgo(entry.created_at)} ago {sentFrom(entry)}</span>
+        <span className="text-detail text-text-muted">Sent {ago(entry.created_at)} {sentFrom(entry)}</span>
       </div>
       <p className="rounded-lg border border-divider bg-row-group px-3.5 py-3 text-ui leading-normal whitespace-pre-wrap break-words">{entry.message}</p>
       {entry.screenshot_url && <Photo photo={{ url: entry.screenshot_url, original_name: 'Screenshot', stage: null }} tag="Screenshot" />}
@@ -99,7 +100,7 @@ function FeedbackRead({ entry, onClose }: { entry: SystemFeedbackEntry; onClose:
         </div>
       ) : entry.reply ? (
         <div className="flex flex-col gap-1.5">
-          <span className="text-detail font-semibold">Your reply{entry.replied_at && `, ${shortDateTime(entry.replied_at)}`}</span>
+          <span className="text-detail font-semibold">Your reply{entry.replied_at && `, ${formatDateTime(entry.replied_at)}`}</span>
           <p className="text-ui leading-normal whitespace-pre-wrap break-words">{entry.reply}</p>
         </div>
       ) : (

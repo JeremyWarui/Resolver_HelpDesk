@@ -10,7 +10,7 @@ import { RateJobs } from '@/components/shared/ticket/RateJobs';
 import { JobMenu } from '@/components/shared/ticket/JobMenu';
 import { placeOf } from '@/components/shared/data/groups';
 import type { UpdateAction } from '@/constants/tickets';
-import { age, dueLabel } from '@/utils/date';
+import { ago, dueLabel, formatDateTime } from '@/utils/date';
 import type { Ticket, TicketsParams, UserRole } from '@/types';
 
 /** What a row's buttons do, handed to the table by the page that owns them. */
@@ -82,7 +82,7 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
   },
   age: {
     id: 'age', header: 'Age', sortField: '-created_at', track: '56px',
-    cell: ({ row }) => <span className="tabular-nums text-text-muted" title={new Date(row.original.created_at).toLocaleString()}>{age(row.original.created_at)}</span>,
+    cell: ({ row }) => <span className="block truncate tabular-nums text-text-muted" title={formatDateTime(row.original.created_at)}>{ago(row.original.created_at)}</span>,
   },
   due: {
     id: 'due', header: 'Due', sortField: 'resolution_due_at', track: '120px',
