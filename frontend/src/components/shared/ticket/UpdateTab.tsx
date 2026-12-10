@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Camera, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { AREA } from '@/components/shared/forms/field';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Segmented } from '@/components/shared/forms/Segmented';
@@ -106,7 +107,7 @@ export function UpdateTab({ ticket, me, photos, next, initial, onNext }: {
         {action !== 'start' && (
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="update-text" className="text-detail font-semibold">{PROMPT[action](level ? ESCALATION_LEVEL[level].full : '')}</Label>
-            <Textarea id="update-text" rows={4} value={text} onChange={(e) => setText(e.target.value)} className="resize-none text-ui leading-normal" />
+            <Textarea id="update-text" rows={4} value={text} onChange={(e) => setText(e.target.value)} className={AREA} />
           </div>
         )}
 

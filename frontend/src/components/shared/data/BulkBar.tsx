@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { AREA } from '@/components/shared/forms/field';
 import { useFitTechnicians } from '@/hooks/useTechnicians';
 import { useTicketFilterOptions } from '@/hooks/tickets/useTickets';
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
@@ -177,7 +178,7 @@ function WorkBar({ jobs, onClear }: { jobs: Ticket[]; onClear: () => void }) {
         )}
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="bulk-text" className="text-detail font-semibold">{move === 'hold' ? 'Details' : 'What was done'}</Label>
-          <Textarea id="bulk-text" rows={3} value={text} onChange={(e) => setText(e.target.value)} className="resize-none text-ui" />
+          <Textarea id="bulk-text" rows={3} value={text} onChange={(e) => setText(e.target.value)} className={AREA} />
         </div>
         {fits(move).length === 0 ? (
           <p className="text-detail text-text-muted">None of the ticked jobs is yours and in progress.</p>

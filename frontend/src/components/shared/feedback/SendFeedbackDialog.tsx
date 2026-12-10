@@ -8,7 +8,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { FilterPills } from '@/components/shared/data/FilterPills';
 import { DialogActions } from '@/components/shared/forms/DialogActions';
 import { AREA } from '@/components/shared/forms/field';
-import { cn } from '@/lib/utils';
 import { useSendSystemFeedback } from '@/hooks/useSystemFeedback';
 import { useIsPhone } from '@/hooks/useIsPhone';
 import { handleDRFError } from '@/utils/handleDRFError';
@@ -84,7 +83,7 @@ export function SendFeedbackDialog({ open, onOpenChange }: {
             <div className="flex flex-col gap-1.5">
               <label htmlFor="feedback-message" className="text-detail font-semibold">Tell us</label>
               <Textarea id="feedback-message" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={MESSAGE_MAX} rows={5}
-                className={cn(AREA, 'min-h-30')} />
+                className={AREA} />
             </div>
             <div className="flex items-center gap-2.5">
               <label className="relative box-content inline-flex h-14 w-21 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 overflow-hidden rounded-md border border-dashed border-control-border text-micro font-semibold text-text-muted hover:bg-subtle">

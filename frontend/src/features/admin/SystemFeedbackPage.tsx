@@ -97,7 +97,7 @@ function FeedbackRead({ entry, onClose }: { entry: SystemFeedbackEntry; onClose:
           <Label htmlFor="feedback-reply" className="text-detail font-semibold">Reply</Label>
           <Textarea id="feedback-reply" value={reply} onChange={(e) => setReply(e.target.value)} maxLength={FEEDBACK_MESSAGE_MAX} rows={4}
             placeholder={`${entry.author_name.split(' ')[0]} gets this by notification`}
-            className={cn(AREA, 'min-h-25')} />
+            className={AREA} />
         </div>
       ) : entry.reply ? (
         <div className="flex flex-col gap-1.5">

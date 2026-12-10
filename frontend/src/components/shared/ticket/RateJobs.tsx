@@ -3,6 +3,7 @@ import { plural } from '@/utils/format';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { AREA } from '@/components/shared/forms/field';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Stars } from '@/components/shared/ticket/Stars';
 import { useRating } from '@/hooks/tickets/useRating';
@@ -59,7 +60,7 @@ export function RateJobs({ jobs, stars, label, primary = false }: {
         <div className="flex flex-col gap-1">
           <Label htmlFor={commentId} className="text-xs text-text-muted">Comment (optional)</Label>
           <Textarea id={commentId} rows={3} value={comment} onChange={(e) => setComment(e.target.value)}
-            placeholder="What went well, or what could be better" className="resize-none text-ui leading-normal" />
+            placeholder="What went well, or what could be better" className={AREA} />
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" className="h-8" onClick={() => setOpen(false)}>Cancel</Button>
