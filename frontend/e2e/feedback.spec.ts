@@ -66,3 +66,20 @@ for (const role of ['manager', 'admin'] as const) test(`the ${role} reads rating
   if (data.worst) expect(data.worst.count).toBeGreaterThanOrEqual(data.enough);
   if (data.best) expect(data.rows.find((r) => r.trade.name === data.best!.trade)!.count).toBeGreaterThanOrEqual(data.enough);
 });
+
+test('the section grid reads any report period, and its picker says which', async ({ page }) => {
+  await login(page, USERS.admin);
+  const now = new Date();
+  const fy = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+  await page.goto(`/dashboard/ratings?period=fy${fy}`);
+
+  const data = await apiGet<SectionRatings>(page, `/tickets/feedback/sections/?fy=${fy}`);
+  const picker = page.getByRole('button', { name: `FY ${fy}/${String((fy + 1) % 100).padStart(2, '0')}` });
+  await expect(picker).toBeVisible();
+  await expect(card(page, 'Across KSG')).toContainText(`${data.count.toLocaleString('en-KE')} rated jobs in FY ${fy}/`);
+
+  await picker.click();
+  await page.getByRole('menuitem', { name: 'This quarter' }).click();
+  await expect(page).toHaveURL(/period=quarter/);
+  await expect(page.getByRole('button', { name: 'This quarter' })).toBeVisible();
+});

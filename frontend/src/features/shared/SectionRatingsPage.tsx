@@ -3,7 +3,7 @@ import { StatCard } from '@/components/shared/data/StatCard';
 import { Panel } from '@/components/shared/data/Panel';
 import { PersonCell } from '@/components/shared/data/Initials';
 import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
-import HeaderSelect from '@/components/shared/data/HeaderSelect';
+import RangeSelector from '@/components/shared/data/RangeSelector';
 import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { Average } from '@/components/shared/ticket/Stars';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
@@ -11,7 +11,7 @@ import type { LowTechnician } from '@/lib/api/tickets';
 import { useReportFilters } from '@/hooks/useReportFilters';
 import { useSectionRatings } from '@/hooks/useAnalytics';
 import { cn } from '@/lib/utils';
-import { periodFromKey, periodLabel } from '@/constants/analytics';
+import { periodPhrase } from '@/constants/analytics';
 import { formatRating } from '@/utils/format';
 
 /** The bands a section's average falls in: the cell's colours, and the key under the grid. */
@@ -22,9 +22,6 @@ const BANDS = [
   { from: 0, label: 'below 3.9', cell: 'bg-pill-overdue-bg text-pill-overdue' },
 ] as const;
 const band = (v: number) => BANDS.find((b) => v >= b.from)!;
-
-/** The periods the grid reads over. */
-const PERIODS = ['month', 'quarter', 'year'] as const;
 
 /**
  * Average stars from requesters by section and campus (R2), for the
@@ -49,16 +46,13 @@ export default function SectionRatingsPage() {
   return (
     <div className="flex flex-col gap-3.5 px-5 py-4">
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <StatCard icon={Star} tone="gold" label="Across KSG" loading={isLoading} value={formatRating(data?.average)} detail={`${(data?.count ?? 0).toLocaleString('en-KE')} rated jobs ${periodLabel(period).toLowerCase()}`} />
+        <StatCard icon={Star} tone="gold" label="Across KSG" loading={isLoading} value={formatRating(data?.average)} detail={`${(data?.count ?? 0).toLocaleString('en-KE')} rated jobs ${periodPhrase(period)}`} />
         <StatCard icon={ArrowUp} tone="green" label="Best section" loading={isLoading} value={data?.best?.trade ?? '—'} detail={data?.best ? `${data.best.average.toFixed(1)} average` : undefined} />
         <StatCard icon={Info} tone="red" label="Needs attention" loading={isLoading} alert={!!data?.worst} value={data?.worst ? `${data.worst.trade}, ${data.worst.campus}` : '—'} detail={data?.worst ? `${data.worst.average.toFixed(1)} average · ${data.worst.count} jobs` : undefined} />
         <StatCard icon={Clock} tone="amber" label="Waiting for a rating" loading={isLoading} warn value={data?.waiting.count ?? '—'} detail={data ? `across ${data.waiting.campuses} campuses` : undefined} />
       </div>
 
-      <Panel title="Average rating by section and campus" right={(
-        <HeaderSelect label="Ratings period" value={period.kind === 'range' ? period.key : 'quarter'}
-          onChange={(v) => setPeriod(periodFromKey(v))} options={PERIODS.map((p) => ({ value: p, label: `This ${p}` }))} />
-      )}>
+      <Panel title="Average rating by section and campus" right={<RangeSelector value={period} onChange={setPeriod} />}>
         {!data || !grid ? <SkeletonRows label="Loading…" /> : (
           <div role="table" aria-label="Average rating by section and campus" className="flex flex-col">
             <div role="row" style={grid} className="grid gap-2 px-4 pb-2 text-xs font-medium text-text-muted">

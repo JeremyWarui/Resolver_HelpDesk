@@ -57,6 +57,11 @@ export function periodLabel(period: ReportPeriod): string {
   return period.quarter ? `FY ${fyName(period.fy)} Q${period.quarter}` : `FY ${fyName(period.fy)}`;
 }
 
+/** The period inside a sentence: "this quarter", "in FY 2026/27 Q1". */
+export function periodPhrase(period: ReportPeriod): string {
+  return period.kind === 'range' ? periodLabel(period).toLowerCase() : `in ${periodLabel(period)}`;
+}
+
 /**
  * The financial periods the picker offers: this year and its quarters so far,
  * then last year and its four. A quarter yet to start is never offered; the
