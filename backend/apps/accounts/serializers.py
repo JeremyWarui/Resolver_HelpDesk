@@ -4,7 +4,6 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
-from apps.accounts import health
 from apps.accounts.identity import display_name, identity_from_email
 from apps.accounts.models import CAMPUS_ROLES, ROLE_CHOICES
 from apps.accounts.posts import PostRefused, assign_role, ensure_requester
@@ -110,6 +109,14 @@ class RoleAssignmentWriteSerializer(serializers.Serializer):
             raise serializers.ValidationError({"role": str(exc)}) from exc
 
 
+# What can be wrong with an account that can still sign in, as code: (what is
+# wrong, what it does to them). The Users page lists these.
+PROBLEMS = {
+    "no_home_campus": ("No home campus", "A ticket they raise has no campus to route to."),
+    "technician_without_trade": ("Technician with no trade", "They match no tickets, so their queue stays empty."),
+}
+
+
 class UserAdminSerializer(UserMinSerializer, serializers.ModelSerializer):
     """An account as the admin's register lists it. `home_campus_*` is where the person is based, which
     routes the tickets they raise.
@@ -145,9 +152,12 @@ class UserAdminSerializer(UserMinSerializer, serializers.ModelSerializer):
         return obj.role or "user"
 
     def get_problems(self, obj):
-        """What keeps this account from working, from `accounts.health`; empty when nothing does."""
-        codes = health.problems(obj, obj.role, len(obj.technician_trades.all()))
-        return [{"code": c, "label": health.PROBLEMS[c][0], "effect": health.PROBLEMS[c][1]} for c in codes]
+        """What keeps this account from working, in PROBLEMS order; empty when nothing does."""
+        found = {
+            "no_home_campus": obj.campus_id is None,
+            "technician_without_trade": obj.role == "technician" and not obj.technician_trades.all(),
+        }
+        return [{"code": c, "label": label, "effect": effect} for c, (label, effect) in PROBLEMS.items() if found[c]]
 
     def get_trade_ids(self, obj):
         return [trade.pk for trade in _trades(obj)]

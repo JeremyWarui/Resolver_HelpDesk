@@ -92,13 +92,7 @@ ROOT_URLCONF = "resolver.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
         "APP_DIRS": True,
-        "OPTIONS": {
-            "context_processors": [
-                "django.template.context_processors.request",
-            ],
-        },
     },
 ]
 
@@ -139,8 +133,6 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 
-LANGUAGE_CODE = "en-us"
-
 TIME_ZONE = "UTC"
 
 # How often the escalation check is scheduled to run, in minutes. The task on
@@ -172,8 +164,6 @@ DEFAULT_FROM_EMAIL = os.environ.get(
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
 # How long a password reset link works, in seconds.
 PASSWORD_RESET_TIMEOUT = 60 * 60
-
-USE_TZ = True
 
 
 # How long an attachment link handed to a viewer keeps working, in seconds.

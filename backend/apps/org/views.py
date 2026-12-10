@@ -31,10 +31,6 @@ def with_job_counts(items):
     return items.annotate(jobs_total=Count("tickets"))
 
 
-# PATCH, never PUT: every form sends only what it changed.
-NO_PUT = ["get", "post", "patch", "delete", "head", "options"]
-
-
 class CampusViewSet(
     mixins.ListModelMixin,
     mixins.CreateModelMixin,
@@ -46,23 +42,11 @@ class CampusViewSet(
     routing is (campus, trade), so there is nothing further to provision.
     """
 
-    http_method_names = NO_PUT
+    # PATCH, never PUT: every form sends only what it changed.
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     queryset = Campus.objects.order_by("name")
     serializer_class = CampusSerializer
     permission_classes = [IsAdminOrManagerReadOnly]
-
-
-class RetireInsteadOfDelete:
-    """A 409 for a row tickets point at: `Ticket.service_item` is PROTECT."""
-
-    def destroy(self, request, *args, **kwargs):
-        try:
-            return super().destroy(request, *args, **kwargs)
-        except ProtectedError:
-            return Response(
-                {"detail": "Tickets have been raised against it. Retire it instead."},
-                status=409,
-            )
 
 
 class TradeViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
@@ -82,7 +66,6 @@ class TradeViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
 
 class ServiceItemViewSet(
-    RetireInsteadOfDelete,
     mixins.CreateModelMixin,
     mixins.UpdateModelMixin,
     mixins.DestroyModelMixin,
@@ -96,6 +79,13 @@ class ServiceItemViewSet(
 
     def get_queryset(self):
         return with_job_counts(ServiceItem.objects.all())
+
+    def destroy(self, request, *args, **kwargs):
+        """A 409 for an item tickets point at: `Ticket.service_item` is PROTECT."""
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            return Response({"detail": "Tickets have been raised against it. Retire it instead."}, status=409)
 
 
 class CatalogTreeView(generics.ListAPIView):

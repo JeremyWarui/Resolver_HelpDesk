@@ -15,7 +15,7 @@ const CHIPS: SetupChip<User>[] = [
   { key: 'technicians', label: 'Technicians', match: (u) => active(u) && u.role === 'technician' },
   { key: 'heads', label: 'Heads', match: (u) => active(u) && (u.role === 'hos' || u.role === 'hod') },
   { key: 'requesters', label: 'Requesters', match: (u) => active(u) && u.role === 'user' },
-  // Accounts that can sign in but will not work, as `accounts/health.py` finds them.
+  // Accounts that can sign in but will not work, as `get_problems` in `accounts/serializers.py` finds them.
   { key: 'fix', label: 'Needs fixing', match: (u) => active(u) && (u.problems ?? []).length > 0 },
   { key: 'off', label: 'Deactivated', match: (u) => !active(u) },
 ];

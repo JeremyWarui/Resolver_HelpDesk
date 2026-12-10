@@ -32,7 +32,7 @@ export interface SessionUser extends User {
   phone: string;
 }
 
-/** Something wrong with an account that can still sign in, from `accounts/health.py`. */
+/** Something wrong with an account that can still sign in, from `PROBLEMS` in `accounts/serializers.py`. */
 interface AccountProblem {
   code: 'no_home_campus' | 'technician_without_trade';
   label: string;
