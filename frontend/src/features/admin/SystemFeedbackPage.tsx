@@ -6,6 +6,7 @@ import { PersonCell, PersonInitials } from '@/components/shared/data/Initials';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { SideForm } from '@/components/shared/forms/SideForm';
+import { AREA } from '@/components/shared/forms/field';
 import { Photo } from '@/components/shared/ticket/Photo';
 import { useAnswerSystemFeedback, useSystemFeedbackList } from '@/hooks/useSystemFeedback';
 import { cn } from '@/lib/utils';
@@ -96,7 +97,7 @@ function FeedbackRead({ entry, onClose }: { entry: SystemFeedbackEntry; onClose:
           <Label htmlFor="feedback-reply" className="text-detail font-semibold">Reply</Label>
           <Textarea id="feedback-reply" value={reply} onChange={(e) => setReply(e.target.value)} maxLength={FEEDBACK_MESSAGE_MAX} rows={4}
             placeholder={`${entry.author_name.split(' ')[0]} gets this by notification`}
-            className="min-h-25 resize-none rounded-lg border-control-border px-3 py-2.5 text-ui leading-normal shadow-none md:text-ui" />
+            className={cn(AREA, 'min-h-25')} />
         </div>
       ) : entry.reply ? (
         <div className="flex flex-col gap-1.5">

@@ -14,7 +14,7 @@ import { useTickets } from '@/hooks/tickets/useTickets';
 import { useReportFilters } from '@/hooks/useReportFilters';
 import { cn } from '@/lib/utils';
 import { formatDateTime } from '@/utils/date';
-import { plural } from '@/utils/format';
+import { formatPct, plural } from '@/utils/format';
 import type { HotspotsEnvelope } from '@/types';
 
 type FacilityRow = HotspotsEnvelope['facilities'][number];
@@ -173,7 +173,7 @@ function cards(data: HotspotsEnvelope | null): (StatCardProps & { id: string })[
   const c = data?.cards;
   return [
     { id: 'repeats', label: 'Facilities with repeats', value: c?.facilities_with_repeats ?? 0, detail: `of ${c?.facilities_with_jobs ?? 0} with any job`, icon: MapPin, tone: 'red' },
-    { id: 'share', label: 'Repeat jobs', value: c?.repeat_pct == null ? '—' : `${c.repeat_pct}%`, warn: !!c?.repeat_pct, detail: 'same issue, same place, within 90 days', icon: Info, tone: 'amber' },
+    { id: 'share', label: 'Repeat jobs', value: formatPct(c?.repeat_pct), warn: !!c?.repeat_pct, detail: 'same issue, same place, within 90 days', icon: Info, tone: 'amber' },
     { id: 'busiest', label: 'Busiest facility', value: c?.busiest ? plural(c.busiest.jobs, 'job') : '—', detail: c?.busiest ? `${c.busiest.name}, ${c.busiest.campus}` : undefined, icon: Building, tone: 'blue' },
     {
       id: 'issue', label: 'Most frequent issue', value: c?.issue ? plural(c.issue.jobs, 'job') : '—', icon: Wrench, tone: 'violet',

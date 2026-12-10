@@ -11,6 +11,7 @@ import { SideField, SideForm } from '@/components/shared/forms/SideForm';
 import { FIELD } from '@/components/shared/forms/field';
 import { SwitchRow } from '@/components/shared/forms/SwitchRow';
 import { ChipToggles } from '@/components/shared/forms/ChipToggles';
+import { Segmented } from '@/components/shared/forms/Segmented';
 import { useDelete } from '@/hooks/useDelete';
 import { Pill } from '@/components/shared/ticket/Pill';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
@@ -151,20 +152,6 @@ function TradeChip({ trade }: { trade: Trade }) {
   return <span className="inline-flex items-center gap-1.5"><TradeBadge code={trade.code} className="[[aria-pressed=true]_&]:hidden" />{trade.name}</span>;
 }
 
-/** Low, Medium, High, Critical side by side: one press sets the priority a new job opens at. */
-function PriorityChoice({ priorities, value, onChange }: { priorities: Priority[]; value: number | null; onChange: (id: number) => void }) {
-  return (
-    <div role="radiogroup" aria-label="Default priority" className="flex gap-0.5 rounded-lg bg-subtle p-0.75">
-      {[...priorities].sort((a, b) => a.rank - b.rank).map((p) => (
-        <button key={p.id} type="button" role="radio" aria-checked={value === p.id} onClick={() => onChange(p.id)}
-          className={cn('flex-1 rounded-md py-1.5 text-ui font-semibold', value === p.id ? 'bg-card shadow-card' : 'text-text-muted hover:text-text')}>
-          {p.name}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function ProblemForm({ row, trades, priorities, onSaved, onClose }: {
   row: Row | null;
   trades: Trade[];
@@ -249,7 +236,7 @@ function ProblemForm({ row, trades, priorities, onSaved, onClose }: {
       </div>
       <div className="flex flex-col gap-1.5">
         <span className="text-detail font-semibold">Default priority</span>
-        <PriorityChoice priorities={priorities} value={priority} onChange={setPriority} />
+        <Segmented label="Default priority" options={[...priorities].sort((a, b) => a.rank - b.rank).map((p) => ({ value: p.id, label: p.name }))} value={priority} onChange={setPriority} />
         <span className="text-xs leading-tight text-text-muted">
           {chosen ? `Target ${duration(chosen.resolution_minutes * 60)}, from SLA Rules. ` : ''}The section head can still change it.
         </span>

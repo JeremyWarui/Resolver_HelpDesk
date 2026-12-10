@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { cn } from '@/lib/utils';
+import { Segmented } from '@/components/shared/forms/Segmented';
 import { Avatar } from '@/components/shared/ticket/ActivityList';
 import { relation } from '@/utils/identity';
 import { Photo } from '@/components/shared/ticket/Photo';
@@ -86,15 +86,7 @@ export function UpdateTab({ ticket, me, photos, next, initial, onNext }: {
         )}
 
         {actions.length > 1 && (
-          <div role="radiogroup" aria-label="What to do" className="mt-1 flex gap-0.5 rounded-lg bg-subtle p-0.75">
-            {actions.map((a) => (
-              <button key={a} type="button" role="radio" aria-checked={a === action} onClick={() => pick(a)}
-                className={cn('flex-1 rounded-md py-1.5 text-ui font-bold',
-                  a === action ? 'bg-card text-text shadow-segment' : 'text-text-muted hover:text-text')}>
-                {UPDATE_LABEL[a]}
-              </button>
-            ))}
-          </div>
+          <Segmented label="What to do" className="mt-1" options={actions.map((a) => ({ value: a, label: UPDATE_LABEL[a] }))} value={action} onChange={pick} />
         )}
 
         {(action === 'hold' || action === 'reason') && (
