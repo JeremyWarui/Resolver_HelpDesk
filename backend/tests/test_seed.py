@@ -184,6 +184,7 @@ def test_the_demo_tables_cover_exactly_what_the_code_declares():
     # A status, hold reason or facility type left out of these is never seeded, and nothing fails.
     from apps.common.management.commands import seed
     from apps.facilities.models import FACILITY_TYPES
+    from apps.sla.models import PRIORITY_LEVELS, PRIORITY_MINUTE_FIELDS
     from apps.sla.serializers import ORDERED_PAIRS
     from apps.tickets.constants import ALL_STATUSES, PENDING_REASON_CODES
 
@@ -193,6 +194,7 @@ def test_the_demo_tables_cover_exactly_what_the_code_declares():
     # A name is an account, so no technician's name serves two posts.
     assert sum(map(len, seed.TRADE_STAFFING.values())) <= len(seed.TECHNICIAN_NAMES)
     # The orderings `sla.serializers` refuses over the API.
-    for level in factories.make_priorities():
+    for name, _, *minutes in PRIORITY_LEVELS:
+        level = dict(zip(PRIORITY_MINUTE_FIELDS, minutes))
         for earlier, later in ORDERED_PAIRS:
-            assert getattr(level, earlier) <= getattr(level, later), (level.name, earlier, later)
+            assert level[earlier] <= level[later], (name, earlier, later)

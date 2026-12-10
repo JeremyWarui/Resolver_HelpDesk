@@ -10,6 +10,7 @@ import os
 import random
 from collections import Counter, defaultdict
 from datetime import timedelta
+from typing import NamedTuple
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
@@ -85,9 +86,12 @@ DESCRIPTIONS = {
                    "Door swells in the rain and has to be forced shut."),
     "CARP-02-05": ("Top hinge has pulled out of the frame.",
                    "Frame has split by the hinge side; the door hangs loose."),
-    "CARP-03-01": ("Window will not shut fully and rain comes in.", "Window frame warped; cannot close it at night."),
-    "CARP-11-02": ("Desk drawer runner snapped; the drawer falls out.", "Top drawer jams half open."),
-    "CARP-12-01": ("Two chairs in the room have broken legs.", "Chair back came off when I leaned on it."),
+    "CARP-03-01": ("Window will not shut fully and rain comes in.",
+                   "Window frame warped; cannot close it at night."),
+    "CARP-11-02": ("Desk drawer runner snapped; the drawer falls out.",
+                   "Top drawer jams half open."),
+    "CARP-12-01": ("Two chairs in the room have broken legs.",
+                   "Chair back came off when I leaned on it."),
     "CARP-14-02": ("Ceiling board sagging after the last rains, near the light.",
                    "A board fell in the corridor; the gap shows the roof."),
     "MAS-01-02": ("Several tiles lifted by the entrance; people are tripping.",
@@ -96,40 +100,56 @@ DESCRIPTIONS = {
                   "Wall behind the sink is cracked and damp."),
     "MAS-02-03": ("Plaster flaking off the wall behind the door.",
                   "Patch of plaster fell off after the socket was moved."),
-    "MAS-03-01": ("Roof leaks over the corner desk whenever it rains.", "Water drips through the roof onto the bed."),
+    "MAS-03-01": ("Roof leaks over the corner desk whenever it rains.",
+                  "Water drips through the roof onto the bed."),
     "MAS-04-01": ("Paving slabs sunk on the walkway to the hostel; water pools there.",
                   "Kerb broken at the car park entrance."),
     "MAS-04-02": ("Drain cover missing on the path, deep gap.",
                   "Channel blocked with silt; water floods the walkway when it rains."),
-    "PAINT-01-01": ("Exterior paint blistering under the gutter.", "Paint flaking off the corridor wall."),
+    "PAINT-01-01": ("Exterior paint blistering under the gutter.",
+                    "Paint flaking off the corridor wall."),
     "PAINT-01-02": ("Room walls are marked and peeling; due a repaint.",
                     "Outside wall facing the road is faded and streaked."),
-    "PAINT-01-03": ("Writing on the wall by the stairs.", "Scuffs along the corridor from furniture moving."),
+    "PAINT-01-03": ("Writing on the wall by the stairs.",
+                    "Scuffs along the corridor from furniture moving."),
     "PAINT-02-02": ("Water stain on the ceiling from the old leak.",
                     "Repaint needed after the leak repair, stains still showing."),
     "PAINT-03-01": ("Reception counter varnish worn through.",
                     "Wooden doors on the block need varnish before the rains."),
-    "PLUMB-01-02": ("Pipe under the sink leaking into the cupboard.", "Water pooling under the basin."),
-    "PLUMB-01-06": ("Tap in the washroom will not stop dripping.", "Basin tap drips all night."),
-    "PLUMB-02-02": ("Sink drains very slowly and smells.", "Kitchen sink blocked with grease; water standing."),
-    "PLUMB-04-02": ("Toilet blocked and overflowing; washroom closed.", "Toilet will not clear after flushing."),
-    "PLUMB-04-04": ("Cistern keeps running after flushing.", "Toilet keeps filling day and night."),
+    "PLUMB-01-02": ("Pipe under the sink leaking into the cupboard.",
+                    "Water pooling under the basin."),
+    "PLUMB-01-06": ("Tap in the washroom will not stop dripping.",
+                    "Basin tap drips all night."),
+    "PLUMB-02-02": ("Sink drains very slowly and smells.",
+                    "Kitchen sink blocked with grease; water standing."),
+    "PLUMB-04-02": ("Toilet blocked and overflowing; washroom closed.",
+                    "Toilet will not clear after flushing."),
+    "PLUMB-04-04": ("Cistern keeps running after flushing.",
+                    "Toilet keeps filling day and night."),
     "PLUMB-11-01": ("No hot water in the shower block since morning.",
                     "Hot water gone in all the rooms on this floor."),
-    "PLUMB-14-01": ("No water in the block since last night.", "Taps on the first floor dry; ground floor is fine."),
+    "PLUMB-14-01": ("No water in the block since last night.",
+                    "Taps on the first floor dry; ground floor is fine."),
     "PLUMB-15-06": ("Manhole behind the block overflowing onto the path.",
                     "Sewage coming up from the manhole by the car park."),
-    "PLUMB-17-01": ("Water spraying from the wall in the washroom.", "Washroom wall is wet and water runs down it."),
-    "ELEC-05-02": ("Tube light flickering all day in the office.", "Tube light buzzes and flickers on and off."),
-    "ELEC-06-01": ("Corridor lights out on the second floor.", "Corridor dark at night; both bulbs gone."),
+    "PLUMB-17-01": ("Water spraying from the wall in the washroom.",
+                    "Washroom wall is wet and water runs down it."),
+    "ELEC-05-02": ("Tube light flickering all day in the office.",
+                   "Tube light buzzes and flickers on and off."),
+    "ELEC-06-01": ("Corridor lights out on the second floor.",
+                   "Corridor dark at night; both bulbs gone."),
     "ELEC-09-03": ("Security lights by the gate stay on all day.",
                    "Floodlight by the field does not come on at night."),
     "ELEC-10-03": ("Light switch is loose and hot to touch.",
                    "Switch cover cracked; the switch hangs out of the wall."),
-    "ELEC-11-04": ("Socket by the desk sparks when a plug goes in.", "Socket burnt black and sparks."),
-    "ELEC-13-01": ("No power in the room; the rest of the floor has power.", "Sockets dead since the storm."),
-    "ELEC-14-03": ("Heater trips the power when switched on.", "Boiler sparks at the switch when turned on."),
-    "ELEC-16-01": ("Water dispenser in the staff room not powering.", "Dispenser light off; no cold water."),
+    "ELEC-11-04": ("Socket by the desk sparks when a plug goes in.",
+                   "Socket burnt black and sparks."),
+    "ELEC-13-01": ("No power in the room; the rest of the floor has power.",
+                   "Sockets dead since the storm."),
+    "ELEC-14-03": ("Heater trips the power when switched on.",
+                   "Boiler sparks at the switch when turned on."),
+    "ELEC-16-01": ("Water dispenser in the staff room not powering.",
+                   "Dispenser light off; no cold water."),
 }
 
 # A rating's comment matches its stars. Most people leave none.
@@ -197,13 +217,21 @@ def demo_priority(rng, priorities, status):
     return priorities[name]
 
 
+class Work(NamedTuple):
+    """Where a demo job stands: its status, who has it and at what priority."""
+
+    status: str
+    technician: object
+    priority: object
+
+
 def demo_work(rng, age_minutes, candidates, priorities):
-    """A demo job's (status, technician, priority); a job nobody can take stays open."""
+    """Draw a demo job's Work; a job nobody can take stays open."""
     status = status_for_age(rng, age_minutes)
     technician = rng.choice(candidates) if candidates else None
     if technician is None:
         status = "open"
-    return status, technician, demo_priority(rng, priorities, status)
+    return Work(status, technician, demo_priority(rng, priorities, status))
 
 
 def by_now(after, when, now, rng):
@@ -233,34 +261,70 @@ TRADES = [
 # campus_code → [(name, facility_type_code)]
 FACILITIES = {
     "NRB": [
-        ("Staff Quarters A", "residential"), ("Staff Quarters B", "residential"), ("Standby Generator", "equipment"),
-        ("Borehole Pump", "equipment"), ("Habel Nyamu Library", "office_block"),
-        ("Administration Block", "office_block"), ("Convention Center", "office_block"), ("eLITI", "office_block"),
-        ("Conference Center", "building"), ("Maasai Mara", "building"), ("Gate House", "building"),
-        ("Margaret Kobia", "hostel"), ("Gateere", "hostel"), ("Wamalwa", "hostel"), ("Sawe", "hostel"),
-        ("Mekatilili", "hostel"), ("Kamoche", "building"), ("Maandalizi", "building"), ("Gas Point", "grounds"),
-        ("Sacho", "office_block"), ("Field", "grounds"), ("Mt. Kenya", "office_block"),
+        ("Staff Quarters A", "residential"),
+        ("Staff Quarters B", "residential"),
+        ("Standby Generator", "equipment"),
+        ("Borehole Pump", "equipment"),
+        ("Habel Nyamu Library", "office_block"),
+        ("Administration Block", "office_block"),
+        ("Convention Center", "office_block"),
+        ("eLITI", "office_block"),
+        ("Conference Center", "building"),
+        ("Maasai Mara", "building"),
+        ("Gate House", "building"),
+        ("Margaret Kobia", "hostel"),
+        ("Gateere", "hostel"),
+        ("Wamalwa", "hostel"),
+        ("Sawe", "hostel"),
+        ("Mekatilili", "hostel"),
+        ("Kamoche", "building"),
+        ("Maandalizi", "building"),
+        ("Gas Point", "grounds"),
+        ("Sacho", "office_block"),
+        ("Field", "grounds"),
+        ("Mt. Kenya", "office_block"),
     ],
     "MSA": [
-        ("Car Park", "grounds"), ("Staff Quarters", "residential"), ("Standby Generator", "equipment"),
-        ("Water Pump", "equipment"), ("Administration Block", "office_block"), ("Galana", "hostel"),
+        ("Car Park", "grounds"),
+        ("Staff Quarters", "residential"),
+        ("Standby Generator", "equipment"),
+        ("Water Pump", "equipment"),
+        ("Administration Block", "office_block"),
+        ("Galana", "hostel"),
         ("Ultra Modern", "building"),
     ],
     "MTG": [
-        ("Car Park", "grounds"), ("Staff Quarters", "residential"), ("Standby Generator", "equipment"),
-        ("Kitchen Boiler", "equipment"), ("Mwalughanje", "hostel"), ("Administration Block", "office_block"),
-        ("Dining Hall", "building"), ("Kitchen", "building"), ("Customer Care", "office_block"),
+        ("Car Park", "grounds"),
+        ("Staff Quarters", "residential"),
+        ("Standby Generator", "equipment"),
+        ("Kitchen Boiler", "equipment"),
+        ("Mwalughanje", "hostel"),
+        ("Administration Block", "office_block"),
+        ("Dining Hall", "building"),
+        ("Kitchen", "building"),
+        ("Customer Care", "office_block"),
     ],
     "EMB": [
-        ("Car Park", "grounds"), ("Staff Quarters", "residential"), ("Standby Generator", "equipment"),
-        ("Borehole Pump", "equipment"), ("Jumuiya", "hostel"), ("Kiambere", "hostel"),
-        ("Administration Block", "office_block"), ("Procurement", "building"), ("Gate House", "building"),
+        ("Car Park", "grounds"),
+        ("Staff Quarters", "residential"),
+        ("Standby Generator", "equipment"),
+        ("Borehole Pump", "equipment"),
+        ("Jumuiya", "hostel"),
+        ("Kiambere", "hostel"),
+        ("Administration Block", "office_block"),
+        ("Procurement", "building"),
+        ("Gate House", "building"),
         ("Kitchen", "building"),
     ],
     "BAR": [
-        ("Car Park", "grounds"), ("Staff Quarters", "residential"), ("Standby Generator", "equipment"),
-        ("Gate House", "building"), ("Administration Block", "office_block"), ("Library", "office_block"),
-        ("Kipsunya", "building"), ("Koilagen", "building"),
+        ("Car Park", "grounds"),
+        ("Staff Quarters", "residential"),
+        ("Standby Generator", "equipment"),
+        ("Gate House", "building"),
+        ("Administration Block", "office_block"),
+        ("Library", "office_block"),
+        ("Kipsunya", "building"),
+        ("Koilagen", "building"),
     ],
 }
 
@@ -573,16 +637,15 @@ class Command(BaseCommand):
             yield first, last, campus_codes[index % len(campus_codes)], "user", ()
 
     def _seed_people(self, campuses, trades, password_hash):
-        """Create every demo account with its post. Returns `({campus_code: [hod, hos]}, requesters)`.
-
-        Each post goes through `accounts.posts.assign_role`, the only writer of a role and of
-        the TechnicianTrade links that pin a technician to (campus, trade).
-        """
-        posts, requesters, count = defaultdict(list), [], Counter()
+        """Create every demo account with its post. Returns `({campus_code: [hod, hos]}, requesters)`."""
+        posts = defaultdict(list)
+        requesters = []
+        count = Counter()
         for first, last, code, role, trade_codes in self._people(list(campuses)):
             campus = campuses[code] if code else None
             user = self._make_user(first, last, password_hash, campus)
             scope = {"campus": campus} if role in CAMPUS_ROLES else {}
+            # The only writer of a role and of the TechnicianTrade links that pin a technician to (campus, trade).
             assign_role(user, role, trades=[trades[t] for t in trade_codes], **scope)
             self._roster.append((role, user.campus.code if user.campus else "-", user.email))
             count[role] += 1
@@ -667,7 +730,10 @@ class Command(BaseCommand):
                         [f for f in facilities_by_campus[campus_code] if self._fitting(problems, f)], rng
                     )
                 item = rng.choice(self._fitting(problems, facility))
-                self._raise_job(rng, now, card, n, trade, item, facility, work, hos=posts[campus_code][1])
+                self._raise_job(
+                    rng, now, card=card, n=n, trade=trade, item=item, facility=facility,
+                    work=work, hos=posts[campus_code][1],
+                )
                 created += 1
             index += 1
 
@@ -709,7 +775,10 @@ class Command(BaseCommand):
                 age = demo_age_minutes(rng)
                 work = demo_work(rng, age, technicians.get((campus.id, trade.id)), priorities)
                 card = self._create_card(requester, now - timedelta(minutes=age))
-                self._raise_job(rng, now, card, 1, trade, item, facility, work, hos=posts[campus_code][1])
+                self._raise_job(
+                    rng, now, card=card, n=1, trade=trade, item=item, facility=facility,
+                    work=work, hos=posts[campus_code][1],
+                )
                 created += 1
         return created
 
@@ -760,11 +829,8 @@ class Command(BaseCommand):
         card.created_at = created_at
         return card
 
-    def _raise_job(self, rng, now, card, n, trade, item, facility, work, hos):
-        """Raise job `n` on `card`, dated with the card, and write the history its status implies.
-
-        `work` is `demo_work`'s (status, technician, priority). The campus is the requester's own.
-        """
+    def _raise_job(self, rng, now, *, card, n, trade, item, facility, work, hos):
+        """Raise job `n` on `card`, dated with the card, and write the history `work` implies."""
         status, technician, priority = work
         requester, created_at = card.raised_by, card.created_at
         description = rng.choice(DESCRIPTIONS[item.code])
