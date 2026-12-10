@@ -36,7 +36,9 @@ from apps.accounts.serializers import (
 from apps.common.params import is_an_id
 from apps.common.roles import IsAdminGroup, IsAdminOrManagerReadOnly, resolve_role
 from apps.org.models import Campus
+from apps.tickets.constants import ACTIVE_STATUSES
 from apps.tickets.phone import InvalidPhoneNumber, normalise_phone
+from apps.tickets.scope import listed_ticket_qs
 
 _logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -343,9 +345,10 @@ class UserActiveView(APIView):
 
 
 class ScopedTechnicianRosterView(APIView):
-    """GET /technicians/ — the technicians in the caller's scope, and their trades.
+    """GET /technicians/ — the technicians in the caller's scope, their trades, and the live jobs each holds.
 
-    Includes idle ones, unlike any list derived from tickets. Scope comes from
+    Includes idle ones, unlike any list derived from tickets. `active` counts
+    the live jobs the caller's ticket table lists, however long ago raised. Scope comes from
     the JWT role and fails closed; `?campus=` and `?trade=` narrow what it
     returned. The assignment modal must send the trade, or an HOS can give a
     Plumbing job to a carpenter, who then gets a 403 on their own ticket.
@@ -368,10 +371,19 @@ class ScopedTechnicianRosterView(APIView):
             .select_related("campus", "role_assignment__campus")
             .prefetch_related(Prefetch("technician_trades", queryset=links.select_related("trade")))
         )
+        held = (
+            listed_ticket_qs(request.user, role)
+            .filter(status__in=ACTIVE_STATUSES, assigned_to__in=users)
+            .order_by()
+            .values("assigned_to")
+            .annotate(n=Count("id"))
+        )
+        active = {r["assigned_to"]: r["n"] for r in held}
         rows = []
         for user, row in zip(users, UserAdminSerializer(users, many=True).data):
             # Every campus they hold a pair at, which can be more than their role's one.
             row["campus_ids"] = sorted({link.campus_id for link in user.technician_trades.all()})
+            row["active"] = active.get(user.pk, 0)
             rows.append(row)
 
         return Response(sorted(rows, key=lambda row: row["full_name"].lower()))

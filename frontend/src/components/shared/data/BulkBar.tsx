@@ -77,7 +77,7 @@ function AssignBar({ jobs, onClear, onResult }: {
         <SelectContent>
           {fit.map((t) => (
             <SelectItem key={t.id} value={String(t.id)}>
-              {t.full_name}{t.active != null ? ` · ${t.active} active` : ''}
+              {t.full_name} · {t.active} active
             </SelectItem>
           ))}
         </SelectContent>

@@ -120,14 +120,13 @@ const hosTickets: Handler = (path, q) => {
   if (path === '/tickets/filter-options/') return { trades: TRADES.map(({ id, name }) => ({ id, name })), pending_reasons: [] };
   if (path === '/catalog/') return TRADES.map((t) => ({ ...t, items: [] }));
   if (path === '/priorities/') return PRIORITIES;
-  if (path === '/technicians/') return [{ ...ESTHER, trade_ids: [4], trade_names: ['Plumbing'], campus_ids: [1] }];
+  if (path === '/technicians/') return [{ ...ESTHER, trade_ids: [4], trade_names: ['Plumbing'], campus_ids: [1], active: 3 }];
   if (path === '/analytics/') return { totals: { resolution_sla_pct: 74 }, previous: {}, breakdown: [], trend: [] };
   if (path !== '/tickets/') return undefined;
   const search = q.get('search');
   if (search === 'JC-NRB-00042') return paged(CARD_42);
   if (search === 'JC-NRB-00051') return paged(S1_ROWS.slice(4, 6));
   if (q.get('page_size') === '1') {
-    if (q.get('assigned_to')) return paged([], 3);
     const key = q.get('overdue') ? 'overdue' : q.get('escalated') ? 'escalated' : q.get('status') ?? 'all';
     return paged([], COUNTS[key] ?? 0);
   }

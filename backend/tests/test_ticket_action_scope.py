@@ -5,9 +5,14 @@ An out-of-scope ticket returns **403, not 404 and not an empty list**.
 boundary the other actors here cannot see.
 """
 
+from datetime import timedelta
+
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
+from apps.accounts.models import TechnicianTrade
+from apps.tickets.models import Ticket
 from tests import factories
 
 pytestmark = pytest.mark.django_db
@@ -129,6 +134,35 @@ def test_technician_with_a_second_trade_reaches_both(
     for ticket in (nrb_electrical_ticket, nrb_plumbing_ticket):
         response = api.get(reverse("ticket-detail", args=[ticket.pk]))
         assert response.status_code == 200
+
+
+def test_each_technician_carries_every_live_job_they_hold_however_old(
+    api, nrb_hos, nrb_electrician, requester, nrb, electrical, priorities
+):
+    """The Technicians page and the assign menu read one load, not one raised in a recent window."""
+    for status in ("assigned", "in_progress", "pending", "resolved"):
+        factories.make_ticket(requester, nrb, electrical, assigned_to=nrb_electrician, status=status)
+    old = factories.make_ticket(requester, nrb, electrical, assigned_to=nrb_electrician, status="in_progress")
+    Ticket.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=200))
+    api.force_authenticate(nrb_hos)
+
+    rows = api.get(reverse("technician-list")).json()
+
+    assert {r["id"]: r["active"] for r in rows}[nrb_electrician.pk] == 4
+
+
+def test_a_technician_s_load_counts_only_jobs_in_the_caller_s_scope(
+    api, nrb_hos, nrb_electrician, requester, nrb, msa, electrical, priorities
+):
+    """A job they hold at another campus is not the HOS's to see, so not in the count either."""
+    TechnicianTrade.objects.create(user=nrb_electrician, campus=msa, trade=electrical)
+    factories.make_ticket(requester, nrb, electrical, assigned_to=nrb_electrician, status="in_progress")
+    factories.make_ticket(requester, msa, electrical, assigned_to=nrb_electrician, status="in_progress")
+    api.force_authenticate(nrb_hos)
+
+    rows = api.get(reverse("technician-list")).json()
+
+    assert {r["id"]: r["active"] for r in rows}[nrb_electrician.pk] == 1
 
 
 @pytest.fixture

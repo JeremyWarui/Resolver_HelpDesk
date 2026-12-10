@@ -1,9 +1,11 @@
 """The breakdown dimensions each role may ask /analytics/ for."""
 
-_SUPERVISOR = ("trade", "facility", "technician")
+_SUPERVISOR = ("trade", "facility")
 
-# role -> the dimensions it may ask for. The admin reads on-time work by
-# priority on SLA Rules; a technician reads their own work by issue.
+# role -> the dimensions it may ask for. The desk roles read the facility
+# register by facility and trade; the admin reads on-time work by priority on
+# SLA Rules; a technician reads their own work by issue. A technician's load
+# is `active` on /technicians/.
 ROLE_GROUP_BY = {
     "admin": _SUPERVISOR + ("priority",),
     "manager": _SUPERVISOR,

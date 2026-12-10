@@ -96,6 +96,8 @@ def test_a_bad_query_param_falls_back_rather_than_breaking(
     [
         # A technician is never ranked against a peer, however they ask.
         ("technician", "technician", []),
+        # No screen ranks technicians through /analytics/; their load is on /technicians/.
+        ("hos", "technician", []),
         # A requester has nothing to be compared against.
         ("user", "trade", []),
         ("user", "status", []),

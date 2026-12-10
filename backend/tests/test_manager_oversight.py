@@ -25,7 +25,7 @@ def test_a_manager_reads_the_reporting_for_every_campus(
     assert body.data["totals"]["open_backlog"] == 2
 
 
-@pytest.mark.parametrize("dimension", ["trade", "facility", "technician"])
+@pytest.mark.parametrize("dimension", ["trade", "facility"])
 def test_a_manager_may_break_the_figures_down_by(
     api,
     manager,

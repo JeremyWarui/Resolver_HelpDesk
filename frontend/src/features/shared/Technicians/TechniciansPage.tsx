@@ -3,12 +3,12 @@ import { SetupPage, type SetupChip } from '@/components/shared/data/SetupPage';
 import type { FigureColumn } from '@/components/shared/data/FigureTable';
 import { UserForm } from '@/features/shared/users/UserForm';
 import { useTechnicians } from '@/hooks/useTechnicians';
-import { useAnalytics, useCover } from '@/hooks/useAnalytics';
+import { useCover } from '@/hooks/useAnalytics';
 import type { CoverEnvelope, Technician } from '@/types';
 
 /** A technician, or a campus and trade with nobody to send: the gap the No cover chip lists. */
 type Row =
-  | { kind: 'tech'; id: number; tech: Technician; open?: number }
+  | { kind: 'tech'; id: number; tech: Technician; open: number }
   | { kind: 'gap'; id: number; campus: CoverEnvelope['campuses'][number]; trade: CoverEnvelope['trades'][number]; open: number };
 
 const COLUMNS: FigureColumn<Row>[] = [
@@ -19,7 +19,7 @@ const COLUMNS: FigureColumn<Row>[] = [
   },
   { header: 'Campus', track: '120px', cell: (r) => (r.kind === 'gap' ? r.campus.name : r.tech.primary_campus_name ?? '—') },
   { header: 'Trades', track: 'minmax(0,1.3fr)', cell: (r) => <span className="block truncate">{r.kind === 'gap' ? r.trade.name : r.tech.trade_names.join(', ') || '—'}</span> },
-  { header: 'Open jobs', track: '90px', right: true, cell: (r) => r.open ?? '—' },
+  { header: 'Open jobs', track: '90px', right: true, cell: (r) => r.open },
   {
     header: 'Status', track: '100px', cell: (r) => (r.kind === 'gap'
       ? <span className="font-semibold text-tone-red">No cover</span>
@@ -37,9 +37,6 @@ const COLUMNS: FigureColumn<Row>[] = [
 export default function TechniciansPage({ manage = true }: { manage?: boolean }) {
   const { technicians, loading } = useTechnicians();
   const { cover } = useCover();
-  // Live load per technician, beside the roster. Unknown leaves the column blank rather than claiming everyone is idle.
-  const { data: load } = useAnalytics({ days: 30, group_by: 'technician' });
-  const openOf = new Map((load?.breakdown ?? []).map((b) => [Number(b.key), b.open]));
 
   const gaps: Row[] = (cover?.cells ?? []).filter((c) => c.technicians === 0).flatMap((c) => {
     const campus = cover!.campuses.find((x) => x.id === c.campus);
@@ -48,7 +45,7 @@ export default function TechniciansPage({ manage = true }: { manage?: boolean })
     return campus && trade ? [{ kind: 'gap' as const, id: -(c.campus * 1000 + c.trade), campus, trade, open: c.open }] : [];
   });
   const rows: Row[] | null = loading ? null : [
-    ...technicians.map((tech) => ({ kind: 'tech' as const, id: tech.id, tech, open: load ? openOf.get(tech.id) ?? 0 : undefined })),
+    ...technicians.map((tech) => ({ kind: 'tech' as const, id: tech.id, tech, open: tech.active })),
     ...gaps,
   ];
 

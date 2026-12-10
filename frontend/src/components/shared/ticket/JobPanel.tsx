@@ -318,7 +318,7 @@ function AssignMenu({ ticket }: { ticket: Ticket }) {
         {fit.length === 0 && <DropdownMenuItem disabled>Nobody covers this trade here</DropdownMenuItem>}
         {fit.filter((t) => t.id !== ticket.assigned_to?.id).map((t) => (
           <DropdownMenuItem key={t.id} onSelect={() => pick(t)}>
-            {t.full_name}{t.active != null && <span className="text-text-muted"> · {t.active} active</span>}
+            {t.full_name}<span className="text-text-muted"> · {t.active} active</span>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

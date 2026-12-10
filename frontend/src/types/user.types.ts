@@ -83,4 +83,6 @@ export interface Technician extends User {
   role: 'technician';
   /** Every campus they hold a (campus, trade) pair at. */
   campus_ids: number[];
+  /** The live jobs they hold that the caller's ticket table lists. */
+  active: number;
 }
