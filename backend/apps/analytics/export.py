@@ -27,8 +27,8 @@ from apps.tickets.sla import q_overdue, sla_outcome
 from . import hotspots, overview, quality
 from .sections import compared, plural
 from .metrics import (
-    REPEAT_DAYS, REPORT_TZ, SLA_TARGET_PCT, previous_window, bottlenecks, fy_to_date, group, live, measured, movement,
-    raised_in, totals,
+    REPEAT_DAYS, REPORT_TZ, SLA_TARGET_PCT, previous_window, bottlenecks, fy_to_date, group, holds, live, measured,
+    movement, raised_in, totals,
 )
 
 # KSG brand colours. White on KSG Brown is 5.70:1.
@@ -72,6 +72,7 @@ PRIORITY_HEADINGS = ["Priority", "Tickets"]
 MOVEMENT_HEADINGS = ["In the period", "Times"]
 LIVE_HEADINGS = ["Right now", "Tickets"]
 HOLD_HEADINGS = ["Reason", "On hold now", "By trade", "Oldest hold since"]
+HELD_HEADINGS = ["Reason", "Placed", "Released", "Average hold", "Still held at period end", "By trade"]
 WAITING_HEADINGS = ["Ticket", "Campus", "Service", "Facility", "Status", "Waiting on", "Clock started", "Days"]
 SETTLED_HEADINGS = ["Trade", "Settled"]
 SERVICE_HEADINGS = ["Figure", "Value"]
@@ -442,6 +443,7 @@ def report_data(user, role, window, campus=None, campus_ids=None):
             "by_status": _by_status(qs, window),
             "by_priority": [(row["label"], row["total"]) for row in priority_rows],
             "movement": movement(qs, window),
+            "held": holds(qs, window),
             "live": live(qs),
             "waiting": _waiting(qs, now),
             "watchlist": _watchlist(qs, now),
@@ -974,6 +976,12 @@ def _overview_workbook(data) -> bytes:
 
     _holds_sheet(wb, "3 On hold", ov["bottlenecks"])
 
+    ws = _sheet(wb, "3 Holds in the period", HELD_HEADINGS)
+    for row in data["held"]:
+        _row(ws, [(row["label"], "text"), (row["placed"], "count"), (row["released"], "count"),
+                  (row["held_seconds_avg"], "duration"), (row["still_held"], "count"), (trades_text(row), "text")])
+    _widths(ws)
+
     ws = _sheet(wb, "3 Waiting longest", WAITING_HEADINGS)
     for row in data["waiting"]["rows"]:
         _append(ws, [row["ticket_no"], row["campus"], row["service"], row["facility"], row["status"],
@@ -1444,6 +1452,15 @@ def build_pdf(data) -> bytes:
             "Movement counts what happened in the period, whenever the ticket was raised. "
             "Live work is as of now, whatever the period.", note))
         story += titled(Paragraph("On hold now, by reason", sub), Spacer(1, 1.5 * mm), holds_table(ov["bottlenecks"]))
+        held = [[row["label"], str(row["placed"]), str(row["released"]), duration(row["held_seconds_avg"]),
+                 str(row["still_held"]), trades_text(row)] for row in data["held"]]
+        story += titled(
+            Paragraph("Holds placed in the period, by reason", sub), Spacer(1, 1.5 * mm),
+            table(HELD_HEADINGS, held or [["No job was put on hold", "", "", "", "", ""]],
+                  (0.27, 0.09, 0.1, 0.12, 0.14, 0.28), text_columns=(0, 5)),
+            Spacer(1, 1.5 * mm),
+            Paragraph("A hold counts in the period it was placed. Its length runs to when work resumed, "
+                      "the job was resolved or the hold's reason changed.", note))
         waiting = data["waiting"]
         rows = [[r["ticket_no"], r["campus"], r["service"], r["facility"],
                  Pill(r["status"], STATUS_TONES[r["status_code"]]), r["waiting_on"], short_date(r["since"]),

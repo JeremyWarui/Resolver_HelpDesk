@@ -96,6 +96,31 @@ def test_a_demo_requester_hears_of_a_comment_only_once_they_may_read_it(seeded):
         assert held or settled, n.ticket.ticket_no
 
 
+def test_some_settled_demo_jobs_were_held_once_with_their_clock_moved_out_by_the_hold(seeded):
+    from apps.notifications.models import Notification
+    from apps.tickets.models import TERMINAL_STATUSES, TicketLog
+
+    placed = TicketLog.objects.filter(to_value="pending")
+    assert not placed.filter(hold_reason="").exists(), "every hold names its reason"
+    past = placed.filter(ticket__status__in=TERMINAL_STATUSES).select_related("ticket")
+    assert past.count() >= 5 and len({h.hold_reason for h in past}) >= 3
+    for hold in past:
+        ticket = hold.ticket
+        out = TicketLog.objects.get(ticket=ticket, from_value="pending")
+        assert ticket.accumulated_pause == out.created_at - hold.created_at, ticket.ticket_no
+        assert ticket.resolved_at > out.created_at
+        # Both targets moved out by the hold, as `transition_status` moves them.
+        assert (ticket.response_due_at, ticket.resolution_due_at) == tuple(
+            due + ticket.accumulated_pause for due in ticket.priority.due_dates(ticket.clock_started_at)
+        ), ticket.ticket_no
+        # The requester hears of the hold and of work resuming: a card's message lists each job it covers.
+        told = Notification.objects.filter(user=ticket.raised_by, event_type="ticket_status_changed")
+        for to in ("pending", "in_progress"):
+            assert any(ticket.pk in {j["id"] for j in n.jobs} for n in told.filter(to_status=to)), (ticket.ticket_no, to)
+        # Nobody comments on a job while it is held without the requester hearing of it.
+        assert not ticket.comments.filter(created_at__gte=hold.created_at, created_at__lt=out.created_at).exists()
+
+
 def test_demo_comments_are_on_their_thread_and_not_the_trail(seeded):
     from apps.tickets.models import TicketComment, TicketLog
 
@@ -153,7 +178,8 @@ def test_every_demo_trail_runs_in_the_order_the_app_writes_it(seeded):
 
     for ticket in Ticket.objects.all():
         logs = TicketLog.objects.filter(ticket=ticket)
-        at = lambda **kw: logs.filter(**kw).values_list("created_at", flat=True).first()  # noqa: E731
+        # The first row of each kind: a held job that resumed has two rows into in_progress.
+        at = lambda **kw: logs.filter(**kw).order_by("created_at").values_list("created_at", flat=True).first()  # noqa: E731
         created = at(event_type="created")
         assigned = at(event_type="assigned")
         started = at(event_type="status_changed", to_value="in_progress")

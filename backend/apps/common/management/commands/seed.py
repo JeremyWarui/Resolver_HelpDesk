@@ -191,6 +191,11 @@ PENDING_NOTES = {
     "additional_labour_required": "Needs a second pair of hands to lift out.",
     "technical_assistance_required": "Beyond the section — specialist booked.",
 }
+# The reasons settled jobs were once held for, in turn: parts most often, as on the live holds.
+PAST_HOLDS = (
+    ["material_not_in_store"] * 6 + ["awaiting_material_requested"] * 5 + ["requester_unavailable"] * 3
+    + ["location_inaccessible"] * 3 + ["additional_labour_required"] * 2 + ["technical_assistance_required"]
+)
 
 
 def demo_age_minutes(rng):
@@ -1093,18 +1098,9 @@ class Command(BaseCommand):
                 pending_reason=reason,
                 pending_reason_note=PENDING_NOTES[reason],
             )
-            self._log(
-                ticket, paused_at, event_type="status_changed", actor=technician,
-                from_value="in_progress", to_value="pending",
-                reason=f"{PENDING_REASON_LABELS[reason]} — {PENDING_NOTES[reason]}",
-            )
-            self._notify(
-                paused_at, emit_ticket_status_changed, ticket, technician, "in_progress",
-                new_status="pending",
-                note=PENDING_NOTES[reason], hold_reason=PENDING_REASON_LABELS[reason],
-            )
+            self._write_hold(ticket, technician, paused_at, reason)
 
-        resolved_at = None
+        resolved_at = past_hold = None
         if ticket.status in TERMINAL_STATUSES:
             # Most finish inside the ticket's own resolution window, some late.
             window = timedelta(minutes=ticket.priority.resolution_minutes)
@@ -1115,10 +1111,13 @@ class Command(BaseCommand):
             # Work takes time once started, however short the window.
             resolved_at = max(resolved_at, started_at + timedelta(minutes=rng.randint(30, 240)))
             resolved_at = by_now(started_at, resolved_at, now, rng)
+            past_hold = self._write_past_hold(ticket, technician, started_at, resolved_at, now)
+            if past_hold:
+                resolved_at += past_hold[1]
             Ticket.objects.filter(pk=ticket.pk).update(resolved_at=resolved_at)
 
         self._write_working_log(
-            ticket, technician, hos, started_at, resolved_at, rng, now
+            ticket, technician, hos, started_at, resolved_at, rng, now, past_hold
         )
 
         if resolved_at is not None:
@@ -1159,15 +1158,60 @@ class Command(BaseCommand):
                 actor=ticket.raised_by, to_value=str(rating),
             )
 
+    def _write_hold(self, ticket, technician, at, reason):
+        """Put a working ticket on hold `at`: the trail row and the message, as `transition_status` writes them."""
+        self._log(
+            ticket, at, event_type="status_changed", actor=technician,
+            from_value="in_progress", to_value="pending",
+            reason=f"{PENDING_REASON_LABELS[reason]} — {PENDING_NOTES[reason]}", hold_reason=reason,
+        )
+        self._notify(
+            at, emit_ticket_status_changed, ticket, technician, "in_progress",
+            new_status="pending", note=PENDING_NOTES[reason], hold_reason=PENDING_REASON_LABELS[reason],
+        )
+
+    def _write_past_hold(self, ticket, technician, started_at, resolved_at, now):
+        """Hold every fourth settled job for a while after work started, as `transition_status` would:
+        logged in and out, and the clock's targets moved out by the hold. Returns (held at, how long),
+        or None.
+
+        Picked by pk, not drawn, so no later draw shifts.
+        """
+        pause = timedelta(hours=2 + ticket.pk % 47)
+        if ticket.pk % 4 or resolved_at + pause > now:
+            return None
+        reason = PAST_HOLDS[ticket.pk // 4 % len(PAST_HOLDS)]
+        held_at = started_at + (resolved_at - started_at) / 3
+        resumed_at = held_at + pause
+        self._write_hold(ticket, technician, held_at, reason)
+        self._log(
+            ticket, resumed_at, event_type="status_changed", actor=technician,
+            from_value="pending", to_value="in_progress",
+        )
+        self._notify(resumed_at, emit_ticket_status_changed, ticket, technician, "pending", new_status="in_progress")
+        response_due, resolution_due = Ticket.objects.filter(pk=ticket.pk).values_list(
+            "response_due_at", "resolution_due_at").get()
+        Ticket.objects.filter(pk=ticket.pk).update(
+            accumulated_pause=pause,
+            response_due_at=response_due and response_due + pause,
+            resolution_due_at=resolution_due and resolution_due + pause,
+        )
+        return held_at, pause
+
     def _write_working_log(
-        self, ticket, technician, hos, started_at, resolved_at, rng, now
+        self, ticket, technician, hos, started_at, resolved_at, rng, now, past_hold=None
     ):
-        """Comment the worked ticket, always before it settles.
+        """Comment the worked ticket, always before it settles and never while it was held.
 
         Comments close permanently when the ticket does, so the moment matters.
+        `past_hold` is (held at, how long) for a settled ticket held once.
         """
         if resolved_at is not None:
-            when = started_at + (resolved_at - started_at) * rng.uniform(0.5, 0.95)
+            held_at, pause = past_hold or (None, timedelta())
+            when = started_at + (resolved_at - pause - started_at) * rng.uniform(0.5, 0.95)
+            # Every moment it could be drawn at is past the hold's start, so it moves past its end.
+            if held_at is not None:
+                when += pause
             self._write_comment(
                 ticket, technician, when, rng.choice(COMPLETION_NOTES)
             )

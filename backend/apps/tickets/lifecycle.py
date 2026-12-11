@@ -191,6 +191,7 @@ def transition_status(
         from_value=old_status,
         to_value=new_status,
         reason=log_reason,
+        hold_reason=pending_reason if new_status == "pending" else "",
     )
 
     if notify:

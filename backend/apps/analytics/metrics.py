@@ -532,10 +532,8 @@ def movement(qs, window: dict) -> dict:
 
 def bottlenecks(qs) -> list:
     """What is on hold right now, by reason, with the oldest hold in each and the
-    trades the held tickets are in, most first.
-
-    A snapshot, never windowed: `pending_reason` clears when work resumes, so
-    no hold history is kept. Do not add a history column without deciding that.
+    trades the held tickets are in, most first. A snapshot, never windowed; `holds`
+    reads the period's holds from the trail.
     """
     held = qs.filter(status="pending").exclude(pending_reason="")
     rows = (
@@ -565,6 +563,62 @@ def bottlenecks(qs) -> list:
         }
         for row in rows
     ]
+
+
+def holds(qs, window: dict) -> list:
+    """The holds placed in the window, a row per reason, most first: how many, how many
+    were released and how long those lasted on average, how many were still held when the
+    window ended, and the trades they were in.
+
+    A hold is the trail row that put a ticket on hold (`hold_reason`); it ends at the
+    ticket's next move out of `pending`: work resumed, the job resolved, or its reason changed.
+    """
+    after = Q(created_at__gt=OuterRef("created_at")) | Q(created_at=OuterRef("created_at"), id__gt=OuterRef("id"))
+    released = (
+        TicketLog.objects.filter(
+            after, ticket=OuterRef("ticket"), event_type__in=("status_changed", "resolved"), from_value="pending"
+        )
+        .order_by("created_at", "id")
+        .values("created_at")[:1]
+    )
+    placed = (
+        TicketLog.objects.filter(
+            ticket__in=qs.order_by().values("pk"),
+            created_at__gte=window["from"],
+            created_at__lte=window["to"],
+        )
+        .exclude(hold_reason="")
+        .annotate(released_at=Subquery(released))
+        .values("hold_reason", "created_at", "released_at", trade=F("ticket__trade__name"))
+        .order_by()
+    )
+    rows = {}
+    for hold in placed:
+        row = rows.setdefault(hold["hold_reason"], {"placed": 0, "lengths": [], "trades": {}})
+        row["placed"] += 1
+        if hold["released_at"] is not None and hold["released_at"] <= window["to"]:
+            row["lengths"].append(hold["released_at"] - hold["created_at"])
+        row["trades"][hold["trade"]] = row["trades"].get(hold["trade"], 0) + 1
+    return sorted(
+        (
+            {
+                "key": key,
+                "label": PENDING_REASON_LABELS[key],
+                "placed": row["placed"],
+                "released": len(row["lengths"]),
+                "still_held": row["placed"] - len(row["lengths"]),
+                "held_seconds_avg": (
+                    _seconds(sum(row["lengths"], timedelta()) / len(row["lengths"])) if row["lengths"] else None
+                ),
+                "trades": [
+                    {"label": label, "total": n}
+                    for label, n in sorted(row["trades"].items(), key=lambda t: (-t[1], t[0]))
+                ],
+            }
+            for key, row in rows.items()
+        ),
+        key=lambda r: (-r["placed"], r["label"]),
+    )
 
 
 def _live_figures() -> dict:

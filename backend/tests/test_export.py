@@ -74,7 +74,8 @@ def test_the_manager_hod_hos_and_technician_download_the_pdf(api, request, worke
 
 
 SECTION_SHEETS = [
-    "1 Summary", "2 Status", "2 Priority", "3 Movement", "3 Live now", "3 On hold", "3 Waiting longest",
+    "1 Summary", "2 Status", "2 Priority", "3 Movement", "3 Live now", "3 On hold", "3 Holds in the period",
+    "3 Waiting longest",
     "4 Settled by trade", "4 Service delivered", "4 Tickets raised", "4 Facility Health", "5 Indicators",
 ]
 EVERY_CAMPUS_SHEETS = SECTION_SHEETS + [
@@ -784,3 +785,33 @@ def test_every_table_in_the_workbook_is_in_the_pdf_under_the_same_headings(
         if name not in prose:
             headings = next(wb[name].iter_rows(values_only=True))
             assert tuple(headings) in printed, name
+
+
+def test_both_files_list_the_periods_holds_by_reason(api, worked, manager, monkeypatch):
+    from apps.analytics.export import duration
+    from apps.analytics.metrics import holds, resolve_window
+    from apps.tickets.scope import reporting_ticket_qs
+
+    _, held, _ = worked
+    technician = held.assigned_to
+    transition_status(held, "pending", technician, pending_reason="requester_unavailable")
+    rows = holds(reporting_ticket_qs(manager, "manager"), resolve_window({"days": "30"}))
+    assert {r["key"] for r in rows} == {"material_not_in_store", "requester_unavailable"}
+
+    def expected(blank):
+        return [
+            (r["label"], r["placed"], r["released"],
+             blank if r["held_seconds_avg"] is None else duration(r["held_seconds_avg"]), r["still_held"],
+             " · ".join(f"{t['label']} {t['total']}" for t in r["trades"]))
+            for r in rows
+        ]
+
+    # An average with no released hold behind it is a blank cell, and a dash in the PDF.
+    sheet = _sheet(_workbook(api, manager, days=30), "3 Holds in the period")
+    assert [(r["Reason"], r["Placed"], r["Released"], r["Average hold"], r["Still held at period end"],
+             r["By trade"]) for r in sheet] == expected(None)
+
+    _, tables = _pdf(api, manager, monkeypatch, days=30)
+    [table] = [t for t in tables if t[0][:2] == ["Reason", "Placed"]]
+    assert [tuple(row) for row in table[1:]] == [tuple(str(c) for c in row) for row in expected("—")]
+

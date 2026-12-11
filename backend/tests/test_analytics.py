@@ -6,11 +6,11 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.analytics.metrics import SLA_TARGET_PCT, bottlenecks, group, totals, trend
+from apps.analytics.metrics import SLA_TARGET_PCT, bottlenecks, group, holds, totals, trend
 from apps.analytics.role_config import resolve_group_by
 from apps.facilities.models import Facility
 from apps.tickets.lifecycle import claim_ticket, transition_status
-from apps.tickets.models import Ticket
+from apps.tickets.models import Ticket, TicketLog
 from apps.tickets.scope import scoped_ticket_qs
 from tests import factories
 
@@ -601,3 +601,111 @@ def test_analytics_reports_completion_and_escalation_split(
 
     assert figures["completion_pct"] == pytest.approx(100 / 3, abs=0.1)
     assert (figures["escalated_hos"], figures["escalated_hod"]) == (1, 1)
+
+
+# ─── Holds: what was put on hold in a period ────────────────────────────────
+
+
+def _held(ticket, technician, reason, at, then=None, after=None):
+    """Put a working ticket on hold `at`, and release it to `then` `after` later; the trail is dated to match."""
+    transition_status(ticket, "pending", technician, pending_reason=reason)
+    held = TicketLog.objects.filter(ticket=ticket, to_value="pending").latest("id")
+    TicketLog.objects.filter(pk=held.pk).update(created_at=at)
+    if then:
+        transition_status(ticket, then, technician)
+        out = TicketLog.objects.filter(ticket=ticket, from_value="pending").latest("id")
+        TicketLog.objects.filter(pk=out.pk).update(created_at=at + after)
+
+
+@pytest.fixture
+def plumber(nrb, plumbing):
+    return factories.make_technician("plumber", nrb, [plumbing])
+
+
+def _working(requester, nrb, trade, technician):
+    ticket = factories.make_ticket(requester, nrb, trade)
+    claim_ticket(ticket, technician)
+    return ticket
+
+
+def test_the_periods_holds_count_by_reason_with_how_long_the_released_ones_lasted(
+    nrb_hos, nrb, electrical, plumbing, requester, nrb_electrician, plumber, priorities
+):
+    now = timezone.now()
+    # Written fewest first, so the order the rows come out in is the sort's.
+    _held(_working(requester, nrb, electrical, nrb_electrician), nrb_electrician, "requester_unavailable",
+          now - timedelta(days=1))
+    _held(_working(requester, nrb, electrical, nrb_electrician), nrb_electrician, "material_not_in_store",
+          now - timedelta(days=10), "in_progress", timedelta(days=2))
+    _held(_working(requester, nrb, plumbing, plumber), plumber, "material_not_in_store",
+          now - timedelta(days=5), "resolved", timedelta(days=1))
+    _held(_working(requester, nrb, plumbing, plumber), plumber, "material_not_in_store", now - timedelta(days=2))
+    # Placed before the period, so it is not one of the period's holds.
+    _held(_working(requester, nrb, electrical, nrb_electrician), nrb_electrician, "location_inaccessible",
+          now - timedelta(days=40), "in_progress", timedelta(days=15))
+
+    rows = holds(scoped_ticket_qs(nrb_hos, "hos"), {"from": now - timedelta(days=30), "to": now})
+
+    assert [(r["key"], r["placed"], r["released"], r["still_held"], r["held_seconds_avg"]) for r in rows] == [
+        ("material_not_in_store", 3, 2, 1, timedelta(days=1.5).total_seconds()),
+        ("requester_unavailable", 1, 0, 1, None),
+    ]
+    assert rows[0]["label"] == "Material not in store"
+    assert [(t["label"], t["total"]) for t in rows[0]["trades"]] == [(plumbing.name, 2), (electrical.name, 1)]
+
+
+def test_a_hold_released_after_the_period_ends_was_still_held_in_it(
+    nrb_hos, nrb, electrical, requester, nrb_electrician, priorities
+):
+    now = timezone.now()
+    _held(_working(requester, nrb, electrical, nrb_electrician), nrb_electrician, "material_not_in_store",
+          now - timedelta(days=10), "in_progress", timedelta(days=2))
+    # Placed after the period, so not one of its holds.
+    _held(_working(requester, nrb, electrical, nrb_electrician), nrb_electrician, "material_not_in_store",
+          now - timedelta(days=5))
+
+    [row] = holds(scoped_ticket_qs(nrb_hos, "hos"), {"from": now - timedelta(days=30), "to": now - timedelta(days=9)})
+
+    assert (row["placed"], row["released"], row["still_held"], row["held_seconds_avg"]) == (1, 0, 1, None)
+
+
+def test_a_new_reason_for_a_hold_is_a_second_hold_and_ends_the_first(
+    nrb_hos, nrb, electrical, requester, nrb_electrician, priorities
+):
+    ticket = _working(requester, nrb, electrical, nrb_electrician)
+    transition_status(ticket, "pending", nrb_electrician, pending_reason="material_not_in_store")
+    transition_status(ticket, "pending", nrb_electrician, pending_reason="requester_unavailable")
+    # The first hold ends in the instant the second begins.
+    first = TicketLog.objects.get(ticket=ticket, hold_reason="material_not_in_store")
+    TicketLog.objects.filter(ticket=ticket, created_at__gte=first.created_at).update(created_at=first.created_at)
+
+    now = timezone.now()
+    rows = {r["key"]: r for r in holds(scoped_ticket_qs(nrb_hos, "hos"), {"from": now - timedelta(days=1), "to": now})}
+
+    assert (rows["material_not_in_store"]["released"], rows["material_not_in_store"]["held_seconds_avg"]) == (1, 0)
+    assert (rows["requester_unavailable"]["released"], rows["requester_unavailable"]["still_held"]) == (0, 1)
+
+
+def test_the_periods_holds_stay_inside_the_callers_scope(
+    nrb_hos, msa, msa_requester, electrical, msa_electrician, priorities
+):
+    ticket = factories.make_ticket(msa_requester, msa, electrical)
+    claim_ticket(ticket, msa_electrician)
+    transition_status(ticket, "pending", msa_electrician, pending_reason="material_not_in_store")
+
+    now = timezone.now()
+    assert holds(scoped_ticket_qs(nrb_hos, "hos"), {"from": now - timedelta(days=1), "to": now}) == []
+
+
+def test_each_hold_ends_at_the_ticket_s_next_move_out_of_hold_not_a_later_one(
+    nrb_hos, nrb, electrical, requester, nrb_electrician, priorities
+):
+    ticket = _working(requester, nrb, electrical, nrb_electrician)
+    now = timezone.now()
+    _held(ticket, nrb_electrician, "material_not_in_store", now - timedelta(days=10), "in_progress", timedelta(hours=2))
+    _held(ticket, nrb_electrician, "material_not_in_store", now - timedelta(days=5), "in_progress", timedelta(hours=6))
+
+    [row] = holds(scoped_ticket_qs(nrb_hos, "hos"), {"from": now - timedelta(days=30), "to": now})
+
+    assert (row["placed"], row["released"], row["held_seconds_avg"]) == (2, 2, timedelta(hours=4).total_seconds())
+

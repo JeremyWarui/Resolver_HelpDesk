@@ -495,6 +495,42 @@ def test_the_migration_drops_the_trails_comment_rows_and_keeps_everything_else(a
     assert TicketComment.objects.filter(pk=comment.pk).exists()
 
 
+def test_a_hold_records_its_reason_code_on_the_row_that_starts_it(assigned_ticket, nrb_electrician):
+    advance(assigned_ticket, "in_progress", actor=nrb_electrician)
+    transition_status(assigned_ticket, "pending", nrb_electrician, pending_reason="material_not_in_store")
+    transition_status(assigned_ticket, "pending", nrb_electrician, pending_reason="requester_unavailable")
+    transition_status(assigned_ticket, "in_progress", nrb_electrician)
+
+    rows = TicketLog.objects.filter(ticket=assigned_ticket, event_type="status_changed").order_by("id")
+    assert [(r.from_value, r.to_value, r.hold_reason) for r in rows] == [
+        ("assigned", "in_progress", ""),
+        ("in_progress", "pending", "material_not_in_store"),
+        ("pending", "in_progress", ""),
+        ("in_progress", "pending", "requester_unavailable"),
+        ("pending", "in_progress", ""),
+    ]
+
+
+def test_the_migration_reads_each_old_holds_reason_code_from_its_words(assigned_ticket, nrb_electrician):
+    from importlib import import_module
+
+    from django.apps import apps
+
+    def hold(reason):
+        return TicketLog.objects.create(ticket=assigned_ticket, actor=nrb_electrician, event_type="status_changed",
+                                        from_value="in_progress", to_value="pending", reason=reason)
+
+    with_note = hold("Awaiting material — request placed — LPO raised — supplier has not delivered.")
+    bare = hold("Requestor was not available")
+    unknown = hold("Something else")
+
+    import_module("apps.tickets.migrations.0009_hold_reason_on_the_trail").fill_hold_reasons(apps, None)
+
+    assert [TicketLog.objects.get(pk=r.pk).hold_reason for r in (with_note, bare, unknown)] == [
+        "awaiting_material_requested", "requester_unavailable", "",
+    ]
+
+
 def test_the_trail_lists_events_written_in_one_instant_newest_first(api, assigned_ticket, nrb_electrician):
     """A claim writes several rows at one time; the feed keeps them in the order they happened, reversed."""
     when = timezone.now()

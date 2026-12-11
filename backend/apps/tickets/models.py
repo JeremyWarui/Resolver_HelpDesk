@@ -285,6 +285,8 @@ class TicketLog(models.Model):
     from_value = models.CharField(max_length=100, blank=True)
     to_value = models.CharField(max_length=100, blank=True)
     reason = models.TextField(blank=True)
+    # The hold's reason code, on the row that puts a ticket on hold; blank on every other.
+    hold_reason = models.CharField(max_length=32, choices=PENDING_REASONS, blank=True, default="")
     level_user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
