@@ -44,11 +44,10 @@ def week(now=None, days: int = DAYS) -> dict:
     return {"from": midnight - timedelta(days=days - 1), "to": now, "bucket": "day"}
 
 
-def build(qs, trend_days: int, role: str, campus_ids) -> dict:
+def build(qs, trend_days: int, role: str) -> dict:
     """Every section of the dashboard over `qs`, which is already scoped.
 
-    `trend_days` is the raised-and-resolved chart's period. `campus_ids` are
-    the campuses an HOS or HOD runs; None reads every campus.
+    `trend_days` is the raised-and-resolved chart's period.
     """
     every_campus = role in EVERY_CAMPUS_ROLES
     window = week()
@@ -58,7 +57,6 @@ def build(qs, trend_days: int, role: str, campus_ids) -> dict:
     by_stage = {row["key"]: row for row in metrics.snapshot(qs, [stage_by])}
     if every_campus:
         stage_rows = Campus.objects.order_by("name")
-        campus_ids = list(stage_rows.values_list("id", flat=True))
     else:
         # A retired trade still has a bar while it has open work, so the bars count every open job.
         stage_rows = Trade.objects.filter(Q(is_active=True) | Q(pk__in=by_stage)).order_by("name")
@@ -75,7 +73,7 @@ def build(qs, trend_days: int, role: str, campus_ids) -> dict:
         ],
         "target_pct": metrics.SLA_TARGET_PCT,
         # The week's figures per campus or trade, cut the way open work is.
-        "table": overview.figure_table(qs, window, stage_by, campus_ids),
+        "table": overview.figure_table(qs, window, stage_by),
     }
 
 

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login, USERS, PLUMBING, CARPENTRY, NRB_HOSTEL, NRB_OFFICE_BLOCK, startRequest, fillFacility, sendRequest, openSearched, raiseCard, jobRows, uniqueSuffix } from './helpers';
+import { API, authHeaders, login, USERS, PLUMBING, CARPENTRY, NRB_HOSTEL, NRB_OFFICE_BLOCK, startRequest, fillFacility, sendRequest, openSearched, raiseCard, jobRows, uniqueSuffix } from './helpers';
 
 // One job card, three jobs: a leaking tap named in two rooms of one hostel,
 // which is two jobs, and a door in a third. Each job is a ticket numbered under
@@ -87,3 +87,20 @@ for (const [viewport, list, path] of [
     await expect(page.getByRole('link', { name: /^Back to/ }).filter({ visible: true })).toHaveCount(0);
   });
 }
+
+test('a cancelled job’s trail says who cancelled it and why', async ({ page, request }) => {
+  const card = await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`]);
+  const [job] = card.jobs;
+  const requester = await authHeaders(request, USERS.requester);
+  const me = await (await request.get(`${API}/auth/me/`, { headers: requester })).json();
+  const cancelled = await request.post(`${API}/tickets/${job.id}/cancel/`, { headers: requester, data: { note: 'E2E: fixed it myself' } });
+  expect(cancelled.status()).toBe(204);
+
+  await login(page, USERS.hos);
+  await page.goto(`/hos/tickets?job=${job.id}`);
+  const panel = page.getByRole('dialog');
+  await panel.getByRole('tab', { name: 'Activity' }).click();
+  const trail = panel.getByRole('list', { name: 'Activity' });
+  await expect(trail.getByText(`${me.full_name.split(' ')[0]} cancelled it`, { exact: true })).toBeVisible();
+  await expect(trail.getByText('E2E: fixed it myself')).toBeVisible();
+});

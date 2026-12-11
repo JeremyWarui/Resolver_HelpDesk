@@ -2,7 +2,7 @@
 // written at the time beneath it. Comments are their own tab, never here.
 
 import type { ReactNode } from 'react';
-import { Archive, ChevronsUp, Flag, Inbox, Play, Star, Undo2, Wrench, type LucideIcon } from 'lucide-react';
+import { Archive, ChevronsUp, Flag, Inbox, Play, Star, Undo2, UserMinus, Wrench, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Initials } from '@/components/shared/data/Initials';
 import { SkeletonRows } from '@/components/shared/feedback/EmptyState';
@@ -34,6 +34,7 @@ const ICON: Partial<Record<string, { Icon: LucideIcon; tint: string }>> = {
   reopened: { Icon: Undo2, tint: 'bg-pill-open-bg text-pill-open' },
   rated: { Icon: Star, tint: 'bg-pill-medium-bg text-tone-gold' },
   priority_changed: { Icon: Flag, tint: 'bg-pill-medium-bg text-amber-ink' },
+  unassigned: { Icon: UserMinus, tint: 'bg-pill-open-bg text-pill-open' },
 };
 
 interface Line { key: string; head: ReactNode; body?: ReactNode; lead: ReactNode; time: string }
@@ -90,8 +91,13 @@ function describe(e: TicketTimelineEvent, ticket: Ticket, me: number | undefined
     }
     case 'priority_changed':
       return line(icon('priority_changed'), <>{first} set the priority to {to}</>);
+    case 'cancelled':
+      return line(face, <>{first} cancelled it</>, e.note && <Note>{e.note}</Note>);
+    case 'unassigned':
+      return line(icon('unassigned'), <>{first} undid the assignment to <b className="font-semibold">{from}</b>{to && <>, back to <b className="font-semibold">{to}</b></>}</>);
     default:
-      // Comments are read on their own tab.
+      // Every event type has a case above, so tsc fails here when one is added without one.
+      e.event_type satisfies never;
       return null;
   }
 }

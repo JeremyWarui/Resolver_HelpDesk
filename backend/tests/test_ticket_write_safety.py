@@ -10,7 +10,7 @@ from django.db.models.query import QuerySet
 from django.urls import reverse
 
 from apps.tickets.lifecycle import assign_ticket, transition_status
-from apps.tickets.models import Ticket, TicketAttachment, TicketComment, TicketLog
+from apps.tickets.models import Ticket, TicketAttachment, TicketLog
 from tests import factories
 
 pytestmark = pytest.mark.django_db
@@ -101,21 +101,6 @@ def test_an_assignment_is_undone_when_its_log_row_fails(
     stored = Ticket.objects.get(pk=nrb_electrical_ticket.pk)
     assert stored.assigned_to_id is None
     assert stored.status == "open"
-
-
-def test_a_comment_is_undone_when_its_log_row_fails(
-    api, assigned_ticket, nrb_electrician, log_write_fails
-):
-    api.force_authenticate(nrb_electrician)
-
-    with pytest.raises(RuntimeError):
-        api.post(
-            reverse("ticket-comments", args=[assigned_ticket.pk]),
-            {"body": "Breaker replaced."},
-            format="json",
-        )
-
-    assert not TicketComment.objects.filter(ticket=assigned_ticket).exists()
 
 
 def test_a_new_ticket_is_undone_when_its_log_row_fails(

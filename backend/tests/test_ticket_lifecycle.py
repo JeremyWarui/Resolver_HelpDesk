@@ -462,27 +462,37 @@ def test_the_requester_sees_the_trail_of_their_own_ticket(
     assert all(row["actor"]["id"] == nrb_electrician.pk for row in rows)
 
 
-def test_the_requesters_trail_omits_the_staff_comment_events(
-    api, assigned_ticket, nrb_electrician, requester
-):
-    """The trail shows status changes; comments are read on their own thread."""
-    from apps.tickets.models import TicketLog
+def test_a_comment_is_kept_on_its_thread_and_writes_no_trail_row(api, assigned_ticket, nrb_electrician):
+    before = TicketLog.objects.filter(ticket=assigned_ticket).count()
 
-    TicketLog.objects.create(
-        ticket=assigned_ticket,
-        actor=nrb_electrician,
-        event_type="comment_added",
-        to_value="1",
+    api.force_authenticate(nrb_electrician)
+    response = api.post(
+        reverse("ticket-comments", args=[assigned_ticket.pk]), {"body": "Valve ordered."}, format="json"
     )
 
-    api.force_authenticate(requester)
-    rows = api.get(reverse("ticket-logs", args=[assigned_ticket.pk])).json()["results"]
-    assert not any(row["event_type"] == "comment_added" for row in rows)
+    assert response.status_code == 201
+    assert assigned_ticket.comments.get().body == "Valve ordered."
+    assert TicketLog.objects.filter(ticket=assigned_ticket).count() == before
 
-    # Staff still see the complete trail.
-    api.force_authenticate(nrb_electrician)
-    rows = api.get(reverse("ticket-logs", args=[assigned_ticket.pk])).json()["results"]
-    assert any(row["event_type"] == "comment_added" for row in rows)
+
+def test_the_migration_drops_the_trails_comment_rows_and_keeps_everything_else(assigned_ticket, nrb_electrician):
+    from importlib import import_module
+
+    from django.apps import apps
+
+    from apps.tickets.models import TicketComment
+
+    comment = TicketComment.objects.create(ticket=assigned_ticket, author=nrb_electrician, body="Valve ordered.")
+    TicketLog.objects.create(ticket=assigned_ticket, actor=nrb_electrician, event_type="comment_added",
+                             to_value=str(comment.pk))
+    TicketLog.objects.create(ticket=assigned_ticket, actor=nrb_electrician, event_type="status_changed",
+                             from_value="assigned", to_value="in_progress")
+    kept = set(TicketLog.objects.exclude(event_type="comment_added").values_list("pk", flat=True))
+
+    import_module("apps.tickets.migrations.0008_comment_events_off_the_trail").drop_comment_rows(apps, None)
+
+    assert set(TicketLog.objects.values_list("pk", flat=True)) == kept
+    assert TicketComment.objects.filter(pk=comment.pk).exists()
 
 
 def test_the_trail_lists_events_written_in_one_instant_newest_first(api, assigned_ticket, nrb_electrician):

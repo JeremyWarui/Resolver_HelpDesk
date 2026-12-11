@@ -147,9 +147,8 @@ def test_the_campus_table_is_the_reports_table_over_the_week(
 
     data = _get(api, request.getfixturevalue(who))
     window = dashboard.week()
-    every = list(type(nrb).objects.values_list("id", flat=True))
 
-    assert data["table"] == overview.figure_table(Ticket.objects.all(), window, "campus", every)
+    assert data["table"] == overview.figure_table(Ticket.objects.all(), window, "campus")
     assert [(r["label"], r["total"], r["open_now"]) for r in data["table"]] == [("Nairobi", 1, 2)]
     assert data["target_pct"] == metrics.SLA_TARGET_PCT
 
@@ -166,7 +165,8 @@ def test_a_supervisors_table_is_a_row_per_trade_on_their_campus(
 
     assert (rows["Electrical"]["total"], rows["Electrical"]["open_now"]) == (1, 1)
     assert (rows["Plumbing"]["total"], rows["Plumbing"]["open_now"]) == (1, 1)
-    assert rows["Electrical"]["technicians"] == 1
+    # Staffing is the report's; the dashboard's table has no column for it.
+    assert "technicians" not in rows["Electrical"] and "jobs_each" not in rows["Electrical"]
 
 
 @pytest.mark.parametrize("who", ["manager", "admin_user"])

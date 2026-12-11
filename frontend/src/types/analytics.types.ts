@@ -182,7 +182,6 @@ export interface OverviewCampus {
   resolution_sla_pct: number | null;
   resolution_seconds_avg: number | null;
   rating_avg: number | null;
-  technicians: number;
 }
 
 /** A technician's jobs raised in the period and assigned to them, and what they hold now. */

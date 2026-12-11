@@ -96,6 +96,13 @@ def test_a_demo_requester_hears_of_a_comment_only_once_they_may_read_it(seeded):
         assert held or settled, n.ticket.ticket_no
 
 
+def test_demo_comments_are_on_their_thread_and_not_the_trail(seeded):
+    from apps.tickets.models import TicketComment, TicketLog
+
+    assert TicketComment.objects.exists()
+    assert not TicketLog.objects.filter(event_type="comment_added").exists()
+
+
 def test_a_demo_handover_note_reaches_the_technician_only(seeded):
     from apps.notifications.models import Notification
 

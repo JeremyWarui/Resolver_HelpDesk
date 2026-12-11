@@ -1,13 +1,15 @@
 """Every email Resolver sends: built from `templates/email/`, sent off the request thread.
 
-Each email is a pair of templates, `<name>.txt` and `<name>.html`, the HTML
-extending `base.html`. Building and sending both happen on another thread and
-are logged, never raised, so a broken template or mail server fails nobody's
+Each email is one template, `<name>.html`, extending `base.html`; its plain-text
+part is made from the HTML. Building and sending both happen on another thread
+and are logged, never raised, so a broken template or mail server fails nobody's
 request.
 """
 
 import logging
+import re
 import threading
+from html.parser import HTMLParser
 from smtplib import SMTPRecipientsRefused, SMTPResponseException, SMTPSenderRefused
 
 from django.conf import settings
@@ -41,11 +43,67 @@ def app_url(path: str) -> str:
 
 
 def compose(template: str, to: str, subject: str, **context) -> EmailMultiAlternatives:
-    """One email to `to`: plain text from `email/<template>.txt`, with the HTML from `email/<template>.html`."""
+    """One email to `to`: the HTML from `email/<template>.html`, and the same words as plain text."""
     context["subject"] = subject
-    message = EmailMultiAlternatives(subject, render_to_string(f"email/{template}.txt", context), to=[to])
-    message.attach_alternative(render_to_string(f"email/{template}.html", context), "text/html")
+    html = render_to_string(f"email/{template}.html", context)
+    message = EmailMultiAlternatives(subject, plain_text(html), to=[to])
+    message.attach_alternative(html, "text/html")
     return message
+
+
+def plain_text(html: str) -> str:
+    """An email's HTML as plain text: a line per paragraph, row or break, and each link's address after its words."""
+    parser = _PlainText()
+    parser.feed(html)
+    parser.close()
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in "".join(parser.parts).split("\n")]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip() + "\n"
+
+
+class _PlainText(HTMLParser):
+    BREAKS = {"p", "div", "tr", "td", "table", "br"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts, self.href = [], None
+        # Inside <head>, or a <p data-html-only> (a line the plain text has no use for).
+        self.hidden = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if self.hidden == "p" and tag in self.BREAKS - {"br"}:
+            self.hidden = None  # a block element closes an open <p>
+        if self.hidden:
+            return
+        if tag == "head" or (tag == "p" and "data-html-only" in attrs):
+            self.hidden = tag
+        elif tag in self.BREAKS:
+            self.parts.append("\n")
+        elif tag == "a":
+            self.href = attrs.get("href")
+
+    def handle_startendtag(self, tag, attrs):
+        if tag in self.BREAKS and not self.hidden:
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag):
+        if self.hidden:
+            # A <p> also ends where the element around it does.
+            if tag == self.hidden:
+                self.hidden = None
+            elif self.hidden == "p" and tag in self.BREAKS:
+                self.hidden = None
+                self.parts.append("\n")
+        elif tag in self.BREAKS:
+            self.parts.append("\n")
+        elif tag == "a" and self.href:
+            self.parts.append(f" ({self.href})")
+            self.href = None
+
+    def handle_data(self, data):
+        if self.hidden:
+            return
+        self.parts.append(data)
 
 
 def send_later(build, what: str) -> None:

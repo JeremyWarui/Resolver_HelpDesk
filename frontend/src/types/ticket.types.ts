@@ -141,7 +141,7 @@ export interface TicketsParams {
 /** A `TicketLog.event_type`. */
 type TicketEventType =
   | 'created' | 'assigned' | 'reassigned' | 'status_changed'
-  | 'comment_added' | 'resolved' | 'closed'
+  | 'resolved' | 'closed'
   | 'reopened' | 'rated' | 'escalated' | 'priority_changed'
   | 'cancelled' | 'unassigned';
 

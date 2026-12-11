@@ -107,6 +107,55 @@ def test_every_email_carries_an_html_copy_of_the_same_link(api, requester, commi
     assert link.replace("&", "&amp;") in _html(message)
 
 
+def test_the_plain_text_says_what_the_html_says_with_each_links_address():
+    from apps.common.mail import compose
+
+    message = compose(
+        "notification", "brian.ochieng@ksg.ac.ke", "Job assigned",
+        name="Brian", title="Job assigned", body="One job for you.", note="Bring a ladder\nand tape & gloves",
+        note_by="Mary Wanjiru, HOS", jobs=[{"no": "JC-NRB-00001/1", "item": "Leaking tap", "where": "Room 12"}],
+        button_url="https://resolver.ksg.ac.ke/technician/jobs/1", button_label="Open the job",
+    )
+
+    text = message.body
+    assert "<" not in text and "&amp;" not in text
+    assert "Hello Brian," in text and "JC-NRB-00001/1 Leaking tap, Room 12" in text
+    # A note keeps its own lines, and says who wrote it.
+    assert "Bring a ladder\nand tape & gloves\nFrom Mary Wanjiru, HOS" in text
+    # The button is its words and its address, once; the HTML's fallback line is left out.
+    assert "Open the job (https://resolver.ksg.ac.ke/technician/jobs/1)" in text
+    assert text.count("https://resolver.ksg.ac.ke/technician/jobs/1") == 1
+    assert "Or open this link" not in text
+    # The page's title is not part of the message.
+    assert not text.startswith("Job assigned")
+
+
+def test_a_link_in_the_prose_keeps_its_address_in_the_plain_text():
+    from apps.common.mail import compose
+
+    message = compose(
+        "welcome", "brian.ochieng@ksg.ac.ke", "Welcome", name="Brian", campus="Nairobi",
+        email="brian.ochieng@ksg.ac.ke", minutes=60, setup_url="https://resolver.ksg.ac.ke/forgot-password?first=1",
+        button_url="https://resolver.ksg.ac.ke/reset-password?uid=1&token=2", button_label="Choose your password",
+    )
+
+    assert "open Set up your password (https://resolver.ksg.ac.ke/forgot-password?first=1) on the sign-in page" \
+        in message.body
+
+
+def test_a_break_is_one_line_and_cells_stay_apart():
+    from apps.common.mail import plain_text
+
+    assert plain_text("<p>a<br/>b</p><table><tr><td>c</td><td>d</td></tr></table>") == "a\nb\n\nc\n\nd\n"
+
+
+def test_an_html_only_line_hides_itself_and_nothing_after_it():
+    from apps.common.mail import plain_text
+
+    assert plain_text("<p data-html-only>hidden<div>shown</div><p>after</p>") == "shown\n\nafter\n"
+    assert plain_text("<div>before<p data-html-only>hidden</div>after") == "before\nafter\n"
+
+
 # ─── Notifications ──────────────────────────────────────────────────────────
 
 

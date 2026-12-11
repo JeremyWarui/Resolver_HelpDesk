@@ -163,7 +163,7 @@ export async function addFeedback(ticketId: number, rating: number, comment?: st
 
 // ── Timeline ─────────────────────────────────────────────────────────────────
 
-/** The ticket's whole trail, newest first. Comments are their own thread; each has its `comment_added` row here. */
+/** The ticket's whole trail, newest first. Comments are their own thread, never here. */
 export async function getTicketTimeline(ticketId: number): Promise<TicketTimelineEvent[]> {
   const logs = await fetchAll<TicketLog>(`/tickets/${ticketId}/logs/`);
   return logs.map((log) => ({

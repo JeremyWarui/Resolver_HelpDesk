@@ -994,7 +994,7 @@ class Command(BaseCommand):
         Notification.objects.filter(Q(pk__gt=high_water) | Q(created_at__gte=started)).update(created_at=when)
 
     def _write_comment(self, ticket, author, when, body, status_then="in_progress"):
-        """Write one comment with the trail row and notification the view writes.
+        """Write one comment with the notification the view writes.
 
         `status_then` is the ticket's status when the comment was posted, which
         decides whether its requester was told; the ticket object already holds
@@ -1004,10 +1004,6 @@ class Command(BaseCommand):
             ticket=ticket, author=author, body=body
         )
         TicketComment.objects.filter(pk=comment.pk).update(created_at=when)
-        self._log(
-            ticket, when, event_type="comment_added",
-            actor=author, to_value=str(comment.pk),
-        )
         final_status, ticket.status = ticket.status, status_then
         try:
             self._notify(when, emit_comment_added, ticket, comment)

@@ -249,7 +249,7 @@ class Ticket(models.Model):
 
 
 class TicketLog(models.Model):
-    """The ticket's history. Append-only, and never edited or deleted.
+    """The ticket's history. Rows are only added; the seed back-dates them. Comments are their own record.
 
     Who acted, what changed and why; for an escalation, who it climbed to (`level_user`).
     """
@@ -261,7 +261,6 @@ class TicketLog(models.Model):
         ("status_changed", "Status Changed"),
         ("escalated", "Escalated"),
         ("priority_changed", "Priority Changed"),
-        ("comment_added", "Comment Added"),
         ("resolved", "Resolved"),
         ("closed", "Closed"),
         ("reopened", "Reopened"),

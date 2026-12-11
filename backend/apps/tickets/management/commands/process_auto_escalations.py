@@ -7,7 +7,8 @@ tell the SLA Rules page the schedule is alive, and those runs also email any
 notification a failed send or a restart left unsent:
     python manage.py process_auto_escalations --scheduled   # what the task runs
     python manage.py process_auto_escalations               # a run by hand
-    python manage.py process_auto_escalations --dry-run     # report, write nothing
+
+What a run would move is previewed on the SLA Rules page (/escalations/preview/).
 """
 
 import logging
@@ -15,7 +16,7 @@ import logging
 from django.core.management.base import BaseCommand
 
 from apps.notifications import mailing
-from apps.tickets.escalation import preview, record_run
+from apps.tickets.escalation import record_run
 
 logger = logging.getLogger(__name__)
 
@@ -25,28 +26,12 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
-            "--dry-run",
-            action="store_true",
-            help="Run without making actual changes, just show what would happen.",
-        )
-        parser.add_argument(
             "--scheduled",
             action="store_true",
             help="Record the run as the server's scheduled task. Only the task passes this.",
         )
 
     def handle(self, *args, **options):
-        if options["dry_run"]:
-            moves = preview()
-            for ticket, before, after in moves:
-                self.stdout.write(f"{ticket.ticket_no}: {before} -> {after}")
-            self.stdout.write(
-                self.style.WARNING(
-                    f"DRY RUN — {len(moves)} ticket(s) would escalate. Nothing written."
-                )
-            )
-            return
-
         try:
             run = record_run(scheduled=options["scheduled"])
         finally:

@@ -348,12 +348,6 @@ class TicketCommentListCreateView(generics.ListCreateAPIView):
             )
 
         serializer.save(ticket=ticket, author=self.request.user)
-        TicketLog.objects.create(
-            ticket=ticket,
-            actor=self.request.user,
-            event_type="comment_added",
-            to_value=str(serializer.instance.pk),
-        )
         emit_comment_added(ticket, serializer.instance)
 
 
@@ -386,18 +380,13 @@ class TicketFeedbackView(APIView):
 
 
 class TicketLogListView(generics.ListAPIView):
-    """GET /tickets/{pk}/logs/ — the ticket's timeline, newest first.
-
-    The requester's copy leaves out comment events: the comments themselves
-    are shown to them only at some statuses.
-    """
+    """GET /tickets/{pk}/logs/ — the ticket's timeline, newest first. The requester's copy leaves out the HOS's handover note."""
 
     permission_classes = [IsAuthenticated]
     serializer_class = TicketLogSerializer
     pagination_class = AppendOnlyFeedPagination
 
     def get_queryset(self):
-        """Every log row for this ticket, minus the staff-only events for its raiser."""
         ticket = get_ticket_for_request_or_403(self.request, self.kwargs["pk"], read=True)
         qs = (
             TicketLog.objects.filter(ticket=ticket)
@@ -405,8 +394,6 @@ class TicketLogListView(generics.ListAPIView):
             .order_by("-created_at")
         )
         self.as_requester = views_as_requester(self.request, ticket)
-        if self.as_requester:
-            qs = qs.exclude(event_type="comment_added")
         return qs
 
     def get_serializer_context(self):

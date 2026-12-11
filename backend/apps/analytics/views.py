@@ -213,7 +213,6 @@ class DashboardView(ReportingView):
             qs,
             trend_days=dashboard.period(params.get("trend_days")) or dashboard.DAYS,
             role=role,
-            campus_ids=_campus_ids(request, role),
         ))
 
 

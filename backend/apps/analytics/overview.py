@@ -44,7 +44,7 @@ def build(qs, window: dict, role: str, campus_ids) -> dict:
     cells = metrics.group(qs, window, ["campus", "trade"])
 
     all_campuses = set(Campus.objects.values_list("id", flat=True))
-    campuses = figure_table(qs, window, "campus", all_campuses)
+    campuses = figure_table(qs, window, "campus", staffed_at=all_campuses)
     gaps = _staffing_gaps(qs, set(metrics.technicians_by(all_campuses, "campus_id", "trade_id")))
     facility_rows = facilities(qs, window)
     technicians = None if every_campus else technician_table(qs, window, campus_ids)
@@ -70,16 +70,14 @@ def build(qs, window: dict, role: str, campus_ids) -> dict:
     return data
 
 
-def figure_table(qs, window: dict, dimension: str, campus_ids) -> list:
+def figure_table(qs, window: dict, dimension: str, *, staffed_at=None) -> list:
     """A row per campus or per trade over `qs` and `window`, in the Reports page's Campuses shape.
 
-    `technicians` on each row counts the working technicians at `campus_ids`.
+    Given `staffed_at` (campus ids), each row also counts the working technicians there
+    (`technicians`) and the live jobs each holds (`jobs_each`), which the report prints.
     """
-    return _table_rows(
-        metrics.group(qs, window, [dimension]),
-        metrics.snapshot(qs, [dimension]),
-        metrics.technicians_by(campus_ids, f"{dimension}_id"),
-    )
+    technicians = None if staffed_at is None else metrics.technicians_by(staffed_at, f"{dimension}_id")
+    return _table_rows(metrics.group(qs, window, [dimension]), metrics.snapshot(qs, [dimension]), technicians)
 
 
 # The columns of a technician's row.
@@ -97,14 +95,14 @@ def technician_table(qs, window: dict, campus_ids) -> list:
     live = [row for row in metrics.snapshot(qs, ["technician"]) if row["key"] is not None]
     links = metrics.working_links(campus_ids).select_related("user")
     covering = {link.user_id: display_name(link.user) for link in links}
-    rows = _table_rows(metrics.group(qs, window, ["technician"]), live, {}, covering)
+    rows = _table_rows(metrics.group(qs, window, ["technician"]), live, None, covering)
     return [{k: row[k] for k in TECHNICIAN_KEYS} for row in rows]
 
 
 def _table_rows(rows, live_rows, technicians, labels=None) -> list:
     """One row per key with work raised in the period or live now, and per key in `labels`.
 
-    `technicians` is everyone covering the key, so a technician who works two
+    `technicians`, when given, is everyone covering each key, so a technician who works two
     campuses counts at both.
     """
     period = {row["key"]: row for row in rows}
@@ -116,8 +114,7 @@ def _table_rows(rows, live_rows, technicians, labels=None) -> list:
     for key, label in named.items():
         row = period.get(key, {})
         now = live.get(key, {})
-        staff = technicians.get(key, 0)
-        out.append({
+        entry = {
             "key": key,
             "label": label,
             "total": row.get("total", 0),
@@ -127,9 +124,12 @@ def _table_rows(rows, live_rows, technicians, labels=None) -> list:
             "resolution_sla_pct": row.get("resolution_sla_pct"),
             "resolution_seconds_avg": row.get("resolution_seconds_avg"),
             "rating_avg": row.get("rating_avg"),
-            "technicians": staff,
-            "jobs_each": round(now.get("live_assigned", 0) / staff, 1) if staff else None,
-        })
+        }
+        if technicians is not None:
+            staff = technicians.get(key, 0)
+            entry["technicians"] = staff
+            entry["jobs_each"] = round(now.get("live_assigned", 0) / staff, 1) if staff else None
+        out.append(entry)
     return sorted(out, key=lambda c: c["label"])
 
 

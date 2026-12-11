@@ -51,6 +51,12 @@ test('Undo puts every job on the card back as it was', async ({ page, request })
     const now = await (await request.get(`${API}/tickets/${job.id}/`, { headers: hos })).json();
     expect([now.status, now.assigned_to]).toEqual(['open', null]);
   }
+
+  // The job's trail says the assignment was undone.
+  await page.goto(`/hos/tickets?job=${card.jobs[0].id}`);
+  const panel = page.getByRole('dialog');
+  await panel.getByRole('tab', { name: 'Activity' }).click();
+  await expect(panel.getByRole('list', { name: 'Activity' }).getByText(/undid the assignment to Esther Wairimu$/)).toBeVisible();
 });
 
 test('a job someone else took since the list loaded is left alone, and can be assigned anyway', async ({ page, request }) => {
@@ -83,6 +89,15 @@ test('a job someone else took since the list loaded is left alone, and can be as
   for (const job of [first, second]) {
     await expect(jobRows(page).filter({ hasText: job.ticket_no })).toContainText('Anthony Gitau', { timeout: 20_000 });
   }
+
+  // Undoing it gives the job back to whoever had it, and its trail says so.
+  const undone = page.waitForResponse((r) => r.url().endsWith('/tickets/bulk-assign/undo/'));
+  await page.getByRole('status').filter({ hasText: '1 job assigned to Anthony Gitau' }).getByRole('button', { name: 'Undo' }).click();
+  expect((await undone).status()).toBe(204);
+  await page.goto(`/hos/tickets?job=${second.id}`);
+  const panel = page.getByRole('dialog');
+  await panel.getByRole('tab', { name: 'Activity' }).click();
+  await expect(panel.getByRole('list', { name: 'Activity' }).getByText(`undid the assignment to Anthony Gitau, back to ${other.full_name}`)).toBeVisible();
 });
 
 test('the chips narrow the list and count what each would show', async ({ page }) => {

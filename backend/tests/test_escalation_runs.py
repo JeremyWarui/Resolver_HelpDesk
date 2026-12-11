@@ -212,15 +212,6 @@ def test_the_preview_moves_exactly_what_the_run_then_moves(two_due):
     assert (run.to_hos, run.to_hod) == (1, 1)
 
 
-def test_the_dry_run_command_writes_nothing_and_names_the_tickets(capsys, two_due):
-    call_command("process_auto_escalations", "--dry-run")
-
-    out = capsys.readouterr().out
-    assert f"{two_due[0].ticket_no}: technician -> hos" in out
-    assert "2 ticket(s) would escalate" in out
-    assert not EscalationRun.objects.exists()
-
-
 # ─── Whether the schedule is alive ──────────────────────────────────────────
 
 
