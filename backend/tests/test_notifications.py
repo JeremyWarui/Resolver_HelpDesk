@@ -378,8 +378,8 @@ def _feed(api, user):
 
 def test_jobs_resolved_on_one_card_arrive_as_one_message(api, requester, nrb_electrician, card_jobs):
     card_no, jobs = card_jobs
-    factories.resolve(jobs[0], nrb_electrician, "Replaced the bulb holder.")
-    factories.resolve(jobs[2], nrb_electrician, "Socket rewired.")
+    factories.resolve(jobs[0], nrb_electrician, "Replaced the bulb holder.", notify=False)
+    factories.resolve(jobs[2], nrb_electrician, "Socket rewired.", notify=False)
 
     (message,) = [n for n in _feed(api, requester) if n["event_type"] == "ticket_resolved"]
 
@@ -395,7 +395,7 @@ def test_jobs_resolved_on_one_card_arrive_as_one_message(api, requester, nrb_ele
 def test_rating_a_job_takes_it_off_what_the_message_waits_for(api, requester, nrb_electrician, card_jobs):
     _, jobs = card_jobs
     for job in jobs[:2]:
-        factories.resolve(job, nrb_electrician, "Done.")
+        factories.resolve(job, nrb_electrician, "Done.", notify=False)
     api.post(reverse("ticket-feedback", args=[jobs[0].pk]), {"rating": 5}, format="json")
 
     (message,) = [n for n in _feed(api, requester) if n["event_type"] == "ticket_resolved"]
@@ -405,9 +405,9 @@ def test_rating_a_job_takes_it_off_what_the_message_waits_for(api, requester, nr
 
 def test_a_message_already_read_takes_no_more_jobs(api, requester, nrb_electrician, card_jobs):
     _, jobs = card_jobs
-    factories.resolve(jobs[0], nrb_electrician, "Done.")
+    factories.resolve(jobs[0], nrb_electrician, "Done.", notify=False)
     Notification.objects.filter(user=requester).update(read=True)
-    factories.resolve(jobs[1], nrb_electrician, "Done too.")
+    factories.resolve(jobs[1], nrb_electrician, "Done too.", notify=False)
 
     resolved = [n for n in _feed(api, requester) if n["event_type"] == "ticket_resolved"]
 

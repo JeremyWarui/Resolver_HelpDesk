@@ -36,14 +36,15 @@ FORBIDDEN = [
     ("ticket-feedback-list", "requester"),
     ("ticket-feedback-summary", "requester"),
     ("user-list", "nrb_hos"),
+    ("user-list", "manager"),
 ] + [
     (name, role)
     for name in ("analytics:hotspots", "ticket-feedback-sections")
     for role in ("nrb_hos", "nrb_hod", "nrb_electrician", "requester")
 ]
 
-# The admin and the manager only.
-ADMIN_AND_MANAGER = [
+# Hotspots and ratings by section are the admin's and the manager's; the account list is the admin's alone.
+ALLOWED = [
     (name, role)
     for name in ("analytics:hotspots", "ticket-feedback-sections")
     for role in ("manager", "admin_user")
@@ -61,7 +62,7 @@ def test_a_role_the_endpoint_is_not_for_is_refused(api, request, name, role):
     assert api.get(reverse(name)).status_code == 403
 
 
-@pytest.mark.parametrize("name, role", ADMIN_AND_MANAGER)
+@pytest.mark.parametrize("name, role", ALLOWED)
 def test_the_roles_it_is_for_read_it(api, request, name, role):
     api.force_authenticate(request.getfixturevalue(role))
     assert api.get(reverse(name)).status_code == 200

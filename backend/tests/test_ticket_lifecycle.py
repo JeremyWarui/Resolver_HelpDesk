@@ -681,13 +681,18 @@ def test_only_the_requester_cancels(api, nrb_hos, nrb_electrical_ticket):
 
 
 def test_a_cancelled_job_is_final(nrb_electrical_ticket, requester, nrb_hos, nrb_electrician):
-    from apps.tickets.lifecycle import cancel_ticket, rate_ticket
+    from apps.tickets.lifecycle import cancel_ticket, claim_ticket, rate_ticket
 
     cancel_ticket(nrb_electrical_ticket, requester)
     with pytest.raises(TransitionError):
         transition_status(nrb_electrical_ticket, "open", requester)
     with pytest.raises(TransitionError):
         assign_ticket(nrb_electrical_ticket, nrb_electrician, nrb_hos)
+    with pytest.raises(TransitionError):
+        claim_ticket(nrb_electrical_ticket, nrb_electrician)
+    # A refused claim writes nothing before it is refused.
+    assert Ticket.objects.get(pk=nrb_electrical_ticket.pk).assigned_to_id is None
+    assert not TicketLog.objects.filter(ticket=nrb_electrical_ticket, event_type="assigned").exists()
     with pytest.raises(TransitionError):
         rate_ticket(nrb_electrical_ticket, requester, 5)
 

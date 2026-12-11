@@ -171,11 +171,22 @@ def hand_to(ticket, technician, status="assigned"):
     return ticket
 
 
-def resolve(ticket, technician, note=""):
-    """Carry an open ticket to resolved the way a technician does: claim it, then resolve it."""
+def resolve(ticket, technician, note="", notify=True, claimed=False):
+    """Carry an open ticket to resolved with `note`, and return it.
+
+    By default the ticket is handed to `technician` with no assignment row, and
+    `notify` says whether its moves to assigned and in progress send messages.
+    With `claimed`, the technician claims it instead, as the claim button does.
+    """
     from apps.tickets.lifecycle import claim_ticket, transition_status
 
-    claim_ticket(ticket, technician)
+    if claimed:
+        claim_ticket(ticket, technician)
+    else:
+        ticket.assigned_to = technician
+        ticket.save(update_fields=["assigned_to"])
+        for status in ("assigned", "in_progress"):
+            transition_status(ticket, status, technician, notify=notify)
     transition_status(ticket, "resolved", technician, reason=note)
     return ticket
 

@@ -41,10 +41,19 @@ def log_write_fails(monkeypatch):
     monkeypatch.setattr(TicketLog.objects, "create", broken)
 
 
+@pytest.fixture
+def assigned_ticket(nrb_electrical_ticket, nrb_electrician, nrb_hos):
+    """The Nairobi electrical ticket, assigned through `assign_ticket` with its trail."""
+    assign_ticket(nrb_electrical_ticket, nrb_electrician, nrb_hos)
+    return nrb_electrical_ticket
+
+
 def _write(api, kind, ticket, technician, hos):
-    """Make one kind of ticket write through the API; True when it lands."""
+    """Make one kind of ticket write through the API, and return its status code."""
     if kind == "assign":
-        return factories.assign(api, hos, ticket, technician).json()["jobs"][0]["ok"]
+        response = factories.assign(api, hos, ticket, technician)
+        assert response.json()["jobs"][0]["ok"] is True, response.json()
+        return response.status_code
     url, body, fmt = {
         "status": ("ticket-status", {"status": "in_progress"}, "json"),
         "claim": ("ticket-claim", {}, "json"),
@@ -52,22 +61,23 @@ def _write(api, kind, ticket, technician, hos):
         "upload": ("ticket-attachments", {"files": factories.an_image()}, "multipart"),
     }[kind]
     api.force_authenticate(hos if kind == "upload" else technician)
-    return api.post(reverse(url, args=[ticket.pk]), body, format=fmt).status_code in (201, 204)
+    return api.post(reverse(url, args=[ticket.pk]), body, format=fmt).status_code
 
 
 @pytest.mark.parametrize(
-    "kind, ticket", [
-        ("status", "assigned_ticket"),
-        ("assign", "nrb_electrical_ticket"),
-        ("claim", "nrb_electrical_ticket"),
-        ("comment", "assigned_ticket"),
-        ("upload", "nrb_electrical_ticket"),
+    "kind, ticket, code", [
+        ("status", "assigned_ticket", 204),
+        ("assign", "nrb_electrical_ticket", 200),
+        ("claim", "nrb_electrical_ticket", 204),
+        ("comment", "assigned_ticket", 201),
+        ("upload", "nrb_electrical_ticket", 201),
     ],
 )
-def test_every_ticket_write_locks_the_row(api, request, nrb_electrician, nrb_hos, media, locks, kind, ticket):
+def test_every_ticket_write_locks_the_row(api, request, nrb_electrician, nrb_hos, media, locks, kind, ticket, code):
     ticket = request.getfixturevalue(ticket)
+    locks.clear()
 
-    assert _write(api, kind, ticket, nrb_electrician, nrb_hos) is True
+    assert _write(api, kind, ticket, nrb_electrician, nrb_hos) == code
     assert locks == [("self",)]
 
 

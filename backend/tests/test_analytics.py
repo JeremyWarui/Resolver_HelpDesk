@@ -271,8 +271,8 @@ def test_a_closed_ticket_still_counts_as_settled(
 ):
     """Closed is the normal end state. Measuring only `resolved` drops every
     ticket that was seen through to the end."""
-    factories.resolve(nrb_electrical_ticket, nrb_electrician)
-    transition_status(factories.resolve(nrb_plumbing_ticket, nrb_plumber), "closed", nrb_hos)
+    factories.resolve(nrb_electrical_ticket, nrb_electrician, claimed=True)
+    transition_status(factories.resolve(nrb_plumbing_ticket, nrb_plumber, claimed=True), "closed", nrb_hos)
 
     assert _figures(nrb_hos, "hos", window)["settled"] == 2
 
@@ -302,7 +302,7 @@ def test_a_settled_ticket_is_judged_against_resolved_at_not_the_clock(
     """A finished ticket keeps its verdict. Comparing its due date to "now"
     would mark every ticket ever closed as late once that date passed. Overdue
     and missed are different words for different things."""
-    ticket = factories.resolve(nrb_electrical_ticket, nrb_electrician)
+    ticket = factories.resolve(nrb_electrical_ticket, nrb_electrician, claimed=True)
     ticket.resolution_due_at = timezone.now() - timedelta(hours=2)
     ticket.save(update_fields=["resolution_due_at"])
 
@@ -342,7 +342,7 @@ def test_escalated_tickets_are_counted(
 def test_technician_rows_carry_workload_and_rating(
     nrb_hos, nrb_electrical_ticket, nrb_plumbing_ticket, nrb_electrician, window
 ):
-    factories.rate_ticket(factories.resolve(nrb_electrical_ticket, nrb_electrician), 4)
+    factories.rate_ticket(factories.resolve(nrb_electrical_ticket, nrb_electrician, claimed=True), 4)
 
     rows = _rows(nrb_hos, "hos", window, "technician")
     # The unassigned plumbing ticket is a triage gap, not a technician's row.
@@ -360,7 +360,7 @@ def test_a_technician_is_named_the_way_the_rest_of_the_system_names_them(
     tech = factories.make_technician("jane.mwangi", nrb, [electrical])
     tech.first_name, tech.last_name = "Jane", "Mwangi"
     tech.save(update_fields=["first_name", "last_name"])
-    factories.resolve(factories.make_ticket(requester, nrb, electrical), tech)
+    factories.resolve(factories.make_ticket(requester, nrb, electrical), tech, claimed=True)
 
     (row,) = _rows(nrb_hos, "hos", window, "technician")
     assert row["label"] == "Jane Mwangi"
@@ -370,8 +370,8 @@ def test_ratings_are_scoped_like_the_tickets_they_belong_to(
     nrb_hos, msa_hos, nrb_electrical_ticket, msa_electrical_ticket,
     nrb_electrician, msa_electrician, window,
 ):
-    factories.rate_ticket(factories.resolve(nrb_electrical_ticket, nrb_electrician), 5)
-    factories.rate_ticket(factories.resolve(msa_electrical_ticket, msa_electrician), 3)
+    factories.rate_ticket(factories.resolve(nrb_electrical_ticket, nrb_electrician, claimed=True), 5)
+    factories.rate_ticket(factories.resolve(msa_electrical_ticket, msa_electrician, claimed=True), 3)
 
     assert _figures(nrb_hos, "hos", window)["rating_avg"] == 5.0
     assert _figures(msa_hos, "hos", window)["rating_avg"] == 3.0
