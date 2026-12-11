@@ -2,8 +2,7 @@
 
 from apps.common.management.commands import seed
 from apps.facilities.models import FACILITY_TYPES
-from apps.sla.models import PRIORITY_LEVELS, PRIORITY_MINUTE_FIELDS
-from apps.sla.serializers import ORDERED_PAIRS
+from apps.sla.models import PRIORITY_LEVELS
 from apps.tickets.constants import ALL_STATUSES, PENDING_REASON_CODES
 
 
@@ -19,7 +18,7 @@ def test_the_demo_tables_cover_exactly_what_the_code_declares():
 
 
 def test_every_priority_level_is_in_the_order_the_api_requires():
-    for row in PRIORITY_LEVELS:
-        name, minutes = row[0], dict(zip(PRIORITY_MINUTE_FIELDS, row[2:]))
-        for earlier, later in ORDERED_PAIRS:
-            assert minutes[earlier] <= minutes[later], (name, earlier, later)
+    # The orderings `sla.serializers.ORDERED_PAIRS` refuses over the API.
+    for name, _rank, response, resolution, hos_after, hod_after in PRIORITY_LEVELS:
+        assert response <= resolution, name
+        assert hos_after <= hod_after, name

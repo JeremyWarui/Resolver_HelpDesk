@@ -18,22 +18,17 @@ PRIORITY_LEVELS = [
     ("Critical", 4, 30, 120, 60, 120),  # 30m response, 2h resolution
 ]
 
-# The Priority fields a PRIORITY_LEVELS row's minutes fill, in order.
-PRIORITY_MINUTE_FIELDS = (
-    "response_minutes",
-    "resolution_minutes",
-    "escalate_to_hos_minutes",
-    "escalate_to_hod_minutes",
-)
-
-
 def ensure_priorities():
     """Create any PRIORITY_LEVELS row missing; returns every level, keyed by name."""
     priorities = {}
-    for row in PRIORITY_LEVELS:
-        name, rank, minutes = row[0], row[1], row[2:]
-        defaults = {"name": name}
-        defaults.update(zip(PRIORITY_MINUTE_FIELDS, minutes))
+    for name, rank, response, resolution, hos_after, hod_after in PRIORITY_LEVELS:
+        defaults = {
+            "name": name,
+            "response_minutes": response,
+            "resolution_minutes": resolution,
+            "escalate_to_hos_minutes": hos_after,
+            "escalate_to_hod_minutes": hod_after,
+        }
         priorities[name], _ = Priority.objects.get_or_create(rank=rank, defaults=defaults)
     return priorities
 

@@ -227,6 +227,14 @@ class Person(NamedTuple):
     trade_codes: tuple = ()
 
 
+class Login(NamedTuple):
+    """A seeded account as the closing list of demo logins shows it."""
+
+    role: str
+    campus_code: str
+    email: str
+
+
 class Work(NamedTuple):
     """Where a demo job stands: its status, who has it and at what priority."""
 
@@ -485,12 +493,12 @@ class Command(BaseCommand):
         self.stdout.write("")
         self.stdout.write("  Demo logins (password: $SEED_DEFAULT_PASSWORD)")
         for role, _ in reversed(ROLE_CHOICES):
-            rows = [row for row in self._roster if row[0] == role]
-            if not rows:
+            logins = [login for login in self._roster if login.role == role]
+            if not logins:
                 continue
             # Prefer Nairobi: it is the campus every other demo path starts from.
-            row = next((r for r in rows if r[1] == "NRB"), rows[0])
-            self.stdout.write(f"    {role:<11}{row[1]:<5}{row[2]}")
+            login = next((x for x in logins if x.campus_code == "NRB"), logins[0])
+            self.stdout.write(f"    {role:<11}{login.campus_code:<5}{login.email}")
         self.stdout.write(
             "    Every account is first.last@ksg.ac.ke — the Users page lists the rest."
         )
@@ -683,7 +691,8 @@ class Command(BaseCommand):
                 campus=campus if person.role in CAMPUS_ROLES else None,
                 trades=[trades[code] for code in person.trade_codes],
             )
-            self._roster.append((person.role, user.campus.code if user.campus else "-", user.email))
+            campus_code = user.campus.code if user.campus else "-"
+            self._roster.append(Login(person.role, campus_code, user.email))
             count[person.role] += 1
             if person.role in ("hod", "hos"):
                 posts[person.campus_code].append(user)
