@@ -624,15 +624,28 @@ def test_a_settled_ticket_cannot_be_assigned(
 
 
 
-def test_the_detail_carries_the_sla_verdict_from_tickets_sla(api, requester, nrb, electrical, priorities):
+@pytest.mark.parametrize(
+    "status, resolved_offset, due_offset, outcome",
+    [
+        ("closed", -2, -1, "met"),  # finished an hour before the target
+        ("closed", -1, -2, "missed"),  # finished an hour after it
+        ("in_progress", None, -1, "overdue"),
+        ("in_progress", None, 5, None),
+    ],
+)
+def test_the_detail_carries_the_sla_verdict_from_tickets_sla(
+    api, requester, nrb, electrical, priorities, status, resolved_offset, due_offset, outcome
+):
     now = timezone.now()
     ticket = factories.make_ticket(requester, nrb, electrical)
     Ticket.objects.filter(pk=ticket.pk).update(
-        status="closed", resolution_due_at=now - timedelta(hours=2), resolved_at=now - timedelta(hours=1)
+        status=status,
+        resolution_due_at=now + timedelta(hours=due_offset),
+        resolved_at=None if resolved_offset is None else now + timedelta(hours=resolved_offset),
     )
     api.force_authenticate(requester)
 
-    assert api.get(reverse("ticket-detail", args=[ticket.pk])).json()["sla_outcome"] == "missed"
+    assert api.get(reverse("ticket-detail", args=[ticket.pk])).json()["sla_outcome"] == outcome
 
 
 # ─── Cancelling ─────────────────────────────────────────────────────────────

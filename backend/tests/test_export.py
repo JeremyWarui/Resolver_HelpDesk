@@ -155,6 +155,14 @@ def test_the_tickets_sheet_carries_the_rating_and_sla_outcome(api, manager, work
     assert row["SLA"] == "Met"
 
 
+def test_the_sla_column_uses_the_one_definition_of_late(api, manager, worked):
+    """A settled ticket with no target is unmeasured, as in every percentage."""
+    nrb_job, _, _ = worked
+    type(nrb_job).objects.filter(pk=nrb_job.pk).update(resolution_due_at=None)
+    rows = {t["Ticket"]: t for t in _sheet(_workbook(api, manager), "Tickets")}
+    assert rows[nrb_job.ticket_no]["SLA"] is None
+
+
 def test_the_period_narrows_the_workbook(api, manager, worked):
     old = factories.age_ticket(worked[2], days=60)
     numbers = {t["Ticket"] for t in _sheet(_workbook(api, manager, days=30), "Tickets")}
