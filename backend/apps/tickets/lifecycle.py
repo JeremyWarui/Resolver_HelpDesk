@@ -379,7 +379,7 @@ def assign_ticket(ticket, assignee, actor, priority=None, note=""):
     return ticket
 
 
-def _snapshot(ticket) -> dict:
+def snapshot(ticket) -> dict:
     """What undoing an assignment puts back on the ticket."""
     return {
         "ticket": ticket.pk,
@@ -412,7 +412,7 @@ def _assign_one(fetch, seen, assignee, actor, priority, note, force):
             holder = ticket.assigned_to
             return {**result, "reason": reason,
                     "holder": {"id": holder.pk, "full_name": display_name(holder)} if holder else None}, None
-        before = _snapshot(ticket)
+        before = snapshot(ticket)
         assign_ticket(ticket, assignee, actor, priority=priority, note=note)
     return {**result, "ok": True}, before
 

@@ -236,8 +236,7 @@ def schedule_state():
 
 
 def run_outcome(run, now):
-    """failed (an error, finished or not), finished, running, or did_not_finish: stopped with
-    no error, as a killed task is."""
+    """A run's outcome: failed, finished, running, or did_not_finish (stopped with no error)."""
     if run.error:
         return "failed"
     if run.finished_at:
