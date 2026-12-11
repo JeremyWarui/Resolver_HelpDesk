@@ -3,7 +3,7 @@
 from apps.common.management.commands import seed
 from apps.facilities.models import FACILITY_TYPES
 from apps.sla.models import PRIORITY_LEVELS
-from apps.tickets.constants import ALL_STATUSES, PENDING_REASON_CODES
+from apps.tickets.models import ALL_STATUSES, PENDING_REASON_CODES
 
 
 def test_the_demo_tables_cover_exactly_what_the_code_declares():
