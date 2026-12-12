@@ -34,4 +34,28 @@ class Migration(migrations.Migration):
                 'indexes': [models.Index(fields=['user', 'read'], name='notificatio_user_id_878a13_idx'), models.Index(fields=['user', '-created_at', '-id'], name='notificatio_user_id_90f3d6_idx')],
             },
         ),
+        # System feedback began in an app of its own; its table keeps that name until 0005 renames it.
+        migrations.CreateModel(
+            name='SystemFeedback',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('author_role', models.CharField(max_length=16)),
+                ('category', models.CharField(choices=[('idea', 'Idea'), ('problem', 'Problem'), ('praise', 'Praise'), ('question', 'Question')], max_length=16)),
+                ('message', models.TextField(max_length=2000)),
+                ('page', models.CharField(blank=True, max_length=200)),
+                ('device', models.CharField(blank=True, choices=[('phone', 'Phone'), ('computer', 'Computer')], max_length=8)),
+                ('screenshot', models.FileField(blank=True, upload_to='system-feedback/%Y/%m/')),
+                ('screenshot_type', models.CharField(blank=True, max_length=32)),
+                ('status', models.CharField(choices=[('new', 'New'), ('answered', 'Answered'), ('closed', 'Closed')], default='new', max_length=8)),
+                ('reply', models.TextField(blank=True, max_length=2000)),
+                ('replied_at', models.DateTimeField(blank=True, null=True)),
+                ('created_at', models.DateTimeField(auto_now_add=True)),
+                ('author', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='+', to=settings.AUTH_USER_MODEL)),
+            ],
+            options={
+                'ordering': ['-created_at'],
+                'db_table': 'system_feedback_systemfeedback',
+                'indexes': [models.Index(fields=['status'], name='system_feed_status_072ff5_idx')],
+            },
+        ),
     ]

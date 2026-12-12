@@ -8,8 +8,7 @@ is `metrics.repeats` at `overview.REPEAT_AT`, the rule Reports' Facility Health
 flags by too, with its suggestion per trade from `overview.SUGGESTIONS`.
 """
 
-from apps.facilities.models import Facility
-from apps.org.models import ServiceItem
+from apps.org.models import Facility, ServiceItem
 
 from . import metrics
 from .overview import REPEAT_AT, SUGGESTIONS

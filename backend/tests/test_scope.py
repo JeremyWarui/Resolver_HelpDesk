@@ -192,7 +192,7 @@ def test_status_active_lists_live_work_only_and_still_narrows(
     by_status = {}
     for status in ("open", "assigned", "in_progress", "pending", "resolved", "closed"):
         ticket = factories.make_ticket(requester, nrb, electrical)
-        Ticket.objects.filter(pk=ticket.pk).update(status=status)
+        Ticket.objects.filter(pk=ticket.pk).update(**factories.at_status(status))
         by_status[status] = ticket.pk
     api.force_authenticate(nrb_hos)
 

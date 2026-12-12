@@ -117,12 +117,10 @@ class Ticket(models.Model):
     numbered `<card_no>/<n>` on its job card before it is saved.
     """
 
-    ticket_no = models.CharField(max_length=24, unique=True, null=True, blank=True)
-    # The sheet this job was raised on; a `TKT-` ticket raised alone has none.
+    ticket_no = models.CharField(max_length=24, unique=True)
+    # The sheet this job was raised on.
     job_card = models.ForeignKey(
         JobCard,
-        null=True,
-        blank=True,
         on_delete=models.PROTECT,
         related_name="jobs",
     )
@@ -148,7 +146,7 @@ class Ticket(models.Model):
         related_name="tickets",
     )
     priority = models.ForeignKey(
-        "sla.Priority",
+        "org.Priority",
         on_delete=models.PROTECT,
         related_name="tickets",
     )
@@ -163,7 +161,7 @@ class Ticket(models.Model):
     # Where the job is: a registered facility at the requester's campus, and
     # the room, floor or spot inside it in the requester's own words.
     facility = models.ForeignKey(
-        "facilities.Facility",
+        "org.Facility",
         on_delete=models.PROTECT,
         related_name="tickets",
     )
@@ -181,8 +179,8 @@ class Ticket(models.Model):
     # When the SLA clock last started: at raising, and again on reopen.
     # Escalation and a priority change both measure from here.
     clock_started_at = models.DateTimeField(default=timezone.now)
-    response_due_at = models.DateTimeField(null=True, blank=True)
-    resolution_due_at = models.DateTimeField(null=True, blank=True)
+    response_due_at = models.DateTimeField()
+    resolution_due_at = models.DateTimeField()
     paused_at = models.DateTimeField(null=True, blank=True)
     accumulated_pause = models.DurationField(default=timedelta)
     pending_reason = models.CharField(
@@ -191,10 +189,6 @@ class Ticket(models.Model):
         blank=True,
         default="",
         help_text="Set while status is 'pending'; cleared when work resumes.",
-    )
-    pending_reason_note = models.TextField(
-        blank=True,
-        help_text="Optional free text alongside the code.",
     )
 
     # The requester's verdict on the finished job. `rated_at` marks it rated; a reopen clears all three.
@@ -214,7 +208,13 @@ class Ticket(models.Model):
                 condition=models.Q(rating__isnull=True)
                 | models.Q(rating__gte=1, rating__lte=5),
                 name="ticket_rating_between_1_and_5",
-            )
+            ),
+            # A job on hold always says why, with one of the six reasons; any other job has none.
+            models.CheckConstraint(
+                condition=models.Q(status="pending", pending_reason__in=PENDING_REASON_CODES)
+                | (~models.Q(status="pending") & models.Q(pending_reason="")),
+                name="ticket_held_with_a_reason",
+            ),
         ]
         indexes = [
             # The supervisor list, and the campus filter under it.
@@ -368,7 +368,6 @@ class BulkAssignment(models.Model):
         related_name="+",
     )
     before = models.JSONField(default=list)
-    created_at = models.DateTimeField(auto_now_add=True)
     undo_until = models.DateTimeField()
     undone_at = models.DateTimeField(null=True, blank=True)
 

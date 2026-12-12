@@ -1,7 +1,7 @@
 // What a requester picks from: the trade, and the kind of place the fault is.
 //
 // Trades come from the seeded `Trade.code`; facility types from
-// `FACILITY_TYPES` in `apps/facilities/models.py`. Adding either is a backend
+// `FACILITY_TYPES` in `apps/org/models.py`. Adding either is a backend
 // change first; an unknown trade code still renders here rather than waiting
 // for a frontend release.
 

@@ -1,8 +1,7 @@
 """The tables `seed` draws demo data from agree with the code that declares each vocabulary."""
 
 from apps.common.management.commands import seed
-from apps.facilities.models import FACILITY_TYPES
-from apps.sla.models import PRIORITY_LEVELS
+from apps.org.models import FACILITY_TYPES, PRIORITY_LEVELS
 from apps.tickets.models import ALL_STATUSES, PENDING_REASON_CODES
 
 

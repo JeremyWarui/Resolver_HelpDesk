@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom';
-import { periodFromKey, periodKey, periodParams, type ReportPeriod } from '@/constants/analytics';
+import { periodFromKey, periodKey, periodParams, type ReportPeriod, type ReportTab } from '@/constants/analytics';
 import type { QualityParams } from '@/types';
 
 /**
@@ -7,6 +7,8 @@ import type { QualityParams } from '@/types';
  * so the page header's controls and the page read the same choice, and a link
  * keeps it.
  */
+const TABS: ReportTab[] = ['quality', 'hotspots', 'overview'];
+
 export function useReportFilters() {
   const [search, setSearch] = useSearchParams();
   const set = (key: string, value: string | null) => setSearch((p) => {
@@ -26,9 +28,9 @@ export function useReportFilters() {
     setPeriod: (period: ReportPeriod) => set('period', periodKey(period)),
     campus,
     setCampus: (id: number | null) => set('campus', id == null ? null : String(id)),
-    /** The Reports tab of a role with tabs (`REPORT_TABS`). */
-    tab: search.get('tab') === 'hotspots' ? 'hotspots' as const : 'quality' as const,
-    setTab: (tab: 'quality' | 'hotspots') => set('tab', tab === 'quality' ? null : tab),
+    /** The Reports tab of a role with tabs (`REPORT_TABS`); Service quality when the address names none it knows. */
+    tab: (TABS.find((t) => t === search.get('tab')) ?? 'quality') as ReportTab,
+    setTab: (tab: ReportTab) => set('tab', tab === 'quality' ? null : tab),
     trade,
     setTrade: (id: number | null) => set('trade', id == null ? null : String(id)),
   };

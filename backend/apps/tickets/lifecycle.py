@@ -71,19 +71,18 @@ def transition_status(
     actor,
     reason="",
     pending_reason="",
-    pending_reason_note="",
     notify=True,
 ):
     """Validate and apply a status transition, handling SLA pause/resume and logging.
 
-    `reason` is the free-text audit note kept for every transition, and goes to
+    `reason` is the free-text note kept for every transition, a hold's included, and goes to
     the people told of the move. `pending_reason` is one of the six codes,
     required on the way into `pending` and cleared on the way out. `notify`
     is off when the caller sends one message for several moves.
     """
 
     if ticket.status == "pending" and new_status == "pending":
-        return _change_hold_reason(ticket, actor, reason, pending_reason, pending_reason_note)
+        return _change_hold_reason(ticket, actor, reason, pending_reason)
 
     if new_status not in ALLOWED.get(ticket.status, set()):
         raise TransitionError(
@@ -91,7 +90,7 @@ def transition_status(
         )
 
     pending_reason = (pending_reason or "").strip()
-    pending_reason_note = (pending_reason_note or "").strip()
+    reason = (reason or "").strip()
 
     if new_status == "pending":
         if not pending_reason:
@@ -109,15 +108,12 @@ def transition_status(
     if new_status == "pending":
         ticket.paused_at = now
         ticket.pending_reason = pending_reason
-        ticket.pending_reason_note = pending_reason_note
     elif old_status == "pending":
         ticket.pending_reason = ""
-        ticket.pending_reason_note = ""
         pause = now - ticket.paused_at
         ticket.accumulated_pause += pause
         # Only the resolution target moves: a job on hold was assigned, so its response is made.
-        if ticket.resolution_due_at:
-            ticket.resolution_due_at += pause
+        ticket.resolution_due_at += pause
         ticket.paused_at = None
 
     # `resolved_at` is what SLA outcome is judged against, so a settled ticket
@@ -127,18 +123,16 @@ def transition_status(
 
     if is_reopen:
         # A reopened ticket starts over: unassigned, at the technician level, on
-        # a fresh clock. Its earlier history stays in TicketLog.
+        # a fresh clock. Its earlier history stays in TicketLog. Its response was
+        # made the first time, so the response target stays where it was.
         ticket.assigned_to = None
         ticket.current_level = "technician"
         ticket.clock_started_at = now
-        ticket.response_due_at, ticket.resolution_due_at = ticket.priority.due_dates(
-            now
-        )
+        _, ticket.resolution_due_at = ticket.priority.due_dates(now)
         ticket.paused_at = None
         ticket.accumulated_pause = timedelta(0)
         ticket.resolved_at = None
         ticket.pending_reason = ""
-        ticket.pending_reason_note = ""
         # The rating judged the work that failed; the next resolution gets its
         # own. The old one stays on the trail as its `rated` row.
         ticket.rating = None
@@ -155,8 +149,6 @@ def transition_status(
             "paused_at",
             "accumulated_pause",
             "pending_reason",
-            "pending_reason_note",
-            "response_due_at",
             "resolution_due_at",
             "resolved_at",
             "rating",
@@ -180,7 +172,7 @@ def transition_status(
     log_reason = reason
     if new_status == "pending":
         log_reason = " — ".join(
-            p for p in (PENDING_REASON_LABELS[pending_reason], pending_reason_note) if p
+            p for p in (PENDING_REASON_LABELS[pending_reason], reason) if p
         )
 
     TicketLog.objects.create(
@@ -201,12 +193,7 @@ def transition_status(
                 ticket,
                 actor,
                 old_status,
-                # A hold carries the dialog's note and the hold's own note; both are sent.
-                note=(
-                    "\n".join(dict.fromkeys(p for p in (reason, pending_reason_note) if p))
-                    if new_status == "pending"
-                    else reason
-                ),
+                note=reason,
                 hold_reason=PENDING_REASON_LABELS.get(pending_reason, ""),
                 previous_assignee_id=previous_assignee_id,
             )
@@ -215,7 +202,7 @@ def transition_status(
 
 
 @transaction.atomic
-def _change_hold_reason(ticket, actor, reason, pending_reason, pending_reason_note):
+def _change_hold_reason(ticket, actor, reason, pending_reason):
     """Keep a held ticket held, for a new cause: one hold ends, another begins.
 
     Logged as the two moves it is, and sent as one message, so nobody is told
@@ -226,12 +213,11 @@ def _change_hold_reason(ticket, actor, reason, pending_reason, pending_reason_no
     transition_status(ticket, "in_progress", actor, reason="Hold reason updated", notify=False)
     transition_status(
         ticket, "pending", actor,
-        reason=reason, pending_reason=pending_reason,
-        pending_reason_note=pending_reason_note, notify=False,
+        reason=reason, pending_reason=pending_reason, notify=False,
     )
     emit_ticket_status_changed(
         ticket, actor, "pending", new_status="pending",
-        note="\n".join(dict.fromkeys(p for p in (reason, pending_reason_note) if p)),
+        note=reason,
         hold_reason=PENDING_REASON_LABELS.get(ticket.pending_reason, ""),
     )
     return ticket
@@ -354,8 +340,8 @@ def assign_ticket(ticket, assignee, actor, priority=None, note=""):
         response_due, resolution_due = priority.due_dates(ticket.clock_started_at)
         ticket.resolution_due_at = resolution_due + ticket.accumulated_pause
         updated_fields += ["priority", "resolution_due_at"]
-        # A job someone already had has made its response, which keeps its target.
-        if old_status == "open":
+        # A job someone has ever had made its response, which keeps its target; a reopened one included.
+        if old_status == "open" and not ticket.logs.filter(event_type="assigned").exists():
             ticket.response_due_at = response_due
             updated_fields.append("response_due_at")
 
@@ -389,8 +375,8 @@ def snapshot(ticket) -> dict:
         "assigned_to": ticket.assigned_to_id,
         "status": ticket.status,
         "priority": ticket.priority_id,
-        "response_due_at": ticket.response_due_at.isoformat() if ticket.response_due_at else None,
-        "resolution_due_at": ticket.resolution_due_at.isoformat() if ticket.resolution_due_at else None,
+        "response_due_at": ticket.response_due_at.isoformat(),
+        "resolution_due_at": ticket.resolution_due_at.isoformat(),
     }
 
 
@@ -464,8 +450,8 @@ def _restore(ticket, before, actor):
     ticket.assigned_to_id = before["assigned_to"]
     ticket.status = before["status"]
     ticket.priority_id = before["priority"]
-    ticket.response_due_at = parse_datetime(before["response_due_at"]) if before["response_due_at"] else None
-    ticket.resolution_due_at = parse_datetime(before["resolution_due_at"]) if before["resolution_due_at"] else None
+    ticket.response_due_at = parse_datetime(before["response_due_at"])
+    ticket.resolution_due_at = parse_datetime(before["resolution_due_at"])
     ticket.save(
         update_fields=["assigned_to", "status", "priority", "response_due_at", "resolution_due_at", "updated_at"]
     )

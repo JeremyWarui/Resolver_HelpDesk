@@ -29,7 +29,7 @@ def test_a_ticket_can_be_raised_at_a_newly_added_campus(
     priorities,
 ):
     """A new campus takes a ticket with nothing more to set up."""
-    from apps.facilities.models import Facility
+    from apps.org.models import Facility
     from apps.org.models import Campus
 
     api.force_authenticate(admin_user)
@@ -61,28 +61,6 @@ def test_a_retired_service_item_leaves_the_catalogue(api, requester, electrical,
     offered = {item["name"] for item in trade["items"]}
     assert socket.name in offered
     assert retired.name not in offered
-
-
-def test_retiring_a_trade_takes_its_items_with_it(
-    api,
-    requester,
-    electrical,
-    socket,
-    priorities,
-    somewhere,
-):
-    """A trade nobody staffs any more must not be reachable through an item
-    that is still marked active in its own right."""
-    electrical.is_active = False
-    electrical.save(update_fields=["is_active"])
-
-    api.force_authenticate(requester)
-    offered_trades = api.get(reverse("catalog-tree")).data["results"]
-    assert electrical.pk not in {row["id"] for row in offered_trades}
-
-    response = factories.raise_job(api, socket, somewhere)
-    assert response.status_code == 400
-    assert not Ticket.objects.exists()
 
 
 def test_deleting_a_service_item_tickets_use_is_a_409_not_an_error(

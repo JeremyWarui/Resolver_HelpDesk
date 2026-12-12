@@ -196,29 +196,8 @@ def test_a_supervisor_reads_open_work_by_trade_on_their_campus_only(
     assert sum(r["open_now"] for r in data["open_work"]) == 2
 
 
-def test_every_active_trade_has_a_bar_for_a_supervisor(api, nrb_hos, electrical, plumbing):
+def test_every_trade_has_a_bar_for_a_supervisor(api, nrb_hos, electrical, plumbing):
     assert {r["label"] for r in _get(api, nrb_hos)["open_work"]} >= {"Electrical", "Plumbing"}
-
-
-def test_a_supervisors_trade_bars_count_every_open_job_even_with_a_trade_retired(
-    api, nrb_hos, requester, nrb, electrical, plumbing, priorities, nrb_electrician
-):
-    factories.make_ticket(requester, nrb, electrical)
-    factories.make_ticket(requester, nrb, plumbing, status="in_progress", assigned_to=nrb_electrician)
-    factories.make_ticket(requester, nrb, plumbing, status="pending", assigned_to=nrb_electrician)
-    type(plumbing).objects.filter(pk=plumbing.pk).update(is_active=False)
-
-    data = _get(api, nrb_hos)
-
-    for key, n in {"open_now": 3, "waiting": 1, "with_technician": 1, "on_hold": 1}.items():
-        assert sum(r[key] for r in data["open_work"]) == n, key
-    assert "Plumbing" in {r["label"] for r in data["open_work"]}
-
-
-def test_a_retired_trade_with_nothing_open_has_no_bar(api, nrb_hos, electrical, plumbing):
-    type(plumbing).objects.filter(pk=plumbing.pk).update(is_active=False)
-
-    assert "Plumbing" not in {r["label"] for r in _get(api, nrb_hos)["open_work"]}
 
 
 @pytest.mark.parametrize("who", ["admin_user", "manager", "nrb_hos", "nrb_hod"])

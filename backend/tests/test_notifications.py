@@ -431,15 +431,6 @@ def test_a_single_job_on_a_card_says_its_card_and_where_it_moved(api, requester,
     assert started["to_rate"] == 0
 
 
-def test_a_ticket_raised_alone_carries_no_card(api, requester, nrb, electrical, nrb_hos, nrb_electrician, priorities):
-    alone = factories.make_ticket(requester, nrb, electrical, job_card=None, ticket_no="TKT-NRB-00001")
-    factories.assign(api, nrb_hos, alone, nrb_electrician)
-
-    (message,) = _feed(api, requester)
-
-    assert (message["card_no"], message["jobs"], message["to_status"]) == (None, [], None)
-
-
 def test_a_held_message_stays_out_of_the_feed_and_the_count_until_its_time(api, requester):
     from datetime import timedelta
 

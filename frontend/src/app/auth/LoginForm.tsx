@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { toast } from 'sonner';
+import { handleDRFError } from '@/utils/handleDRFError';
 import { ROLE_BASE } from '@/constants/roles';
 import { AuthShell } from './AuthShell';
 import { AUTH_BUTTON, AUTH_FIELD, AUTH_LABEL } from './styles';
@@ -56,8 +57,7 @@ export function LoginForm() {
       // the new token on the way.
       window.location.assign(redirectPath);
     } catch (error: unknown) {
-      const err = error as { response?: { data?: { message?: string } } };
-      toast.error(err?.response?.data?.message || 'Login failed. Please check your credentials.');
+      handleDRFError(error, 'Sign in failed. Check your connection and try again.');
     }
   };
 

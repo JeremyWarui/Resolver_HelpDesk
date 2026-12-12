@@ -10,6 +10,7 @@ import logging
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Count, Prefetch, Q
 from django.shortcuts import get_object_or_404
@@ -91,18 +92,42 @@ def _get_user(pk):
     return get_object_or_404(User, pk=pk)
 
 
+# What a refused sign-in says. A turned-off account is named only to someone who knows its password.
+WRONG_LOGIN = "That email and password do not match an account."
+TURNED_OFF = "This account is turned off. Ask the administrator to turn it back on."
+LOCKED_OUT = "Too many wrong passwords for this email. Wait 15 minutes, or use Forgot password."
+# Wrong passwords allowed per address in LOGIN_WINDOW seconds; a sign-in that succeeds clears the count.
+LOGIN_TRIES = 10
+LOGIN_WINDOW = 15 * 60
+
+
+def _failures_key(email):
+    return f"login-failures:{normalise(email)}"
+
+
 def _authenticate_by_email(email, password):
-    """Sign in on the email address, since Django authenticates on the username."""
+    """Sign in on the email address, since Django authenticates on the username.
+
+    Returns (user, None) or (None, the reason it was refused). Every path hashes the
+    password once, so the time taken says nothing about whether the address exists.
+    """
     account = User.objects.filter(email__iexact=email).first()
     if account is None:
-        return None
-    return authenticate(username=account.username, password=password)
+        User().set_password(password)
+        return None, WRONG_LOGIN
+    if not account.is_active:
+        return None, TURNED_OFF if account.check_password(password) else WRONG_LOGIN
+    user = authenticate(username=account.username, password=password)
+    return (user, None) if user is not None else (None, WRONG_LOGIN)
 
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def jwt_login(request):
-    """POST /auth/login/ — {email, password} to an access token and refresh cookie."""
+    """POST /auth/login/ — {email, password} to an access token and refresh cookie.
+
+    After LOGIN_TRIES wrong passwords for one address it refuses that address for LOGIN_WINDOW.
+    """
     email = (_field(request, "email") or "").strip()
     password = _field(request, "password") or ""
 
@@ -112,12 +137,15 @@ def jwt_login(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    user = _authenticate_by_email(email, password)
+    key = _failures_key(email)
+    if cache.get(key, 0) >= LOGIN_TRIES:
+        return Response({"detail": LOCKED_OUT}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+    user, refused = _authenticate_by_email(email, password)
     if not user:
-        return Response(
-            {"detail": "Invalid credentials."}, status=status.HTTP_401_UNAUTHORIZED
-        )
+        cache.set(key, cache.get(key, 0) + 1, LOGIN_WINDOW)
+        return Response({"detail": refused}, status=status.HTTP_401_UNAUTHORIZED)
 
+    cache.delete(key)
     return _session_response(user)
 
 

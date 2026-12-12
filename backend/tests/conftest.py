@@ -134,7 +134,7 @@ def msa_requester(msa):
 def facility_types(db):
     """One row per facility type. Every ticket carries a location, so nearly
     every creation test needs at least one of these to exist."""
-    from apps.facilities.models import ensure_facility_types
+    from apps.org.models import ensure_facility_types
 
     return ensure_facility_types()
 
@@ -143,7 +143,7 @@ def facility_types(db):
 def somewhere(facility_types, nrb):
     """A location payload at Nairobi, for tests that must supply one but are
     not about locations."""
-    from apps.facilities.models import Facility
+    from apps.org.models import Facility
 
     facility = Facility.objects.create(
         campus=nrb, facility_type=facility_types["grounds"], name="North Lawn"

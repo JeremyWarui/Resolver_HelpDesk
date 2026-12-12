@@ -37,8 +37,8 @@ const KIND: Record<OverviewInsight['kind'], { text: string; pill: string }> = {
 type TradeRow = OverviewEnvelope['trades'][number];
 
 /**
- * The Reports page: the HOD's and HOS's overview (A2), or the admin's and manager's Service quality and Facilities
- * tabs (`REPORT_TABS`). Period, campus and trade are the header's (`ReportsActions`), held in the address.
+ * The Reports page: the HOD's and HOS's overview (A2), or the admin's and manager's Service quality, Facilities
+ * and Overview tabs (`REPORT_TABS`). Period, campus and trade are the header's (`ReportsActions`), held in the address.
  */
 export default function ReportsPage() {
   const role = useRole() ?? 'hos';
@@ -48,22 +48,26 @@ export default function ReportsPage() {
   return (
     <div className="flex flex-col gap-4 px-5 pt-2.5 pb-4">
       <TabBar tabs={tabs} active={tab} onSelect={setTab} panelId="report" label="Report" className="px-0" />
-      <div id="report" role="tabpanel" aria-labelledby={`report-tab-${tab}`}>{tab === 'hotspots' ? <FacilityHotspotsPage /> : <ServiceQualityPage />}</div>
+      <div id="report" role="tabpanel" aria-labelledby={`report-tab-${tab}`}>
+        {tab === 'hotspots' ? <FacilityHotspotsPage /> : tab === 'overview' ? <OverviewReport inTab /> : <ServiceQualityPage />}
+      </div>
     </div>
   );
 }
 
 /**
- * The HOD's and HOS's report (A2): the period against the one before, what needs attention, raised and resolved,
- * and each section's figures, from `/analytics/overview/`.
+ * The overview (A2): the period against the one before, what needs attention, raised and resolved, and each
+ * section's figures, from `/analytics/overview/`. The HOD's and HOS's whole report; the admin's and manager's
+ * Overview tab, `inTab` dropping the page padding the tab panel already has.
  */
-function OverviewReport() {
+function OverviewReport({ inTab = false }: { inTab?: boolean }) {
   const { period, campus } = useReportFilters();
   const params = periodParams(period);
   const { data, loading, error } = useOverview({ ...params, ...(campus ? { campus } : {}) });
   const codeOf = useTradeCodes();
 
-  if (error) return <div className="px-5 py-4"><EmptyState kind="error" title="The report could not be loaded" body="Try again in a moment." /></div>;
+  const pad = inTab ? '' : 'px-5 py-4';
+  if (error) return <div className={pad}><EmptyState kind="error" title="The report could not be loaded" body="Try again in a moment." /></div>;
   const trend = data?.trend;
   const columns: FigureColumn<TradeRow>[] = [
     { header: 'Section', track: 'minmax(0,1.2fr)', cell: (r) => <TradeBadge code={codeOf(r.label)} name={r.label} /> },
@@ -74,7 +78,7 @@ function OverviewReport() {
   ];
 
   return (
-    <div className="flex flex-col gap-3.5 px-5 py-4">
+    <div className={cn('flex flex-col gap-3.5', pad)}>
       <StatCardRow cards={cards(data, period)} loading={loading} />
       <div className="grid items-start gap-3.5 lg:grid-cols-2">
         <div className="flex flex-col gap-3.5">
@@ -109,6 +113,7 @@ export function ReportsLine({ where }: { where: string }) {
 function QualityLine({ where }: { where: string }) {
   const { params, tab } = useReportFilters();
   if (tab === 'hotspots') return <HotspotsLine where={where} params={params} />;
+  if (tab === 'overview') return <>{where}, against the period before</>;
   return <ServiceQualityLine where={where} params={params} />;
 }
 
@@ -127,9 +132,10 @@ function HotspotsLine({ where, params }: { where: string; params: QualityParams 
 /** The header's controls: the campus, for a role that reads every campus, the trade on Service quality, the period, and the two downloads. */
 export function ReportsActions() {
   const role = useRole() ?? 'hos';
-  const { period, setPeriod, campus, setCampus, trade, setTrade, params } = useReportFilters();
+  const { period, setPeriod, campus, setCampus, trade, setTrade, params, tab } = useReportFilters();
   const everyCampus = EVERY_CAMPUS_ROLES.includes(role);
-  const quality = !!REPORT_TABS[role];
+  // The overview covers every trade, so only Service quality and Facilities offer one.
+  const quality = !!REPORT_TABS[role] && tab !== 'overview';
   const { campuses } = useCampuses({ enabled: everyCampus });
   const { trades } = useTrades();
   return (

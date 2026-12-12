@@ -9,7 +9,7 @@ from rest_framework_simplejwt.tokens import AccessToken
 
 from apps.accounts.models import RoleAssignment
 from apps.accounts.posts import assign_role
-from apps.accounts.views import REFRESH_COOKIE
+from apps.accounts.views import LOCKED_OUT, LOGIN_TRIES, REFRESH_COOKIE, WRONG_LOGIN
 from apps.common.roles import resolve_role
 from tests import factories
 
@@ -32,10 +32,30 @@ def test_login_returns_a_token_and_the_users_role(api, nrb_hos):
     assert body["user"]["role"] == "hos"
 
 
-def test_login_rejects_a_bad_password(api, nrb_hos):
-    assert api.post(
-        LOGIN, {"email": "nrb_hos@example.test", "password": "wrong"}, format="json"
-    ).status_code == 401
+@pytest.mark.parametrize("email", ["nrb_hos@example.test", "nobody@example.test"])
+def test_a_refused_login_says_the_email_and_password_do_not_match(api, nrb_hos, email):
+    response = api.post(LOGIN, {"email": email, "password": "wrong"}, format="json")
+    assert response.status_code == 401
+    assert response.json() == {"detail": WRONG_LOGIN}
+
+
+def test_too_many_wrong_passwords_lock_that_address_alone_even_against_the_right_one(api, nrb_hos, nrb_electrician):
+    for _ in range(LOGIN_TRIES):
+        api.post(LOGIN, {"email": "nrb_hos@example.test", "password": "wrong"}, format="json")
+
+    locked = api.post(LOGIN, {"email": "NRB_HOS@example.test", "password": "pw"}, format="json")
+    assert (locked.status_code, locked.json()) == (429, {"detail": LOCKED_OUT})
+    other = api.post(LOGIN, {"email": nrb_electrician.email, "password": "pw"}, format="json")
+    assert other.status_code == 200
+
+
+def test_a_sign_in_that_succeeds_clears_the_wrong_passwords_before_it(api, nrb_hos):
+    for _ in range(LOGIN_TRIES - 1):
+        api.post(LOGIN, {"email": "nrb_hos@example.test", "password": "wrong"}, format="json")
+    assert api.post(LOGIN, {"email": "nrb_hos@example.test", "password": "pw"}, format="json").status_code == 200
+
+    api.post(LOGIN, {"email": "nrb_hos@example.test", "password": "wrong"}, format="json")
+    assert api.post(LOGIN, {"email": "nrb_hos@example.test", "password": "pw"}, format="json").status_code == 200
 
 
 def test_me_reports_the_current_role(api, nrb_electrician):

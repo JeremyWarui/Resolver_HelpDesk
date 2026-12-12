@@ -90,8 +90,8 @@ def test_paused_time_does_not_count_toward_the_threshold(
     nrb_electrical_ticket.paused_at = nrb_electrical_ticket.created_at + timedelta(
         minutes=hos_minutes // 2
     )
-    nrb_electrical_ticket.status = "pending"
-    nrb_electrical_ticket.save(update_fields=["paused_at", "status"])
+    nrb_electrical_ticket.status, nrb_electrical_ticket.pending_reason = "pending", "material_not_in_store"
+    nrb_electrical_ticket.save(update_fields=["paused_at", "status", "pending_reason"])
 
     assert (
         factories.escalate(nrb_electrical_ticket, timezone.now())

@@ -200,7 +200,7 @@ def test_a_hold_emails_the_requester_and_the_hos_its_reason(
     factories.move(api, nrb_electrician, nrb_electrical_ticket, "in_progress", reason="On site")
 
     commits(factories.move, api, nrb_electrician, nrb_electrical_ticket, "pending",
-            pending_reason="material_not_in_store", pending_reason_note="Stores expect it Tuesday")
+            pending_reason="material_not_in_store", reason="Stores expect it Tuesday")
 
     for person in (requester, nrb_hos):
         [email] = _to(person)

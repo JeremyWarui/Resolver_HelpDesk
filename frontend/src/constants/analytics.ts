@@ -115,10 +115,13 @@ export function samePeriod(a: ReportPeriod, b: ReportPeriod): boolean {
 /** The roles that download both report files. Mirrors `REPORT_ROLES` in `analytics/export.py`. */
 export const REPORT_ROLES: UserRole[] = ['admin', 'manager', 'hod', 'hos', 'technician'];
 
-/** The roles whose Reports read the management tabs (M1, M2); the rest read A2. */
-const MANAGEMENT_TABS: { key: 'quality' | 'hotspots'; label: string }[] = [
+/** The Reports tabs of the admin and the manager; the rest read A2 alone. */
+export type ReportTab = 'quality' | 'hotspots' | 'overview';
+/** The roles whose Reports read the management tabs (M1, M2), and the overview the HOD and HOS read (A2). */
+const MANAGEMENT_TABS: { key: ReportTab; label: string }[] = [
   { key: 'quality', label: 'Service quality' },
   { key: 'hotspots', label: 'Facilities and recurring issues' },
+  { key: 'overview', label: 'Overview' },
 ];
 export const REPORT_TABS: Partial<Record<UserRole, typeof MANAGEMENT_TABS>> = { admin: MANAGEMENT_TABS, manager: MANAGEMENT_TABS };
 

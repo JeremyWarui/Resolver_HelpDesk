@@ -597,14 +597,14 @@ const M2_HOTSPOTS = {
 export const M2: Handler[] = [shell(WANJIKU, 3), (path) => {
   if (path === '/analytics/hotspots/') return M2_HOTSPOTS;
   if (path === '/catalog/') return TRADES.map((t) => ({ ...t, items: [] }));
-  if (path === '/trades/') return TRADES.map((t) => ({ ...t, is_active: true }));
+  if (path === '/trades/') return TRADES;
   return undefined;
 }];
 
 export const M1: Handler[] = [shell(WANJIKU, 3), (path) => {
   if (path === '/analytics/quality/') return M1_QUALITY;
   if (path === '/catalog/') return TRADES.map((t) => ({ ...t, items: [] }));
-  if (path === '/trades/') return TRADES.map((t) => ({ ...t, is_active: true }));
+  if (path === '/trades/') return TRADES;
   return undefined;
 }];
 
@@ -627,7 +627,7 @@ const A3_USERS = [
 export const A3: Handler[] = [shell(JEREMY, 3), (path) => {
   if (path === '/users/') return A3_USERS;
   if (path === '/campuses/') return CAMPUSES;
-  if (path === '/trades/') return TRADES.map((t) => ({ ...t, is_active: true }));
+  if (path === '/trades/') return TRADES;
   if (path === '/system-feedback/') return { count: 2, next: null, previous: null, results: [] };
   return undefined;
 }];
@@ -787,7 +787,7 @@ const N3_TRADES = (() => {
   return [...TRADES].sort((a, b) => a.name.localeCompare(b.name)).map((t) => {
     const mine = rows.filter((r) => r.trade === t.name);
     return {
-      ...t, is_active: true,
+      ...t,
       catalogue_items: [...new Set(mine.map((r) => r.item))].sort().map((name) => ({ id: itemId.get(`${t.name}|${name}`)!, name, shown_in: mine.find((r) => r.item === name)!.shown_in })),
       items: mine.map((r, n) => ({
         id: t.id * 1000 + n, name: r.problem, is_active: true, default_priority: priorityOf(r.problem, r.item),

@@ -10,7 +10,7 @@ import pytest
 from django.urls import reverse
 
 from tests import factories
-from apps.sla.models import Priority
+from apps.org.models import Priority
 from apps.tickets.models import Ticket, TicketLog
 
 pytestmark = pytest.mark.django_db

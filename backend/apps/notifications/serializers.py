@@ -5,8 +5,8 @@ from django.core.files.base import ContentFile
 from rest_framework import serializers
 
 from apps.accounts.identity import display_name
-from apps.system_feedback.models import SystemFeedback
-from apps.system_feedback.screenshots import signed_url
+from apps.notifications.models import SystemFeedback
+from apps.notifications.screenshots import signed_url
 from apps.tickets.attachments import IMAGE_MIME_TYPES, MIME_TO_EXT, process_upload
 
 MESSAGE_MIN = 5

@@ -10,7 +10,7 @@ from django.http import Http404
 from django.urls import reverse
 from django.views.decorators.http import require_GET
 
-from apps.system_feedback.models import SystemFeedback
+from apps.notifications.models import SystemFeedback
 from apps.tickets.attachments import serve_stored
 
 SALT = "system-feedback.screenshot"

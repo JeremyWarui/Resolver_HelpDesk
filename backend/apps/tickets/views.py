@@ -172,7 +172,6 @@ class TicketStatusView(APIView):
                 actor=request.user,
                 reason=data.get("reason", ""),
                 pending_reason=data.get("pending_reason", ""),
-                pending_reason_note=data.get("pending_reason_note", ""),
             )
         except TransitionError as e:
             return Response({"detail": str(e)}, status=400)

@@ -2,7 +2,7 @@
 
 Every "is this late?" predicate comes from here, so a ticket's own badge cannot
 contradict the dashboard it appears on. Every one of these filters a Ticket
-queryset; `apps.sla` holds the policy and knows nothing about tickets.
+queryset; `org.Priority` holds the policy and knows nothing about tickets.
 """
 
 from django.db.models import F, Q
@@ -20,12 +20,8 @@ def _now(now=None):
 
 
 def q_overdue(now=None):
-    """Running, has a target, and past it."""
-    return Q(
-        status__in=RUNNING_STATUSES,
-        resolution_due_at__isnull=False,
-        resolution_due_at__lt=_now(now),
-    )
+    """Running and past its target."""
+    return Q(status__in=RUNNING_STATUSES, resolution_due_at__lt=_now(now))
 
 
 def is_overdue(ticket, now=None):
@@ -33,11 +29,7 @@ def is_overdue(ticket, now=None):
 
     Change it together with the Q it mirrors.
     """
-    if ticket.status not in RUNNING_STATUSES:
-        return False
-    if ticket.resolution_due_at is None:
-        return False
-    return _now(now) > ticket.resolution_due_at
+    return ticket.status in RUNNING_STATUSES and _now(now) > ticket.resolution_due_at
 
 
 # Judged against `resolved_at`, never the clock: comparing a closed ticket's
@@ -45,12 +37,8 @@ def is_overdue(ticket, now=None):
 
 
 def q_settled_with_due():
-    """Finished, and there was a target to judge it against.
-
-    The denominator of every SLA-attainment percentage. A ticket with no
-    resolution target is not a miss, it is unmeasurable.
-    """
-    return Q(status__in=TERMINAL_STATUSES, resolution_due_at__isnull=False)
+    """Finished: the denominator of every SLA-attainment percentage."""
+    return Q(status__in=TERMINAL_STATUSES)
 
 
 def q_met():
@@ -64,12 +52,9 @@ def sla_outcome(ticket, now=None):
     """One ticket's standing: "met", "missed", "overdue", or None.
 
     The single-row form of `q_met`, `q_settled_with_due` and `is_overdue`, for
-    a report that lists tickets. A settled ticket with no target is None, as
-    it is left out of every percentage.
+    a report that lists tickets.
     """
     if ticket.status in TERMINAL_STATUSES:
-        if ticket.resolution_due_at is None:
-            return None
         met = ticket.resolved_at is not None and ticket.resolved_at <= ticket.resolution_due_at
         return "met" if met else "missed"
     return "overdue" if is_overdue(ticket, now) else None

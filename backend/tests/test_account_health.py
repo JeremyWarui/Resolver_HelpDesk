@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from apps.accounts.models import CustomUser, RoleAssignment, TechnicianTrade
 from apps.accounts.scope import post_holder
+from apps.accounts.views import TURNED_OFF, WRONG_LOGIN
 from apps.tickets.models import Ticket
 from tests import factories
 
@@ -89,7 +90,11 @@ def test_a_deactivated_person_cannot_sign_in_or_use_a_token_they_hold(api, admin
 
     assert response.status_code == 200 and response.json()["is_active"] is False
     api.force_authenticate(None)
-    assert api.post(LOGIN, {"email": requester.email, "password": "pw"}, format="json").status_code != 200
+    refused = api.post(LOGIN, {"email": requester.email, "password": "pw"}, format="json")
+    assert (refused.status_code, refused.json()) == (401, {"detail": TURNED_OFF})
+    # Without the password, a turned-off account reads like any wrong sign-in.
+    guessed = api.post(LOGIN, {"email": requester.email, "password": "guess"}, format="json")
+    assert guessed.json() == {"detail": WRONG_LOGIN}
     api.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
     assert api.get(ME).status_code == 401
 

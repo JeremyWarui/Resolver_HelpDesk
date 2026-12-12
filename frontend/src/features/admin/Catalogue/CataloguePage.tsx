@@ -49,10 +49,9 @@ function catalogueRows(trades: Trade[]): Row[] {
 /** "5 kinds of work · 63 items · 205 problems requesters can pick": what the request sheet offers now. */
 export function CatalogueLine() {
   const { trades } = useTrades();
-  const live = trades.filter((t) => t.is_active);
-  const problems = live.flatMap((t) => (t.items ?? []).filter((i) => i.is_active && i.item_id != null));
+  const problems = trades.flatMap((t) => (t.items ?? []).filter((i) => i.is_active && i.item_id != null));
   const items = new Set(problems.map((p) => p.item_id)).size;
-  return <>{plural(live.length, 'kind')} of work · {plural(items, 'item')} · {plural(problems.length, 'problem')} requesters can pick</>;
+  return <>{plural(trades.length, 'kind')} of work · {plural(items, 'item')} · {plural(problems.length, 'problem')} requesters can pick</>;
 }
 
 /**

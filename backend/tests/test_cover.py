@@ -51,12 +51,6 @@ def test_every_active_trade_at_every_campus_is_a_cell_with_its_open_work(
     assert _cell(data, nrb, electrical)["open"] == 1
 
 
-def test_a_retired_trade_has_no_row(api, admin_user, nrb, electrical, plumbing):
-    type(plumbing).objects.filter(pk=plumbing.pk).update(is_active=False)
-
-    assert [t["name"] for t in _get(api, admin_user)["trades"]] == ["Electrical"]
-
-
 def test_a_deactivated_technician_covers_nothing(api, admin_user, nrb, electrical, nrb_electrician):
     CustomUser.objects.filter(pk=nrb_electrician.pk).update(is_active=False)
 

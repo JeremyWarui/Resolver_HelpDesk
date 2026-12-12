@@ -54,7 +54,7 @@ def test_search_matches_the_service_item_and_the_description(
 
 def test_search_matches_where_the_job_is(api, nrb_hos, requester, nrb, electrical, priorities, facility_types):
     """My Tickets searches by place too: the facility, or where in it."""
-    from apps.facilities.models import Facility
+    from apps.org.models import Facility
 
     hostel = Facility.objects.create(campus=nrb, facility_type=facility_types["hostel"], name="Mekatilili")
     in_hostel = factories.make_ticket(requester, nrb, electrical, facility=hostel, location_detail="Room 12")

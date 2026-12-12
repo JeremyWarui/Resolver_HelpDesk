@@ -4,8 +4,7 @@ import pytest
 from django.db.models import ProtectedError
 from django.urls import reverse
 
-from apps.notifications.models import Notification
-from apps.system_feedback.models import SystemFeedback
+from apps.notifications.models import Notification, SystemFeedback
 from tests import factories
 
 pytestmark = pytest.mark.django_db

@@ -11,13 +11,11 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from apps.accounts.identity import display_name
-from apps.org.models import ServiceItem
+from apps.org.models import Facility, Priority, ServiceItem
 from apps.tickets.phone import (
     InvalidPhoneNumber,
     normalise_phone,
 )
-from apps.sla.models import Priority
-from apps.facilities.models import Facility
 from apps.tickets.models import (
     ALL_STATUSES,
     PENDING_REASON_CODES,
@@ -67,9 +65,7 @@ class TicketReadSerializer(serializers.ModelSerializer):
     requester_campus = _CampusMinSerializer(read_only=True)
     facility = serializers.CharField(source="facility.name", read_only=True)
     # The sheet it was raised on, so a row can say which jobs came together.
-    job_card_no = serializers.CharField(
-        source="job_card.card_no", read_only=True, allow_null=True, default=None
-    )
+    job_card_no = serializers.CharField(source="job_card.card_no", read_only=True)
     is_breaching = serializers.SerializerMethodField()
     # Annotated by `scope.with_handover_note` on a staff list; empty anywhere else.
     handover_note = serializers.CharField(read_only=True, default="")
@@ -204,9 +200,7 @@ class JobInputSerializer(serializers.Serializer):
     """One line of a job card: the service, where it is, and what is wrong."""
 
     service_item = serializers.PrimaryKeyRelatedField(
-        queryset=ServiceItem.objects.filter(
-            is_active=True, trade__is_active=True
-        ).select_related("trade", "item")
+        queryset=ServiceItem.objects.filter(is_active=True).select_related("trade", "item")
     )
     location = LocationInputSerializer()
     description = serializers.CharField(required=False, allow_blank=True, default="")
@@ -315,9 +309,6 @@ class TicketStatusUpdateSerializer(serializers.Serializer):
         required=False,
         allow_blank=True,
         default="",
-    )
-    pending_reason_note = serializers.CharField(
-        required=False, allow_blank=True, default=""
     )
 
 

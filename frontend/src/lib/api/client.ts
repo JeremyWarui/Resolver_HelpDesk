@@ -90,7 +90,9 @@ apiClient.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
-    if (error.response?.status !== 401 || originalRequest._retry) {
+    // A 401 to a request sent with no session (signing in, a password link) is the server's answer, not an expired token.
+    const hadSession = !!originalRequest?.headers?.Authorization;
+    if (error.response?.status !== 401 || originalRequest._retry || !hadSession) {
       return Promise.reject(error);
     }
 

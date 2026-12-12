@@ -7,9 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('facilities', '0002_facility_detail'),
         ('org', '0002_issue_default_priority_and_hint'),
-        ('sla', '0001_initial'),
     ]
 
     operations = [
@@ -40,7 +38,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='item',
             name='facility_types',
-            field=models.ManyToManyField(blank=True, related_name='catalogue_items', to='facilities.facilitytype'),
+            field=models.ManyToManyField(blank=True, related_name='catalogue_items', to='org.facilitytype'),
         ),
         migrations.AddField(
             model_name='item',

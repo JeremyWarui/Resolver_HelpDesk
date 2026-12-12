@@ -71,7 +71,7 @@ def test_a_list_row_says_where_in_the_facility_when_its_clock_started_and_when_i
     """The SLA bar measures from the clock's last start: for a reopened ticket, the reopen."""
     restarted, held = timezone.now() - timedelta(hours=1), timezone.now()
     Ticket.objects.filter(pk=nrb_electrical_ticket.pk).update(
-        location_detail="Room 12", clock_started_at=restarted, status="pending", paused_at=held
+        location_detail="Room 12", clock_started_at=restarted, paused_at=held, **factories.at_status("pending")
     )
     api.force_authenticate(nrb_hos)
 

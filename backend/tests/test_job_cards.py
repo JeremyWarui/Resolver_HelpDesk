@@ -173,14 +173,13 @@ def test_someone_without_a_campus_cannot_raise_one(api, three_jobs, priorities):
 def test_a_list_row_says_which_card_it_came_on(
     api, requester, three_jobs, nrb, electrical, priorities
 ):
-    """A ticket raised alone has no card; one raised on a card names it."""
-    alone = factories.make_ticket(requester, nrb, electrical, job_card=None, ticket_no="TKT-NRB-00001")
+    other = factories.make_ticket(requester, nrb, electrical)
     api.force_authenticate(requester)
     card_no = _raise(api, three_jobs).json()["card_no"]
 
     rows = api.get(reverse("ticket-list"), {"mine": "1"}).json()["results"]
     by_no = {r["ticket_no"]: r["job_card_no"] for r in rows}
-    assert by_no[alone.ticket_no] is None
+    assert by_no[other.ticket_no] == other.job_card.card_no
     assert {v for k, v in by_no.items() if k.startswith(card_no)} == {card_no}
 
 

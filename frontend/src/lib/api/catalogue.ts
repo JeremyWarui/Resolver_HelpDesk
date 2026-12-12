@@ -4,7 +4,7 @@ import type { FacilityTypeValue } from '@/constants/catalogue';
 
 // ── Catalogue tree ───────────────────────────────────────────────────────────
 //
-// `GET /catalog/` returns the active trades with their active service items nested.
+// `GET /catalog/` returns every trade with its active service items nested.
 // It takes no campus: all five trades run at every campus, so there is nothing
 // for a campus to narrow.
 

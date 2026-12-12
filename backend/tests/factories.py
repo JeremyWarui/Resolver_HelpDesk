@@ -15,10 +15,8 @@ from django.utils import timezone
 
 from apps.accounts.models import CAMPUS_ROLES, TechnicianTrade
 from apps.accounts.posts import assign_role
-from apps.facilities.models import Facility, FacilityType
-from apps.org.models import Campus, ServiceItem, Trade
-from apps.sla.models import Priority, ensure_priorities
-from apps.tickets.models import JobCard, Ticket
+from apps.org.models import Campus, ensure_priorities, Facility, FacilityType, Priority, ServiceItem, Trade
+from apps.tickets.models import PENDING_REASON_CODES, JobCard, Ticket
 
 User = get_user_model()
 
@@ -140,6 +138,8 @@ def make_ticket(raised_by, campus, trade, service_item=None, **kwargs):
     kwargs.setdefault("facility", make_facility(kwargs["requester_campus"]))
     kwargs.setdefault("description", "test ticket")
     kwargs.setdefault("contact_phone", "+254700000000")
+    if kwargs.get("status") == "pending":
+        kwargs.setdefault("pending_reason", PENDING_REASON_CODES[0])
     if "job_card" not in kwargs:
         kwargs["job_card"] = JobCard.objects.create(
             raised_by=raised_by,
@@ -163,11 +163,17 @@ def make_ticket(raised_by, campus, trade, service_item=None, **kwargs):
     )
 
 
+def at_status(status):
+    """The columns that put a ticket at `status` by a direct write; a hold gets the first reason."""
+    return {"status": status, "pending_reason": PENDING_REASON_CODES[0] if status == "pending" else ""}
+
+
 def hand_to(ticket, technician, status="assigned"):
-    """Give `ticket` to `technician` at `status`, writing no trail or message."""
+    """Give `ticket` to `technician` at `status`, writing no trail or message; a hold gets the first reason."""
     ticket.assigned_to = technician
     ticket.status = status
-    ticket.save(update_fields=["assigned_to", "status"])
+    ticket.pending_reason = PENDING_REASON_CODES[0] if status == "pending" else ""
+    ticket.save(update_fields=["assigned_to", "status", "pending_reason"])
     return ticket
 
 

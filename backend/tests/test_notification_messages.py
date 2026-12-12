@@ -64,17 +64,15 @@ def test_a_hold_reaches_the_requester_and_the_hos_with_its_reason_and_note(
 ):
     factories.move(
         api, nrb_electrician, working, "pending",
-        reason="Fitting removed",
+        reason="Socket out of stock; requisition raised.",
         pending_reason="material_not_in_store",
-        pending_reason_note="Socket out of stock; requisition raised.",
     )
 
     for person in (requester, nrb_hos):
         [message] = _inbox(person)
         assert "on hold" in message.title
         assert "Material not in store" in message.body
-        assert "Socket out of stock; requisition raised." in message.note
-        assert "Fitting removed" in message.note
+        assert message.note == "Socket out of stock; requisition raised."
     assert _inbox(nrb_electrician) == []
 
 
@@ -244,16 +242,6 @@ def test_a_hos_who_raised_the_ticket_hears_of_its_hold_once(
     assert len(_inbox(nrb_hos)) == 1
 
 
-def test_a_hold_whose_two_notes_match_carries_one_copy(
-    api, working, nrb_electrician, requester
-):
-    factories.move(api, nrb_electrician, working, "pending", reason="No parts",
-          pending_reason="material_not_in_store", pending_reason_note="No parts")
-
-    [message] = _inbox(requester)
-    assert message.note == "No parts"
-
-
 def test_changing_the_hold_reason_is_one_message_and_never_says_work_resumed(
     api, working, nrb_electrician, nrb_hos, requester
 ):
@@ -262,7 +250,7 @@ def test_changing_the_hold_reason_is_one_message_and_never_says_work_resumed(
     Notification.objects.all().delete()
 
     factories.move(api, nrb_electrician, working, "pending", pending_reason="requester_unavailable",
-          pending_reason_note="Office locked")
+          reason="Office locked")
 
     working.refresh_from_db()
     assert working.status == "pending"

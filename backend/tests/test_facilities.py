@@ -7,7 +7,7 @@ one line of free text saying where in it.
 import pytest
 from django.urls import reverse
 
-from apps.facilities.models import Facility
+from apps.org.models import Facility
 from apps.tickets.models import Ticket
 from tests import factories
 

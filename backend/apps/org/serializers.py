@@ -6,8 +6,7 @@ Nothing here names a person.
 from django.db import transaction
 from rest_framework import serializers
 
-from apps.facilities.models import FacilityType
-from apps.org.models import Campus, Item, ServiceItem, Trade
+from apps.org.models import Campus, Facility, FacilityType, Item, Priority, ServiceItem, Trade
 
 
 class CampusSerializer(serializers.ModelSerializer):
@@ -58,7 +57,6 @@ class ServiceItemSerializer(serializers.ModelSerializer):
             "id", "name", "is_active", "default_priority", "jobs_total",
             "item_id", "shown_in", "asks_description",
         ]
-        read_only_fields = ["asks_description"]
 
     @transaction.atomic
     def create(self, validated_data):
@@ -91,7 +89,6 @@ class ServiceItemSerializer(serializers.ModelSerializer):
                     {"item_id": "Jobs have been raised on this problem, so it stays in its kind of work."}
                 )
             attrs["trade"] = item.trade
-            attrs["asks_description"] = item.asks_description
             others = ServiceItem.objects.filter(item=item, name__iexact=attrs.get("name", getattr(self.instance, "name", "")))
             if self.instance is not None:
                 others = others.exclude(pk=self.instance.pk)
@@ -128,4 +125,73 @@ class TradeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Trade
-        fields = ["id", "name", "code", "is_active", "items", "catalogue_items"]
+        fields = ["id", "name", "code", "items", "catalogue_items"]
+
+
+# Both are ordered pairs, and each names the field that must not exceed the
+# other. Response comes before resolution; the HOS threshold before the HOD's.
+ORDERED_PAIRS = (
+    ("response_minutes", "resolution_minutes"),
+    ("escalate_to_hos_minutes", "escalate_to_hod_minutes"),
+)
+
+
+class PrioritySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Priority
+        fields = [
+            "id",
+            "name",
+            "rank",
+            "response_minutes",
+            "resolution_minutes",
+            "escalate_to_hos_minutes",
+            "escalate_to_hod_minutes",
+        ]
+
+    def validate(self, attrs):
+        """Keep response <= resolution and the HOS threshold <= the HOD's, judged on the row the write would produce."""
+        for earlier, later in ORDERED_PAIRS:
+            first = attrs.get(earlier, getattr(self.instance, earlier))
+            second = attrs.get(later, getattr(self.instance, later))
+            if first > second:
+                raise serializers.ValidationError(
+                    {later: f"Must be at least {earlier} ({first})."}
+                )
+        return attrs
+
+
+class FacilityTypeSerializer(serializers.ModelSerializer):
+    """A facility type: the code picks the location form, the name labels it."""
+
+    class Meta:
+        model = FacilityType
+        fields = ["id", "name", "code"]
+
+
+class FacilitySerializer(serializers.ModelSerializer):
+    """A registered place, with its type's code and name."""
+
+    campus_name = serializers.CharField(source="campus.name", read_only=True)
+    facility_type_code = serializers.CharField(
+        source="facility_type.code", read_only=True
+    )
+    facility_type_name = serializers.CharField(
+        source="facility_type.name", read_only=True
+    )
+    # Annotated by the view: when the caller last raised a job here.
+    last_used_at = serializers.DateTimeField(read_only=True, default=None)
+
+    class Meta:
+        model = Facility
+        fields = [
+            "id",
+            "name",
+            "campus",
+            "campus_name",
+            "facility_type",
+            "facility_type_code",
+            "facility_type_name",
+            "detail",
+            "last_used_at",
+        ]

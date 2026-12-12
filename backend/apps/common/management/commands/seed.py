@@ -24,8 +24,8 @@ from django.utils import timezone
 from apps.accounts.identity import display_name, local_part
 from apps.accounts.models import CAMPUS_ROLES, ROLE_CHOICES, TechnicianTrade
 from apps.accounts.posts import assign_role
-from apps.facilities.models import Facility, ensure_facility_types
-from apps.notifications.models import Notification
+from apps.org.models import Campus, ensure_facility_types, ensure_priorities, Facility, ServiceItem, Trade
+from apps.notifications.models import Notification, SystemFeedback
 from apps.notifications import mailing
 from apps.notifications.notify import (
     emit_comment_added,
@@ -34,10 +34,7 @@ from apps.notifications.notify import (
     emit_ticket_resolved,
     emit_ticket_status_changed,
 )
-from apps.org.models import Campus, ServiceItem, Trade
-from apps.sla.models import ensure_priorities
-from apps.system_feedback.models import SystemFeedback
-from apps.tickets.models import PENDING_REASON_LABELS, TERMINAL_STATUSES
+from apps.tickets.models import PENDING_REASON_CODES, PENDING_REASON_LABELS, TERMINAL_STATUSES
 from apps.tickets.models import JobCard, Ticket, TicketAttachment, TicketComment, TicketLog
 from apps.tickets.phone import normalise_phone
 
@@ -932,6 +929,8 @@ class Command(BaseCommand):
             description=description,
             contact_phone=card.contact_phone,
             status=work.status,
+            # A held job always has a reason; `_write_history` draws the real one.
+            pending_reason=PENDING_REASON_CODES[0] if work.status == "pending" else "",
             response_due_at=response_due_at,
             resolution_due_at=resolution_due_at,
         )
@@ -1096,7 +1095,6 @@ class Command(BaseCommand):
             Ticket.objects.filter(pk=ticket.pk).update(
                 paused_at=paused_at,
                 pending_reason=reason,
-                pending_reason_note=PENDING_NOTES[reason],
             )
             self._write_hold(ticket, technician, paused_at, reason)
 

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import type { HotspotsEnvelope, QualityEnvelope, QualityRow } from '../src/types';
+import type { DashboardEnvelope, HotspotsEnvelope, OverviewEnvelope, QualityEnvelope, QualityRow } from '../src/types';
 import { apiGet, login, USERS } from './helpers';
 
 // The manager's and admin's Reports is Service quality (M1): every card,
@@ -110,4 +110,21 @@ test('the facilities tab reads where the work keeps coming from, and a facility 
   // Back to Service quality, and the address forgets the tab.
   await page.getByRole('tab', { name: 'Service quality' }).click();
   await expect(page).not.toHaveURL(/tab=/);
+});
+
+
+test('the overview tab gives the period at a glance, every trade, held jobs counted as the dashboard counts them', async ({ page }) => {
+  await openReports(page, 'admin');
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  await expect(page).toHaveURL(/tab=overview/);
+  const data = await apiGet<OverviewEnvelope>(page, '/analytics/overview/?days=30');
+  const dashboard = await apiGet<DashboardEnvelope>(page, '/analytics/dashboard/');
+  const held = dashboard.open_work.reduce((sum, row) => sum + row.on_hold, 0);
+
+  await expect(page.getByRole('group', { name: 'On hold now' })).toContainText(String(held));
+  await expect(page.getByRole('table', { name: 'By section' }).getByRole('row')).toHaveCount(data.trades.length + 1);
+  await expect(page.getByRole('region', { name: 'Needs your attention' })).toBeVisible();
+  // The overview covers every trade, so the header offers none to pick.
+  await expect(page.getByRole('combobox', { name: 'Trade' })).toHaveCount(0);
+  await expect(page.getByText('Every campus, against the period before')).toBeVisible();
 });

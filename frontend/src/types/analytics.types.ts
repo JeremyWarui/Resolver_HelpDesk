@@ -230,7 +230,7 @@ export interface DashboardEnvelope {
   /** Raised and resolved over the chart's period: a row per day, or per seven days from the first. */
   trend: { bucket: Bucket; rows: { start: string; raised: number; resolved: number }[] };
   target_pct: number;
-  /** What open work and the table are cut by: every campus for the admin and manager, every active trade for an HOS or HOD. */
+  /** What open work and the table are cut by: every campus for the admin and manager, every trade for an HOS or HOD. */
   open_by: 'campus' | 'trade';
   /** Live work by stage, a row for each, calm ones included. */
   open_work: { key: number; label: string; open_now: number; waiting: number; with_technician: number; on_hold: number }[];

@@ -11,7 +11,6 @@ arranges them. Reports is where any other period is read.
 
 from datetime import timedelta
 
-from django.db.models import Q
 from django.utils import timezone
 
 from apps.common.roles import EVERY_CAMPUS_ROLES
@@ -58,8 +57,7 @@ def build(qs, trend_days: int, role: str) -> dict:
     if every_campus:
         stage_rows = Campus.objects.order_by("name")
     else:
-        # A retired trade still has a bar while it has open work, so the bars count every open job.
-        stage_rows = Trade.objects.filter(Q(is_active=True) | Q(pk__in=by_stage)).order_by("name")
+        stage_rows = Trade.objects.order_by("name")
 
     return {
         "live": {k: live[k] for k in _LIVE},

@@ -174,7 +174,7 @@ def _notify_users(
     """
     actor_id = getattr(actor, "pk", None)
     recipients = {uid for uid in user_ids if uid and uid != actor_id}
-    card = ticket.job_card if ticket is not None and ticket.job_card_id else None
+    card = ticket.job_card if ticket is not None else None
     hold = _HOLD.get()
     written = []
     for uid in recipients:

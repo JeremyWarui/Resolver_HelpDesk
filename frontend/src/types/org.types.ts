@@ -50,7 +50,6 @@ export interface Trade {
   id: number;
   name: string;
   code: string;
-  is_active: boolean;
   items?: ServiceItem[];
   /** On `/trades/`, the admin's: its catalogue items and where each is shown. */
   catalogue_items?: CatalogueItem[];

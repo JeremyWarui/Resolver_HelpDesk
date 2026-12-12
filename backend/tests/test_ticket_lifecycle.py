@@ -39,8 +39,9 @@ def advance(ticket, *statuses, actor=None, reason=""):
     ],
 )
 def test_illegal_transitions_are_refused(assigned_ticket, current, target):
-    assigned_ticket.status = current
-    assigned_ticket.save(update_fields=["status"])
+    for field, value in factories.at_status(current).items():
+        setattr(assigned_ticket, field, value)
+    assigned_ticket.save(update_fields=["status", "pending_reason"])
     with pytest.raises(TransitionError):
         transition_status(assigned_ticket, target, actor=None)
 
@@ -71,7 +72,6 @@ def test_the_reason_is_cleared_when_work_resumes(assigned_ticket, nrb_electricia
         "pending",
         actor=nrb_electrician,
         pending_reason="material_not_in_store",
-        pending_reason_note="Replacement pump.",
     )
     assert assigned_ticket.pending_reason == "material_not_in_store"
 
@@ -79,7 +79,19 @@ def test_the_reason_is_cleared_when_work_resumes(assigned_ticket, nrb_electricia
 
     assigned_ticket.refresh_from_db()
     assert assigned_ticket.pending_reason == ""
-    assert assigned_ticket.pending_reason_note == ""
+
+
+@pytest.mark.parametrize("status, reason", [
+    ("pending", ""),
+    ("pending", "waiting for the pump"),
+    ("in_progress", "material_not_in_store"),
+])
+def test_the_database_holds_a_job_only_with_one_of_the_six_reasons(assigned_ticket, status, reason):
+    """A write that skips `lifecycle` still cannot leave a hold unexplained, or a reason on a running job."""
+    from django.db import IntegrityError, transaction
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Ticket.objects.filter(pk=assigned_ticket.pk).update(status=status, pending_reason=reason)
 
 
 def test_pending_freezes_the_clock(assigned_ticket, nrb_electrician):
@@ -193,25 +205,29 @@ def test_a_reopened_ticket_escalates_on_its_new_clock_not_its_first(
     assert assigned_ticket.current_level == "hos"
 
 
-def test_a_priority_set_after_a_reopen_measures_from_the_reopen(
-    assigned_ticket, nrb_electrician, nrb_hos, critical_priority
+def test_a_priority_set_after_a_reopen_measures_the_resolution_from_the_reopen(
+    nrb_electrical_ticket, nrb_electrician, nrb_hos, critical_priority
 ):
-    """Measured from the original raise, a week-old reopened ticket would get
-    deadlines already in the past."""
-    advance(assigned_ticket, "in_progress", "resolved", actor=nrb_electrician)
-    factories.age_ticket(assigned_ticket, days=7)
-    transition_status(assigned_ticket, "open", actor=nrb_electrician)
-    assigned_ticket.refresh_from_db()
+    """Measured from the original raise, a week-old reopened ticket would get a
+    resolution target already in the past. Its response was made the first time,
+    so the response target is the first one still."""
+    ticket = nrb_electrical_ticket
+    assign_ticket(ticket, nrb_electrician, nrb_hos)
+    advance(ticket, "in_progress", "resolved", actor=nrb_electrician)
+    factories.age_ticket(ticket, days=7)
+    ticket.refresh_from_db()
+    first_response_due = ticket.response_due_at
+    transition_status(ticket, "open", actor=nrb_electrician)
+    ticket.refresh_from_db()
+    assert ticket.response_due_at == first_response_due
 
-    assign_ticket(assigned_ticket, nrb_electrician, nrb_hos, priority=critical_priority)
+    assign_ticket(ticket, nrb_electrician, nrb_hos, priority=critical_priority)
 
-    assert assigned_ticket.resolution_due_at == assigned_ticket.clock_started_at + (
+    assert ticket.resolution_due_at == ticket.clock_started_at + (
         timedelta(minutes=critical_priority.resolution_minutes)
     )
-    assert assigned_ticket.resolution_due_at > timezone.now()
-    assert assigned_ticket.response_due_at == assigned_ticket.clock_started_at + (
-        timedelta(minutes=critical_priority.response_minutes)
-    )
+    assert ticket.resolution_due_at > timezone.now()
+    assert ticket.response_due_at == first_response_due
 
 
 def test_a_priority_set_after_a_hold_keeps_the_hold_time_and_the_response_target(
@@ -418,7 +434,7 @@ def test_comments_close_permanently_when_the_ticket_closes(
 def test_the_requester_may_never_comment_on_their_own_ticket(
     api, assigned_ticket, requester, status
 ):
-    Ticket.objects.filter(pk=assigned_ticket.pk).update(status=status)
+    Ticket.objects.filter(pk=assigned_ticket.pk).update(**factories.at_status(status))
     api.force_authenticate(requester)
     assert _post_comment(api, assigned_ticket).status_code == 403
     assert assigned_ticket.comments.count() == 0
@@ -443,7 +459,7 @@ def test_the_requester_reads_the_comments_only_while_pending_or_resolved(
     TicketComment.objects.create(
         ticket=assigned_ticket, author=nrb_electrician, body="Hinge set ordered"
     )
-    Ticket.objects.filter(pk=assigned_ticket.pk).update(status=status)
+    Ticket.objects.filter(pk=assigned_ticket.pk).update(**factories.at_status(status))
 
     api.force_authenticate(requester)
     response = api.get(reverse("ticket-comments", args=[assigned_ticket.pk]))

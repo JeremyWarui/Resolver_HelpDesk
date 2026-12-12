@@ -6,7 +6,6 @@ A section is a trade at a campus. Every number comes from `metrics`; this
 module only arranges them.
 """
 
-from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.models import TechnicianTrade
@@ -77,8 +76,7 @@ def build(qs, window) -> dict:
     overall = metrics.ratings(rated)
     sums = metrics.cell_rating_sums(rated)
     campuses = list(Campus.objects.order_by("name"))
-    rated_trades = {trade_id for trade_id, _ in sums}
-    trades = Trade.objects.filter(Q(is_active=True) | Q(pk__in=rated_trades)).order_by("name")
+    trades = Trade.objects.order_by("name")
 
     rows = []
     for trade in trades:

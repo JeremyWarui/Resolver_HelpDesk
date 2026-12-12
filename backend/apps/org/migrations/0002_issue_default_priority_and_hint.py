@@ -8,14 +8,13 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('org', '0001_initial'),
-        ('sla', '0001_initial'),
     ]
 
     operations = [
         migrations.AddField(
             model_name='serviceitem',
             name='default_priority',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='+', to='sla.priority'),
+            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='+', to='org.priority'),
         ),
         migrations.AddField(
             model_name='serviceitem',

@@ -387,17 +387,8 @@ def _figure_set() -> dict:
         "response_seconds_avg": Avg(
             _duration(F("first_assigned_at") - F("created_at")), filter=responded
         ),
-        "response_sla_measurable": Count(
-            "id", filter=responded & Q(response_due_at__isnull=False)
-        ),
-        "response_sla_met": Count(
-            "id",
-            filter=responded
-            & Q(
-                response_due_at__isnull=False,
-                first_assigned_at__lte=F("response_due_at"),
-            ),
-        ),
+        "response_sla_measurable": Count("id", filter=responded),
+        "response_sla_met": Count("id", filter=responded & Q(first_assigned_at__lte=F("response_due_at"))),
         "rating_avg": Avg("rating"),
         "rating_count": Count("rating"),
         "settled_rated": Count("id", filter=settled & Q(rating__isnull=False)),
@@ -535,7 +526,7 @@ def bottlenecks(qs) -> list:
     trades the held tickets are in, most first. A snapshot, never windowed; `holds`
     reads the period's holds from the trail.
     """
-    held = qs.filter(status="pending").exclude(pending_reason="")
+    held = qs.filter(status="pending")
     rows = (
         held.values(key=F("pending_reason"))
         .annotate(total=Count("id"), since=Min("paused_at"))
@@ -554,9 +545,7 @@ def bottlenecks(qs) -> list:
     return [
         {
             "key": row["key"],
-            # Fall back to the code: a reason retired from the list still has
-            # tickets behind it, and a report must not 500 over one.
-            "label": PENDING_REASON_LABELS.get(row["key"], row["key"]),
+            "label": PENDING_REASON_LABELS[row["key"]],
             "total": row["total"],
             "since": row["since"],
             "trades": trades.get(row["key"], []),

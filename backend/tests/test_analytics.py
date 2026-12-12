@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from apps.analytics.metrics import SLA_TARGET_PCT, bottlenecks, group, holds, totals, trend
 from apps.analytics.role_config import resolve_group_by
-from apps.facilities.models import Facility
+from apps.org.models import Facility
 from apps.tickets.lifecycle import claim_ticket, transition_status
 from apps.tickets.models import Ticket, TicketLog
 from apps.tickets.scope import scoped_ticket_qs
@@ -215,6 +215,22 @@ def test_a_response_after_its_target_counts_against_the_rate(
     claim_ticket(nrb_electrical_ticket, nrb_electrician)
 
     assert _figures(nrb_hos, "hos", window)["response_sla_pct"] == 0.0
+
+
+def test_a_reopen_leaves_a_late_response_late(
+    nrb_hos, nrb_electrical_ticket, nrb_electrician, requester, window
+):
+    """The response is the first one: a reopen sets no new response target for the old response to meet."""
+    nrb_electrical_ticket.response_due_at = timezone.now() - timedelta(hours=1)
+    nrb_electrical_ticket.save(update_fields=["response_due_at"])
+    claim_ticket(nrb_electrical_ticket, nrb_electrician)
+    transition_status(nrb_electrical_ticket, "resolved", nrb_electrician)
+
+    transition_status(nrb_electrical_ticket, "open", requester)
+    claim_ticket(nrb_electrical_ticket, nrb_electrician)
+
+    figures = _figures(nrb_hos, "hos", window)
+    assert figures["response_sla_pct"] == 0.0
 
 
 def test_a_ticket_nobody_has_touched_has_no_response_time(
@@ -564,8 +580,6 @@ def test_sla_outcome_matches_the_query_definitions(nrb_electrical_ticket):
     assert sla_outcome(t) == "missed"
     t.resolved_at = None
     assert sla_outcome(t) == "missed"
-    t.resolution_due_at = None
-    assert sla_outcome(t) is None
     t.status, t.resolution_due_at = "in_progress", now - timedelta(hours=1)
     assert sla_outcome(t, now) == "overdue"
     t.status = "pending"

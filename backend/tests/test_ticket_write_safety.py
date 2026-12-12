@@ -106,7 +106,7 @@ def test_an_assignment_is_undone_when_its_log_row_fails(
 def test_a_new_ticket_is_undone_when_its_log_row_fails(
     api, requester, nrb, electrical, facility_types, priorities, log_write_fails
 ):
-    from apps.facilities.models import Facility
+    from apps.org.models import Facility
 
     block = Facility.objects.create(
         campus=nrb, facility_type=facility_types["office_block"], name="Admin Block"

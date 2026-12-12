@@ -157,11 +157,12 @@ def test_the_tickets_sheet_carries_the_rating_and_sla_outcome(api, manager, work
 
 
 def test_the_sla_column_uses_the_one_definition_of_late(api, manager, worked):
-    """A settled ticket with no target is unmeasured, as in every percentage."""
+    """A settled ticket is judged against when it was resolved: finished after its target is missed."""
     nrb_job, _, _ = worked
-    type(nrb_job).objects.filter(pk=nrb_job.pk).update(resolution_due_at=None)
+    nrb_job.refresh_from_db()
+    type(nrb_job).objects.filter(pk=nrb_job.pk).update(resolution_due_at=nrb_job.resolved_at - timedelta(minutes=1))
     rows = {t["Ticket"]: t for t in _sheet(_workbook(api, manager), "Tickets")}
-    assert rows[nrb_job.ticket_no]["SLA"] is None
+    assert rows[nrb_job.ticket_no]["SLA"] == "Missed"
 
 
 def test_the_period_narrows_the_workbook(api, manager, worked):

@@ -14,7 +14,7 @@ from . import metrics
 def build(qs, campus_ids) -> dict:
     """The grid over `campus_ids`, with the open work in `qs` (already scoped) in each cell."""
     campuses = list(Campus.objects.filter(pk__in=campus_ids).order_by("name"))
-    trades = list(Trade.objects.filter(is_active=True).order_by("name"))
+    trades = list(Trade.objects.order_by("name"))
     people = metrics.technicians_by(campus_ids, "campus_id", "trade_id")
     open_work = {
         (row["key"], row["key_2"]): row["open_now"]

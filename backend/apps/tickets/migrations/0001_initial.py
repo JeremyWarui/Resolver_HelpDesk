@@ -14,9 +14,7 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ('facilities', '0001_initial'),
         ('org', '0001_initial'),
-        ('sla', '0001_initial'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
@@ -62,8 +60,8 @@ class Migration(migrations.Migration):
                 ('resolved_at', models.DateTimeField(blank=True, null=True)),
                 ('closed_at', models.DateTimeField(blank=True, null=True)),
                 ('assigned_to', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='assigned_tickets', to=settings.AUTH_USER_MODEL)),
-                ('facility', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='tickets', to='facilities.facility')),
-                ('priority', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='tickets', to='sla.priority')),
+                ('facility', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='tickets', to='org.facility')),
+                ('priority', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='tickets', to='org.priority')),
                 ('raised_by', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='raised_tickets', to=settings.AUTH_USER_MODEL)),
                 ('requester_campus', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='+', to='org.campus')),
                 ('service_item', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='tickets', to='org.serviceitem')),

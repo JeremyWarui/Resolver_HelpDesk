@@ -18,8 +18,7 @@ import uuid
 
 from django.db import transaction
 
-from apps.facilities.models import FACILITY_TYPES, FacilityType
-from apps.org.models import Item, ServiceItem, Trade
+from apps.org.models import FACILITY_TYPES, FacilityType, Item, ServiceItem, Trade
 
 # "Shown in", as the CSV writes it, to the facility type's code: its name, lower-cased, or "grounds".
 SHOWN_IN = {name.lower(): code for code, name in FACILITY_TYPES.items()} | {"grounds": "grounds"}
@@ -141,9 +140,8 @@ def import_csv(text: str) -> dict:
         for row, trade, item, problem in plan:
             if problem is None:
                 continue
-            asks = item.asks_description
-            new = (row["code"], row["problem"], item.pk, trade.pk, asks)
-            if (problem.code, problem.name, problem.item_id, problem.trade_id, problem.asks_description) == new and not problem.unlisted:
+            new = (row["code"], row["problem"], item.pk, trade.pk)
+            if (problem.code, problem.name, problem.item_id, problem.trade_id) == new and not problem.unlisted:
                 report["problems_matched"] += 1
                 continue
             changes.append((problem, new))
@@ -152,19 +150,16 @@ def import_csv(text: str) -> dict:
             if (_key(name), item_id) != (_key(problem.name), problem.item_id):
                 problem.name = uuid.uuid4().hex
                 problem.save(update_fields=["name"])
-        for problem, (code, name, item_id, trade_id, asks) in changes:
-            problem.code, problem.name, problem.item_id, problem.trade_id, problem.asks_description = code, name, item_id, trade_id, asks
+        for problem, (code, name, item_id, trade_id) in changes:
+            problem.code, problem.name, problem.item_id, problem.trade_id = code, name, item_id, trade_id
             if problem.dropped:
                 problem.is_active, problem.dropped = True, False
             problem.unlisted = False
-            problem.save(update_fields=["code", "name", "item", "trade", "asks_description", "is_active", "dropped", "unlisted"])
+            problem.save(update_fields=["code", "name", "item", "trade", "is_active", "dropped", "unlisted"])
             report["problems_updated"] += 1
         for row, trade, item, problem in plan:
             if problem is None:
-                ServiceItem.objects.create(
-                    trade=trade, item=item, name=row["problem"], code=row["code"],
-                    asks_description=item.asks_description,
-                )
+                ServiceItem.objects.create(trade=trade, item=item, name=row["problem"], code=row["code"])
                 report["problems_added"] += 1
 
         # Only the import that first leaves a problem out turns it off; one the admin turns on after stays on.

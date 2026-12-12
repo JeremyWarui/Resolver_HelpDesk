@@ -7,7 +7,6 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('org', '0004_drop_problem_hint'),
-        ('sla', '0001_initial'),
     ]
 
     operations = [

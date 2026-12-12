@@ -104,13 +104,8 @@ export async function undoBulkAssign(token: string): Promise<void> {
 // ── Moving a job on ──────────────────────────────────────────────────────────
 
 /** A status change; `pendingReason` is required by the server when `status` is 'pending'. */
-async function setStatus(id: number, status: Ticket['status'], reason: string, pendingReason = '', pendingReasonNote = ''): Promise<void> {
-  await apiClient.post(`/tickets/${id}/status/`, {
-    status,
-    reason,
-    pending_reason: pendingReason,
-    pending_reason_note: pendingReasonNote,
-  });
+async function setStatus(id: number, status: Ticket['status'], reason: string, pendingReason = ''): Promise<void> {
+  await apiClient.post(`/tickets/${id}/status/`, { status, reason, pending_reason: pendingReason });
 }
 
 /** One move on one job: `words` is what was written with it, `reason` a hold's reason code. */
@@ -118,8 +113,8 @@ export async function moveJob(id: number, move: JobMove, { words = '', reason = 
   switch (move) {
     case 'claim': await apiClient.post(`/tickets/${id}/claim/`); return;
     case 'start': return setStatus(id, 'in_progress', 'Started work');
-    case 'hold': return setStatus(id, 'pending', words, reason, words);
-    case 'reason': return setStatus(id, 'pending', '', reason, words);
+    case 'hold':
+    case 'reason': return setStatus(id, 'pending', words, reason);
     case 'resume': return setStatus(id, 'in_progress', words);
     case 'resolve': return setStatus(id, 'resolved', words);
     case 'escalate': await apiClient.post(`/tickets/${id}/escalate/`, { note: words }); return;

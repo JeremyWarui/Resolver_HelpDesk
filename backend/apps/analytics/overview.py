@@ -6,8 +6,7 @@ of it.
 
 from apps.accounts.identity import display_name
 from apps.common.roles import EVERY_CAMPUS_ROLES
-from apps.facilities.models import Facility
-from apps.org.models import Campus, ServiceItem, Trade
+from apps.org.models import Campus, Facility, ServiceItem, Trade
 
 from . import metrics
 
