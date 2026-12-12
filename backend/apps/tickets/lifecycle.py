@@ -115,8 +115,7 @@ def transition_status(
         ticket.pending_reason_note = ""
         pause = now - ticket.paused_at
         ticket.accumulated_pause += pause
-        if ticket.response_due_at:
-            ticket.response_due_at += pause
+        # Only the resolution target moves: a job on hold was assigned, so its response is made.
         if ticket.resolution_due_at:
             ticket.resolution_due_at += pause
         ticket.paused_at = None
@@ -350,12 +349,15 @@ def assign_ticket(ticket, assignee, actor, priority=None, note=""):
     priority_changed = priority is not None and priority.pk != old_priority.pk
     if priority_changed:
         ticket.priority = priority
-        # From the clock's start, not now: re-basing would hand back time the
-        # ticket has already spent waiting.
-        ticket.response_due_at, ticket.resolution_due_at = priority.due_dates(
-            ticket.clock_started_at
-        )
-        updated_fields += ["priority", "response_due_at", "resolution_due_at"]
+        # From the clock's start, not now, so time spent waiting is not handed
+        # back; holds already taken still push the resolution target out.
+        response_due, resolution_due = priority.due_dates(ticket.clock_started_at)
+        ticket.resolution_due_at = resolution_due + ticket.accumulated_pause
+        updated_fields += ["priority", "resolution_due_at"]
+        # A job someone already had has made its response, which keeps its target.
+        if old_status == "open":
+            ticket.response_due_at = response_due
+            updated_fields.append("response_due_at")
 
     ticket.save(update_fields=updated_fields)
 

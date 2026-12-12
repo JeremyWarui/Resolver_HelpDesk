@@ -1172,7 +1172,7 @@ class Command(BaseCommand):
 
     def _write_past_hold(self, ticket, technician, started_at, resolved_at, now):
         """Hold every fourth settled job for a while after work started, as `transition_status` would:
-        logged in and out, and the clock's targets moved out by the hold. Returns (held at, how long),
+        logged in and out, and its resolution target moved out by the hold. Returns (held at, how long),
         or None.
 
         Picked by pk, not drawn, so no later draw shifts.
@@ -1189,13 +1189,9 @@ class Command(BaseCommand):
             from_value="pending", to_value="in_progress",
         )
         self._notify(resumed_at, emit_ticket_status_changed, ticket, technician, "pending", new_status="in_progress")
-        response_due, resolution_due = Ticket.objects.filter(pk=ticket.pk).values_list(
-            "response_due_at", "resolution_due_at").get()
+        resolution_due = Ticket.objects.filter(pk=ticket.pk).values_list("resolution_due_at", flat=True).get()
         Ticket.objects.filter(pk=ticket.pk).update(
-            accumulated_pause=pause,
-            response_due_at=response_due and response_due + pause,
-            resolution_due_at=resolution_due and resolution_due + pause,
-        )
+            accumulated_pause=pause, resolution_due_at=resolution_due and resolution_due + pause)
         return held_at, pause
 
     def _write_working_log(

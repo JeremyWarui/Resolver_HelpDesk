@@ -109,10 +109,10 @@ def test_some_settled_demo_jobs_were_held_once_with_their_clock_moved_out_by_the
         out = TicketLog.objects.get(ticket=ticket, from_value="pending")
         assert ticket.accumulated_pause == out.created_at - hold.created_at, ticket.ticket_no
         assert ticket.resolved_at > out.created_at
-        # Both targets moved out by the hold, as `transition_status` moves them.
-        assert (ticket.response_due_at, ticket.resolution_due_at) == tuple(
-            due + ticket.accumulated_pause for due in ticket.priority.due_dates(ticket.clock_started_at)
-        ), ticket.ticket_no
+        # The hold moves the resolution target out and leaves the response target, as `transition_status` does.
+        response_due, resolution_due = ticket.priority.due_dates(ticket.clock_started_at)
+        assert (ticket.response_due_at, ticket.resolution_due_at) == (
+            response_due, resolution_due + ticket.accumulated_pause), ticket.ticket_no
         # The requester hears of the hold and of work resuming: a card's message lists each job it covers.
         told = Notification.objects.filter(user=ticket.raised_by, event_type="ticket_status_changed")
         for to in ("pending", "in_progress"):

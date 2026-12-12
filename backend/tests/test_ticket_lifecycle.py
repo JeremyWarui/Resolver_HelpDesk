@@ -109,6 +109,7 @@ def test_resuming_pushes_the_deadline_out_by_the_paused_time(
     paused_for = timedelta(days=2)
     assigned_ticket.paused_at = timezone.now() - paused_for
     original_due = assigned_ticket.resolution_due_at
+    response_due = assigned_ticket.response_due_at
     assigned_ticket.save(update_fields=["paused_at"])
 
     transition_status(assigned_ticket, "in_progress", actor=nrb_electrician)
@@ -119,6 +120,8 @@ def test_resuming_pushes_the_deadline_out_by_the_paused_time(
     assert abs(
         (assigned_ticket.resolution_due_at - original_due) - paused_for
     ) < timedelta(seconds=5)
+    # The job was assigned before it was held, so its response was made: that target stays.
+    assert assigned_ticket.response_due_at == response_due
 
 
 def test_resolving_stamps_resolved_at(assigned_ticket, nrb_electrician):
@@ -206,6 +209,52 @@ def test_a_priority_set_after_a_reopen_measures_from_the_reopen(
         timedelta(minutes=critical_priority.resolution_minutes)
     )
     assert assigned_ticket.resolution_due_at > timezone.now()
+    assert assigned_ticket.response_due_at == assigned_ticket.clock_started_at + (
+        timedelta(minutes=critical_priority.response_minutes)
+    )
+
+
+def test_a_priority_set_after_a_hold_keeps_the_hold_time_and_the_response_target(
+    assigned_ticket, nrb_electrician, nrb_hos, critical_priority
+):
+    """A new priority on a job already worked moves only its resolution target, and still owes nothing for the hold."""
+    advance(assigned_ticket, "in_progress", actor=nrb_electrician)
+    transition_status(assigned_ticket, "pending", actor=nrb_electrician, pending_reason="material_not_in_store")
+    assigned_ticket.paused_at = timezone.now() - timedelta(days=2)
+    assigned_ticket.save(update_fields=["paused_at"])
+    transition_status(assigned_ticket, "in_progress", actor=nrb_electrician)
+    response_due = assigned_ticket.response_due_at
+
+    assign_ticket(assigned_ticket, nrb_electrician, nrb_hos, priority=critical_priority)
+    assigned_ticket.refresh_from_db()
+
+    assert assigned_ticket.resolution_due_at == (
+        assigned_ticket.clock_started_at
+        + timedelta(minutes=critical_priority.resolution_minutes)
+        + assigned_ticket.accumulated_pause
+    )
+    assert assigned_ticket.response_due_at == response_due
+
+
+def test_a_priority_set_during_a_hold_counts_the_hold_once_when_it_ends(
+    assigned_ticket, nrb_electrician, nrb_hos, critical_priority
+):
+    advance(assigned_ticket, "in_progress", actor=nrb_electrician)
+    transition_status(assigned_ticket, "pending", actor=nrb_electrician, pending_reason="material_not_in_store")
+    held_for = timedelta(days=1)
+    assigned_ticket.paused_at = timezone.now() - held_for
+    assigned_ticket.save(update_fields=["paused_at"])
+
+    assign_ticket(assigned_ticket, nrb_electrician, nrb_hos, priority=critical_priority)
+    transition_status(assigned_ticket, "in_progress", actor=nrb_electrician)
+    assigned_ticket.refresh_from_db()
+
+    assert abs(assigned_ticket.accumulated_pause - held_for) < timedelta(seconds=5)
+    assert assigned_ticket.resolution_due_at == (
+        assigned_ticket.clock_started_at
+        + timedelta(minutes=critical_priority.resolution_minutes)
+        + assigned_ticket.accumulated_pause
+    )
 
 
 def _post_status(api, ticket, status, **extra):
