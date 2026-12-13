@@ -36,16 +36,17 @@ export function TargetLine({ ticket }: { ticket: Ticket }) {
     lead = 'Clock paused';
     rest = ticket.pending_reason_display ? ` · ${ticket.pending_reason_display}` : ' while on hold';
   } else if (ticket.resolution_due_at) {
+    // Late is the server's word: a browser clock that runs fast or slow only shifts the minutes shown.
     const due = new Date(ticket.resolution_due_at).getTime();
-    if (ticket.is_breaching || due <= now) {
+    if (ticket.is_breaching) {
       tone = 'red';
-      lead = `Overdue by ${duration((now - due) / 1000)}`;
-      rest = ` · was due ${dueWhen(ticket.resolution_due_at, now)}`;
+      lead = `Overdue by ${duration(Math.max(60, (now - due) / 1000))}`;
+      rest = due <= now ? ` · was due ${dueWhen(ticket.resolution_due_at, now)}` : '';
     } else {
       const when = dueWhen(ticket.resolution_due_at, now);
       tone = when.startsWith('today') ? 'amber' : 'plain';
       lead = `Due ${when}`;
-      rest = ` · ${duration((due - now) / 1000)} left`;
+      rest = due > now ? ` · ${duration((due - now) / 1000)} left` : '';
     }
   } else {
     return null;

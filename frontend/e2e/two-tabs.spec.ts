@@ -12,6 +12,9 @@ test('two tabs refreshing at once both stay signed in', async ({ context }) => {
   const second = await context.newPage();
   await second.goto('/dashboard');
   await expect(second).toHaveURL(/\/dashboard/);
+  // Each tab's first requests finish before the traps are set, or the one-time 401 below can land on a
+  // first-load request the reload then cancels, and the reloaded tab never refreshes.
+  for (const page of [first, second]) await page.waitForLoadState('networkidle');
 
   // Hold both refreshes until both have arrived, then answer them in turn:
   // the second goes to the server with the cookie the first just used up.

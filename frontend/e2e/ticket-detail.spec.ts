@@ -64,7 +64,7 @@ test('the panel matches the job at every status it is found in', async ({ page }
 
     // One line on the target: settled work says how long it took, held work that the clock is paused, live work when it is due.
     const target = ticket.status === 'resolved' || ticket.status === 'closed' ? /^Done in /
-      : ticket.status === 'pending' ? /^Clock paused/ : /^(Due|Overdue by) /;
+      : ticket.status === 'pending' ? /^Clock paused/ : late ? /^Overdue by / : /^Due /;
     if (ticket.status !== 'cancelled') await expect(panel.getByText(target).first()).toBeVisible();
     // Settled work names its target and whether it was met.
     if (ticket.status === 'resolved' || ticket.status === 'closed') await expect(panel.getByText(/^Done in .+, target .+, (on time|missed)$/)).toBeVisible();
@@ -86,6 +86,20 @@ test('the panel matches the job at every status it is found in', async ({ page }
     await expect(panel).toBeHidden();
   }
   expect(seen.size, 'more than one status was checked').toBeGreaterThan(1);
+});
+
+test('a job is late when the server says so, whatever the clock on the screen reads', async ({ page, request }) => {
+  const [job] = (await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`])).jobs;
+  // A browser clock a fortnight fast: every target of a job raised now is behind it.
+  await page.clock.setSystemTime(Date.now() + 14 * 24 * 3600 * 1000);
+  await login(page, USERS.requester);
+  await page.goto(`/user/jobs/${job.id}`);
+
+  const panel = page.getByRole('dialog');
+  await expect(panel.getByText(job.ticket_no, { exact: true })).toBeVisible();
+  await expect(panel.getByText(/^Due /)).toBeVisible();
+  await expect(panel.getByText(/^Overdue by /)).toHaveCount(0);
+  await expect(panel.getByText(/ left$/)).toHaveCount(0);
 });
 
 test('a job has its own address, which opens its panel', async ({ page }) => {

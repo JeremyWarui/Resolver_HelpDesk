@@ -9,6 +9,7 @@ import io
 import os
 import random
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from datetime import timedelta
 from typing import NamedTuple
 
@@ -39,6 +40,46 @@ from apps.tickets.models import JobCard, Ticket, TicketAttachment, TicketComment
 from apps.tickets.phone import normalise_phone
 
 User = get_user_model()
+
+
+class Person(NamedTuple):
+    """A demo account to create: their name, their campus (None for none) and their post."""
+
+    first: str
+    last: str
+    campus_code: str | None
+    role: str
+    trade_codes: tuple = ()
+
+
+class Login(NamedTuple):
+    """A seeded account as the closing list of demo logins shows it."""
+
+    role: str
+    campus_code: str
+    email: str
+
+
+class Work(NamedTuple):
+    """Where a demo job stands: its status, who has it and at what priority."""
+
+    status: str
+    technician: object
+    priority: object
+
+
+class Feedback(NamedTuple):
+    """Something said about Resolver itself, as the demo sends it."""
+
+    first: str
+    last: str
+    category: str
+    message: str
+    page: str
+    device: str
+    status: str
+    reply: str = ""
+
 
 # Split by when it is written: a live job reports progress, a finished one closes out.
 PROGRESS_NOTES = [
@@ -157,24 +198,43 @@ RATING_COMMENTS = {
     2: ["Same fault came back within a week.", "Nobody told me when they were coming."],
 }
 
-# What people say about Resolver itself, from the sidebar's Send feedback:
-# (first, last, category, message, page, device, status, the admin's reply).
+# What people say about Resolver itself, from the sidebar's Send feedback; `reply` is the admin's answer.
 SYSTEM_FEEDBACK = [
-    ("Caroline", "Wafula", "praise",
-     "Raising a fault from my phone took a minute. Much easier than calling.", "/user", "phone", "closed", ""),
-    ("Esther", "Wairimu", "idea",
-     "Let me attach a photo when I resolve a job, to show it is done.", "/tech", "phone", "new", ""),
-    ("Peter", "Kimani", "problem",
-     "The escalated list does not say how long a job has been with me.", "/hos/tickets", "computer", "new", ""),
-    ("Dennis", "Kimutai", "question",
-     "Could the location list include the new lecture block?", "/user", "computer", "answered",
-     "It is in the list now, under Buildings."),
-    ("Grace", "Achieng", "idea",
-     "A weekly summary email of what is still open would help.", "/hos", "computer", "new", ""),
-    ("Wanjiku", "Kamau", "praise",
-     "The campus comparison answers most of what the board asks me.", "/director/reports", "computer", "closed", ""),
-    ("Anthony", "Gitau", "problem",
-     "When holding a job I could not say the occupant needs to clear the room first.", "/tech", "phone", "new", ""),
+    Feedback(
+        "Caroline", "Wafula", "praise",
+        "Raising a fault from my phone took a minute. Much easier than calling.",
+        page="/user", device="phone", status="closed",
+    ),
+    Feedback(
+        "Esther", "Wairimu", "idea",
+        "Let me attach a photo when I resolve a job, to show it is done.",
+        page="/tech", device="phone", status="new",
+    ),
+    Feedback(
+        "Peter", "Kimani", "problem",
+        "The escalated list does not say how long a job has been with me.",
+        page="/hos/tickets", device="computer", status="new",
+    ),
+    Feedback(
+        "Dennis", "Kimutai", "question",
+        "Could the location list include the new lecture block?",
+        page="/user", device="computer", status="answered", reply="It is in the list now, under Buildings.",
+    ),
+    Feedback(
+        "Grace", "Achieng", "idea",
+        "A weekly summary email of what is still open would help.",
+        page="/hos", device="computer", status="new",
+    ),
+    Feedback(
+        "Wanjiku", "Kamau", "praise",
+        "The campus comparison answers most of what the board asks me.",
+        page="/director/reports", device="computer", status="closed",
+    ),
+    Feedback(
+        "Anthony", "Gitau", "problem",
+        "When holding a job I could not say the occupant needs to clear the room first.",
+        page="/tech", device="phone", status="new",
+    ),
 ]
 
 # Messages older than this have been seen by their recipients.
@@ -193,73 +253,6 @@ PAST_HOLDS = (
     ["material_not_in_store"] * 6 + ["awaiting_material_requested"] * 5 + ["requester_unavailable"] * 3
     + ["location_inaccessible"] * 3 + ["additional_labour_required"] * 2 + ["technical_assistance_required"]
 )
-
-
-def demo_age_minutes(rng):
-    """How long ago a demo ticket was raised: densest now, thinning smoothly back.
-
-    A smooth decay keeps the trend line free of steps, gives the 30-day view
-    most of the data, and puts enough work in the last few days for each
-    technician to hold a real queue.
-    """
-    days = min(rng.expovariate(1 / 20), DEMO_WINDOW_DAYS)
-    return max(int(days * 24 * 60), 30)
-
-
-def demo_priority(rng, priorities, status):
-    """Low until the HOS sets it; then weighted the way a section's work runs.
-
-    Urgent work is cleared first, so little of what is still live is High or
-    Critical.
-    """
-    if status == "open":
-        return priorities["Low"]
-    weights = [40, 35, 18, 7] if status in TERMINAL_STATUSES else [80, 15, 4, 1]
-    name = rng.choices(["Low", "Medium", "High", "Critical"], weights=weights)[0]
-    return priorities[name]
-
-
-class Person(NamedTuple):
-    """A demo account to create: their name, their campus (None for none) and their post."""
-
-    first: str
-    last: str
-    campus_code: str | None
-    role: str
-    trade_codes: tuple = ()
-
-
-class Login(NamedTuple):
-    """A seeded account as the closing list of demo logins shows it."""
-
-    role: str
-    campus_code: str
-    email: str
-
-
-class Work(NamedTuple):
-    """Where a demo job stands: its status, who has it and at what priority."""
-
-    status: str
-    technician: object
-    priority: object
-
-
-def demo_work(rng, age_minutes, candidates, priorities):
-    """Draw a demo job's Work; a job nobody can take stays open."""
-    status = status_for_age(rng, age_minutes)
-    technician = rng.choice(candidates) if candidates else None
-    if technician is None:
-        status = "open"
-    return Work(status, technician, demo_priority(rng, priorities, status))
-
-
-def by_now(after, when, now, rng):
-    """`when`, or if that is still to come, a moment between `after` and now."""
-    if when <= now:
-        return when
-    return after + (now - after) * rng.uniform(0.3, 0.9)
-
 
 CAMPUSES = [
     ("Nairobi", "NRB", "Lower Kabete"),
@@ -348,14 +341,14 @@ FACILITIES = {
     ],
 }
 
-# campus_code → (hod_first_last, hos_first_last)
-SUPERVISORS = {
-    "NRB": (("Aisha", "Wanjiru"), ("Peter", "Kimani")),
-    "MSA": (("Salim", "Bakari"), ("Grace", "Achieng")),
-    "MTG": (("Fatuma", "Mwangome"), ("Daniel", "Otieno")),
-    "EMB": (("Njeri", "Muriuki"), ("Samuel", "Njagi")),
-    "BAR": (("Cherop", "Kiptoo"), ("Mercy", "Jepkosgei")),
-}
+# Each campus's head of department and head of section.
+SUPERVISORS = [
+    Person("Aisha", "Wanjiru", "NRB", "hod"), Person("Peter", "Kimani", "NRB", "hos"),
+    Person("Salim", "Bakari", "MSA", "hod"), Person("Grace", "Achieng", "MSA", "hos"),
+    Person("Fatuma", "Mwangome", "MTG", "hod"), Person("Daniel", "Otieno", "MTG", "hos"),
+    Person("Njeri", "Muriuki", "EMB", "hod"), Person("Samuel", "Njagi", "EMB", "hos"),
+    Person("Cherop", "Kiptoo", "BAR", "hod"), Person("Mercy", "Jepkosgei", "BAR", "hos"),
+]
 
 # How many demo tickets, repeat faults included, unless `--tickets` says otherwise.
 DEMO_TICKET_COUNT = 60
@@ -412,6 +405,57 @@ STATUS_BY_AGE = [
     (None, {"closed": 1}),
 ]
 
+# One generator per facility type in FACILITY_TYPES: the room, floor or spot a
+# requester would type.
+LOCATION_DETAILS = {
+    "office_block": lambda r: f"Floor {r.randint(0, 3)}, Room {r.randint(1, 4)}{r.randint(10, 40)}",
+    "hostel": lambda r: f"Room {r.choice('ABC')}-{r.randint(101, 320)}",
+    "building": lambda r: r.choice(["Main hall", "Servery", "Ground floor", "Rear wing", "Entrance"]),
+    "residential": lambda r: f"Unit Q{r.randint(1, 24)}",
+    "grounds": lambda r: r.choice(["By the gate", "Rear fence", "Near the mast"]),
+    "equipment": lambda r: r.choice(["Plant room", "Generator house", "Pump house"]),
+}
+
+
+def demo_age_minutes(rng):
+    """How long ago a demo ticket was raised: densest now, thinning smoothly back.
+
+    A smooth decay keeps the trend line free of steps, gives the 30-day view
+    most of the data, and puts enough work in the last few days for each
+    technician to hold a real queue.
+    """
+    days = min(rng.expovariate(1 / 20), DEMO_WINDOW_DAYS)
+    return max(int(days * 24 * 60), 30)
+
+
+def demo_priority(rng, priorities, status):
+    """Low until the HOS sets it; then weighted the way a section's work runs.
+
+    Urgent work is cleared first, so little of what is still live is High or
+    Critical.
+    """
+    if status == "open":
+        return priorities["Low"]
+    weights = [40, 35, 18, 7] if status in TERMINAL_STATUSES else [80, 15, 4, 1]
+    name = rng.choices(["Low", "Medium", "High", "Critical"], weights=weights)[0]
+    return priorities[name]
+
+
+def demo_work(rng, age_minutes, candidates, priorities):
+    """Draw a demo job's Work; a job nobody can take stays open."""
+    status = status_for_age(rng, age_minutes)
+    technician = rng.choice(candidates) if candidates else None
+    if technician is None:
+        status = "open"
+    return Work(status, technician, demo_priority(rng, priorities, status))
+
+
+def by_now(after, when, now, rng):
+    """`when`, or if that is still to come, a moment between `after` and now."""
+    if when <= now:
+        return when
+    return after + (now - after) * rng.uniform(0.3, 0.9)
+
 
 def recent_age_minutes(rng):
     """How long ago a recent demo card was raised: within the last three days."""
@@ -423,18 +467,6 @@ def status_for_age(rng, age_minutes):
     days = age_minutes / (24 * 60)
     weights = next(w for limit, w in STATUS_BY_AGE if limit is None or days < limit)
     return rng.choices(list(weights), weights=list(weights.values()))[0]
-
-
-# One generator per facility type in FACILITY_TYPES: the room, floor or spot a
-# requester would type.
-LOCATION_DETAILS = {
-    "office_block": lambda r: f"Floor {r.randint(0, 3)}, Room {r.randint(1, 4)}{r.randint(10, 40)}",
-    "hostel": lambda r: f"Room {r.choice('ABC')}-{r.randint(101, 320)}",
-    "building": lambda r: r.choice(["Main hall", "Servery", "Ground floor", "Rear wing", "Entrance"]),
-    "residential": lambda r: f"Unit Q{r.randint(1, 24)}",
-    "grounds": lambda r: r.choice(["By the gate", "Rear fence", "Near the mast"]),
-    "equipment": lambda r: r.choice(["Plant room", "Generator house", "Pump house"]),
-}
 
 
 class Command(BaseCommand):
@@ -575,23 +607,21 @@ class Command(BaseCommand):
         if SystemFeedback.objects.exists():
             return
         now = timezone.now()
-        for n, (first, last, category, message, page, device, status, reply) in enumerate(
-            SYSTEM_FEEDBACK, start=1
-        ):
-            author = User.objects.get(email=f"{first}.{last}@ksg.ac.ke".lower())
+        for n, said in enumerate(SYSTEM_FEEDBACK, start=1):
+            author = User.objects.get(email=f"{said.first}.{said.last}@ksg.ac.ke".lower())
             entry = SystemFeedback.objects.create(
                 author=author,
                 author_role=author.role_assignment.role,
-                category=category,
-                message=message,
-                page=page,
-                device=device,
-                status=status,
-                reply=reply,
+                category=said.category,
+                message=said.message,
+                page=said.page,
+                device=said.device,
+                status=said.status,
+                reply=said.reply,
             )
             sent = now - timedelta(days=n * 3, hours=n)
             SystemFeedback.objects.filter(pk=entry.pk).update(
-                created_at=sent, replied_at=sent + timedelta(hours=5) if reply else None
+                created_at=sent, replied_at=sent + timedelta(hours=5) if said.reply else None
             )
         self.stdout.write(f"  System feedback: {len(SYSTEM_FEEDBACK)}")
 
@@ -660,11 +690,7 @@ class Command(BaseCommand):
         """Every demo account as a Person, in creation order."""
         yield Person("System", "Administrator", None, "admin")
         yield Person("Wanjiku", "Kamau", None, "manager")
-        for campus_code, (hod, hos) in SUPERVISORS.items():
-            hod_first, hod_last = hod
-            hos_first, hos_last = hos
-            yield Person(hod_first, hod_last, campus_code, "hod")
-            yield Person(hos_first, hos_last, campus_code, "hos")
+        yield from SUPERVISORS
         # One technician per staffed trade; a name is an account, so none is reused.
         names = iter(TECHNICIAN_NAMES)
         for campus_code, trade_codes in TRADE_STAFFING.items():
@@ -748,8 +774,9 @@ class Command(BaseCommand):
             requesters_by_campus[user.campus.code].append(user)
 
         created = self._seed_chronic_faults(
-            campuses, trades, requesters_by_campus, priorities, technicians,
-            facilities_by_campus, problems_by_trade, rng, now, posts,
+            campuses=campuses, trades=trades, requesters_by_campus=requesters_by_campus,
+            priorities=priorities, technicians=technicians, facilities_by_campus=facilities_by_campus,
+            problems_by_trade=problems_by_trade, rng=rng, now=now, posts=posts,
         )
         index = 0
         while created < total:
@@ -819,7 +846,7 @@ class Command(BaseCommand):
         )
 
     def _seed_chronic_faults(
-        self, campuses, trades, requesters_by_campus, priorities, technicians,
+        self, *, campuses, trades, requesters_by_campus, priorities, technicians,
         facilities_by_campus, problems_by_trade, rng, now, posts,
     ):
         """A handful of buildings with the same fault, over and over.
@@ -939,7 +966,7 @@ class Command(BaseCommand):
             created_at=created_at, clock_started_at=created_at
         )
         ticket.refresh_from_db()
-        self._write_history(ticket, work.technician, created_at, rng, hos, now)
+        self._write_history(ticket, technician=work.technician, created_at=created_at, rng=rng, hos=hos, now=now)
 
     @staticmethod
     def _demo_problems(trades):
@@ -983,17 +1010,15 @@ class Command(BaseCommand):
         return log
 
     @staticmethod
-    def _notify(when, emit, *args, **kwargs):
-        """Run a real emitter, then stamp its rows with the moment they describe.
+    @contextmanager
+    def _dated(when):
+        """Stamp the messages an emitter writes inside the block with the moment they describe.
 
-        Through the emitters so the demo recipients are exactly production's.
+        The seed sends through the real emitters, so the demo recipients are exactly production's.
         """
-        high_water = (
-            Notification.objects.order_by("-pk").values_list("pk", flat=True).first()
-            or 0
-        )
+        high_water = Notification.objects.order_by("-pk").values_list("pk", flat=True).first() or 0
         started = timezone.now()
-        emit(*args, **kwargs)
+        yield
         # New rows, and a card's message a job just joined, which the merge dated now.
         Notification.objects.filter(Q(pk__gt=high_water) | Q(created_at__gte=started)).update(created_at=when)
 
@@ -1010,12 +1035,13 @@ class Command(BaseCommand):
         TicketComment.objects.filter(pk=comment.pk).update(created_at=when)
         final_status, ticket.status = ticket.status, status_then
         try:
-            self._notify(when, emit_comment_added, ticket, comment)
+            with self._dated(when):
+                emit_comment_added(ticket, comment)
         finally:
             ticket.status = final_status
         return comment
 
-    def _write_history(self, ticket, technician, created_at, rng, hos, now):
+    def _write_history(self, ticket, *, technician, created_at, rng, hos, now):
         """Write the trail, working log and feed the ticket's status implies.
 
         Every moment is stamped as it happened, and none later than now (`by_now`).
@@ -1024,7 +1050,8 @@ class Command(BaseCommand):
             ticket, created_at, event_type="created",
             actor=ticket.raised_by, to_value=ticket.ticket_no,
         )
-        self._notify(created_at, emit_ticket_created, ticket)
+        with self._dated(created_at):
+            emit_ticket_created(ticket)
         if ticket.status == "open":
             return
 
@@ -1051,7 +1078,8 @@ class Command(BaseCommand):
                     ticket, assigned_at, event_type="status_changed", actor=technician,
                     from_value=old, to_value=new,
                 )
-            self._notify(assigned_at, emit_ticket_assigned, ticket, technician, claimed=True)
+            with self._dated(assigned_at):
+                emit_ticket_assigned(ticket, technician, claimed=True)
             started_at = assigned_at
         else:
             # `assign_ticket`: the HOS sets the real priority as they hand it over.
@@ -1065,7 +1093,8 @@ class Command(BaseCommand):
                 ticket, assigned_at, event_type="assigned", actor=hos,
                 to_value=display_name(technician), reason=handover,
             )
-            self._notify(assigned_at, emit_ticket_assigned, ticket, hos, note=handover)
+            with self._dated(assigned_at):
+                emit_ticket_assigned(ticket, hos, note=handover)
 
             if ticket.status == "assigned":
                 return
@@ -1081,10 +1110,10 @@ class Command(BaseCommand):
             # A claim's one message already said work had started. Some starts
             # carry a progress note, which goes to the requester.
             progress = rng.choice(PROGRESS_NOTES) if rng.random() < 0.4 else ""
-            self._notify(
-                started_at, emit_ticket_status_changed, ticket, technician, "assigned",
-                new_status="in_progress", note=progress,
-            )
+            with self._dated(started_at):
+                emit_ticket_status_changed(
+                    ticket, technician, "assigned", new_status="in_progress", note=progress,
+                )
 
         if ticket.status == "pending":
             # Weighted: a maintenance section is stopped by parts far more often than by
@@ -1115,7 +1144,8 @@ class Command(BaseCommand):
             Ticket.objects.filter(pk=ticket.pk).update(resolved_at=resolved_at)
 
         self._write_working_log(
-            ticket, technician, hos, started_at, resolved_at, rng, now, past_hold
+            ticket, technician=technician, hos=hos, started_at=started_at, resolved_at=resolved_at,
+            rng=rng, now=now, past_hold=past_hold,
         )
 
         if resolved_at is not None:
@@ -1125,9 +1155,8 @@ class Command(BaseCommand):
                 ticket, resolved_at, event_type="resolved", actor=technician,
                 from_value="in_progress", to_value="resolved", reason=resolution_note,
             )
-            self._notify(
-                resolved_at, emit_ticket_resolved, ticket, technician, note=resolution_note,
-            )
+            with self._dated(resolved_at):
+                emit_ticket_resolved(ticket, technician, note=resolution_note)
 
         # Rating closes a ticket, so only closed ones carry a rating; a resolved
         # one is still waiting on its requester.
@@ -1138,10 +1167,8 @@ class Command(BaseCommand):
                 ticket, closed_at, event_type="closed", actor=ticket.raised_by,
                 from_value="resolved", to_value="closed",
             )
-            self._notify(
-                closed_at, emit_ticket_status_changed, ticket, ticket.raised_by, "resolved",
-                new_status="closed",
-            )
+            with self._dated(closed_at):
+                emit_ticket_status_changed(ticket, ticket.raised_by, "resolved", new_status="closed")
             rated_at = closed_at
 
         if rated_at is not None and rng.random() < 0.7:
@@ -1163,10 +1190,11 @@ class Command(BaseCommand):
             from_value="in_progress", to_value="pending",
             reason=f"{PENDING_REASON_LABELS[reason]} — {PENDING_NOTES[reason]}", hold_reason=reason,
         )
-        self._notify(
-            at, emit_ticket_status_changed, ticket, technician, "in_progress",
-            new_status="pending", note=PENDING_NOTES[reason], hold_reason=PENDING_REASON_LABELS[reason],
-        )
+        with self._dated(at):
+            emit_ticket_status_changed(
+                ticket, technician, "in_progress",
+                new_status="pending", note=PENDING_NOTES[reason], hold_reason=PENDING_REASON_LABELS[reason],
+            )
 
     def _write_past_hold(self, ticket, technician, started_at, resolved_at, now):
         """Hold every fourth settled job for a while after work started, as `transition_status` would:
@@ -1186,15 +1214,14 @@ class Command(BaseCommand):
             ticket, resumed_at, event_type="status_changed", actor=technician,
             from_value="pending", to_value="in_progress",
         )
-        self._notify(resumed_at, emit_ticket_status_changed, ticket, technician, "pending", new_status="in_progress")
+        with self._dated(resumed_at):
+            emit_ticket_status_changed(ticket, technician, "pending", new_status="in_progress")
         resolution_due = Ticket.objects.filter(pk=ticket.pk).values_list("resolution_due_at", flat=True).get()
         Ticket.objects.filter(pk=ticket.pk).update(
             accumulated_pause=pause, resolution_due_at=resolution_due and resolution_due + pause)
         return held_at, pause
 
-    def _write_working_log(
-        self, ticket, technician, hos, started_at, resolved_at, rng, now, past_hold=None
-    ):
+    def _write_working_log(self, ticket, *, technician, hos, started_at, resolved_at, rng, now, past_hold):
         """Comment the worked ticket, always before it settles and never while it was held.
 
         Comments close permanently when the ticket does, so the moment matters.
