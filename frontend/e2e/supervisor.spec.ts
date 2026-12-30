@@ -33,7 +33,7 @@ for (const role of ['hos', 'hod'] as const) {
     await login(page, USERS[role]);
     await page.getByRole('link', { name: 'Reports', exact: true }).click();
     await expect(page.locator('header h1')).toHaveText('Reports');
-    const data = await apiGet<OverviewEnvelope>(page, '/analytics/overview/?days=30&bucket=week');
+    const data = await apiGet<OverviewEnvelope>(page, '/analytics/overview/?days=90&bucket=week');
 
     const sections = page.getByRole('table', { name: 'By section' });
     await expect(sections.getByRole('row')).toHaveCount(data.trades.length + 1);

@@ -1,4 +1,4 @@
-"""Report periods: Kenya's financial year and its quarters, and the trail's movement over a period."""
+"""Report periods: Kenya's financial year and its quarters."""
 
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -9,8 +9,7 @@ from django.utils import timezone
 
 from apps.analytics import metrics
 from apps.analytics.report_data import period_words
-from apps.tickets.lifecycle import assign_ticket, transition_status
-from apps.tickets.models import Ticket, TicketLog
+from apps.tickets.models import Ticket
 from tests import factories
 
 EAT = ZoneInfo("Africa/Nairobi")
@@ -103,21 +102,6 @@ def test_a_bad_financial_period_falls_back_to_the_default_window(frozen, params)
     assert (window["from"], window["to"]) == (NOW - timedelta(days=metrics.DEFAULT_DAYS), NOW)
 
 
-@pytest.mark.parametrize(
-    "window, start",
-    [
-        ({"from": eat(2026, 10, 1), "to": NOW, "bucket": "day",
-          "period": {"fy": 2026, "quarter": 2, "from": eat(2026, 10, 1), "to": eat(2027, 1, 1) - END}},
-         eat(2026, 7, 1)),
-        ({"from": eat(2026, 10, 26), "to": NOW, "bucket": "day"}, eat(2026, 7, 1)),
-        ({"from": eat(2026, 2, 1), "to": eat(2026, 3, 1), "bucket": "day"}, eat(2025, 7, 1)),
-    ],
-)
-def test_the_year_to_date_starts_on_the_first_of_july_before_the_period_ends(window, start):
-    year = metrics.fy_to_date(window)
-    assert (year["from"], year["to"]) == (start, window["to"])
-
-
 def test_the_api_reads_a_quarter(api, manager, requester, nrb, electrical, priorities):
     fy = metrics.fy_of(timezone.now()) - 1
     start, end = metrics.fy_bounds(fy, 2)
@@ -159,30 +143,3 @@ def test_any_other_period_is_named_by_its_dates(frozen):
     assert (words["kind"], words["title"], words["slug"]) == (
         "range", "26 October 2026 to 25 November 2026", "2026-10-26-to-2026-11-25",
     )
-
-
-# ─── What moved in a period ─────────────────────────────────────────────────
-
-
-def test_movement_counts_the_trail_in_the_window_whenever_the_ticket_was_raised(
-    nrb_electrical_ticket, msa_electrical_ticket, nrb_electrician, msa_electrician, nrb_hos, msa_hos, requester,
-):
-    from apps.tickets.scope import reporting_ticket_qs
-
-    ticket = factories.age_ticket(nrb_electrical_ticket, days=200)
-    assign_ticket(ticket, nrb_electrician, nrb_hos)
-    for status in ("in_progress", "resolved"):
-        transition_status(ticket, status, nrb_electrician)
-    TicketLog.objects.create(ticket=ticket, event_type="escalated", from_value="hos", to_value="hod")
-    # Before the window, and at a campus out of the HOS's scope: neither counts.
-    stale = TicketLog.objects.create(ticket=ticket, event_type="reopened")
-    TicketLog.objects.filter(pk=stale.pk).update(created_at=timezone.now() - timedelta(days=60))
-    assign_ticket(msa_electrical_ticket, msa_electrician, msa_hos)
-
-    window = metrics.resolve_window({"days": "30"})
-    moved = metrics.movement(reporting_ticket_qs(nrb_hos, "hos"), window)
-
-    assert moved == {
-        "assigned": 1, "reassigned": 0, "resolved": 1, "reopened": 0, "closed": 0,
-        "escalated_hos": 0, "escalated_hod": 1,
-    }

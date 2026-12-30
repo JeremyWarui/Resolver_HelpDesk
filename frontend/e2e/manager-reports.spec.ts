@@ -4,10 +4,9 @@ import { apiGet, login, USERS } from './helpers';
 
 // The manager's and admin's Reports is Service quality (M1): every card,
 // sentence and row agrees with /analytics/quality/, and a campus and a trade
-// picked in the header narrow all of it, stay in the address, and name both
-// downloads. Read-only.
+// picked in the header narrow all of it and stay in the address. Read-only.
 
-const quality = (page: Page, query = '') => apiGet<QualityEnvelope>(page, `/analytics/quality/?days=30${query}`);
+const quality = (page: Page, query = '') => apiGet<QualityEnvelope>(page, `/analytics/quality/?days=90${query}`);
 
 async function openReports(page: Page, as: 'manager' | 'admin' = 'manager') {
   await login(page, USERS[as]);
@@ -49,7 +48,7 @@ for (const as of ['manager', 'admin'] as const) {
   });
 }
 
-test('a campus and a trade narrow every figure, stay in the address, and name both downloads', async ({ page }) => {
+test('a campus and a trade narrow every figure, stay in the address, and the campus names the download', async ({ page }) => {
   await openReports(page);
   const all = await quality(page);
   expect(all.campuses.length, 'there are campuses to pick between').toBeGreaterThan(1);
@@ -68,13 +67,9 @@ test('a campus and a trade narrow every figure, stay in the address, and name bo
   await expectRows(page, 'By section', narrowed.sections);
 
   const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  for (const [item, extension] of [['Service quality, Excel', 'xlsx'], ['Service quality, PDF for management', 'pdf']] as const) {
-    const pending = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download', exact: true }).click();
-    await page.getByRole('menuitem', { name: item }).click();
-    const name = (await pending).suggestedFilename();
-    expect(name).toMatch(new RegExp(`^service-quality-${slug(campus.label)}-campus-${slug(trade.label)}-.*\\.${extension}$`));
-  }
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download PDF report' }).click();
+  expect((await pending).suggestedFilename()).toMatch(new RegExp(`^maintenance-snapshot-${slug(campus.label)}-campus-.*\\.pdf$`));
 
   await page.getByRole('combobox', { name: 'Trade' }).click();
   await page.getByRole('option', { name: 'All trades' }).click();
@@ -85,7 +80,7 @@ test('the facilities tab reads where the work keeps coming from, and a facility 
   await openReports(page);
   await page.getByRole('tab', { name: 'Facilities and recurring issues' }).click();
   await expect(page).toHaveURL(/tab=hotspots/);
-  const data = await apiGet<HotspotsEnvelope>(page, '/analytics/hotspots/?days=30');
+  const data = await apiGet<HotspotsEnvelope>(page, '/analytics/hotspots/?days=90');
 
   await expect(page.getByRole('group', { name: 'Facilities with repeats' })).toContainText(`of ${data.cards.facilities_with_jobs} with any job`);
   const table = page.getByRole('table', { name: 'Facilities with the most jobs' });
@@ -117,7 +112,7 @@ test('the overview tab gives the period at a glance, every trade, held jobs coun
   await openReports(page, 'admin');
   await page.getByRole('tab', { name: 'Overview' }).click();
   await expect(page).toHaveURL(/tab=overview/);
-  const data = await apiGet<OverviewEnvelope>(page, '/analytics/overview/?days=30');
+  const data = await apiGet<OverviewEnvelope>(page, '/analytics/overview/?days=90');
   const dashboard = await apiGet<DashboardEnvelope>(page, '/analytics/dashboard/');
   const held = dashboard.open_work.reduce((sum, row) => sum + row.on_hold, 0);
 

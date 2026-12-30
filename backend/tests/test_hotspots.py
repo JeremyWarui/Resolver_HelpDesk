@@ -140,23 +140,6 @@ def test_the_ticket_list_narrows_to_one_facility_and_never_past_scope(
     assert api.get(reverse("ticket-list"), {"facility": there.facility_id}).json()["count"] == 0
 
 
-def test_the_management_downloads_carry_the_facilities(api, manager, requester, nrb, plumbing, priorities):
-    from io import BytesIO
-
-    from openpyxl import load_workbook
-
-    for days in (70, 30, 2):
-        factories.make_job_at(requester, nrb, plumbing, days_ago=days, place="Room 12")
-    api.force_authenticate(manager)
-
-    wb = load_workbook(BytesIO(api.get(reverse("analytics:export-management-xlsx"), {"days": 30}).content))
-
-    assert [c.value for c in wb["5 Facilities"][2]][:4] == ["Administration Block", "Building", "Nairobi", 1]
-    assert [c.value for c in wb["6 Same issue, same place"][2]][4:6] == [3, "3 times in 68 days"]
-    summary = [[c for c in row if c is not None] for row in wb["1 Summary"].iter_rows(values_only=True)]
-    assert ["Facilities with repeats", "1", "of 1 with any job"] in summary
-
-
 def test_each_run_of_repeats_at_one_place_is_its_own_case(requester, nrb, plumbing, priorities):
     for days in (300, 290, 280, 40, 30, 20):
         factories.make_job_at(requester, nrb, plumbing, days_ago=days, place="Room 12")
@@ -192,22 +175,14 @@ def test_reports_of_one_fault_before_it_is_repaired_are_one_occurrence_not_repea
     assert page["cases"] == [] and page["cards"]["repeat_pct"] == 0
 
 
-def test_the_page_shows_six_cases_and_says_how_many_there_are_and_the_workbook_lists_all(
-    api, manager, requester, nrb, plumbing, priorities
-):
-    from io import BytesIO
-
-    from openpyxl import load_workbook
-
+def test_the_page_shows_six_cases_and_says_how_many_there_are(api, manager, requester, nrb, plumbing, priorities):
     for room in range(8):
         for days in (20, 10, 2):
             factories.make_job_at(requester, nrb, plumbing, days_ago=days, place=f"Room {room}")
 
     page = _page(api, manager)
-    wb = load_workbook(BytesIO(api.get(reverse("analytics:export-management-xlsx"), {"days": 30}).content))
 
     assert (len(page["cases"]), page["case_count"]) == (6, 8)
-    assert len(list(wb["6 Same issue, same place"].iter_rows())) == 1 + 8
 
 
 def test_the_trend_is_named_by_its_months(api, manager, requester, nrb, plumbing, priorities):

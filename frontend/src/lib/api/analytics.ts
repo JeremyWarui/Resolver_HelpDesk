@@ -39,13 +39,9 @@ export async function getCover(): Promise<CoverEnvelope> {
 
 export type ReportFormat = 'xlsx' | 'pdf';
 
-/** Which report a download is: the role's own, or Service quality for management. */
-export type ReportKind = 'report' | 'management';
-
 /** Fetches a report file and has the browser save it under the name the server gives. */
-export async function downloadReport(format: ReportFormat, params?: ReportParams, kind: ReportKind = 'report'): Promise<void> {
-  const path = kind === 'management' ? `/analytics/export/management/${format}/` : `/analytics/export/${format}/`;
-  const response = await apiClient.get<Blob>(path, { params, responseType: 'blob' });
+export async function downloadReport(format: ReportFormat, params?: ReportParams): Promise<void> {
+  const response = await apiClient.get<Blob>(`/analytics/export/${format}/`, { params, responseType: 'blob' });
   const disposition = String(response.headers['content-disposition'] ?? '');
   const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `helpdesk-report.${format}`;
 

@@ -29,7 +29,7 @@ export function clockTime(iso: string, withTime = false): string {
   return withTime ? formatDateTime(iso) : formatDate(iso);
 }
 
-/** A length of time: "40m", "2h 15m" or "3d 4h". Matches `duration` in `analytics/export.py`. */
+/** A length of time: "40m", "2h 15m" or "3d 4h". Matches `duration` in `analytics/report_format.py`. */
 export function duration(seconds: number | null | undefined): string {
   if (seconds == null) return '—';
   const minutes = Math.max(0, Math.round(seconds / 60));

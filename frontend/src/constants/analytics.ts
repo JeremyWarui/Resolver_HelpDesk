@@ -24,7 +24,7 @@ export type ReportPeriod =
   | { kind: 'range'; key: RangeKey }
   | { kind: 'fiscal'; fy: number; quarter: number | null };
 
-const DEFAULT_PERIOD: ReportPeriod = { kind: 'range', key: 'month' };
+const DEFAULT_PERIOD: ReportPeriod = { kind: 'range', key: 'quarter' };
 
 /** The year and month it is in Nairobi, whatever the browser's own timezone. */
 function nairobiMonth(now: Date): { year: number; month: number } {
@@ -108,7 +108,7 @@ export function samePeriod(a: ReportPeriod, b: ReportPeriod): boolean {
   return periodLabel(a) === periodLabel(b);
 }
 
-/** The roles that download both report files. Mirrors `REPORT_ROLES` in `analytics/export.py`. */
+/** The roles that download both report files. Mirrors `REPORT_ROLES` in `analytics/report_data.py`. */
 export const REPORT_ROLES: UserRole[] = ['admin', 'manager', 'hod', 'hos', 'technician'];
 
 export type ReportTab = 'quality' | 'hotspots' | 'overview';

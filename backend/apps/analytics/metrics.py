@@ -5,7 +5,6 @@ window filters on `created_at`; `open_backlog`, `overdue`, `snapshot` and
 """
 
 import statistics
-from collections import Counter
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -195,12 +194,6 @@ def previous_window(window: dict) -> dict:
     }
 
 
-def fy_to_date(window: dict) -> dict:
-    """From the start of the window's financial year to the end of the window."""
-    fy = window["period"]["fy"] if "period" in window else fy_of(window["to"])
-    return {"from": fy_bounds(fy)[0], "to": window["to"], "bucket": window["bucket"]}
-
-
 def before(qs, window) -> dict:
     """The figures a report sets beside the period before: raised, resolved, on time and time to resolve."""
     figures = totals(qs, previous_window(window))
@@ -378,6 +371,8 @@ def _figure_set() -> dict:
         "response_sla_met": Count("id", filter=responded & Q(first_assigned_at__lte=F("response_due_at"))),
         "rating_avg": Avg("rating"),
         "rating_count": Count("rating"),
+        # The sum of the ratings, so `tenths` can round their average exactly.
+        "stars": Sum("rating"),
         "settled_rated": Count("id", filter=settled & Q(rating__isnull=False)),
         # Raised in the window, open past target now: late, with no outcome yet.
         "overdue_raised": Count("id", filter=q_overdue()),
@@ -395,7 +390,7 @@ def _pct(met, measurable):
 def _report(row: dict) -> dict:
     """Turn one row of raw aggregates into the figures that are reported.
 
-    `met`, `measurable`, `settled_rated` and `overdue_raised` are for the server's own sentences;
+    The PRIVATE figures are for the server's own sentences and downloads;
     `public` takes them out before a row is served.
     """
     met = row["met"] = row.pop("resolution_sla_met")
@@ -415,7 +410,7 @@ def _report(row: dict) -> dict:
 
 
 # The figures `_report` keeps for the server and no endpoint serves.
-PRIVATE = ("met", "measurable", "settled_rated", "overdue_raised")
+PRIVATE = ("met", "measurable", "settled_rated", "overdue_raised", "stars")
 
 
 def public(row: dict) -> dict:
@@ -471,30 +466,9 @@ def group(qs, window: dict, dimensions) -> list:
     ]
 
 
-# The trail events `movement` counts, in the order a report lists them.
-MOVEMENT_EVENTS = ("assigned", "reassigned", "resolved", "reopened", "closed", "escalated_hos", "escalated_hod")
-
-
-def movement(qs, window: dict) -> dict:
-    """How often each thing happened to the work in the window, from the trail.
-
-    By when it happened, whenever the ticket was raised, so a job raised last
-    quarter and resolved in this one counts here. An escalation counts under
-    the level it reached.
-    """
-    rows = _trail(qs, window).values("event_type", "to_value").annotate(n=Count("id")).order_by()
-    counts = dict.fromkeys(MOVEMENT_EVENTS, 0)
-    for row in rows:
-        key = f"escalated_{row['to_value']}" if row["event_type"] == "escalated" else row["event_type"]
-        if key in counts:
-            counts[key] += row["n"]
-    return counts
-
-
 def bottlenecks(qs) -> list:
     """What is on hold right now, by reason, with the oldest hold in each and the
-    trades the held tickets are in, most first. A snapshot, never windowed; `holds`
-    reads the period's holds from the trail.
+    trades the held tickets are in, most first. A snapshot, never windowed.
     """
     held = qs.filter(status="pending")
     rows = (
@@ -524,61 +498,6 @@ def bottlenecks(qs) -> list:
     ]
 
 
-def holds(qs, window: dict) -> list:
-    """The holds placed in the window, a row per reason, most first: how many, how many were released and how
-    long those lasted on average, how many were still held when the window ended, and their trades."""
-    by_reason = {}
-    for hold in _holds_placed(qs, window):
-        by_reason.setdefault(hold["hold_reason"], []).append(hold)
-    rows = [_hold_row(reason, placed, window["to"]) for reason, placed in by_reason.items()]
-    return sorted(rows, key=lambda r: (-r["placed"], r["label"]))
-
-
-def _holds_placed(qs, window):
-    """Each trail row in the window that put a ticket on hold, with when that hold ended.
-
-    A hold ends at the ticket's next move out of `pending`: work resumed, the job resolved, or its reason changed.
-    """
-    after = Q(created_at__gt=OuterRef("created_at")) | Q(created_at=OuterRef("created_at"), id__gt=OuterRef("id"))
-    released = (
-        TicketLog.objects.filter(
-            after, ticket=OuterRef("ticket"), event_type__in=("status_changed", "resolved"), from_value="pending"
-        )
-        .order_by("created_at", "id")
-        .values("created_at")[:1]
-    )
-    return (
-        _trail(qs, window)
-        .exclude(hold_reason="")
-        .annotate(released_at=Subquery(released))
-        .values("hold_reason", "created_at", "released_at", trade=F("ticket__trade__name"))
-        .order_by()
-    )
-
-
-def _hold_row(reason, placed, end) -> dict:
-    lengths = [h["released_at"] - h["created_at"] for h in placed if h["released_at"] and h["released_at"] <= end]
-    trades = Counter(hold["trade"] for hold in placed)
-    return {
-        "key": reason,
-        "label": PENDING_REASON_LABELS[reason],
-        "placed": len(placed),
-        "released": len(lengths),
-        "still_held": len(placed) - len(lengths),
-        "held_seconds_avg": _seconds(sum(lengths, timedelta()) / len(lengths)) if lengths else None,
-        "trades": [
-            {"label": label, "total": n} for label, n in sorted(trades.items(), key=lambda t: (-t[1], t[0]))
-        ],
-    }
-
-
-def _trail(qs, window):
-    """The trail rows written in the window about the tickets in `qs`, whenever those were raised."""
-    return TicketLog.objects.filter(
-        ticket__in=qs.order_by().values("pk"), created_at__gte=window["from"], created_at__lte=window["to"]
-    )
-
-
 def _live_figures() -> dict:
     return {
         "open_now": Count("id"),
@@ -587,7 +506,6 @@ def _live_figures() -> dict:
         "on_hold": Count("id", filter=Q(status="pending")),
         "overdue": Count("id", filter=q_overdue()),
         "at_hod": Count("id", filter=Q(current_level="hod")),
-        "live_assigned": Count("id", filter=Q(assigned_to__isnull=False)),
     }
 
 
@@ -595,7 +513,7 @@ def snapshot(qs, dimensions) -> list:
     """Live work right now, cut by one or two dimensions, keyed like `group`.
 
     Never windowed, like `open_backlog`: what is open, overdue, with the HOD or
-    still unassigned describes now. `live_assigned` is what technicians hold.
+    still unassigned describes now.
     """
     return list(
         qs.filter(status__in=ACTIVE_STATUSES)

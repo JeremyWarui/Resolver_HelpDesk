@@ -4,9 +4,6 @@ from functools import partial
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from reportlab.graphics.charts.barcharts import VerticalBarChart
-from reportlab.graphics.charts.legends import Legend
-from reportlab.graphics.shapes import Drawing
 from reportlab.lib.colors import HexColor, linearlyInterpolatedColor
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_RIGHT
 from reportlab.lib.pagesizes import A4
@@ -29,12 +26,14 @@ SIGNATORIES = [
     ("Approved by", "Head of Department (HOD), Administration"),
 ]
 
-BROWN, LIME, BAND, HEAD, HEAD_LINE, INK, MUTED = (
+BROWN, LIME, BAND, HEAD, INK, MUTED = (
     HexColor(f"#{code}")
-    for code in (fmt.KSG_BROWN, fmt.KSG_LIME, fmt.KSG_BAND, fmt.KSG_HEAD, fmt.KSG_HEAD_LINE, fmt.INK, fmt.MUTED)
+    for code in (fmt.KSG_BROWN, fmt.KSG_LIME, fmt.KSG_BAND, fmt.KSG_HEAD, fmt.INK, fmt.MUTED)
 )
 GRID = HexColor("#D4D4D4")
-GREEN, AMBER, RED = HexColor("#5C9E4E"), HexColor("#E3B023"), HexColor("#C0282D")
+WHITE = HexColor("#FFFFFF")
+RED = HexColor("#A8281E")
+SOUND = HexColor("#C5CC98")
 
 # A pill's (text, fill) colours.
 PILL_TONES = {
@@ -54,39 +53,50 @@ START_ROOM = 35 * mm
 # ─── Text ───────────────────────────────────────────────────────────────────
 
 
-def _style(name, size=10, leading=13, font="Times-Roman", **options):
+def _style(name, size=10, leading=13, font="Helvetica", **options):
     return ParagraphStyle(name, fontName=font, fontSize=size, leading=leading, **{"textColor": INK, **options})
 
 
+def style(name, size, leading, bold=False, colour=INK):
+    """A paragraph style of a page's own."""
+    return _style(name, size, leading, "Helvetica-Bold" if bold else "Helvetica", textColor=colour)
+
+
 BODY = _style("body", alignment=TA_JUSTIFY)
-SUBHEADING = _style("subheading", 9.5, 12, "Times-Bold")
-NOTE = _style("note", 8.3, 10.5, "Times-Italic", textColor=MUTED)
+SUBHEADING = _style("subheading", 11, 14, "Helvetica-Bold")
+HEADLINE = _style("headline", 11.5, 15, "Helvetica-Bold")
+NOTE = _style("note", 8.3, 10.5, "Helvetica-Oblique", textColor=MUTED)
 CELL = _style("cell", 9.3, 11.3)
-LABEL = _style("label", 9, 11, "Times-Bold")
-HEAD_LEFT = _style("head-left", 9.3, 11, "Times-Bold")
-HEAD_RIGHT = _style("head-right", 9.3, 11, "Times-Bold", alignment=TA_RIGHT)
-SECTION = _style("section", 11.5, 14, "Times-Bold")
-LETTERHEAD = _style("letterhead", 15, 18, "Times-Bold")
+LABEL = _style("label", 9, 11, "Helvetica-Bold")
+HEAD_LEFT = _style("head-left", 9.3, 11, "Helvetica-Bold")
+HEAD_RIGHT = _style("head-right", 9.3, 11, "Helvetica-Bold", alignment=TA_RIGHT)
+SECTION = _style("section", 11.5, 14, "Helvetica-Bold")
+LETTERHEAD = _style("letterhead", 15, 18, "Helvetica-Bold")
 UNIT = _style("unit", 10.5, textColor=MUTED)
-TITLE = _style("title", 15, 19, "Times-Bold", alignment=TA_CENTER)
-SUBTITLE = _style("subtitle", 10.5, 14, "Times-Italic", alignment=TA_CENTER)
-AS_AT = _style("as-at", 8.5, 11, "Times-Italic", alignment=TA_CENTER, textColor=MUTED)
-TILE_NUMBER = _style("tile-number", 17, 20, "Times-Bold", alignment=TA_CENTER)
-TILE_LABEL = _style("tile-label", 7.8, 9.5, alignment=TA_CENTER, textColor=MUTED)
+TITLE = _style("title", 15, 19, "Helvetica-Bold", alignment=TA_CENTER)
+SUBTITLE = _style("subtitle", 10.5, 14, "Helvetica-Oblique", alignment=TA_CENTER)
+AS_AT = _style("as-at", 8.5, 11, "Helvetica-Oblique", alignment=TA_CENTER, textColor=MUTED)
 BOX_LABEL = _style("box-label", 7.3, 9, textColor=MUTED)
-BOX_VALUE = _style("box-value", 10.5, 13, "Times-Bold")
-BOX_NOTE = _style("box-note", 8, 10, "Times-Italic", textColor=MUTED)
+BOX_VALUE = _style("box-value", 10.5, 13, "Helvetica-Bold")
+BOX_NOTE = _style("box-note", 8, 10, "Helvetica-Oblique", textColor=MUTED)
 PLACEHOLDER = _style("placeholder", 9.3, 11.3, textColor=MUTED)
 
 
-def text(words, style=BODY, *, bold=False, colour=None):
-    """A paragraph of plain words: a "<" or "&" in them prints as typed."""
+def text(words, style=BODY, *, bold=False, colour=None, after=""):
+    """A paragraph of plain words: a "<" or "&" in them prints as typed. `after` follows them, small."""
     markup = escape(str(words))
     if bold:
         markup = f"<b>{markup}</b>"
     if colour:
         markup = f"<font color='{colour}'>{markup}</font>"
+    if after:
+        markup += f"<font size='9.5'>{escape(after)}</font>"
     return Paragraph(markup, style)
+
+
+def headline(words):
+    """The one sentence a page is read for."""
+    return text(words, HEADLINE)
 
 
 def space(height):
@@ -110,11 +120,6 @@ def whole_section(number, title, *content):
 def subsection(heading, table, intro="", note=""):
     """A sub-heading and its table, which runs on across pages; the heading never ends a page."""
     return [space(3), CondPageBreak(START_ROOM), *captioned(heading, table, intro, note)]
-
-
-def whole_subsection(heading, content, intro):
-    """A sub-heading and its content, kept on one page."""
-    return [space(3), KeepTogether([text(heading, SUBHEADING), text(intro, NOTE), *content])]
 
 
 def captioned(heading, table, intro="", note=""):
@@ -147,86 +152,55 @@ def _band(number, title):
 
 # How every table of figures sets its cells.
 CELL_STYLE = [
-    ("FONTNAME", (0, 0), (-1, -1), "Times-Roman"),
+    ("FONTNAME", (0, 0), (-1, -1), "Helvetica"),
     ("FONTSIZE", (0, 0), (-1, -1), 9.3),
     ("TEXTCOLOR", (0, 0), (-1, -1), INK),
     ("ALIGN", (0, 0), (-1, -1), "RIGHT"),
     ("VALIGN", (0, 0), (-1, -1), "TOP"),
-    ("TOPPADDING", (0, 0), (-1, -1), 4),
-    ("BOTTOMPADDING", (0, 0), (-1, -1), 4.5),
+    ("TOPPADDING", (0, 0), (-1, -1), 2.5),
+    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
     ("LEFTPADDING", (0, 0), (-1, -1), 5),
     ("RIGHTPADDING", (0, 0), (-1, -1), 5),
 ]
 
 
-def table(headings, rows, widths, text_columns=(0,), total=False, empty=""):
+def table(headings, rows, widths, text_columns=(0,), empty=""):
     """Headings on olive, text left and numbers right.
 
-    `widths` are shares of the page. The last row is a bold total when `total`;
-    `empty` is the line printed when there are no rows.
+    `widths` are shares of the page. `empty` is the line printed when there are no rows.
     """
     if not rows:
         rows = [[empty] + [""] * (len(headings) - 1)]
-    total_row = len(rows) if total else None
     cells = [[
         text(heading, HEAD_LEFT if i in text_columns else HEAD_RIGHT) for i, heading in enumerate(headings)
     ]]
-    for number, row in enumerate(rows, start=1):
-        style = LABEL if number == total_row else CELL
+    for row in rows:
         # Text goes in as paragraphs, so a long name wraps inside its column.
         cells.append([
-            text(value, style) if i in text_columns and isinstance(value, str) else value
+            text(value, LABEL if i == 0 else CELL) if i in text_columns and isinstance(value, str) else value
             for i, value in enumerate(row)
         ])
     drawn = Table(cells, colWidths=[PAGE_WIDTH * w for w in widths], repeatRows=1)
     drawn.setStyle(TableStyle([
         *CELL_STYLE,
         *(("ALIGN", (column, 0), (column, -1), "LEFT") for column in text_columns),
-        *_frame(0, len(headings) - 1, len(rows)),
-        *(_total_style(0, len(headings) - 1, total_row) if total else []),
+        ("BACKGROUND", (0, 0), (-1, 0), HEAD),
+        ("LINEBELOW", (0, 0), (-1, -1), 0.4, GRID),
     ]))
     return drawn
 
 
-def pair(left, right):
-    """Two label-and-number tables side by side, drawn as one table so it breaks across pages.
-
-    Each side is (headings, rows, total): `total` is the label of the row that totals the ones above it, or None.
-    """
-    depth = max(len(rows) for _, rows, _ in (left, right))
-    cells = [[""] * 5 for _ in range(depth + 1)]
-    commands = [*CELL_STYLE]
-    for column, (headings, rows, total) in ((0, left), (3, right)):
-        cells[0][column] = text(headings[0], HEAD_LEFT)
-        cells[0][column + 1] = text(headings[1], HEAD_RIGHT)
-        commands += _frame(column, column + 1, len(rows))
-        for number, (label, value) in enumerate(rows, start=1):
-            is_total = label == total
-            cells[number][column] = text(label, LABEL if is_total else CELL)
-            cells[number][column + 1] = str(value)
-            if is_total:
-                commands += _total_style(column, column + 1, number)
-    drawn = Table(cells, colWidths=[PAGE_WIDTH * w for w in (0.38, 0.11, 0.02, 0.38, 0.11)], repeatRows=1)
-    drawn.setStyle(TableStyle(commands))
+def columns(cells, fills=()):
+    """Lists of flowables side by side in equal columns, each on its colour of `fills` when given."""
+    drawn = Table([cells], colWidths=[PAGE_WIDTH / len(cells)] * len(cells))
+    drawn.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 9 if fills else 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 5 if fills else 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7 if fills else 0),
+        *(("BACKGROUND", (i, 0), (i, 0), fill) for i, fill in enumerate(fills)),
+    ]))
     return drawn
-
-
-def _frame(first, last, rows):
-    """The border and olive heading row of a table in columns `first` to `last`."""
-    return [
-        ("BACKGROUND", (first, 0), (last, 0), HEAD),
-        ("BOX", (first, 0), (last, rows), 0.5, GRID),
-        ("INNERGRID", (first, 0), (last, rows), 0.4, GRID),
-        ("LINEBELOW", (first, 0), (last, 0), 0.8, HEAD_LINE),
-    ]
-
-
-def _total_style(first, last, row):
-    return [
-        ("BACKGROUND", (first, row), (last, row), HEAD),
-        ("FONTNAME", (first, row), (last, row), "Times-Bold"),
-        ("LINEABOVE", (first, row), (last, row), 0.8, HEAD_LINE),
-    ]
 
 
 def boxes(rows, widths, *commands):
@@ -270,82 +244,6 @@ def approval():
     return drawn
 
 
-# ─── Tiles ──────────────────────────────────────────────────────────────────
-
-TILES_ACROSS = 4
-TILE_GAP = 0.02
-
-
-def tiles(cards):
-    """Headline figures as (value, label, colour) tiles, four to a row, each under a coloured edge."""
-    rows, heights, commands = [], [], [("VALIGN", (0, 0), (-1, -1), "MIDDLE")]
-    for start in range(0, len(cards), TILES_ACROSS):
-        if rows:
-            rows.append([""] * (2 * TILES_ACROSS - 1))
-            heights.append(2.5 * mm)
-        # Every second column is the gap between two tiles.
-        row = [""] * (2 * TILES_ACROSS - 1)
-        for i, (value, label, colour) in enumerate(cards[start:start + TILES_ACROSS]):
-            at = (i * 2, len(rows))
-            row[i * 2] = [text(value, TILE_NUMBER), text(label, TILE_LABEL)]
-            commands += [
-                ("BOX", at, at, 0.5, GRID), ("LINEABOVE", at, at, 2.5, colour),
-                ("TOPPADDING", at, at, 6), ("BOTTOMPADDING", at, at, 7),
-            ]
-        rows.append(row)
-        heights.append(None)
-    tile = (1 - (TILES_ACROSS - 1) * TILE_GAP) / TILES_ACROSS
-    widths = [PAGE_WIDTH * (TILE_GAP if i % 2 else tile) for i in range(2 * TILES_ACROSS - 1)]
-    drawn = Table(rows, colWidths=widths, rowHeights=heights)
-    drawn.setStyle(TableStyle(commands))
-    return drawn
-
-
-# ─── The chart ──────────────────────────────────────────────────────────────
-
-
-def bar_chart(names, series):
-    """Bars side by side over `names`; `series` is (name, values, colour) each, in the legend's order."""
-    drawing = Drawing(PAGE_WIDTH, 62 * mm)
-    drawing.add(_bars(names, series))
-    drawing.add(_legend(series))
-    return drawing
-
-
-def _bars(names, series):
-    chart = VerticalBarChart()
-    chart.x, chart.y = 25, 12 * mm
-    chart.width, chart.height = PAGE_WIDTH - 30, 40 * mm
-    chart.data = [values for _, values, _ in series]
-    for i, (_, _, colour) in enumerate(series):
-        chart.bars[i].fillColor = colour
-    chart.bars.strokeColor = None
-    chart.barSpacing, chart.groupSpacing = 1, 6
-    chart.categoryAxis.categoryNames = names
-    # Many names are set at a slant, or they would run into each other.
-    crowded = len(names) > 14
-    chart.categoryAxis.labels.angle = 45 if crowded else 0
-    chart.categoryAxis.labels.boxAnchor = "ne" if crowded else "n"
-    chart.categoryAxis.labels.fontName = chart.valueAxis.labels.fontName = "Times-Roman"
-    chart.categoryAxis.labels.fontSize = chart.valueAxis.labels.fontSize = 7.5
-    chart.valueAxis.valueMin = 0
-    chart.valueAxis.valueStep = max(1, max(chart.data[0]) // 5)
-    chart.valueAxis.gridStrokeColor = HexColor("#ECECEC")
-    chart.valueAxis.visibleGrid = True
-    return chart
-
-
-def _legend(series):
-    legend = Legend()
-    legend.x, legend.y = 25, 60 * mm
-    legend.alignment = "right"
-    legend.columnMaximum = 1
-    legend.deltax = 60
-    legend.fontName, legend.fontSize = "Times-Roman", 8.5
-    legend.colorNamePairs = [(colour, name) for name, _, colour in series]
-    return legend
-
-
 # ─── Small drawings ─────────────────────────────────────────────────────────
 
 
@@ -358,35 +256,73 @@ class Pill(Flowable):
         self.ink, self.fill = (HexColor(code) for code in PILL_TONES[tone])
 
     def wrap(self, *_):
-        self.width = stringWidth(self.words, "Times-Bold", 8) + 8
+        self.width = stringWidth(self.words, "Helvetica-Bold", 8) + 8
         return self.width, 11.5
 
     def draw(self):
         self.canv.setFillColor(self.fill)
         self.canv.roundRect(0, 0, self.width, 11.5, 2, stroke=0, fill=1)
         self.canv.setFillColor(self.ink)
-        self.canv.setFont("Times-Bold", 8)
+        self.canv.setFont("Helvetica-Bold", 8)
         self.canv.drawString(4, 3.2, self.words)
 
 
-class ProgressBar(Flowable):
-    """How far a figure has come towards its target, `share` running from 0 to 1."""
+class Dots(Flowable):
+    """A square for each facility: `sound` pale ones, then `marked` red ones."""
 
-    def __init__(self, share, width):
+    def __init__(self, sound, marked, width, height):
         super().__init__()
-        self.share, self.width = share, width
+        self.sound, self.count, self.width, self.height = sound, sound + marked, width, height
+        # The largest square, up to 14 points with its gap, that fits them all.
+        self.step = 14
+        while self.count > (width // self.step) * (height // self.step) and self.step > 2:
+            self.step -= 0.5
 
     def wrap(self, *_):
-        return self.width, 4
+        return self.width, self.height
 
     def draw(self):
-        self._bar(HexColor("#E4E4E4"), self.width)
-        if self.share:
-            self._bar(BROWN, max(3, self.width * self.share))
+        across = int(self.width // self.step)
+        for i in range(self.count):
+            self.canv.setFillColor(SOUND if i < self.sound else RED)
+            row, column = divmod(i, across)
+            self.canv.rect(column * self.step, self.height - (row + 1) * self.step + 2,
+                           self.step - 2, self.step - 2, stroke=0, fill=1)
 
-    def _bar(self, colour, width):
+
+class Bars(Flowable):
+    """Bars across, a (label, share from 0 to 1, words) each; `goal` draws a red line at that share."""
+
+    def __init__(self, bars, width, height, goal=None):
+        super().__init__()
+        self.bars, self.width, self.goal = bars, width, goal
+        # Rows close up when there are many.
+        self.step = min(13.2, height / max(1, len(bars)))
+        self.height = max(height, self.step * len(bars))
+
+    def wrap(self, *_):
+        return self.width, self.height
+
+    def draw(self):
+        size = min(8, self.step - 1)
+        left = max((stringWidth(label, "Helvetica", size) for label, _, _ in self.bars), default=0) + 6
+        right = max((stringWidth(words, "Helvetica", size) for _, _, words in self.bars), default=0) + 6
+        room, thick = self.width - left - right, self.step * 0.68
+        for i, (label, share, words) in enumerate(self.bars):
+            base = self.height - (i + 1) * self.step + (self.step - thick) / 2
+            self._rect(HexColor("#EEEEEE"), left, base, room, thick)
+            if share:
+                self._rect(BROWN, left, base, room * share, thick)
+            if self.goal:
+                self._rect(RED, left + room * self.goal, base - 1, 1.4, thick + 2)
+            self.canv.setFillColor(INK)
+            self.canv.setFont("Helvetica", size)
+            self.canv.drawString(0, base + 1.5, label)
+            self.canv.drawString(left + room + 6, base + 1.5, words)
+
+    def _rect(self, colour, x, y, width, height):
         self.canv.setFillColor(colour)
-        self.canv.roundRect(0, 0.5, width, 3, 1.5, stroke=0, fill=1)
+        self.canv.rect(x, y, width, height, stroke=0, fill=1)
 
 
 class LetterheadRule(Flowable):
@@ -433,6 +369,13 @@ def letterhead(title, subtitle, as_at):
     ]
 
 
+def rule():
+    """A lime line across the page."""
+    drawn = Table([[""]], colWidths=[PAGE_WIDTH], rowHeights=[3])
+    drawn.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), LIME)]))
+    return drawn
+
+
 def _organisation():
     """The school's name, beside its logo when the file is there."""
     words = [text(fmt.ORGANISATION, LETTERHEAD), text(fmt.UNIT, UNIT)]
@@ -465,7 +408,7 @@ class NumberedCanvas(Canvas):
         super().save()
 
     def _draw_footer(self, pages):
-        self.setFont("Times-Roman", 7.5)
+        self.setFont("Helvetica", 7.5)
         self.setFillColor(MUTED)
         self.drawString(MARGIN, 11 * mm, "Kenya School of Government, Maintenance Section")
         self.drawCentredString(A4[0] * 0.56, 11 * mm, self._footer)
@@ -477,6 +420,6 @@ def write_document(buffer, content, *, title, subject, footer):
     document = SimpleDocTemplate(
         # The frame pads 6pt inside each margin; taking it off puts the content on the margin.
         buffer, pagesize=A4, leftMargin=MARGIN - 6, rightMargin=MARGIN - 6,
-        topMargin=16 * mm, bottomMargin=20 * mm, title=title, author="Resolver", subject=subject,
+        topMargin=14 * mm, bottomMargin=17 * mm, title=title, author="Resolver", subject=subject,
     )
     document.build(content, canvasmaker=partial(NumberedCanvas, footer=footer))

@@ -3,7 +3,7 @@ Service quality for management: requests, jobs resolved within target, late work
 and ratings, by month, section and campus, with the sentences read first.
 
 Every number comes from `metrics`, and is served as it is shown: a percentage
-whole, a rating to one place. The page and both management downloads read `build`.
+whole, a rating to one place. The page reads `build`.
 """
 
 from datetime import timedelta
@@ -11,16 +11,11 @@ from datetime import timedelta
 from apps.org.models import Campus, Trade
 
 from . import metrics, sections
-from .words import compared, is_are, period_label, plural
+from .words import compared, is_are, names as joined, period_label, plural
 
 # A section, a month or a period is judged on this many resolved jobs, so one
 # late job in a quiet trade or month is not news.
 JUDGED_FROM = 10
-
-
-def _names(names) -> str:
-    """ "A", "A and B", "A, B and C"."""
-    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + f" and {names[-1]}"
 
 
 def _rows(qs, window, dimension, sums) -> list:
@@ -60,13 +55,13 @@ def _served(row) -> dict:
     return {k: v for k, v in row.items() if k not in ("met", "measurable", "raised_late")}
 
 
-def _months(qs, window) -> list:
+def months(qs, window) -> list:
     """A row per month of the window, with its label: "July", "July 2026" when the period spans two years,
     or its dates when the window covers only part of it: "31 October"."""
-    months = metrics.outcomes_by_month(qs, window)
-    two_years = bool(months) and months[0]["month"].year != months[-1]["month"].year
+    found = metrics.outcomes_by_month(qs, window)
+    two_years = bool(found) and found[0]["month"].year != found[-1]["month"].year
     rows = []
-    for month in months:
+    for month in found:
         start = month["month"]
         end = (start + timedelta(days=32)).replace(day=1) - timedelta(microseconds=1)
         part = {"from": max(start, window["from"]), "to": min(end, window["to"])}
@@ -163,7 +158,7 @@ def _below_target(trades, pairs) -> dict | None:
         return _finding("on_target", f"Every section with {JUDGED_FROM} or more resolved jobs had at least "
                                      f"{target}% of them within target.")
     low = sorted((r for r in judged if r["within_pct"] == lowest), key=lambda r: r["label"])
-    names, each = _names([r["label"] for r in low]), "" if len(low) == 1 else " each"
+    names, each = joined([r["label"] for r in low]), "" if len(low) == 1 else " each"
     text = f"{names}{each} resolved {lowest}% within target, against a target of {target}%"
     if len(low) < len(judged):
         # Lowest only of those judged: a smaller section can sit lower in the table.
@@ -197,7 +192,7 @@ def _lowest_rated(sums) -> str:
         which = "" if len(enough) == 1 else f", the lowest of any trade at a campus with {sections.ENOUGH} or more"
         return f" {name} averages {lowest:.1f} from {plural(ratings, 'rating')}{which}, {under}."
     which = "" if len(low) == len(enough) else ", the lowest"
-    return f" {_names([name for name, _ in low])} each average {lowest:.1f}{which}, {under}."
+    return f" {joined([name for name, _ in low])} each average {lowest:.1f}{which}, {under}."
 
 
 def _unrated(rated: int, resolved: int) -> dict | None:
@@ -215,14 +210,14 @@ def build(qs, window: dict) -> dict:
     previous = metrics.previous_window(window)
     label, previous_label = compared(window, previous)
     current, before = metrics.totals(qs, window), metrics.totals(qs, previous)
-    months = _months(qs, window)
+    by_month = months(qs, window)
     # Like every figure on the page, ratings are of the jobs raised in the window.
     sums = metrics.cell_rating_sums(metrics.raised_in(qs, window))
     ratings = sum(count for _, count in sums.values())
     average = metrics.tenths(sum(stars for stars, _ in sums.values()), ratings)
     trades = _rows(qs, window, "trade", sums)
     findings = [
-        _direction(current, before, months, previous_label, current["overdue_raised"], before["overdue_raised"]),
+        _direction(current, before, by_month, previous_label, current["overdue_raised"], before["overdue_raised"]),
         _below_target(trades, metrics.group(qs, window, ["trade", "campus"])),
         _satisfaction(average, ratings, sums),
         # Of the jobs the Requests card calls resolved, so its count and the share rated speak of the same jobs.
@@ -239,7 +234,7 @@ def build(qs, window: dict) -> dict:
             "rating_avg": average,
             "rating_count": ratings,
         },
-        "months": months,
+        "months": by_month,
         "sections": [_served(r) for r in trades],
         "campuses": [_served(r) for r in _rows(qs, window, "campus", sums)],
         "findings": [f for f in findings if f] or _too_few(current["total"]),

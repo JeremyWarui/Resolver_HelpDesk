@@ -140,7 +140,7 @@ export function ReportsActions() {
           options={[{ value: 'all', label: 'All trades' }, ...trades.map((t) => ({ value: String(t.id), label: t.name }))]} />
       )}
       <RangeSelector value={period} onChange={setPeriod} />
-      <ReportDownloads role={role} params={{ ...periodParams(period), campus: params.campus }} trade={quality ? params.trade : undefined} />
+      <ReportDownloads role={role} params={{ ...periodParams(period), campus: params.campus }} />
     </div>
   );
 }

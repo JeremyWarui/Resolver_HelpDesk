@@ -10,6 +10,11 @@ def plural(n, word, many=None):
     return f"{n} {word if n == 1 else many or word + 's'}"
 
 
+def names(words) -> str:
+    """ "A", "A and B", "A, B and C"."""
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + f" and {words[-1]}"
+
+
 def is_are(n):
     return "is" if n == 1 else "are"
 

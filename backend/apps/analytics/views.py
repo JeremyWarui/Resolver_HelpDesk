@@ -18,7 +18,7 @@ from apps.tickets.scope import reporting_ticket_qs
 
 from . import cover, dashboard, hotspots, overview, quality
 from .metrics import SLA_TARGET_PCT, before, group, public, resolve_window, totals, trend
-from .report_data import REPORT_ROLES, filename, management_data, report_data
+from .report_data import REPORT_ROLES, filename, report_data
 from .role_config import resolve_group_by
 
 # What each download format is served as.
@@ -67,7 +67,7 @@ def trade_param(request):
 def quality_scope(request):
     """Service quality's tickets: the caller's reporting scope, narrowed to `?campus=` and `?trade=`.
 
-    The admin's and the manager's only. Returns (role, qs, window, campus, trade).
+    The admin's and the manager's only. Returns (qs, window, trade).
     """
     role, qs = scoped_for(request)
     if role not in EVERY_CAMPUS_ROLES:
@@ -77,7 +77,7 @@ def quality_scope(request):
         qs = qs.filter(requester_campus=campus)
     if trade:
         qs = qs.filter(trade=trade)
-    return role, qs, resolve_window(request.query_params), campus, trade
+    return qs, resolve_window(request.query_params), trade
 
 
 class ReportingView(APIView):
@@ -98,7 +98,7 @@ def _download(data, fmt) -> HttpResponse:
 
 
 class ReportExportView(ReportingView):
-    """GET /analytics/export/xlsx/ and pdf/: the report as a workbook or a PDF. Every role with reports.
+    """GET /analytics/export/xlsx/ and pdf/: the maintenance snapshot, or a technician's own report, as a workbook or a PDF.
 
     `?campus=<id>` narrows a report that covers every campus (admin, manager)
     to one; anyone else already reads one campus, and asking is a 400.
@@ -109,10 +109,7 @@ class ReportExportView(ReportingView):
         if role not in REPORT_ROLES:
             raise PermissionDenied("This report is not available to your role.")
         campus = campus_param(request, role)
-        data = report_data(
-            request.user, role, resolve_window(request.query_params), campus, _campus_ids(request, role)
-        )
-        return _download(data, fmt)
+        return _download(report_data(request.user, role, resolve_window(request.query_params), campus), fmt)
 
 
 class AnalyticsView(ReportingView):
@@ -140,7 +137,7 @@ class QualityView(ReportingView):
     """GET /analytics/quality/: the Service quality tab of the admin's and manager's Reports."""
 
     def get(self, request):
-        _, qs, window, _, trade = quality_scope(request)
+        qs, window, trade = quality_scope(request)
         data = quality.build(qs, window)
         data["trade"] = {"id": trade.pk, "name": trade.name} if trade else None
         return Response(data)
@@ -150,24 +147,8 @@ class HotspotsView(ReportingView):
     """GET /analytics/hotspots/: the Facilities and recurring issues tab of the admin's and manager's Reports."""
 
     def get(self, request):
-        _, qs, window, _, _ = quality_scope(request)
+        qs, window, _ = quality_scope(request)
         return Response(hotspots.build(qs, window))
-
-
-class ManagementExportView(ReportingView):
-    """GET /analytics/export/management/xlsx/ and pdf/: Service quality as a workbook or a PDF for management."""
-
-    def get(self, request, fmt):
-        role, qs, window, campus, trade = quality_scope(request)
-        data = management_data(request.user, role, qs, window, campus, trade)
-        return _download(data, fmt)
-
-
-def _campus_ids(request, role):
-    """The campuses an HOS or HOD runs; None for a role over every campus."""
-    if role in EVERY_CAMPUS_ROLES:
-        return None
-    return list(visible_campuses(request.user, role).values_list("id", flat=True))
 
 
 class OverviewView(ReportingView):
@@ -188,7 +169,7 @@ class OverviewView(ReportingView):
         if campus:
             qs = qs.filter(requester_campus=campus)
 
-        return Response(overview.page(qs, window, role, _campus_ids(request, role)))
+        return Response(overview.build(qs, window, role))
 
 
 class DashboardView(ReportingView):
@@ -225,4 +206,3 @@ class CoverView(ReportingView):
             raise PermissionDenied("Cover by trade is not available to your role.")
         campus_ids = list(visible_campuses(request.user, role).values_list("id", flat=True))
         return Response(cover.build(qs, campus_ids))
-

@@ -50,8 +50,8 @@ for (const role of ['manager', 'admin'] as const) test(`the ${role} reads rating
   await page.getByRole('link', { name: 'Ratings', exact: true }).click();
   await expect(page.locator('header h1')).toHaveText('Ratings by section');
 
-  // The page opens on the last 30 days, as Reports does.
-  const data = await apiGet<SectionRatings>(page, '/tickets/feedback/sections/?days=30');
+  // The page opens on the last 90 days, as Reports does.
+  const data = await apiGet<SectionRatings>(page, '/tickets/feedback/sections/?days=90');
   expect(data.count, 'the seed rates fixes on every campus').toBeGreaterThan(0);
   await expect(card(page, 'Across KSG')).toContainText(`${data.average!.toFixed(1)} ★`);
   const grid = page.getByRole('table', { name: 'Average rating by section and campus' });

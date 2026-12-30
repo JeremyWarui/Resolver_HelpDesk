@@ -8,13 +8,27 @@ from collections import Counter
 from apps.org.models import Facility, ServiceItem
 
 from . import metrics
-from .overview import REPEAT_AT, SUGGESTIONS, most_first
+from .overview import REPEAT_AT
 from .words import period_label
 
+# What a building's repeated fault suggests, by trade code. A trade the admin
+# adds later falls back to a plain "inspect" line.
+SUGGESTIONS = {
+    "ELEC": "Electrical survey",
+    "PLUMB": "Plumbing overhaul",
+    "MAS": "Masonry and drainage works",
+    "CARP": "Carpentry repairs or replacement",
+    "PAINT": "Repaint",
+}
 # How many facilities the busiest list shows, how many cases, and how many months each facility's trend covers.
 FACILITY_ROWS = 6
 CASE_ROWS = 6
 TREND_MONTHS = 4
+
+
+def _most_first(row):
+    """Sorts rows by their count, the most first, then by name."""
+    return -row["total"], row["label"]
 
 
 def _top_issue(by_issue, facility_id):
@@ -51,15 +65,12 @@ def _busiest_first(counts):
     return sorted(counts, key=lambda name: (-counts[name], name))
 
 
-def build(qs, window: dict, facility_rows: int | None = FACILITY_ROWS, case_rows: int | None = CASE_ROWS) -> dict:
-    """Every figure on the Facilities and recurring issues tab, over `qs` (scoped, and narrowed to a campus or trade).
-
-    The page shows the busiest `facility_rows` and the first `case_rows` cases; the downloads pass None for all.
-    """
-    busiest = sorted(metrics.group(qs, window, ["facility"]), key=most_first)
+def build(qs, window: dict) -> dict:
+    """Every figure on the Facilities and recurring issues tab, over `qs` (scoped, and narrowed to a campus or trade)."""
+    busiest = sorted(metrics.group(qs, window, ["facility"]), key=_most_first)
     issues_there = metrics.group(qs, window, ["facility", "service_item"])
     found = metrics.repeats(qs, window, REPEAT_AT)
-    cases, shown = found["cases"][:case_rows], busiest[:facility_rows]
+    cases, shown = found["cases"][:CASE_ROWS], busiest[:FACILITY_ROWS]
     places = Facility.objects.select_related("campus", "facility_type").in_bulk(
         {r["key"] for r in shown} | {c["facility_id"] for c in cases}
     )
@@ -108,6 +119,6 @@ def _most_frequent(qs, window, issues_there):
     issues = metrics.group(qs, window, ["service_item"])
     if not issues:
         return None
-    top = min(issues, key=most_first)
+    top = min(issues, key=_most_first)
     return {"name": top["label"], "jobs": top["total"],
             "facilities": sum(1 for r in issues_there if r["key_2"] == top["key"])}

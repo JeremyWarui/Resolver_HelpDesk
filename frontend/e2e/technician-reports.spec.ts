@@ -14,7 +14,7 @@ test('My Reports covers the technician’s own jobs', async ({ page }) => {
   const { totals, previous, trend: weeks } = await (await report).json();
 
   await expect(page.locator('header h1')).toHaveText('My Reports');
-  await expect(page.getByText(/This month, against the month before/)).toBeVisible();
+  await expect(page.getByText(/This quarter, against the quarter before/)).toBeVisible();
   // Figures about their own work, each against the period before.
   for (const card of ['Resolved', 'On time', 'Time to resolve', 'Rating']) {
     await expect(page.getByText(card, { exact: true }).first()).toBeVisible();
@@ -31,7 +31,7 @@ test('My Reports covers the technician’s own jobs', async ({ page }) => {
 
   // Each card shows the figure it names, not a neighbour's: its label, its figure, then the period before.
   const card = (title: string) => page.getByRole('group', { name: title, exact: true });
-  await expect(card('Resolved')).toHaveText(`Resolved${totals.settled}${previous.settled} the month before`);
+  await expect(card('Resolved')).toHaveText(`Resolved${totals.settled}${previous.settled} the quarter before`);
 
   // On a wide screen the trend and the jobs by issue share a row.
   const charts = page.getByTestId('report-charts').locator(':scope > *');

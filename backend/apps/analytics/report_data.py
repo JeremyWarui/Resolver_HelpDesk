@@ -11,85 +11,51 @@ from django.utils import timezone
 
 from apps.accounts.identity import display_name
 from apps.accounts.models import RoleAssignment, TechnicianTrade
+from apps.accounts.scope import visible_campuses
 from apps.common.roles import DESK_ROLES, EVERY_CAMPUS_ROLES
-from apps.tickets.models import ACTIVE_STATUSES, PENDING_REASON_LABELS, STATUSES
+from apps.tickets.models import PENDING_REASON_LABELS, STATUSES
 from apps.tickets.scope import reporting_ticket_qs
-from apps.tickets.sla import q_overdue, sla_outcome
+from apps.tickets.sla import sla_outcome
 
-from . import hotspots, metrics, overview, quality
-from .report_format import (
-    LEVEL_LABELS, NOTHING_RAISED, STATUS_LABELS, duration, format_value, local, long_date, short_date,
-)
-from .words import compared, is_are, plural
+from . import metrics, snapshot
+from .report_format import LEVEL_LABELS, STATUS_LABELS, format_value, local, long_date, short_date
+from .words import is_are, plural
 
 # The roles that download a report, in both formats.
 REPORT_ROLES = ("admin", "manager", "hod", "hos", "technician")
 
-# How many rows the waiting and watchlist tables print.
-WAITING_ROWS = 8
-WATCHLIST_ROWS = 12
 
-# The service indicators section 5 reports: (code, indicator, figure, kind, target %).
-# Only the on-time share has an agreed target; the others print "Not set".
-INDICATORS = [
-    ("M1", "Settled work resolved on time", "resolution_sla_pct", "pct", metrics.SLA_TARGET_PCT),
-    ("M2", "Tickets assigned within the response target", "response_sla_pct", "pct", None),
-    ("M3", "Tickets raised that are now settled", "completion_pct", "pct", None),
-    ("M4", "Average requester rating, of 5", "rating_avg", "number", None),
-    ("M5", "Settled work that missed its deadline", "missed", "count", None),
-    ("M6", "Tickets escalated past the technician", "escalated", "count", None),
-]
-
-# kind of period: (heading, footer name)
-REPORT_NAMES = {
-    "quarter": ("QUARTERLY REPORT ON MAINTENANCE SERVICES", "Quarterly Report"),
-    "year": ("ANNUAL REPORT ON MAINTENANCE SERVICES", "Annual Report"),
-    "range": ("REPORT ON MAINTENANCE SERVICES", "Maintenance Report"),
-}
+# ─── The two reports ────────────────────────────────────────────────────────
 
 
-# ─── The three reports ──────────────────────────────────────────────────────
-
-
-def report_data(user, role, window, campus=None, campus_ids=None):
-    """The quarterly report for a desk role, or a technician's report on their own jobs.
-
-    `campus_ids` are the campuses an HOS or HOD runs, for their technician rows.
-    """
+def report_data(user, role, window, campus=None):
+    """The maintenance snapshot for a desk role, or a technician's report on their own jobs."""
     qs = reporting_ticket_qs(user, role)
     if campus:
         qs = qs.filter(requester_campus=campus)
-    now = timezone.now()
-    data = {
-        **_heading(user, role, window, campus, now),
-        "by_status": _by_status(qs, window),
-        "tickets": ticket_rows(qs, window),
-    }
     if role in DESK_ROLES:
-        data |= _quarterly_data(qs, window, role, campus_ids, now)
-        data["title"], data["document"] = REPORT_NAMES[data["period"]["kind"]]
-        data["summary"] = quarterly_summary(data)
+        report = _snapshot_data(user, role, qs, window, campus)
     else:
-        data |= _technician_data(user, qs, window)
-        data["summary"] = technician_summary(data)
-    return data
+        report = _technician_data(user, qs, window)
+    return {**_heading(user, role, window, campus, timezone.now()), **report}
 
 
-def _quarterly_data(qs, window, role, campus_ids, now):
-    figures = overview.build(qs, window, role, campus_ids)
-    priorities = sorted(metrics.group(qs, window, ["priority"]), key=lambda r: r["key"], reverse=True)
+def _snapshot_data(user, role, qs, window, campus):
+    """The snapshot: a row per campus for the whole school, a row per section for one campus.
+
+    Only an HOS or HOD, who run the technicians, reads them by name.
+    """
+    every_campus = role in EVERY_CAMPUS_ROLES
+    campuses = [campus] if campus else visible_campuses(user, role)
     return {
-        "report": "quarterly",
-        "bucket": window["bucket"],
-        "previous_label": compared(window, metrics.previous_window(window))[1],
-        "overview": figures,
-        "by_priority": [(row["label"], row["total"]) for row in priorities],
-        "movement": metrics.movement(qs, window),
-        "held": metrics.holds(qs, window),
-        "live": metrics.live(qs),
-        "waiting": _waiting(qs, now),
-        "watchlist": _watchlist(qs, now),
-        "indicators": indicator_rows(figures["current"], metrics.totals(qs, metrics.fy_to_date(window))),
+        "report": "snapshot",
+        "title": "Maintenance snapshot",
+        "document": "Maintenance snapshot",
+        "file": "maintenance-snapshot",
+        **snapshot.build(
+            qs, window, [c.pk for c in campuses],
+            by_campus=every_campus and not campus, by_technician=not every_campus,
+        ),
     }
 
 
@@ -97,40 +63,21 @@ def _technician_data(user, qs, window):
     links = TechnicianTrade.objects.filter(user=user).select_related("campus", "trade").order_by(
         "campus__name", "trade__name"
     )
-    return {
+    data = {
         "report": "technician",
         "title": "TECHNICIAN WORK REPORT",
         "document": "Work Report",
+        "file": "helpdesk-report",
         "name": display_name(user),
         "areas": [(link.trade.name, link.campus.name) for link in links],
         "totals": metrics.totals(qs, window),
+        "by_status": _by_status(qs, window),
+        "tickets": ticket_rows(qs, window),
         "by_issue": metrics.group(qs, window, ["service_item"]),
         "holds": metrics.bottlenecks(qs),
     }
-
-
-def management_data(user, role, qs, window, campus=None, trade=None):
-    """Service quality, and facilities and recurring issues, over `qs` already narrowed."""
-    data = {
-        **_heading(user, role, window, campus, timezone.now()),
-        "report": "management",
-        "title": "SERVICE QUALITY AND FACILITIES REPORT",
-        "document": "Service Quality and Facilities Report",
-        "file": "service-quality",
-        "quality": quality.build(qs, window),
-        "hotspots": hotspots.build(qs, window, facility_rows=None, case_rows=None),
-    }
-    if trade:
-        data["scope"] += f", {trade.name}"
-    data["summary"] = MANAGEMENT_SUMMARY if data["quality"]["findings"] else NOTHING_RAISED
+    data["summary"] = technician_summary(data)
     return data
-
-
-MANAGEMENT_SUMMARY = (
-    "Requests, how many were resolved within target, how late the rest were, what is open past "
-    "target now, and satisfaction; what management should know follows the figures; then the "
-    "facilities with the most jobs and the issues that keep coming back at one place."
-)
 
 
 # ─── What a report covers ───────────────────────────────────────────────────
@@ -152,7 +99,7 @@ def scope_label(user, role, campus=None):
     if campus:
         return f"{campus.name} campus"
     if role in EVERY_CAMPUS_ROLES:
-        return "Every campus"
+        return "Whole school"
     if role == "technician":
         return f"Jobs assigned to {display_name(user)}"
     assignment = RoleAssignment.objects.filter(user=user).select_related("campus").first()
@@ -194,9 +141,9 @@ def _financial_period_words(period, now):
 
 
 def filename(data, extension):
-    """e.g. helpdesk-report-nairobi-campus-fy2026-27-q2.pdf, in plain ASCII so it sits in a header."""
+    """e.g. maintenance-snapshot-nairobi-campus-fy2026-27-q2.pdf, in plain ASCII so it sits in a header."""
     scope = re.sub(r"[^a-z0-9]+", "-", data["scope"].lower()).strip("-") or "report"
-    return f"{data.get('file', 'helpdesk-report')}-{scope}-{data['period']['slug']}.{extension}"
+    return f"{data['file']}-{scope}-{data['period']['slug']}.{extension}"
 
 
 # ─── The rows ───────────────────────────────────────────────────────────────
@@ -240,116 +187,13 @@ def _ticket_row(t):
     }
 
 
-def _live_tickets(qs):
-    return qs.filter(status__in=ACTIVE_STATUSES).select_related(
-        "requester_campus", "service_item__item", "facility", "assigned_to",
-    )
-
-
-def _waiting(qs, now):
-    """The live tickets whose clock has run longest, and how many are live."""
-    live = _live_tickets(qs)
-    rows = [
-        {
-            "ticket_no": t.ticket_no, "campus": t.requester_campus.name, "service": t.service_item.label,
-            "facility": t.facility.name, "status": STATUS_LABELS[t.status], "status_code": t.status,
-            "waiting_on": waiting_on(t), "since": local(t.clock_started_at),
-            "days": (now - t.clock_started_at).days,
-        }
-        for t in live.order_by("clock_started_at", "pk")[:WAITING_ROWS]
-    ]
-    return {"rows": rows, "count": live.count()}
-
-
-def waiting_on(ticket):
-    """Who or what a live ticket is waiting on, in words."""
-    if ticket.status == "open":
-        return "Assignment by the HOS"
-    if ticket.status == "pending":
-        return f"On hold: {PENDING_REASON_LABELS[ticket.pending_reason]}"
-    return display_name(ticket.assigned_to) or "Nobody"
-
-
-def _watchlist(qs, now):
-    """Overdue work, most overdue first, and how much of it there is."""
-    late = _live_tickets(qs).filter(q_overdue(now))
-    rows = [
-        {
-            "ticket_no": t.ticket_no, "campus": t.requester_campus.name, "service": t.service_item.label,
-            "facility": t.facility.name, "due": local(t.resolution_due_at),
-            "days_late": (now - t.resolution_due_at).days, "level": LEVEL_LABELS[t.current_level],
-            "level_code": t.current_level, "with": display_name(t.assigned_to) or "Not assigned",
-        }
-        for t in late.order_by("resolution_due_at", "pk")[:WATCHLIST_ROWS]
-    ]
-    return {"rows": rows, "count": late.count()}
-
-
 def _by_status(qs, window):
     """{status code: tickets raised in the window that stand at it}, a zero for a status with none."""
     counts = {row["key"]: row["total"] for row in metrics.group(qs, window, ["status"])}
     return {code: counts.get(code, 0) for code, _ in STATUSES}
 
 
-def indicator_rows(period, year):
-    """Section 5: each indicator over the period and the financial year to date."""
-    rows = []
-    for code, label, key, kind, target in INDICATORS:
-        value = period[key]
-        rows.append({
-            "code": code, "label": label, "kind": kind, "target": target,
-            "period": value, "fy": year[key],
-            "progress": None if target is None or value is None else min(1.0, value / target),
-        })
-    return rows
-
-
 # ─── The summary paragraph ──────────────────────────────────────────────────
-
-
-def quarterly_summary(data):
-    """Section 1's paragraph, written from the figures: the same data says the same thing."""
-    now, flagged = data["overview"]["current"], len(data["overview"]["insights"])
-    lines = _raised_lines(data)
-    lines.append(f"Right now {plural(now['open_backlog'], 'ticket')} {is_are(now['open_backlog'])} open: "
-                 f"{now['overdue']} overdue and {data['live']['on_hold']} on hold.")
-    lines += _rating_lines(now)
-    lines.append(f"Section 7 lists {plural(flagged, 'point')} the figures flag for attention."
-                 if flagged else "Nothing in the figures falls below target.")
-    return " ".join(lines)
-
-
-def _raised_lines(data):
-    """What was raised in the period, and how the settled part of it went."""
-    now = data["overview"]["current"]
-    where = {"Every campus": "across every campus", "Your campus": "at your campus"}.get(
-        data["scope"], f"at {data['scope']}"
-    )
-    if not now["total"]:
-        return [f"No maintenance tickets were raised {where} in the period."]
-    lines = [
-        f"In the period, {plural(now['total'], 'maintenance ticket')} {'was' if now['total'] == 1 else 'were'} "
-        f"raised {where}{_change(data)}.",
-        f"{now['settled']} of them ({format_value(now['completion_pct'], 'pct')}) "
-        f"{is_are(now['settled'])} resolved or closed.",
-    ]
-    if now["resolution_sla_pct"] is not None:
-        lines.append(f"{format_value(now['resolution_sla_pct'], 'pct')} of settled work finished on time, "
-                     f"against a target of {metrics.SLA_TARGET_PCT}%.")
-    if now["resolution_seconds_avg"]:
-        lines.append(f"A ticket took {duration(now['resolution_seconds_avg'])} to resolve on average, "
-                     f"time on hold left out.")
-    return lines
-
-
-def _change(data):
-    """How the number raised compares with the period before; nothing when that had none."""
-    total, before = data["overview"]["current"]["total"], data["overview"]["previous"]["total"]
-    if not before:
-        return ""
-    if total == before:
-        return f", the same as in {data['previous_label']}"
-    return f", {'up' if total > before else 'down'} from {before} in {data['previous_label']}"
 
 
 def technician_summary(data):

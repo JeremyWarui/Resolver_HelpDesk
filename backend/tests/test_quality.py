@@ -1,6 +1,5 @@
-"""Service quality for management: the cards, the months, the rows and the sentences, and both downloads."""
+"""Service quality for management: the cards, the months, the rows and the sentences."""
 
-import io
 from datetime import timedelta
 
 import pytest
@@ -14,7 +13,6 @@ from apps.analytics.words import period_label
 from apps.tickets.models import Ticket
 
 from . import factories
-from .test_export import _pdf, _table
 
 pytestmark = pytest.mark.django_db
 
@@ -64,18 +62,13 @@ def _finding(page, kind):
 # ─── Who reads it, and what narrows it ──────────────────────────────────────
 
 
-def test_service_quality_and_both_downloads_are_the_admins_and_the_managers_only(
+def test_service_quality_is_the_admins_and_the_managers_only(
     api, nrb_hos, nrb_hod, nrb_electrician, requester, manager, admin_user
 ):
-    routes = (QUALITY, "analytics:export-management-xlsx", "analytics:export-management-pdf")
-    for user in (nrb_hos, nrb_hod, nrb_electrician, requester):
-        api.force_authenticate(user)
-        for route in routes:
-            assert api.get(reverse(route)).status_code == 403, (user, route)
-    for user in (manager, admin_user):
-        api.force_authenticate(user)
-        for route in routes:
-            assert api.get(reverse(route)).status_code == 200, (user, route)
+    for users, status in (((nrb_hos, nrb_hod, nrb_electrician, requester), 403), ((manager, admin_user), 200)):
+        for user in users:
+            api.force_authenticate(user)
+            assert api.get(reverse(QUALITY)).status_code == status, user
 
 
 def test_a_trade_and_a_campus_narrow_every_figure(
@@ -316,49 +309,6 @@ def test_nothing_raised_says_nothing(api, manager, priorities):
     assert all(m["total"] == 0 for m in page["months"])
 
 
-# ─── The downloads ──────────────────────────────────────────────────────────
-
-
-def test_the_workbook_says_what_the_page_says(api, manager, requester, nrb, electrical, priorities):
-    from openpyxl import load_workbook
-
-    for late in (-1, -1, 4):
-        _job(requester, nrb, electrical, late_hours=late, rating=4)
-    page = _page(api, manager)
-
-    response = api.get(reverse("analytics:export-management-xlsx"), {"days": 30})
-
-    assert response.status_code == 200
-    assert response["Content-Disposition"].startswith('attachment; filename="service-quality-every-campus-')
-    wb = load_workbook(io.BytesIO(response.content))
-    assert wb.sheetnames == [
-        "1 Summary", "2 By month", "3 By section", "4 By campus", "5 Facilities", "6 Same issue, same place", "7 By kind and type",
-    ]
-    summary = [[c for c in row if c is not None] for row in wb["1 Summary"].iter_rows(values_only=True)]
-    assert ["Requests", "3", "3 resolved · 0 still open"] in summary
-    assert ["Resolved within target", "67%", "2 of 3"] in summary
-    for finding in page["findings"]:
-        assert any(finding["text"] in row for row in summary)
-    section = list(wb["3 By section"].iter_rows(values_only=True))
-    # Whole, as the page shows it, so the workbook cannot print a figure the page rounded away.
-    assert section[1][:4] == ("Electrical", 3, 3, 0.67)
-
-
-def test_the_pdf_for_management_prints_the_pages_findings_and_sections(
-    api, monkeypatch, manager, requester, nrb, electrical, priorities
-):
-    for late in (-1, 4):
-        _job(requester, nrb, electrical, late_hours=late)
-    page = _page(api, manager)
-
-    words, tables = _pdf(api, manager, monkeypatch, route="analytics:export-management-pdf", days=30)
-
-    assert "SERVICE QUALITY AND FACILITIES REPORT" in words
-    for finding in page["findings"]:
-        assert finding["text"] in words
-    assert _table(tables, "Section", "Requests") == [["Electrical", "2", "2", "50%", "0", "—", "0"]]
-
-
 # ─── Round figures and edge readings ────────────────────────────────────────
 
 
@@ -587,7 +537,6 @@ def test_a_running_quarter_is_named_by_the_dates_it_covers_and_so_is_its_compari
     assert label.startswith(f"{start.day} {start:%B}") and str(timezone.localtime(now, metrics.REPORT_TZ).day) in label
 
 
-
 def test_a_smaller_section_lower_in_the_table_is_not_passed_over_as_lowest():
     rows = [_row("Masonry", 19, 33), _row("Plumbing", 33, 40), _row("Painting", 0, 3)]
 
@@ -621,7 +570,7 @@ def test_a_month_the_window_only_partly_covers_is_labelled_by_its_dates(
 @pytest.mark.parametrize("dates", [("0001-01-02", "0002-01-01"), ("1900-01-01", "2026-01-01")])
 def test_a_date_range_out_of_bounds_falls_back_to_the_default_period(api, manager, dates):
     api.force_authenticate(manager)
-    for route in (QUALITY, "analytics:export-management-xlsx", "analytics:export-management-pdf"):
+    for route in (QUALITY, "analytics:export-xlsx", "analytics:export-pdf"):
         response = api.get(reverse(route), {"date_from": dates[0], "date_to": dates[1]})
         assert response.status_code == 200, route
 
