@@ -11,5 +11,5 @@ test('M2: the manager reads where the work keeps coming from, the same issue at 
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('M2FacilityHotspots.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('M2FacilityHotspots.png');
 });

@@ -1,6 +1,5 @@
-// The Issue cell (S5d): type to search the problem and its item together, the
-// problems most reported at the facility first, only those shown at its type.
-// A match from another kind of work carries its trade; picking it moves the row.
+// Picks an issue by typing. The facility's most reported come first.
+// Picking one from another kind of work moves the row there.
 
 import { forwardRef, useState } from 'react';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';

@@ -1,7 +1,4 @@
-/**
- * The design's tones, by name. Every colour is a token in index.css; a tile is
- * the tone at 8% behind an icon in the tone itself; ink is the icon alone.
- */
+/** The colours an icon can take. `tile` is a pale square behind the icon; `ink` is the icon alone. */
 export const TONE = {
   blue:   { tile: 'bg-tone-blue/8 text-tone-blue', ink: 'text-tone-blue' },
   amber:  { tile: 'bg-tone-amber/8 text-tone-amber', ink: 'text-tone-amber' },

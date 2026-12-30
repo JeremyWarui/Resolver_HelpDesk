@@ -1,8 +1,4 @@
-/** Kenyan numbers are stored E.164 (+254712345678) and read locally.
- *
- * Display only: never send this back to the server. The stored form is the
- * dialable one, and the `tel:` href uses it too.
- */
+/** Shows a stored number (+254712345678) the way people read it. For display only. */
 export function formatPhoneLocal(e164: string | null | undefined): string {
   if (!e164) return '';
   const match = /^\+254(\d{9})$/.exec(e164.trim());

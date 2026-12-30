@@ -6,10 +6,7 @@ import { CardProgress } from '@/components/shared/data/CardProgress';
 import { cn } from '@/lib/utils';
 import type { CardTotals, Ticket } from '@/types';
 
-/**
- * A ticket table's rows on a phone: a card per job card, its jobs under each
- * facility, and a card for each ticket raised alone. Same rows, same ticks.
- */
+/** A ticket table's rows on a phone: one box per job card, and one per ticket raised alone. */
 export function JobList({ groups, totals, note, selected, onTick, onOpen }: {
   groups: Group[];
   totals: Map<string, CardTotals>;

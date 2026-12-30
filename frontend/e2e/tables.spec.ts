@@ -98,6 +98,32 @@ test('search and sort on the tickets table reach past the first page', async ({ 
   await expect(jobCell(rows.first())).toHaveText(lowest, { timeout: 20_000 });
 });
 
+test('a list that cannot load says so instead of reading as empty, and Try again loads it', async ({ page }) => {
+  await login(page, USERS.admin);
+  await page.route(/\/tickets\/\?.*page_size=20/, (route) => route.fulfill({ status: 500, json: {} }));
+  await page.goto('/dashboard/tickets');
+  await expect(page.getByRole('alert')).toContainText('Could not load jobs', { timeout: 20_000 });
+  await expect(page.getByText('No tickets yet')).toHaveCount(0);
+
+  await page.unroute(/\/tickets\/\?.*page_size=20/);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(jobRows(page).first()).toBeVisible();
+});
+
+test('a page whose last job has moved on gives way to the page before it', async ({ page }) => {
+  await login(page, USERS.admin);
+  await page.goto('/dashboard/tickets');
+  await expect(jobRows(page).first()).toBeVisible({ timeout: 20_000 });
+
+  // What the server answers for a page past the end.
+  await page.route(/\/tickets\/\?.*page=2&page_size=20/, (route) => route.fulfill({ status: 404, json: { detail: 'Invalid page.' } }));
+  const asked = page.waitForResponse((r) => r.status() === 404);
+  await page.getByRole('button', { name: 'Next' }).click();
+  await asked;
+  await expect(page.getByText(/^Page 1 of/)).toBeVisible({ timeout: 20_000 });
+  await expect(jobRows(page).first()).toBeVisible();
+});
+
 // The top bar's box searches the role's ticket table on the server: Ctrl K
 // reaches it from any page, and Enter opens the table with the search applied.
 test('the top bar search opens the ticket table already searched, from any page', async ({ page }) => {

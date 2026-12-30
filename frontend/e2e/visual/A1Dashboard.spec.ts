@@ -9,5 +9,5 @@ test('A1: the manager reads every campus at a glance, against the week before', 
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('A1Dashboard.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('A1Dashboard.png');
 });

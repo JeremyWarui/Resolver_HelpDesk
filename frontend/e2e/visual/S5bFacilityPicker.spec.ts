@@ -20,5 +20,5 @@ test('S5b: the facility field searches as it is typed, recent first, the rest by
   await page.mouse.move(0, 0);
 
   await still(page);
-  await expect(sheet).toHaveScreenshot('S5bFacilityPicker.png', { maxDiffPixelRatio: 0.02 });
+  await expect(sheet).toHaveScreenshot('S5bFacilityPicker.png');
 });

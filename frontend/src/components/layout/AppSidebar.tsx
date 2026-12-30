@@ -1,12 +1,13 @@
 import { useState, type ElementType } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import { toast } from 'sonner';
 import { LogOut, Menu, PanelLeft, Send, User, Wrench } from 'lucide-react';
 import { SendFeedbackDialog } from '@/components/shared/feedback/SendFeedbackDialog';
 import { cn } from '@/lib/utils';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useRole } from '@/lib/auth/permissions';
 import { useUIStore } from '@/stores/uiStore';
-import { useLogout } from '@/hooks/useAuth';
+import { logout } from '@/lib/api/auth';
 import { ROLE_NAV, sectionFromPath, sectionHref, sidebarSection, type SidebarCount } from '@/constants/roleNav';
 import { useNavCounts } from '@/hooks/tickets/useNavCounts';
 import { useNotifications } from '@/hooks/useNotifications';
@@ -57,6 +58,12 @@ function rowClass(active: boolean, expanded: boolean): string {
   );
 }
 
+async function signOut() {
+  await logout();
+  toast.success('Logged out successfully');
+  window.location.href = '/login';
+}
+
 interface RailProps {
   expanded: boolean;
   /** Collapses or expands the desktop rail. Absent in the phone drawer. */
@@ -70,7 +77,6 @@ interface RailProps {
 /** The navigation itself, drawn by the desktop rail and the phone drawer alike. */
 function RailContent({ expanded, onToggle, onNavigate, phone = false }: RailProps) {
   const role = useRole() ?? 'user';
-  const { handleLogout } = useLogout();
   const { pathname } = useLocation();
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const config = ROLE_NAV[role];
@@ -148,7 +154,7 @@ function RailContent({ expanded, onToggle, onNavigate, phone = false }: RailProp
         <NavLink to="/profile" onClick={onNavigate} className={({ isActive }) => rowClass(isActive, expanded)} title={expanded ? undefined : 'My Profile'}>
           {({ isActive }) => <RailRow icon={User} label="My Profile" active={isActive} expanded={expanded} />}
         </NavLink>
-        <button type="button" onClick={handleLogout} className={rowClass(false, expanded)} title={expanded ? undefined : 'Logout'}>
+        <button type="button" onClick={signOut} className={rowClass(false, expanded)} title={expanded ? undefined : 'Logout'}>
           <RailRow icon={LogOut} label="Logout" expanded={expanded} />
         </button>
       </div>

@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import {
   getNotificationPage,
   markAllRead as markAllReadApi,
@@ -9,11 +9,27 @@ import {
 
 const KEY = ['notifications'] as const;
 
-/** How often to ask. A helpdesk runs on a minutes-to-hours cadence, so a minute
- *  is responsive enough and costs one indexed query capped at 50 rows. */
+/** How often to ask for new notifications. */
 const POLL_MS = 60_000;
 
-/** The notification feed. Notifications are polled, not pushed. */
+/** Shows a change on screen before the server answers, and puts the old feed back if the server refuses it. */
+function showAtOnce<Input>(queryClient: QueryClient, change: (feed: NotificationFeed, input: Input) => NotificationFeed) {
+  return {
+    onMutate: async (input: Input) => {
+      // Exact, so a Load more on the Notifications page is not cancelled too.
+      await queryClient.cancelQueries({ queryKey: KEY, exact: true });
+      const previous = queryClient.getQueryData<NotificationFeed>(KEY);
+      if (previous) queryClient.setQueryData(KEY, change(previous, input));
+      return { previous };
+    },
+    onError: (_error: Error, _input: Input, context?: { previous?: NotificationFeed }) => {
+      if (context?.previous) queryClient.setQueryData(KEY, context.previous);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+  };
+}
+
+/** The newest notifications and the unread count, asked for every minute. */
 export function useNotifications() {
   const queryClient = useQueryClient();
 
@@ -27,28 +43,15 @@ export function useNotifications() {
     staleTime: 30_000,
   });
 
-  /** Optimistic so the badge responds to the click, not to the round trip. */
   const markRead = useMutation({
     mutationFn: markReadApi,
-    onMutate: async (id: number) => {
-      // Exact: a prefix match would also cancel a Load more in flight.
-      await queryClient.cancelQueries({ queryKey: KEY, exact: true });
-      const previous = queryClient.getQueryData<NotificationFeed>(KEY);
-      if (previous) {
-        queryClient.setQueryData<NotificationFeed>(KEY, {
-          results: previous.results.map((n) => (n.id === id ? { ...n, read: true } : n)),
-          unread_count: Math.max(
-            0,
-            previous.unread_count - (previous.results.find((n) => n.id === id)?.read ? 0 : 1),
-          ),
-        });
-      }
-      return { previous };
-    },
-    onError: (_err, _id, context) => {
-      if (context?.previous) queryClient.setQueryData(KEY, context.previous);
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    ...showAtOnce(queryClient, (feed, id: number) => {
+      const wasUnread = feed.results.some((n) => n.id === id && !n.read);
+      return {
+        results: feed.results.map((n) => (n.id === id ? { ...n, read: true } : n)),
+        unread_count: Math.max(0, feed.unread_count - (wasUnread ? 1 : 0)),
+      };
+    }),
   });
 
   const markAllRead = useMutation({
@@ -56,22 +59,10 @@ export function useNotifications() {
       const shown = query.data?.results ?? [];
       return markAllReadApi(shown.length ? Math.max(...shown.map((n) => n.id)) : undefined);
     },
-    onMutate: async () => {
-      // Exact: a prefix match would also cancel a Load more in flight.
-      await queryClient.cancelQueries({ queryKey: KEY, exact: true });
-      const previous = queryClient.getQueryData<NotificationFeed>(KEY);
-      if (previous) {
-        queryClient.setQueryData<NotificationFeed>(KEY, {
-          results: previous.results.map((n) => ({ ...n, read: true })),
-          unread_count: 0,
-        });
-      }
-      return { previous };
-    },
-    onError: (_err, _vars, context) => {
-      if (context?.previous) queryClient.setQueryData(KEY, context.previous);
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    ...showAtOnce<void>(queryClient, (feed) => ({
+      results: feed.results.map((n) => ({ ...n, read: true })),
+      unread_count: 0,
+    })),
   });
 
   return {
@@ -84,14 +75,10 @@ export function useNotifications() {
   };
 }
 
-/**
- * The whole feed for the Notifications page, a page at a time, filtered
- * server-side. Its key sits under the feed's, so marking a row read refreshes
- * both.
- */
+/** The whole feed for the Notifications page, a page at a time. Marking a row read refreshes it too. */
 export function useNotificationHistory(query: Omit<NotificationQuery, 'before'>) {
   const result = useInfiniteQuery({
-    queryKey: [...KEY, 'history', query.unread ?? false, query.eventTypes?.join(',') ?? '', query.limit ?? 0],
+    queryKey: [...KEY, 'history', query],
     queryFn: ({ pageParam }) => getNotificationPage({ ...query, before: pageParam }),
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (last) => (last.has_more ? last.results[last.results.length - 1]?.id : undefined),

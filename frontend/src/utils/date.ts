@@ -29,10 +29,7 @@ export function clockTime(iso: string, withTime = false): string {
   return withTime ? formatDateTime(iso) : formatDate(iso);
 }
 
-/**
- * A length of time as the app says every one: "40m", "2h 15m", then "3d 4h" from a day.
- * Mirrors `duration` in `analytics/export.py`.
- */
+/** A length of time: "40m", "2h 15m" or "3d 4h". Matches `duration` in `analytics/export.py`. */
 export function duration(seconds: number | null | undefined): string {
   if (seconds == null) return '—';
   const minutes = Math.max(0, Math.round(seconds / 60));
@@ -60,26 +57,34 @@ export function bucketLabel(iso: string, bucket: Bucket, index: number): string 
   return bucket === 'month' ? new Date(iso).toLocaleDateString('en-GB', { month: 'short' }) : formatDate(iso);
 }
 
-/** A deadline: "today, 17:00", "tomorrow, 09:00" or "28 Nov, 17:00". */
-export function dueWhen(iso: string, now: number = Date.now()): string {
+/** "Today" or "Tomorrow"; null for any other day. */
+function nearDay(iso: string, now: number): string | null {
   const d = new Date(iso);
-  const day = sameDay(d, new Date(now)) ? 'today' : sameDay(d, new Date(now + DAY)) ? 'tomorrow' : formatDate(iso);
-  return `${day}, ${formatTime(iso)}`;
+  if (sameDay(d, new Date(now))) return 'Today';
+  if (sameDay(d, new Date(now + DAY))) return 'Tomorrow';
+  return null;
 }
 
-/**
- * A job's target as one table cell says it: "Done 10:20", "Today 17:00",
- * "Tomorrow 09:00", "28 Nov", or "Overdue 2d 4h", which is `late`.
- */
+/** A deadline in a sentence: "today, 17:00", "tomorrow, 09:00" or "28 Nov, 17:00". */
+export function dueWhen(iso: string, now: number = Date.now()): string {
+  return `${nearDay(iso, now)?.toLowerCase() ?? formatDate(iso)}, ${formatTime(iso)}`;
+}
+
+/** A job's target in a table cell: "Done 10:20", "Today 17:00", "28 Nov", or "Overdue 2d 4h", which is `late`. */
 export function dueLabel(t: Pick<Ticket, 'status' | 'resolved_at' | 'paused_at' | 'resolution_due_at' | 'is_breaching'>): { text: string; late: boolean } {
-  const now = Date.now();
   if (isDone(t)) return { text: t.resolved_at ? `Done ${clockTime(t.resolved_at)}` : 'Done', late: false };
   if (t.paused_at) return { text: 'On hold', late: false };
   if (!t.resolution_due_at) return { text: '—', late: false };
+
   const due = t.resolution_due_at;
-  if (t.is_breaching) return { text: `Overdue ${duration(Math.max(60, (now - new Date(due).getTime()) / 1000))}`, late: true };
-  const when = dueWhen(due, now);
-  return { text: when.startsWith('today') ? `Today ${formatTime(due)}` : when.startsWith('tomorrow') ? `Tomorrow ${formatTime(due)}` : formatDate(due), late: false };
+  const now = Date.now();
+  if (t.is_breaching) {
+    // At least a minute, in case this computer's clock is behind the server's.
+    const seconds = Math.max(60, (now - new Date(due).getTime()) / 1000);
+    return { text: `Overdue ${duration(seconds)}`, late: true };
+  }
+  const day = nearDay(due, now);
+  return { text: day ? `${day} ${formatTime(due)}` : formatDate(due), late: false };
 }
 
 /** A day's heading in a list by day: "Today", "Yesterday", or "Mon 24 Nov". */

@@ -1,4 +1,4 @@
-// Every analytics read, and the facility register joined to its breakdown.
+// Every hook that reads figures from `/analytics/`.
 
 import { useMemo } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -8,7 +8,7 @@ import { useFacilities } from '@/hooks/useOrganizations';
 import { periodKey, periodParams, type ReportPeriod } from '@/constants/analytics';
 import type { AnalyticsEnvelope, AnalyticsParams, CoverEnvelope, DashboardEnvelope, DashboardParams, Facility, HotspotsEnvelope, OverviewEnvelope, OverviewParams, QualityEnvelope, QualityParams } from '@/types';
 
-/** The reporting envelope for the signed-in user. `group_by` is checked server-side. */
+/** The figures for what the signed-in user covers. */
 export function useAnalytics(params?: AnalyticsParams) {
   const { data, isLoading } = useQuery<AnalyticsEnvelope>({
     queryKey: ['analytics', params],
@@ -18,20 +18,20 @@ export function useAnalytics(params?: AnalyticsParams) {
   return { data: data ?? null, loading: isLoading };
 }
 
-/** The HOD's and HOS's Reports page for a period. */
+/** The overview report for a period, and one campus when given. */
 export function useOverview(params: OverviewParams) {
   const { data, isLoading, error } = useQuery<OverviewEnvelope>({
-    queryKey: ['analytics', 'overview', params.days ?? null, params.fy ?? null, params.quarter ?? null, params.bucket, params.campus ?? null],
+    queryKey: ['analytics', 'overview', params],
     queryFn: () => getOverview(params),
     staleTime: 2 * 60 * 1000,
   });
   return { data: data ?? null, loading: isLoading, error };
 }
 
-/** Service quality (M1) for the period, campus and trade the header holds; a new filter keeps the last figures until its own arrive. */
+/** Service quality for the period, campus and trade picked. The old figures stay on screen until the new ones arrive. */
 export function useQuality(params: QualityParams) {
   const { data, isLoading, error } = useQuery<QualityEnvelope>({
-    queryKey: ['analytics', 'quality', params.days ?? null, params.fy ?? null, params.quarter ?? null, params.campus ?? null, params.trade ?? null],
+    queryKey: ['analytics', 'quality', params],
     queryFn: () => getQuality(params),
     staleTime: 2 * 60 * 1000,
     placeholderData: keepPreviousData,
@@ -39,10 +39,10 @@ export function useQuality(params: QualityParams) {
   return { data: data ?? null, loading: isLoading, error };
 }
 
-/** Facilities and recurring issues (M2) for the period, campus and trade the header holds. */
+/** Facilities and recurring issues for the period, campus and trade picked. */
 export function useHotspots(params: QualityParams) {
   const { data, isLoading, error } = useQuery<HotspotsEnvelope>({
-    queryKey: ['analytics', 'hotspots', params.days ?? null, params.fy ?? null, params.quarter ?? null, params.campus ?? null, params.trade ?? null],
+    queryKey: ['analytics', 'hotspots', params],
     queryFn: () => getHotspots(params),
     staleTime: 2 * 60 * 1000,
     placeholderData: keepPreviousData,
@@ -50,9 +50,7 @@ export function useHotspots(params: QualityParams) {
   return { data: data ?? null, loading: isLoading, error };
 }
 
-/** The dashboard of the admin, manager, HOD or HOS, refreshed every minute while it
- *  is open. A new chart period keeps the last figures on screen until its own
- *  arrive. */
+/** The dashboard's figures, refreshed every minute while it is open. */
 export function useDashboard(params: DashboardParams) {
   const { data, isLoading, error } = useQuery<DashboardEnvelope>({
     queryKey: ['analytics', 'dashboard', params],
@@ -64,7 +62,7 @@ export function useDashboard(params: DashboardParams) {
   return { data: data ?? null, loading: isLoading, error };
 }
 
-/** Average ratings by section and campus over a period (R2); keyed under the ratings, so a new rating refreshes it. */
+/** Average ratings by section and campus over a period. A new rating refreshes it. */
 export function useSectionRatings(period: ReportPeriod) {
   return useQuery({ queryKey: ['tickets', 'feedback', 'sections', periodKey(period)], queryFn: () => getSectionRatings(periodParams(period)) });
 }
@@ -88,12 +86,11 @@ export interface FacilityHealthRow {
   facility: Facility;
   total: number;
   open: number;
-  /** Null on a tie as well as on silence: a leader drawn from a tie is a claim
-   *  the data does not support. */
+  /** The trade with the most jobs here; null when two tie or there are none. */
   topTrade: string | null;
 }
 
-/** The facility register joined to the work raised against it, cut by trade; a facility with no tickets still has a row. */
+/** Every facility with the jobs raised at it, busiest first. One with no jobs still has a row. */
 export function useFacilityHealth(params?: AnalyticsParams) {
   const register = useFacilities();
   const facilities = register.facilities;

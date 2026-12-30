@@ -10,6 +10,7 @@ from apps.analytics import overview
 from apps.tickets.models import Ticket
 
 from . import factories
+from .reports import printed_overview
 
 pytestmark = pytest.mark.django_db
 
@@ -37,8 +38,15 @@ def _get(api, user, **params):
     return response.json()
 
 
+@pytest.mark.parametrize("role", ["admin_user", "manager", "nrb_hod", "nrb_hos"])
+def test_the_page_is_sent_only_the_sections_it_shows(api, request, role):
+    assert set(_get(api, request.getfixturevalue(role), days=30)) == {
+        "target_pct", "current", "previous", "insights", "trades", "trend", "bottlenecks",
+    }
+
+
 def test_a_campus_row_carries_live_work_and_staffing(
-    api, manager, requester, nrb, electrical, priorities, nrb_electrician
+    manager, requester, nrb, electrical, priorities, nrb_electrician
 ):
     factories.make_technician("elec_two", nrb, [electrical])
     held = factories.make_ticket(requester, nrb, electrical, status="in_progress", assigned_to=nrb_electrician)
@@ -47,20 +55,20 @@ def test_a_campus_row_carries_live_work_and_staffing(
     )
     factories.make_ticket(requester, nrb, electrical)  # open, nobody on it
 
-    row = _get(api, manager, days=30)["campuses"][0]
+    row = printed_overview(manager, days=30)["campuses"][0]
 
     assert (row["label"], row["total"], row["open_now"]) == ("Nairobi", 2, 2)
     assert (row["overdue"], row["at_hod"], row["technicians"], row["jobs_each"]) == (1, 1, 2, 0.5)
 
 
 def test_trades_by_campus_counts_each_pair_and_totals_each_trade(
-    api, manager, requester, msa_requester, nrb, msa, electrical, plumbing, priorities
+    manager, requester, msa_requester, nrb, msa, electrical, plumbing, priorities
 ):
     factories.make_ticket(requester, nrb, electrical)
     factories.make_ticket(requester, nrb, plumbing)
     factories.make_ticket(msa_requester, msa, electrical)
 
-    grid = _get(api, manager, days=30)["trade_by_campus"]
+    grid = printed_overview(manager, days=30)["trade_by_campus"]
 
     assert grid["trades"] == ["Electrical", "Plumbing"]
     rows = {r["campus"]: r for r in grid["rows"]}
@@ -70,7 +78,7 @@ def test_trades_by_campus_counts_each_pair_and_totals_each_trade(
 
 
 def test_a_building_whose_fault_keeps_coming_back_is_flagged_with_its_trade(
-    api, manager, requester, nrb, plumbing, priorities
+    manager, requester, nrb, plumbing, priorities
 ):
     pipe = factories.make_service_item(plumbing, "Burst pipe")
     hostel = factories.make_facility(nrb, "Wamalwa")
@@ -78,7 +86,7 @@ def test_a_building_whose_fault_keeps_coming_back_is_flagged_with_its_trade(
         factories.make_job_at(requester, nrb, plumbing, days_ago=days_ago + 1, item=pipe, facility=hostel)
     factories.make_ticket(requester, nrb, plumbing)  # one elsewhere: no pattern
 
-    rows = _get(api, manager, days=30)["facilities"]
+    rows = printed_overview(manager, days=30)["facilities"]
 
     assert [r["label"] for r in rows] == ["Wamalwa"]
     assert rows[0]["flag"] == "act" and rows[0]["suggestion"] == "Plumbing overhaul"
@@ -86,39 +94,39 @@ def test_a_building_whose_fault_keeps_coming_back_is_flagged_with_its_trade(
 
 
 def test_reports_count_a_fault_reported_again_before_its_fix_once_as_hotspots_do(
-    api, manager, requester, nrb, plumbing, priorities
+    manager, requester, nrb, plumbing, priorities
 ):
     pipe = factories.make_service_item(plumbing, "Burst pipe")
     hostel = factories.make_facility(nrb, "Wamalwa")
     for hours in range(overview.REPEAT_AT):  # all still open: one fault, reported three times
         factories.make_job_at(requester, nrb, plumbing, hours=hours, item=pipe, facility=hostel, repaired=False)
 
-    assert _get(api, manager, days=30)["facilities"] == []
+    assert printed_overview(manager, days=30)["facilities"] == []
 
 
 def test_a_repeat_counted_from_before_the_period_is_said_over_its_own_span_not_the_period(
-    api, manager, requester, nrb, plumbing, priorities
+    manager, requester, nrb, plumbing, priorities
 ):
     pipe = factories.make_service_item(plumbing, "Burst pipe")
     hostel = factories.make_facility(nrb, "Wamalwa")
     for days_ago in (60, 45, 5):  # two before the 30-day period, one in it
         factories.make_job_at(requester, nrb, plumbing, days_ago=days_ago, item=pipe, facility=hostel)
 
-    data = _get(api, manager, days=30)
+    data = printed_overview(manager, days=30)
     assert data["facilities"][0]["repeats"][0]["total"] == 3
     text = next(i["text"] for i in data["insights"] if i["kind"] == "facility")
     assert text == "Wamalwa, Nairobi: burst pipe 3 times in 55 days. See Facility Health."
 
 
 def test_a_fault_seen_fewer_times_than_the_repeat_mark_is_no_pattern(
-    api, manager, requester, nrb, plumbing, priorities
+    manager, requester, nrb, plumbing, priorities
 ):
     pipe = factories.make_service_item(plumbing, "Burst pipe")
     hostel = factories.make_facility(nrb, "Wamalwa")
     for days_ago in range(overview.REPEAT_AT - 1):
         factories.make_job_at(requester, nrb, plumbing, days_ago=days_ago + 1, item=pipe, facility=hostel)
 
-    assert _get(api, manager, days=30)["facilities"] == []
+    assert printed_overview(manager, days=30)["facilities"] == []
 
 
 def test_the_insights_name_the_weakest_campus_and_a_trade_nobody_covers(
@@ -146,14 +154,13 @@ def test_nothing_below_target_raises_no_insight(
 
 
 def test_a_campus_narrows_every_section(
-    api, manager, requester, msa_requester, nrb, msa, electrical, priorities
+    manager, requester, msa_requester, nrb, msa, electrical, priorities
 ):
     factories.make_ticket(requester, nrb, electrical)
     factories.make_ticket(msa_requester, msa, electrical)
 
-    data = _get(api, manager, days=30, campus=nrb.pk)
+    data = printed_overview(manager, days=30, campus=nrb.pk)
 
-    assert data["campus"] == {"id": nrb.pk, "name": "Nairobi"}
     assert [c["label"] for c in data["campuses"]] == ["Nairobi"]
     assert data["current"]["total"] == 1
     assert [r["campus"] for r in data["trade_by_campus"]["rows"]] == ["Nairobi"]
@@ -179,14 +186,14 @@ def test_the_trend_and_holds_follow_the_campus_too(
 
 
 def test_a_campus_with_only_live_work_still_has_a_row_and_counts(
-    api, manager, requester, msa_requester, nrb, msa, electrical, priorities
+    manager, requester, msa_requester, nrb, msa, electrical, priorities
 ):
     _settle(factories.make_ticket(requester, nrb, electrical), days_ago=2)
     old = factories.make_ticket(msa_requester, msa, electrical, status="in_progress")
     factories.age_ticket(old, days=60)
     Ticket.objects.filter(pk=old.pk).update(current_level="hod")
 
-    data = _get(api, manager, days=30)
+    data = printed_overview(manager, days=30)
     mombasa = next(c for c in data["campuses"] if c["label"] == "Mombasa")
 
     assert (mombasa["total"], mombasa["open_now"], mombasa["at_hod"]) == (0, 1, 1)
@@ -228,7 +235,7 @@ def test_one_trade_measured_is_never_the_lowest_trade(
 
 
 def test_a_building_with_many_faults_but_no_repeat_is_watched(
-    api, manager, requester, nrb, electrical, priorities
+    manager, requester, nrb, electrical, priorities
 ):
     busy = factories.make_facility(nrb, "Busy Block")
     for n in range(8):
@@ -237,13 +244,13 @@ def test_a_building_with_many_faults_but_no_repeat_is_watched(
     for name in ("Quiet A", "Quiet B"):
         factories.make_ticket(requester, nrb, electrical, facility=factories.make_facility(nrb, name))
 
-    rows = _get(api, manager, days=30)["facilities"]
+    rows = printed_overview(manager, days=30)["facilities"]
 
     assert [(r["label"], r["flag"], r["suggestion"]) for r in rows] == [("Busy Block", "watch", "Many faults: inspect")]
 
 
 def test_two_buildings_alone_never_make_a_many_faults_watch(
-    api, manager, requester, nrb, electrical, priorities
+    manager, requester, nrb, electrical, priorities
 ):
     busy = factories.make_facility(nrb, "Busy Block")
     for n in range(10):
@@ -251,16 +258,16 @@ def test_two_buildings_alone_never_make_a_many_faults_watch(
         factories.make_ticket(requester, nrb, electrical, service_item=item, facility=busy)
     factories.make_ticket(requester, nrb, electrical, facility=factories.make_facility(nrb, "Quiet A"))
 
-    assert _get(api, manager, days=30)["facilities"] == []
+    assert printed_overview(manager, days=30)["facilities"] == []
 
 
 def test_a_campus_narrows_live_figures_insights_and_staffing(
-    api, manager, requester, msa_requester, nrb, msa, electrical, plumbing, priorities, msa_electrician
+    manager, requester, msa_requester, nrb, msa, electrical, plumbing, priorities, msa_electrician
 ):
     factories.make_ticket(requester, nrb, plumbing)  # Nairobi: live, no plumber, unassigned
     factories.make_ticket(msa_requester, msa, electrical, assigned_to=msa_electrician, status="assigned")
 
-    data = _get(api, manager, days=30, campus=msa.pk)
+    data = printed_overview(manager, days=30, campus=msa.pk)
 
     assert [(c["open_now"], c["at_hod"]) for c in data["campuses"]] == [(1, 0)]
     assert [c["technicians"] for c in data["campuses"]] == [1]
@@ -268,14 +275,14 @@ def test_a_campus_narrows_live_figures_insights_and_staffing(
 
 
 def test_a_technician_covering_two_campuses_counts_at_each(
-    api, manager, requester, msa_requester, nrb, msa, electrical, priorities
+    manager, requester, msa_requester, nrb, msa, electrical, priorities
 ):
     both = factories.make_technician("roving", nrb, [electrical])
     factories.link_technician(both, msa, electrical)
     factories.make_ticket(requester, nrb, electrical, assigned_to=both, status="assigned")
     factories.make_ticket(msa_requester, msa, electrical)
 
-    rows = {c["label"]: c for c in _get(api, manager, days=30)["campuses"]}
+    rows = {c["label"]: c for c in printed_overview(manager, days=30)["campuses"]}
 
     assert rows["Nairobi"]["technicians"] == rows["Mombasa"]["technicians"] == 1
     assert (rows["Nairobi"]["jobs_each"], rows["Mombasa"]["jobs_each"]) == (1.0, 0.0)
@@ -307,18 +314,19 @@ def test_a_supervisor_reads_technicians_instead_of_the_campus_sections(
     factories.make_ticket(requester, nrb, electrical, status="in_progress", assigned_to=nrb_electrician)
     factories.make_ticket(msa_requester, msa, electrical)
 
-    data = _get(api, request.getfixturevalue(role), days=30)
+    user = request.getfixturevalue(role)
+    data = printed_overview(user, days=30)
 
     assert "campuses" not in data and "trade_by_campus" not in data
     assert [r["key"] for r in data["technicians"]] == [nrb_electrician.pk]
-    assert data["current"]["total"] == 1
+    assert _get(api, user, days=30)["current"]["total"] == data["current"]["total"] == 1
 
 
-def test_a_deactivated_technician_with_no_work_leaves_the_technician_table(api, nrb_hos, nrb, electrical, nrb_electrician):
+def test_a_deactivated_technician_with_no_work_leaves_the_technician_table(nrb_hos, nrb, electrical, nrb_electrician):
     other = factories.make_technician("other", nrb, [electrical])
     type(other).objects.filter(pk=other.pk).update(is_active=False)
 
-    keys = {r["key"] for r in _get(api, nrb_hos, days=30)["technicians"]}
+    keys = {r["key"] for r in printed_overview(nrb_hos, days=30)["technicians"]}
 
     assert keys == {nrb_electrician.pk}
 
@@ -329,8 +337,8 @@ def test_a_supervisor_cannot_narrow_to_a_campus(api, request, msa, role):
     assert api.get(reverse(URL), {"campus": msa.pk}).status_code == 400
 
 
-def test_the_manager_reads_no_technician_table(api, manager):
-    assert "technicians" not in _get(api, manager, days=30)
+def test_the_manager_reads_no_technician_table(manager):
+    assert "technicians" not in printed_overview(manager, days=30)
 
 
 def _settled_by(technician, requester, campus, trade, late, days_ago=2):
@@ -339,16 +347,16 @@ def _settled_by(technician, requester, campus, trade, late, days_ago=2):
 
 
 def test_the_insights_name_the_weakest_technician_for_a_supervisor(
-    api, nrb_hos, requester, nrb, electrical, priorities, nrb_electrician
+    nrb_hos, requester, nrb, electrical, priorities, nrb_electrician
 ):
     steady = factories.make_technician("steady", nrb, [electrical])
     for n in range(overview.CELL_MIN_TICKETS):
         _settled_by(nrb_electrician, requester, nrb, electrical, late=n < 6)
         _settled_by(steady, requester, nrb, electrical, late=False)
 
-    texts = [i["text"] for i in _get(api, nrb_hos, days=30)["insights"] if i["kind"] == "technician"]
+    texts = [i["text"] for i in printed_overview(nrb_hos, days=30)["insights"] if i["kind"] == "technician"]
 
-    name = next(r["label"] for r in _get(api, nrb_hos, days=30)["technicians"] if r["key"] == nrb_electrician.pk)
+    name = next(r["label"] for r in printed_overview(nrb_hos, days=30)["technicians"] if r["key"] == nrb_electrician.pk)
     assert texts == [f"{name}: 10 jobs, 40% on time, the lowest of 2 technicians with 10 or more jobs."]
 
 
@@ -382,13 +390,13 @@ def test_a_lone_technician_is_never_called_the_lowest(api, nrb_hos, requester, n
     assert not [i for i in _get(api, nrb_hos, days=30)["insights"] if i["kind"] == "technician"]
 
 
-def test_a_technician_exactly_on_target_is_not_named(api, nrb_hos, requester, nrb, electrical, priorities, nrb_electrician):
+def test_a_technician_exactly_on_target_is_not_named(nrb_hos, requester, nrb, electrical, priorities, nrb_electrician):
     steady = factories.make_technician("steady", nrb, [electrical])
     for n in range(12):  # 9 of 12 on time is the 75% target exactly
         _settled_by(nrb_electrician, requester, nrb, electrical, late=n < 3)
         _settled_by(steady, requester, nrb, electrical, late=False)
 
-    data = _get(api, nrb_hos, days=30)
+    data = printed_overview(nrb_hos, days=30)
     mine = next(r for r in data["technicians"] if r["key"] == nrb_electrician.pk)
 
     assert mine["resolution_sla_pct"] == data["target_pct"]
@@ -397,22 +405,22 @@ def test_a_technician_exactly_on_target_is_not_named(api, nrb_hos, requester, nr
 
 @pytest.mark.parametrize("role", ["nrb_hos", "nrb_hod"])
 def test_the_overview_lists_a_technician_with_no_work_this_period(
-    api, request, requester, nrb, electrical, priorities, nrb_electrician, role
+    request, requester, nrb, electrical, priorities, nrb_electrician, role
 ):
     idle = factories.make_technician("idle_one", nrb, [electrical])
     factories.make_ticket(requester, nrb, electrical, status="in_progress", assigned_to=nrb_electrician)
 
-    rows = {r["key"]: r for r in _get(api, request.getfixturevalue(role), days=30)["technicians"]}
+    rows = {r["key"]: r for r in printed_overview(request.getfixturevalue(role), days=30)["technicians"]}
 
     assert set(rows) == {nrb_electrician.pk, idle.pk}
     assert (rows[idle.pk]["total"], rows[idle.pk]["open_now"]) == (0, 0)
 
 
-def test_the_admin_reads_the_managers_report_over_every_campus(api, admin_user, manager, requester, msa_requester, nrb, msa, electrical, priorities):
+def test_the_admin_reads_the_managers_report_over_every_campus(admin_user, manager, requester, msa_requester, nrb, msa, electrical, priorities):
     factories.make_ticket(requester, nrb, electrical)
     factories.make_ticket(msa_requester, msa, electrical)
 
-    admin, managers = _get(api, admin_user, days=30), _get(api, manager, days=30)
+    admin, managers = printed_overview(admin_user, days=30), printed_overview(manager, days=30)
 
     assert admin["current"] == managers["current"]
     assert [c["label"] for c in admin["campuses"]] == [c["label"] for c in managers["campuses"]]

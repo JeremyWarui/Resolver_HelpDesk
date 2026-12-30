@@ -1,7 +1,7 @@
 import { DataTable } from '@/components/shared/data/DataTable';
 import type { BulkResult } from '@/types';
 
-/** The R6 result: three of four jobs assigned, one taken by someone else first. */
+/** Three of four jobs assigned; someone else took one first. */
 const RESULT: BulkResult = {
   assignee: { id: 7, full_name: 'Esther Wairimu' },
   jobs: [
@@ -14,7 +14,7 @@ const RESULT: BulkResult = {
   undo_seconds: 8,
 };
 
-/** A bulk action's result over the jobs it touched: the page the R6 visual spec compares. Registered in development only. */
+/** A bulk action's result, for its visual test. Left out of the build. */
 export default function BulkResultPage() {
   return (
     <div className="flex flex-col gap-3.5 px-5 py-4">

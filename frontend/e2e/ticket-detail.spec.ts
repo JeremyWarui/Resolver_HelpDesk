@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type APIRequestContext } from '@playwright/test';
 import { API, apiGet, assignJob, authHeaders, login, USERS, PLUMBING, jobRows, raiseCard, uniqueSuffix } from './helpers';
 
 // The job panel leads with what the job is and where it stands: a title, the
@@ -143,16 +143,42 @@ test('another job switches the panel, and a click on the page beside it closes i
   await expect(page).not.toHaveURL(/job=/);
 });
 
-test('a resolved job opens on a Rate this fix row, and rating it there closes it', async ({ page, request }) => {
+/** A job `sender` raised, assigned to the technician and resolved. */
+async function resolvedJob(request: APIRequestContext, sender: string) {
   const techAuth = await authHeaders(request, USERS.technician);
-  const [job] = (await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`])).jobs;
+  const [job] = (await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`], sender)).jobs;
   const technician = await (await request.get(`${API}/auth/me/`, { headers: techAuth })).json();
   expect((await assignJob(request, await authHeaders(request, USERS.hos), job, technician.id)).ok).toBeTruthy();
   for (const status of ['in_progress', 'resolved']) {
     const moved = await request.post(`${API}/tickets/${job.id}/status/`, { headers: techAuth, data: { status, reason: 'Replaced the washer.' } });
     expect(moved.ok(), `the job moves to ${status}`).toBeTruthy();
   }
+  return job;
+}
 
+test('an HOS reopens a job they raised, and is not offered it on one they did not', async ({ page, request }) => {
+  const own = await resolvedJob(request, USERS.hos);
+  const other = await resolvedJob(request, USERS.requester);
+  await login(page, USERS.hos);
+  const panel = page.getByRole('dialog', { name: PLUMBING.item });
+
+  await page.goto(`/hos/jobs/${other.id}`);
+  await expect(panel.getByText(other.ticket_no, { exact: true })).toBeVisible();
+  await panel.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Copy link' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Reopen' })).toHaveCount(0);
+
+  await page.goto(`/hos/jobs/${own.id}`);
+  await expect(panel.getByText(own.ticket_no, { exact: true })).toBeVisible();
+  await panel.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Reopen' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Reopen' }).click();
+  await expect(page.getByText(`${own.ticket_no} reopened.`)).toBeVisible();
+  await expect(panel.locator('header').getByText('Open', { exact: true })).toBeVisible();
+});
+
+test('a resolved job opens on a Rate this fix row, and rating it there closes it', async ({ page, request }) => {
+  const job = await resolvedJob(request, USERS.requester);
   await login(page, USERS.requester);
   await page.goto(`/user/jobs/${job.id}`);
   const panel = page.getByRole('dialog', { name: PLUMBING.item });

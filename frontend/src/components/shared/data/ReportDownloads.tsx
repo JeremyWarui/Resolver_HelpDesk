@@ -15,10 +15,7 @@ const MENU: { kind: ReportKind; heading: string; labels: Record<ReportFormat, st
   { kind: 'report', heading: 'Quarterly report', labels: { xlsx: 'Excel', pdf: 'PDF' } },
 ];
 
-/**
- * The report downloads for the period and campus the page is showing. The admin and manager pick from a menu
- * holding Service quality's files and the quarterly report's; every other role has its report's two buttons.
- */
+/** Downloads the report on screen as Excel or PDF. The admin and manager pick from two reports; everyone else has one. */
 export default function ReportDownloads({ role, params, trade }: {
   role: UserRole;
   params: ReportParams;

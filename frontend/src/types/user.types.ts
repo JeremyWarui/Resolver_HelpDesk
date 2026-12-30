@@ -39,8 +39,7 @@ interface AccountProblem {
   effect: string;
 }
 
-/** Username and name are derived from the email server-side
- *  (backend/apps/accounts/identity.py) — there is nothing else to send. */
+/** The server makes the username and name from the email. */
 export interface CreateUserPayload {
   email: string;
   password: string;
@@ -63,22 +62,17 @@ export interface DisplacedHolder {
   detail: string;
 }
 
-/** POST /users/{id}/role-assignments/ — a user has one role, so this replaces
- *  whatever they held.
- *
- *  `campus_id` is required for a technician, an HOS and an HOD, and refused for
- *  the rest. `trade_ids` is technician-only and required: the server writes the
- *  TechnicianTrade rows from it, and a technician with no trade sees no
- *  tickets at all. */
+/**
+ * Gives a user a role, replacing the one they had. A technician, HOS or HOD needs a campus;
+ * a technician also needs at least one trade, or they see no tickets.
+ */
 export interface CreateRoleAssignmentPayload {
   role: UserRole;
   campus_id?: number | null;
   trade_ids?: number[];
 }
 
-/** A technician as `/technicians/` serves them: the user row, with their trades
- *  and campuses in the caller's scope. Their scope is (campus, trade) pairs, so
- *  neither half is ever read alone. */
+/** A technician, with the trades and campuses they cover that the viewer can see. */
 export interface Technician extends User {
   role: 'technician';
   /** Every campus they hold a (campus, trade) pair at. */

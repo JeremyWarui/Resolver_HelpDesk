@@ -11,5 +11,5 @@ test('N6: a technician reads their rating against their trade’s, and every rat
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('N6TechFeedback.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('N6TechFeedback.png');
 });

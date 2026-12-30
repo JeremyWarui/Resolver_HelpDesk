@@ -20,5 +20,5 @@ test('R5: the same sheet on a phone, one kind of work at a time', async ({ page 
   await rest(page);
 
   await still(page);
-  await expect(page).toHaveScreenshot('R5PhoneRequest.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('R5PhoneRequest.png');
 });

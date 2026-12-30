@@ -1,7 +1,7 @@
 // The escalation check, as the admin's SLA Rules page reads and runs it.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getEscalationStatus, runEscalations } from '@/lib/api/tickets';
+import { getEscalationStatus, previewEscalations, runEscalations } from '@/lib/api/tickets';
 import type { EscalationStatus } from '@/types';
 
 const STATUS_KEY = ['escalations'] as const;
@@ -16,8 +16,18 @@ export function useEscalationStatus() {
   return { status: data ?? null, loading: isLoading, error };
 }
 
-/** Run the check now; the status and every ticket list read again after, failed or not,
- *  since a failed run is recorded and may have moved tickets before it failed. */
+/** What a run now would move. Read fresh each time the preview opens. */
+export function useEscalationPreview(open: boolean) {
+  return useQuery({
+    queryKey: [...STATUS_KEY, 'preview'],
+    queryFn: previewEscalations,
+    enabled: open,
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+/** Runs the check now, then reloads what it may have changed. A failed run may still have moved some tickets. */
 export function useRunEscalations() {
   const queryClient = useQueryClient();
   return useMutation({

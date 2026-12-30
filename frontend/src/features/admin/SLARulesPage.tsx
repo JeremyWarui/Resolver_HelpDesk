@@ -10,7 +10,7 @@ import { useAnalytics } from '@/hooks/useAnalytics';
 import { usePriorities, useUpdatePriority } from '@/hooks/usePriorities';
 import { useSetupEdit } from '@/hooks/useSetupEdit';
 import { duration } from '@/utils/date';
-import { drfMessages } from '@/utils/handleDRFError';
+import { handleDRFError } from '@/utils/handleDRFError';
 import { roundPct } from '@/utils/format';
 import type { Priority } from '@/types';
 import EscalationCheck from './EscalationCheck';
@@ -34,11 +34,7 @@ function toHod(p: Priority): string {
   return past > 0 ? `${duration(past * 60)} past target` : past === 0 ? 'At the target' : `${duration(-past * 60)} before target`;
 }
 
-/**
- * SLA Rules (N4): each priority's targets, the share of jobs at it finished
- * on time, and whether the scheduled escalation check is alive. A priority
- * opens in the side form with its four times, the HOS threshold among them.
- */
+/** SLA Rules: each priority's time targets, how many jobs met them, and the escalation check. */
 export default function SLARulesPage() {
   const { priorities, loading } = usePriorities();
   const { data: onTime } = useAnalytics({ days: ON_TIME_DAYS, group_by: 'priority' });
@@ -82,7 +78,7 @@ function PriorityForm({ priority, onClose }: { priority: Priority; onClose: () =
       toast.success(`${priority.name} saved`);
       onClose();
     } catch (error) {
-      toast.error(drfMessages(error).join(' ') || 'The priority could not be saved');
+      handleDRFError(error, 'The priority could not be saved');
     }
   }
 

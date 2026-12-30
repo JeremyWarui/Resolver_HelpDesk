@@ -8,8 +8,8 @@ interface SessionResponse {
   accessToken: string;
 }
 
-export interface LoginCredentials {
-  /** The email address is the credential — usernames are not accepted. */
+interface LoginCredentials {
+  /** People sign in with their email. There are no usernames. */
   email: string;
   password: string;
 }

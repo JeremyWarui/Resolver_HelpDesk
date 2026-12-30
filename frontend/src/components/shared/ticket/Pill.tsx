@@ -13,10 +13,8 @@ type PillProps = { className?: string } & (
 );
 
 /**
- * A status, priority, escalation level or SLA word in its colours, or any other
- * word in `colours` of the caller's, at the status shape or the smaller tag.
- *
- * A missing priority, and a ticket still at the technician, render nothing.
+ * A coloured word: a status, priority, escalation level, or any word given its own `colours`.
+ * Shows nothing for a missing priority or a job still with the technician.
  */
 export function Pill(props: PillProps) {
   if ('priority' in props) {

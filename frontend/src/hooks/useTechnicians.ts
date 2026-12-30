@@ -2,42 +2,29 @@ import { useQuery } from '@tanstack/react-query';
 import { getTechnicians } from '@/lib/api/users';
 import type { Technician, Ticket } from '@/types';
 
-/**
- * The technician roster for the caller's scope, optionally narrowed.
- *
- * GET /technicians/ derives scope from the JWT role and fails closed — admin
- * sees every campus, an HOS their own. `campus` and `trade` only narrow it.
- *
- * Both halves of the pair matter when picking an assignee: a Nairobi plumber
- * is no more an option for a Nairobi carpentry job than a Mombasa carpenter
- * is, and the server refuses the assignment either way.
- *
- * Includes idle technicians: a trade with nobody in it still routes work, and
- * that gap is worth seeing.
- */
+/** The technicians the viewer can see, idle ones included; `campus` and `trade` narrow the list. */
 export function useTechnicians(
-  params?: { campus?: number | null; trade?: number | null },
-  options?: { enabled?: boolean },
+  { campus, trade }: { campus?: number; trade?: number } = {},
+  { enabled = true }: { enabled?: boolean } = {},
 ) {
-  const campus = params?.campus ?? undefined;
-  const trade = params?.trade ?? undefined;
-
-  const query = useQuery<Technician[]>({
-    queryKey: ['technicians', campus ?? null, trade ?? null],
+  const { data, isLoading } = useQuery<Technician[]>({
+    queryKey: ['technicians', { campus, trade }],
     queryFn: () => getTechnicians({ campus, trade }),
-    enabled: options?.enabled ?? true,
+    enabled,
     staleTime: 2 * 60 * 1000,
   });
-
-  return { technicians: query.data ?? [], loading: query.isLoading };
+  return { technicians: data ?? [], loading: isLoading };
 }
 
-/** Who can take every one of `jobs`: technicians covering each job's trade at its campus. */
+/** The technicians who cover the trade and campus of every one of `jobs`. */
 export function useFitTechnicians(jobs: Pick<Ticket, 'requester_campus' | 'trade'>[]) {
-  const campuses = [...new Set(jobs.map((t) => t.requester_campus?.id).filter((id): id is number => id != null))];
-  const trades = [...new Set(jobs.map((t) => t.trade?.id).filter((id): id is number => id != null))];
+  const campuses = [...new Set(jobs.map((t) => t.requester_campus.id))];
+  const trades = [...new Set(jobs.map((t) => t.trade.id))];
   const { technicians } = useTechnicians(
-    { campus: campuses.length === 1 ? campuses[0] : null, trade: trades.length === 1 ? trades[0] : null },
+    {
+      campus: campuses.length === 1 ? campuses[0] : undefined,
+      trade: trades.length === 1 ? trades[0] : undefined,
+    },
     { enabled: jobs.length > 0 },
   );
   return technicians.filter((t) => trades.every((id) => t.trade_ids.includes(id)) && campuses.every((id) => t.campus_ids.includes(id)));

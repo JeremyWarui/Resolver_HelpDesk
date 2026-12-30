@@ -11,5 +11,5 @@ test('A4: the manager reads every campus’s tickets, and acts on none', async (
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('A4ManagerTickets.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('A4ManagerTickets.png');
 });

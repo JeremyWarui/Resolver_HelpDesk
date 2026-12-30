@@ -2,19 +2,17 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { AREA } from '@/components/shared/forms/field';
+import { AREA, FIELD } from '@/components/shared/forms/field';
 import { useFitTechnicians } from '@/hooks/useTechnicians';
 import { useTicketFilterOptions } from '@/hooks/tickets/useTickets';
-import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
-import { useAuthStore } from '@/stores/authStore';
-import { moveJob } from '@/lib/api/tickets';
-import { drfMessages } from '@/utils/handleDRFError';
 import { usePriorities } from '@/hooks/usePriorities';
 import { useBulkAssign } from '@/hooks/tickets/useBulkAssign';
+import { useBulkMove } from '@/hooks/tickets/useBulkMove';
 import { useUIStore } from '@/stores/uiStore';
 import { floatingBarClass } from '@/components/shared/data/floatingBar';
 import { cn } from '@/lib/utils';
@@ -24,10 +22,8 @@ import { plural } from '@/utils/format';
 const KEEP = 'keep';
 
 /**
- * The one place to act on many jobs. The HOS assigns the ticked jobs to a
- * technician, at one priority or each its own, with a handover note; only
- * technicians who cover every ticked job's trade at its campus are offered.
- * The technician starts, holds or resolves their own ticked jobs.
+ * Acts on every ticked job at once: the HOS assigns them, the technician starts, holds or resolves them.
+ * The HOS is offered only technicians who cover every ticked job.
  */
 export function BulkBar({ mode, jobs, onClear, onResult }: {
   mode: 'assign' | 'work';
@@ -64,13 +60,12 @@ function AssignBar({ jobs, onClear, onResult }: {
     }));
   };
 
-  const control = 'h-9 border-dark-line bg-dark-raised text-white';
-  const picker = cn(control, 'w-auto gap-1.5 px-3 font-semibold [&_svg]:size-3.5');
+  const picker = 'h-9 w-auto gap-1.5 px-3 font-semibold [&_svg]:size-3.5';
   return (
     <div role="toolbar" aria-label="Bulk actions" className={cn(floatingBarClass(sidebarOpen), 'flex items-center gap-2.5 whitespace-nowrap py-2 pl-4 pr-2')}>
       <span className="font-semibold">{n} selected</span>
-      <span aria-hidden className="h-5 w-px bg-dark-line" />
-      <span className="text-dark-muted">Assign to</span>
+      <span aria-hidden className="h-5 w-px bg-control-border" />
+      <span className="text-text-muted">Assign to</span>
       <Select value={techId} onValueChange={setTechId}>
         <SelectTrigger aria-label="Assign to" className={picker} disabled={fit.length === 0}>
           <SelectValue placeholder={fit.length ? 'Pick a technician' : 'Nobody covers every job picked'} />
@@ -83,7 +78,7 @@ function AssignBar({ jobs, onClear, onResult }: {
           ))}
         </SelectContent>
       </Select>
-      <span className="text-dark-muted">Priority</span>
+      <span className="text-text-muted">Priority</span>
       <Select value={priority} onValueChange={setPriority}>
         <SelectTrigger aria-label="Priority" className={picker}>
           <SelectValue />
@@ -95,74 +90,67 @@ function AssignBar({ jobs, onClear, onResult }: {
           ))}
         </SelectContent>
       </Select>
-      <input
+      <Input
         value={note}
         onChange={(e) => setNote(e.target.value)}
         aria-label="Handover note"
         placeholder="Handover note (optional)"
-        className={cn(control, 'w-57.5 rounded-lg border px-2.5 text-ui outline-none placeholder:text-dark-muted focus:border-dark-muted')}
+        className={cn(FIELD, 'w-57.5 px-2.5')}
       />
       <Button onClick={submit} disabled={!tech || busy}>{busy ? 'Assigning…' : `Assign ${plural(n, 'job')}`}</Button>
-      <Button variant="ghost" size="icon" onClick={onClear} aria-label="Clear selection" className="size-8 text-dark-muted hover:bg-dark-raised hover:text-white">
-        <X />
-      </Button>
+      <ClearButton onClick={onClear} />
     </div>
   );
 }
 
-type Move = 'start' | 'hold' | 'resolve';
-
-/** Which of the ticked jobs a move applies to: start what is assigned, hold or resolve what is under way. */
-const MOVES_FROM: Record<Move, Ticket['status']> = { start: 'assigned', hold: 'in_progress', resolve: 'in_progress' };
-const DONE: Record<Move, string> = { start: 'Started', hold: 'Put on hold', resolve: 'Resolved' };
-
-/** The technician's bar: Start at once; Hold asks the reason, Resolve what was done, for every job it applies to. */
+/** The technician's bar. Start acts at once; Hold asks the reason and Resolve asks what was done. */
 function WorkBar({ jobs, onClear }: { jobs: Ticket[]; onClear: () => void }) {
   const sidebarOpen = useUIStore((s) => s.sidebarOpen);
-  const me = useAuthStore((s) => s.user?.id);
-  const invalidate = useTicketInvalidate();
-  const [busy, setBusy] = useState(false);
-  const [asking, setAsking] = useState<'hold' | 'resolve' | null>(null);
-  const [reason, setReason] = useState('');
-  const [text, setText] = useState('');
-  const { pendingReasons } = useTicketFilterOptions(asking === 'hold');
+  const { jobsFor, run, busy } = useBulkMove(jobs);
 
-  const mine = jobs.filter((t) => t.assigned_to?.id === me);
-  const fits = (move: Move) => mine.filter((t) => t.status === MOVES_FROM[move]);
-
-  async function run(move: Move) {
-    const targets = fits(move);
-    if (targets.length === 0) {
+  const start = async () => {
+    if (jobsFor('start').length === 0) {
       toast.info('None of the ticked jobs is yours and waiting to start.');
       return;
     }
-    setBusy(true);
-    const refused: string[] = [];
-    for (const t of targets) {
-      try {
-        await moveJob(t.id, move, { words: text.trim(), reason });
-      } catch (error) {
-        refused.push(`${t.ticket_no}: ${drfMessages(error).join(' ') || 'the server refused it.'}`);
-      }
-    }
-    invalidate();
-    setBusy(false);
-    setAsking(null);
-    setReason('');
-    setText('');
-    const done = targets.length - refused.length;
-    const skipped = jobs.length - targets.length;
-    if (done) toast.success(`${DONE[move]} ${plural(done, 'job')}.`);
-    if (refused.length) toast.error(refused.join(' '));
-    if (skipped) toast.info(`${skipped} left as ${skipped === 1 ? 'it was' : 'they were'}: ${move === 'start' ? 'already started or not yours' : 'not in progress, or not yours'}.`);
+    await run('start');
     onClear();
-  }
+  };
+  const send = async (move: 'hold' | 'resolve', words: string, reason: string) => {
+    await run(move, { words, reason });
+    onClear();
+  };
 
-  const ready = asking === 'hold' ? reason !== '' : text.trim().length >= 3;
-  const ask = (move: 'hold' | 'resolve', label: string) => (
-    <Popover open={asking === move} onOpenChange={(open) => setAsking(open ? move : null)}>
+  return (
+    <div role="toolbar" aria-label="Bulk actions" className={cn(floatingBarClass(sidebarOpen),
+      'flex items-center gap-2 whitespace-nowrap py-2 pl-3.5 pr-2 max-sm:inset-x-3 max-sm:bottom-4 max-sm:translate-x-0 max-sm:rounded-[14px]')}>
+      <span className="flex-1 text-sm font-semibold sm:mr-2">{jobs.length} selected</span>
+      <AskButton move="hold" label="Hold" count={jobsFor('hold').length} busy={busy} onSend={send} />
+      <AskButton move="resolve" label="Resolve" count={jobsFor('resolve').length} busy={busy} onSend={send} />
+      <Button className="h-10" disabled={busy} onClick={start}>Start</Button>
+      <ClearButton onClick={onClear} className="max-sm:hidden" />
+    </div>
+  );
+}
+
+/** Hold or Resolve, with the short form each needs. `count` is how many ticked jobs it applies to. */
+function AskButton({ move, label, count, busy, onSend }: {
+  move: 'hold' | 'resolve';
+  label: string;
+  count: number;
+  busy: boolean;
+  onSend: (move: 'hold' | 'resolve', words: string, reason: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [words, setWords] = useState('');
+  const { pendingReasons } = useTicketFilterOptions(open && move === 'hold');
+  const ready = move === 'hold' ? reason !== '' : words.trim().length >= 3;
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" disabled={busy} className="h-10 border-dark-line bg-transparent text-white hover:bg-dark-raised hover:text-white">{label}</Button>
+        <Button variant="outline" disabled={busy} className="h-10">{label}</Button>
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="flex w-80 flex-col gap-2.5 p-3.5">
         {move === 'hold' && (
@@ -178,29 +166,22 @@ function WorkBar({ jobs, onClear }: { jobs: Ticket[]; onClear: () => void }) {
         )}
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="bulk-text" className="text-detail font-semibold">{move === 'hold' ? 'Details' : 'What was done'}</Label>
-          <Textarea id="bulk-text" rows={3} value={text} onChange={(e) => setText(e.target.value)} className={AREA} />
+          <Textarea id="bulk-text" rows={3} value={words} onChange={(e) => setWords(e.target.value)} className={AREA} />
         </div>
-        {fits(move).length === 0 ? (
+        {count === 0 ? (
           <p className="text-detail text-text-muted">None of the ticked jobs is yours and in progress.</p>
         ) : (
-          <Button disabled={!ready || busy} onClick={() => run(move)}>
-            {label} {plural(fits(move).length, 'job')}
-          </Button>
+          <Button disabled={!ready || busy} onClick={() => onSend(move, words.trim(), reason)}>{label} {plural(count, 'job')}</Button>
         )}
       </PopoverContent>
     </Popover>
   );
+}
 
+function ClearButton({ onClick, className }: { onClick: () => void; className?: string }) {
   return (
-    <div role="toolbar" aria-label="Bulk actions" className={cn(floatingBarClass(sidebarOpen),
-      'flex items-center gap-2 whitespace-nowrap py-2 pl-3.5 pr-2 max-sm:inset-x-3 max-sm:bottom-4 max-sm:translate-x-0 max-sm:rounded-[14px]')}>
-      <span className="flex-1 text-sm font-semibold sm:mr-2">{jobs.length} selected</span>
-      {ask('hold', 'Hold')}
-      {ask('resolve', 'Resolve')}
-      <Button className="h-10" disabled={busy} onClick={() => run('start')}>Start</Button>
-      <Button variant="ghost" size="icon" onClick={onClear} aria-label="Clear selection" className="size-8 text-dark-muted hover:bg-dark-raised hover:text-white max-sm:hidden">
-        <X />
-      </Button>
-    </div>
+    <Button variant="ghost" size="icon" onClick={onClick} aria-label="Clear selection" className={cn('size-8 text-text-muted', className)}>
+      <X />
+    </Button>
   );
 }

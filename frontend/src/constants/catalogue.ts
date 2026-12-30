@@ -1,9 +1,5 @@
-// What a requester picks from: the trade, and the kind of place the fault is.
-//
-// Trades come from the seeded `Trade.code`; facility types from
-// `FACILITY_TYPES` in `apps/org/models.py`. Adding either is a backend
-// change first; an unknown trade code still renders here rather than waiting
-// for a frontend release.
+// The icon of each trade, and the wording for each facility type.
+// The codes match the server: `Trade.code`, and `FACILITY_TYPES` in `apps/org/models.py`.
 
 import { Hammer, BrickWall, Brush, Droplet, Zap, Wrench, type LucideIcon } from 'lucide-react';
 import type { Tone } from '@/constants/colors';
@@ -31,9 +27,7 @@ export function tradeLook(code: string | null | undefined): TradeLook {
 
 // ── Facility types ────────────────────────────────────────────────────────────
 
-// The codes, in the order the facility picker groups them. Adding a type on
-// this side is the code here and its entry in FACILITY_TILES below, which is
-// keyed by FacilityTypeValue so the compiler points at the gap.
+// In the order the facility picker shows them. A new code needs an entry in FACILITY_TILES below.
 export const FACILITY_TYPE_CODES = [
   'building',
   'hostel',

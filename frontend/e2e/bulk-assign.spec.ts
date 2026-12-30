@@ -64,6 +64,7 @@ test('a job someone else took since the list loaded is left alone, and can be as
   const card = await raiseCard(request, CARPENTRY, [`Room ${suffix}-1`, `Room ${suffix}-2`]);
   const [first, second] = card.jobs;
 
+  await page.clock.install();
   await login(page, USERS.hos);
   await openSearched(page, '/hos/tickets', card.card_no);
   await page.getByRole('checkbox', { name: `Select all on ${card.card_no}` }).click();
@@ -81,10 +82,14 @@ test('a job someone else took since the list loaded is left alone, and can be as
   await expect(toast).toContainText('1 of 2 jobs assigned to Anthony Gitau');
   await expect(toast).toContainText(`${second.ticket_no} was not changed. ${other.full_name} has it now.`);
 
+  await page.clock.fastForward(2500);
   const anyway = page.waitForResponse((r) => r.url().endsWith('/tickets/bulk-assign/') && r.request().method() === 'POST');
   await toast.getByRole('button', { name: 'Assign to Anthony anyway' }).click();
   expect((await anyway).status()).toBe(200);
   await expect(page.getByRole('status').filter({ hasText: '1 job assigned to Anthony Gitau' })).toBeVisible();
+  // Five seconds after the first result its tint ends; the second result's has half its time left.
+  await page.clock.fastForward(2500);
+  await expect(jobRows(page).filter({ hasText: second.ticket_no })).toHaveClass(/bg-row-done/);
 
   for (const job of [first, second]) {
     await expect(jobRows(page).filter({ hasText: job.ticket_no })).toContainText('Anthony Gitau', { timeout: 20_000 });

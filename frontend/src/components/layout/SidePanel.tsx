@@ -13,20 +13,13 @@ const acts = (target: Element) => !!target.closest(ACTS) || getComputedStyle(tar
 /** How wide the panel is: a job with its tabs, or a setup form. */
 const WIDTH = { job: 'sm:w-122', form: 'sm:w-105' } as const;
 
-/**
- * The panel that slides over the right of a page, beside the list it was
- * opened from, and the whole screen on a phone. Escape closes it, unless a
- * dialog, menu or list opened over it has the focus.
- */
+/** The panel that slides over the right of a page, or fills a phone's screen. Escape closes it. */
 export function SidePanel({ labelledBy, width, onClose, closeOnOutsideClick = false, children }: {
   /** The id of the panel's title. */
   labelledBy: string;
   width: keyof typeof WIDTH;
   onClose: () => void;
-  /**
-   * A click on the page's empty space closes it too. A click on anything that
-   * acts (another row, a button, a link) does its own thing and leaves it open.
-   */
+  /** Clicking the page's empty space closes it too. Clicking a row, button or link does not. */
   closeOnOutsideClick?: boolean;
   children: ReactNode;
 }) {
@@ -44,9 +37,7 @@ export function SidePanel({ labelledBy, width, onClose, closeOnOutsideClick = fa
 
   useEffect(() => {
     if (!closeOnOutsideClick) return;
-    // A click is judged by where its press began: a press on a select inside the panel opens a
-    // list over it, and the click then lands on the page itself. A press made while a list,
-    // menu or dialog is open over the page only closes that.
+    // Judge a click by where the press began. Closing a menu or list over the page must not close the panel too.
     let fromOutside = false;
     const onPress = (e: PointerEvent) => {
       const target = e.target as Element | null;

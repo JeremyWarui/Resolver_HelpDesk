@@ -171,7 +171,7 @@ def _campus_ids(request, role):
 
 
 class OverviewView(ReportingView):
-    """GET /analytics/overview/: the overview the HOD's and HOS's Reports page reads.
+    """GET /analytics/overview/: the overview on the Reports page.
 
     Same period rules as /analytics/. `?campus=<id>` narrows the admin's or
     manager's figures to one campus; an id that is not a campus is a 400, and
@@ -188,10 +188,7 @@ class OverviewView(ReportingView):
         if campus:
             qs = qs.filter(requester_campus=campus)
 
-        data = overview.build(qs, window, role, _campus_ids(request, role))
-        data["range"] = {"from": window["from"].isoformat(), "to": window["to"].isoformat()}
-        data["campus"] = {"id": campus.pk, "name": campus.name} if campus else None
-        return Response(data)
+        return Response(overview.page(qs, window, role, _campus_ids(request, role)))
 
 
 class DashboardView(ReportingView):

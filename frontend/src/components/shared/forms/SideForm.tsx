@@ -5,11 +5,8 @@ import { Label } from '@/components/ui/label';
 import { SidePanel } from '@/components/layout/SidePanel';
 
 /**
- * A setup record's form in the side panel: its title, the fields, and Cancel
- * and the save button at the foot. `aside` sits at the foot's left, such as
- * Delete; `lead` before the title, such as a person's initials. `cancel` puts
- * an action of its own in Cancel's place; with no `submitLabel` the record is
- * read only and the foot offers Close.
+ * A form in the side panel, with Cancel and Save at the foot. Without `submitLabel` it is read only and offers Close.
+ * `lead` sits before the title, `aside` at the foot's left, and `cancel` replaces the Cancel button.
  */
 export function SideForm({ title, subtitle, lead, saving, submitLabel, aside, cancel, onSubmit, onClose, children }: {
   title: string;

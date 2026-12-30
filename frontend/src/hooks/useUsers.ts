@@ -1,16 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getUsers } from '@/lib/api/users';
 
-/** The admin's account register. */
 const USERS_KEY = ['admin', 'users'] as const;
 
-/** Every account, for the admin's register. */
+/** Every account, for the admin's Users page. */
 export function useUsers() {
   return useQuery({ queryKey: USERS_KEY, queryFn: getUsers });
 }
 
-/** After an account changes: the register, every technician list, and the
- *  figures that count staff, so no page shows the old person. */
+/** Call after an account changes: reloads the users, the technician lists and the figures that count staff. */
 export function useRefreshPeople() {
   const queryClient = useQueryClient();
   return () => {

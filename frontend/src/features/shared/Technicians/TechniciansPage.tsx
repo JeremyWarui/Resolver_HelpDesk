@@ -23,17 +23,11 @@ const COLUMNS: FigureColumn<Row>[] = [
   {
     header: 'Status', track: '100px', cell: (r) => (r.kind === 'gap'
       ? <span className="font-semibold text-tone-red">No cover</span>
-      : r.tech.is_active === false ? <span className="text-text-muted">Off</span> : <span className="font-semibold text-tone-green">Active</span>),
+      : r.tech.is_active ? <span className="font-semibold text-tone-green">Active</span> : <span className="text-text-muted">Off</span>),
   },
 ];
 
-/**
- * The technician roster (A3's pattern), and the campus and trade pairs with
- * nobody to send, under No cover: tickets route to such a pair regardless,
- * so the gap is the most useful thing the page shows. Every source is scoped
- * server-side, so an HOS or HOD reads their campus; `manage`, the admin's,
- * opens the form, and a gap opens it filled in to close that gap.
- */
+/** Every technician, and under No cover the trades with nobody at a campus. Only the admin edits it (`manage`). */
 export default function TechniciansPage({ manage = true }: { manage?: boolean }) {
   const { technicians, loading } = useTechnicians();
   const { cover } = useCover();

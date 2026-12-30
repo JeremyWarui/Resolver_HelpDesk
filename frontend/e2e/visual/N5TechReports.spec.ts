@@ -10,5 +10,5 @@ test('N5: a technician reads their month against the one before, and their work 
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('N5TechReports.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('N5TechReports.png');
 });

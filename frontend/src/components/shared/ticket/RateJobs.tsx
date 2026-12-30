@@ -11,9 +11,8 @@ import { cn } from '@/lib/utils';
 import type { Ticket } from '@/types';
 
 /**
- * Rates resolved jobs: stars and an optional comment, sent together, which
- * closes them. Opens from a press on the stars (`stars`, that many chosen) or
- * from a button (`label`). Several jobs get the same stars and comment.
+ * Rates one or more resolved jobs with stars and an optional comment, which closes them.
+ * It opens from the stars (`stars`) or from a button (`label`).
  */
 export function RateJobs({ jobs, stars, label, primary = false }: {
   jobs: Pick<Ticket, 'id' | 'ticket_no'>[];

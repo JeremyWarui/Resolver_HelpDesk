@@ -1,8 +1,7 @@
-// Reading lists of tickets: the feed itself, the ratings on it, and the option
-// lists its filters are built from. All three come off `lib/api/tickets`, and
-// every ticket table uses at least two of them.
+// Reading lists: tickets, ratings, and the options the table's filters offer.
 
 import { useQuery } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 import {
   getTickets,
   getFeedback,
@@ -15,22 +14,26 @@ import {
 } from '@/lib/api/tickets';
 import type { Ticket, TicketsParams } from '@/types';
 
-/** One empty list for every load, so a table handed it does not see new rows on each render. */
+/** The same empty list every time, so a loading table does not see new rows on each render. */
 const NO_TICKETS: Ticket[] = [];
 
 interface UseTicketsResult {
   tickets: Ticket[];
   totalTickets: number;
   loading: boolean;
+  /** The load failed and there is nothing older to show. */
+  failed: boolean;
+  retry: () => void;
+  /** The server has no such page: its last job has moved on. */
+  pageGone: boolean;
 }
 
-/** The ticket feed for the caller's scope. `params` narrow it; they never widen
- *  it, because the queryset is already role-scoped server-side. */
-export const useTickets = (params?: TicketsParams, skip = false): UseTicketsResult => {
-  const { data, isLoading } = useQuery({
+/** A page of the tickets the viewer can see, narrowed by `params`. */
+export const useTickets = (params?: TicketsParams, enabled = true): UseTicketsResult => {
+  const { data, error, isLoading, isFetching, refetch } = useQuery({
     queryKey: ['tickets', params],
     queryFn: () => getTickets(params),
-    enabled: !skip,
+    enabled,
     staleTime: 0,
     placeholderData: (prev) => prev,
   });
@@ -39,6 +42,9 @@ export const useTickets = (params?: TicketsParams, skip = false): UseTicketsResu
     tickets: data?.results ?? NO_TICKETS,
     totalTickets: data?.count ?? 0,
     loading: isLoading,
+    failed: error != null && !data,
+    retry: refetch,
+    pageGone: !isFetching && isAxiosError(error) && error.response?.status === 404,
   };
 };
 
@@ -62,8 +68,7 @@ export const useFeedbackSummary = (window: FeedbackWindow) => {
   return { summary: data ?? null, loading: isLoading };
 };
 
-/** The option lists for the tickets-table filters, scoped server-side — so a
- *  dropdown can never offer an id whose tickets the caller would be refused. */
+/** The trades the viewer's tickets are in, and the reasons a job can be put on hold. */
 export function useTicketFilterOptions(enabled = true) {
   const { data } = useQuery({
     queryKey: ['ticket-filter-options'],

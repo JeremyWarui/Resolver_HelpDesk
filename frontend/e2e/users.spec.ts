@@ -10,13 +10,21 @@ const rows = (page: Page) => page.getByRole('table', { name: 'Users' }).locator(
 const search = (page: Page, text: string) => page.getByRole('searchbox', { name: 'Search users' }).fill(text);
 const chip = (page: Page, name: string) => page.getByRole('group', { name: 'Show' }).getByRole('button', { name: new RegExp(`^${name}`) });
 
-test('users: create, search, edit, deactivate', async ({ page }) => {
+test('users: find, create, edit, deactivate', async ({ page }) => {
   const suffix = uniqueSuffix();
   const email = `e2e.${suffix}@example.test`;
   const emailEdited = `e2e.${suffix}.renamed@example.test`;
 
   await login(page, USERS.admin);
   await page.goto('/dashboard/users');
+
+  await chip(page, 'Heads').click();
+  await expect(rows(page).first()).toBeVisible();
+  for (const role of await rows(page).locator('[role="cell"]:nth-child(2)').allInnerTexts()) expect(['HOS', 'HOD']).toContain(role);
+  await chip(page, 'All').click();
+  // A requester's role carries no campus, so the row reads their home campus.
+  await search(page, USERS.requester);
+  await expect(rows(page).filter({ hasText: USERS.requester })).toContainText('Nairobi');
 
   await page.getByRole('button', { name: 'Add user' }).click();
   const form = page.getByRole('dialog', { name: 'New user' });
@@ -62,20 +70,4 @@ test('Needs fixing lists the accounts the server flags, and the form says what i
   await expect(rows(page)).toHaveCount(flagged.length);
   await rows(page).filter({ hasText: flagged[0].email }).click();
   await expect(page.getByRole('note').filter({ hasText: flagged[0].problems[0].label })).toBeVisible();
-});
-
-// A requester's role carries no campus, so the row reads the home campus they chose.
-test('the campus on the row is the campus a requester chose', async ({ page }) => {
-  await login(page, USERS.admin);
-  await page.goto('/dashboard/users');
-  await search(page, USERS.requester);
-  await expect(rows(page).filter({ hasText: USERS.requester })).toContainText('Nairobi');
-});
-
-test('Heads narrows the register to the section and department heads', async ({ page }) => {
-  await login(page, USERS.admin);
-  await page.goto('/dashboard/users');
-  await chip(page, 'Heads').click();
-  await expect(rows(page).first()).toBeVisible();
-  for (const role of await rows(page).locator('[role="cell"]:nth-child(2)').allInnerTexts()) expect(['HOS', 'HOD']).toContain(role);
 });

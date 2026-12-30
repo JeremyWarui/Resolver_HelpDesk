@@ -1,5 +1,4 @@
-// A field that opens into a search box over a grouped list: type to narrow it,
-// ↑↓ to move, Enter or a click to pick. The facility and issue fields are both one.
+// A field that opens a searchable list. Type to narrow it; use the arrow keys and Enter, or click.
 
 import { useRef, useState, type ReactNode, type Ref } from 'react';
 import { ChevronDown, Search } from 'lucide-react';

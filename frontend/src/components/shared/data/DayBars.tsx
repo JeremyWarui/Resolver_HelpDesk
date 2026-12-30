@@ -20,10 +20,8 @@ const SIZE = {
 } as const;
 
 /**
- * Raised beside resolved, a pair of bars per day, week or month, over five grid
- * lines. `raised` and `resolved` name the pair where they count something else,
- * such as jobs assigned; `late` names the part stacked above resolved, and
- * `caption` follows the key.
+ * Pairs of bars, raised beside resolved, one pair per day, week or month.
+ * `late` names a part stacked above resolved; `caption` follows the key.
  */
 export function DayBars({ bars, loading, size = 'tall', raised = 'Raised', resolved = 'Resolved', late, caption }: {
   bars: DayBar[] | null; loading?: boolean; size?: keyof typeof SIZE; raised?: string; resolved?: string; late?: string; caption?: string;
@@ -44,9 +42,9 @@ export function DayBars({ bars, loading, size = 'tall', raised = 'Raised', resol
             {bars.map((b, i) => (
               <div key={i} className="flex h-full flex-1 items-end justify-center gap-1">
                 <span className="w-2.5 rounded-t-xs bg-action" style={{ height: `${(b.raised / most) * 100}%` }} />
-                {/* The stack is as tall as its parts, and the note sits above it, outside that height. */}
+                {/* The stack is as tall as its parts, and the note sits above it, starting at its left edge to clear the raised bar. */}
                 <span className="relative flex w-2.5 flex-col" style={{ height: `${((b.resolved + (b.late ?? 0)) / most) * 100}%` }}>
-                  {b.note && <span className="absolute bottom-full left-1/2 mb-0.5 -translate-x-1/2 text-micro font-bold whitespace-nowrap text-green-ink">{b.note}</span>}
+                  {b.note && <span className="absolute bottom-full left-0 mb-0.5 text-micro font-bold whitespace-nowrap text-green-ink">{b.note}</span>}
                   {late && <span className="w-full shrink-0 rounded-t-xs bg-chart-late" style={{ flexGrow: b.late ?? 0 }} />}
                   <span className={cn('w-full shrink-0 bg-tone-green', !(late && b.late) && 'rounded-t-xs')} style={{ flexGrow: b.resolved }} />
                 </span>

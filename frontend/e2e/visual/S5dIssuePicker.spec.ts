@@ -23,5 +23,5 @@ test('S5d: the issue field searches problem and item, the most reported at the f
   await expect(sheet.locator('footer')).toContainText('3 jobs · 1 facility · goes to Plumbing');
 
   await still(page);
-  await expect(sheet).toHaveScreenshot('S5dIssuePicker.png', { maxDiffPixelRatio: 0.02 });
+  await expect(sheet).toHaveScreenshot('S5dIssuePicker.png');
 });

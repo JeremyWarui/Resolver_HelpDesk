@@ -12,5 +12,5 @@ test('N8: the admin reads new feedback, where it was sent from, and replies by n
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('N8SystemFeedback.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('N8SystemFeedback.png');
 });

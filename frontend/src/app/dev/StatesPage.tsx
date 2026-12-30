@@ -6,7 +6,7 @@ import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyStat
 /** A card the states sit in, as a page's panel holds them. */
 const Box = ({ children }: { children: ReactNode }) => <div className="rounded-lg border border-card-border bg-card">{children}</div>;
 
-/** Every empty, loading and error state side by side: the page the R7 visual spec compares. Registered in development only. */
+/** Every empty, loading and error state, for their visual test. Left out of the build. */
 export default function StatesPage() {
   return (
     <div className="flex flex-col gap-3.5 px-5 py-4">

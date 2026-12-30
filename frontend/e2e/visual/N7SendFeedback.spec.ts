@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { N7, open, rest, serve, still } from './fixtures';
+import { U1, open, rest, serve, still } from './fixtures';
 
 test('N7: anyone sends feedback about Resolver itself, by kind, with an optional screenshot', async ({ page }) => {
-  await serve(page, N7);
+  await serve(page, U1);
   await open(page, '/user');
 
   await page.getByRole('button', { name: 'Send feedback' }).click();
@@ -14,5 +14,5 @@ test('N7: anyone sends feedback about Resolver itself, by kind, with an optional
   await rest(page);
 
   await still(page);
-  await expect(dialog).toHaveScreenshot('N7SendFeedback.png', { maxDiffPixelRatio: 0.02 });
+  await expect(dialog).toHaveScreenshot('N7SendFeedback.png');
 });

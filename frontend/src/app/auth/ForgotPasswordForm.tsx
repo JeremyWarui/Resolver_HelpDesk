@@ -15,26 +15,19 @@ const schema = z.object({
   email: z.string().min(1, { message: 'Email is required' }).email({ message: 'Enter a valid email address' }),
 });
 
-/**
- * Asks for an emailed link to choose a password: a forgotten one, or with
- * `?first=1` the first one for an account the administrator created. The
- * answer never says whether the address has an account.
- */
+/** Emails a link to choose a password: a forgotten one, or with `?first=1` a new account's first. */
 export function ForgotPasswordForm() {
   const [params] = useSearchParams();
   const first = params.get('first') === '1';
   const [sent, setSent] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
   const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { email: '' } });
+  const sending = form.formState.isSubmitting;
 
   const submit = async ({ email }: z.infer<typeof schema>) => {
-    setSending(true);
     try {
       setSent(await requestPasswordReset(email.trim()));
     } catch (error) {
       handleDRFError(error, 'The link could not be sent. Try again in a moment.');
-    } finally {
-      setSending(false);
     }
   };
 
@@ -60,7 +53,7 @@ export function ForgotPasswordForm() {
                 <FormItem className="gap-1.5">
                   <FormLabel className={AUTH_LABEL}>Email</FormLabel>
                   <FormControl>
-                    <Input type="email" autoComplete="email" placeholder="name@ksg.ac.ke" className={AUTH_FIELD} {...field} disabled={sending} />
+                    <Input type="email" autoComplete="email" placeholder="name@ksg.ac.ke" className={AUTH_FIELD} {...field} readOnly={sending} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

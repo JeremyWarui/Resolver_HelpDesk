@@ -1,6 +1,4 @@
-// One kind of work on a request, which goes to its own section: its facilities
-// and their issues. On a phone the kind is picked above, so the card's head is
-// left out.
+// One kind of work on a request, with its facilities and their issues.
 
 import { ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';

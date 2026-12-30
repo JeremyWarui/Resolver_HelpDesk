@@ -23,11 +23,7 @@ const BANDS = [
 ] as const;
 const band = (v: number) => BANDS.find((b) => v >= b.from)!;
 
-/**
- * Average stars from requesters by section and campus (R2), for the
- * administration: where the work is rated well and where it is not, and the
- * technicians under the line. Every job on a job card is rated on its own.
- */
+/** Average rating by section and campus, and the technicians rated lowest. */
 export default function SectionRatingsPage() {
   const { period, setPeriod } = useReportFilters();
   const { data, isLoading, error } = useSectionRatings(period);

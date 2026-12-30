@@ -1,10 +1,6 @@
 import type { KeyboardEvent } from 'react';
 
-/**
- * Arrow-key movement for a tab list or radio group whose options are sibling
- * elements in `keys` order. Selects the next option and moves focus to it, so
- * only the selected one needs to be a Tab stop.
- */
+/** Moves along a row of tabs or options with the arrow keys, choosing and focusing the next one. */
 export function rovingKeyDown<K extends string>(
   event: KeyboardEvent<HTMLElement>,
   keys: readonly K[],

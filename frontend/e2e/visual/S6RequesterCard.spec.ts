@@ -12,5 +12,5 @@ test('S6: a requester follows a job card and rates in the row', async ({ page })
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('S6RequesterCard.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('S6RequesterCard.png');
 });

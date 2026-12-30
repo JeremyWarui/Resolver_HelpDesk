@@ -1,11 +1,7 @@
 import type { ReactNode } from 'react';
 import { Wrench } from 'lucide-react';
 
-/**
- * The frame every signed-out page sits in (N10): the sidebar's brown panel with
- * what Resolver is for on the left, the form on the right. Below `lg` the form
- * is the page.
- */
+/** The frame of every signed-out page: what Resolver is for on the left, the form on the right. */
 export function AuthShell({ title, description, children }: {
   title: string;
   description: ReactNode;

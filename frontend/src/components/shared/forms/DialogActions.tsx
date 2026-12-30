@@ -10,7 +10,7 @@ interface DialogActionsProps {
   onCancel: () => void;
   /** Omit inside a `<form>`: the submit button then submits its own form. */
   onSubmit?: () => void;
-  /** A write is in flight — both buttons lock and the label changes. */
+  /** While saving, both buttons are off and the label changes. */
   pending?: boolean;
   pendingLabel?: string;
   submitLabel: string;

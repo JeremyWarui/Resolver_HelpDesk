@@ -14,5 +14,5 @@ test('S4: on a phone My Jobs is a list, and ticked jobs move together from the b
   await page.mouse.move(0, 0);
 
   await still(page);
-  await expect(page).toHaveScreenshot('S4TechPhone.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('S4TechPhone.png');
 });

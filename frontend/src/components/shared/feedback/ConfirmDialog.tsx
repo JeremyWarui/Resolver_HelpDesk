@@ -1,8 +1,4 @@
-// The confirmation an irreversible action goes through: deleting a campus or a
-// problem, reopening a job, discarding a request.
-//
-// `description` is a ReactNode so a caller can format the entity's name inside
-// the sentence.
+// Asks before something that cannot be undone.
 
 import {
   AlertDialog,

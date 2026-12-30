@@ -73,6 +73,26 @@ test('ticking an assigned job and pressing Start in the bar moves it on', async 
   await expect(page.getByRole('toolbar', { name: 'Bulk actions' })).toHaveCount(0);
 });
 
+test('a job started from its panel after it was ticked counts as started in the bar', async ({ page, request }) => {
+  const techAuth = await authHeaders(request, USERS.technician);
+  const hosAuth = await authHeaders(request, USERS.hos);
+  const [job] = (await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`])).jobs;
+  const me = await (await request.get(`${API}/auth/me/`, { headers: techAuth })).json();
+  expect((await assignJob(request, hosAuth, job, me.id)).ok).toBeTruthy();
+
+  await login(page, USERS.technician);
+  await page.goto(`/tech?search=${encodeURIComponent(job.ticket_no)}`);
+  const row = jobRows(page).filter({ hasText: job.ticket_no }).first();
+  await page.getByRole('checkbox', { name: `Select ${job.ticket_no}` }).click();
+  await row.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Start work' }).click();
+  await expect(row).toContainText('In Progress');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('toolbar', { name: 'Bulk actions' }).getByRole('button', { name: 'Resolve' }).click();
+  await expect(page.getByRole('button', { name: 'Resolve 1 job' })).toBeVisible();
+});
+
 test('the technician escalates a job they are working, saying why, and it climbs to the HOS', async ({ page, request }) => {
   const techAuth = await authHeaders(request, USERS.technician);
   const hosAuth = await authHeaders(request, USERS.hos);
@@ -107,6 +127,44 @@ async function startedCard(request: APIRequestContext, rooms: string[]) {
   }
   return card;
 }
+
+test('Hold and Resolve in the bar act on the ticked jobs they apply to, and say what they left alone', async ({ page, request }) => {
+  const card = await startedCard(request, [`Room ${uniqueSuffix()}-1`, `Room ${uniqueSuffix()}-2`]);
+  const [first, second] = card.jobs;
+  const techAuth = await authHeaders(request, USERS.technician);
+  const read = async (id: number) => (await request.get(`${API}/tickets/${id}/`, { headers: techAuth })).json();
+
+  await login(page, USERS.technician);
+  await page.goto(`/tech?search=${encodeURIComponent(card.card_no)}`);
+  const bar = page.getByRole('toolbar', { name: 'Bulk actions' });
+  await page.getByRole('checkbox', { name: `Select ${first.ticket_no}` }).click();
+  await bar.getByRole('button', { name: 'Hold' }).click();
+  await expect(page.getByRole('button', { name: 'Hold 1 job' })).toBeDisabled();
+  await page.getByRole('combobox', { name: 'Waiting for' }).click();
+  await page.getByRole('option').first().click();
+  await page.getByLabel('Details').fill('Waiting on the store.');
+  const holding = page.waitForRequest((r) => r.url().endsWith(`/tickets/${first.id}/status/`));
+  await page.getByRole('button', { name: 'Hold 1 job' }).click();
+  expect((await holding).postData()).toContain('Waiting on the store.');
+  await expect(page.getByText('Put on hold 1 job.')).toBeVisible();
+  await expect(bar).toHaveCount(0);
+  const held = await read(first.id);
+  expect(held.status).toBe('pending');
+  expect(held.pending_reason).toBeTruthy();
+
+  // One is on hold now, so Resolve takes the other. Wait for the row to say so.
+  await expect(jobRows(page).filter({ hasText: first.ticket_no })).toContainText(/hold/i);
+  for (const job of [first, second]) await page.getByRole('checkbox', { name: `Select ${job.ticket_no}` }).click();
+  await bar.getByRole('button', { name: 'Resolve' }).click();
+  await page.getByLabel('What was done').fill('Replaced the washer.');
+  const resolving = page.waitForRequest((r) => r.url().endsWith(`/tickets/${second.id}/status/`));
+  await page.getByRole('button', { name: 'Resolve 1 job' }).click();
+  expect((await resolving).postData()).toContain('Replaced the washer.');
+  await expect(page.getByText('Resolved 1 job.')).toBeVisible();
+  await expect(page.getByText('1 left as it was: not in progress, or not yours.')).toBeVisible();
+  expect((await read(second.id)).status).toBe('resolved');
+  expect((await read(first.id)).status).toBe('pending');
+});
 
 test('the Update tab opens on Resolve, and Resolve & next goes to the next job on the card, then off it', async ({ page, request }) => {
   const suffix = uniqueSuffix();

@@ -55,11 +55,8 @@ export function CatalogueLine() {
 }
 
 /**
- * The Service Catalogue (N3): a chip per kind of work and one for the "Other"
- * problems to review each quarter; the problems grouped under their items,
- * each item with where it is shown; a problem edited in the side form. The
- * CSV import brings the catalogue in line with its file; retiring takes a
- * problem out of New Ticket, and deleting works only for one no job has used.
+ * The Service Catalogue: the problems people can report, by kind of work and item.
+ * Retiring a problem hides it from New Ticket; only one no job has used can be deleted.
  */
 export default function CataloguePage() {
   const { trades, loading, invalidate } = useTrades();
@@ -163,8 +160,7 @@ function ProblemForm({ row, trades, priorities, onSaved, onClose }: {
   const [itemId, setItemId] = useState(row ? String(row.item.id) : '');
   const [name, setName] = useState(problem?.name ?? '');
   const [shownIn, setShownIn] = useState<FacilityTypeValue[]>(row?.item.shown_in ?? []);
-  // Until the admin presses one, the form shows the priority a job opens at and saves the problem's own, which
-  // stays null ("the lowest") on a problem that sets none, so it follows SLA Rules.
+  // Null until the admin picks one, so a problem with no priority of its own keeps following SLA Rules.
   const [pressed, setPriority] = useState<number | null>(null);
   const priority = pressed ?? opensAt(problem, priorities)?.id ?? null;
   const [active, setActive] = useState(problem?.is_active ?? true);

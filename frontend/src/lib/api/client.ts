@@ -23,7 +23,7 @@ const apiClient = axios.create({
   withCredentials: true, // send/receive httpOnly refresh cookie
 });
 
-// ── Request interceptor — attach JWT Bearer token ─────────────────────────────
+// Sends the access token with every request.
 
 apiClient.interceptors.request.use((config) => {
   const token = useAuthStore.getState().token;
@@ -33,11 +33,8 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
-// ── Response interceptor — JWT refresh + 401 handling ────────────────────────
-// On 401: attempt POST /auth/refresh/ (uses httpOnly resolver_refresh cookie).
-// If the refresh succeeds, update the stored access token and replay the
-// original request once. If it fails, clear the session and redirect.
-// A failedQueue drains all requests that arrived while a refresh was in flight.
+// When the server answers 401, ask once for a new access token and send the request again.
+// Requests that fail meanwhile wait in `failedQueue`. If no new token comes, the person is signed out.
 
 let isRefreshing = false;
 let failedQueue: Array<{
@@ -69,9 +66,7 @@ export function reconcileRole(serverRole: UserRole | null): boolean {
   return true;
 }
 
-/** How long a refused refresh waits for another tab's token to arrive. A slow
- *  device can take over a second to pass it across; a session that has truly
- *  ended only waits this long before signing out. */
+/** How long to wait for another tab's new token before signing out. */
 const OTHER_TAB_WAIT_MS = 3000;
 
 /** A token another tab stored after `before`, or null if none arrives in time. */
@@ -137,9 +132,7 @@ apiClient.interceptors.response.use(
       originalRequest.headers.Authorization = `Bearer ${newToken}`;
       return apiClient(originalRequest);
     } catch (refreshError) {
-      // Two tabs share one refresh cookie. When the other tab rotated it first,
-      // this refresh is refused, but the other tab's new token reaches this one
-      // through storage a moment later: use it rather than signing both out.
+      // Another tab may have just used the refresh cookie. Its new token arrives through storage, so wait for it.
       const newer = await tokenFromAnotherTab(tokenBefore);
       if (newer) {
         processQueue(null, newer);

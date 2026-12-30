@@ -13,5 +13,5 @@ test('N3: the admin reads each item with its problems and where it is shown, and
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('N3Catalogue.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('N3Catalogue.png');
 });

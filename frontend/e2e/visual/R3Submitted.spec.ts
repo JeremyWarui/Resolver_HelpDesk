@@ -40,5 +40,5 @@ test('R3: a sent request says which section takes which jobs', async ({ page }) 
   await rest(page);
 
   await still(page);
-  await expect(sent).toHaveScreenshot('R3Submitted.png', { maxDiffPixelRatio: 0.02 });
+  await expect(sent).toHaveScreenshot('R3Submitted.png');
 });

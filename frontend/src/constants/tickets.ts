@@ -59,9 +59,7 @@ export function priorityTone(name: string): PillTone {
 // `apps/tickets/models.py` and arrives with `GET /tickets/filter-options/`;
 // read it with `useTicketFilterOptions()`.
 
-// The one frontend mirror of the backend lifecycle map
-// (`apps/tickets/lifecycle.py::ALLOWED`). Keep the two in step. `open` is the
-// unassigned state and the way out of it is claim, not a status change.
+// Matches `ALLOWED` in `apps/tickets/lifecycle.py`; change the two together. An open job is claimed, not moved.
 const VALID_NEXT_STATUS: Partial<Record<Ticket['status'], Ticket['status'][]>> = {
   assigned: ['in_progress'],
   in_progress: ['pending', 'resolved'],
@@ -74,10 +72,8 @@ export type PanelViewer = 'supervisor' | 'technician' | 'requester' | 'reader';
 export type PanelTab = 'update' | 'activity' | 'comments' | 'photos';
 
 /**
- * What the job panel shows each viewer: its tabs, in order, who the second fact
- * beside Where names, and whether the header's actions and the comment box show.
- * Update is the assignee's alone, while the job is live; a requester's Comments
- * only at `REQUESTER_COMMENT_STATUSES`.
+ * What the job panel shows each viewer: its tabs, the person beside Where, and whether they can act.
+ * Update shows only to the technician holding a live job.
  */
 export const PANEL: Record<PanelViewer, { tabs: PanelTab[]; fact: 'technician' | 'requester'; acts: boolean }> = {
   supervisor: { tabs: ['activity', 'comments', 'photos'], fact: 'technician', acts: true },
@@ -86,18 +82,16 @@ export const PANEL: Record<PanelViewer, { tabs: PanelTab[]; fact: 'technician' |
   reader: { tabs: ['activity', 'comments', 'photos'], fact: 'technician', acts: false },
 };
 
-/** When the requester may read their ticket's comments. Mirrors
- *  `REQUESTER_COMMENT_STATUSES` in `apps/tickets/models.py`. */
+/** When the requester may read the comments. Matches the same name in `apps/tickets/models.py`. */
 export const REQUESTER_COMMENT_STATUSES: Ticket['status'][] = ['pending', 'resolved'];
 
 /** Resolved or closed: the work is done, rated or not. */
 export const isDone = (t: Pick<Ticket, 'status'>) => t.status === 'resolved' || t.status === 'closed';
 
-/** Held by a technician and not yet settled. Mirrors the server's
- *  ACTIVE_STATUSES less `open`, which is by definition held by nobody. */
+/** A technician has the job and it is not finished. */
 export const HELD_STATUSES: Ticket['status'][] = ['assigned', 'in_progress', 'pending'];
 
-/** Who a live job has climbed to, or null. As `?escalated=1` filters: a settled job keeps its level but is no longer escalated. */
+/** Who a live job has been escalated to, or null. A finished job no longer counts. */
 export function escalatedTo(t: Pick<Ticket, 'status' | 'current_level'>): 'hos' | 'hod' | null {
   const live = t.status === 'open' || HELD_STATUSES.includes(t.status);
   return live && (t.current_level === 'hos' || t.current_level === 'hod') ? t.current_level : null;

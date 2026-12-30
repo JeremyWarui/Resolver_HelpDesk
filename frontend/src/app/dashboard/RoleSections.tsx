@@ -23,6 +23,7 @@ import UserDashboard from '@/features/user/UserDashboard';
 import NotificationsPage from '@/features/shared/NotificationsPage';
 import JobCardView from '@/features/shared/JobCardView';
 import type { UserRole } from '@/types';
+import { withParam } from '@/utils/address';
 
 const RoleTicketsPage = lazyPage(() => import('@/features/shared/RoleTicketsPage'));
 const TechniciansPage = lazyPage(() => import('@/features/shared/Technicians/TechniciansPage'));
@@ -72,7 +73,12 @@ const reportsPage = (covers: string): OwnHeader => ({ page: <ReportsPage />, sub
 /** Ratings by section and campus, the administration's: under the admin's and the manager's Ratings item. */
 const sectionRatings = (): OwnHeader => ({ page: <SectionRatingsPage />, title: 'Ratings by section', subtitle: <SectionRatingsLine /> });
 
-/** What the account raised itself, by job card: the requester's My Tickets, and every staff role's My Requests. */
+/** Every message the account has had. */
+const notificationsPage = ({ onTicketSelect, onCardOpen }: SectionCtx) => (
+  <NotificationsPage onTicketSelect={onTicketSelect} onCardOpen={onCardOpen} />
+);
+
+/** What the account raised itself, by job card. */
 function myRequests({ onTicketSelect, onNavigate, onCardOpen }: SectionCtx): OwnHeader {
   const raise = () => onNavigate('submitTicket');
   return {
@@ -98,11 +104,9 @@ function cardPage({ cardNo, onTicketSelect, onNavigate }: SectionCtx, under: str
 
 /** What each role's sections render, keyed by the ids in `ROLE_NAV`. `scripts/check-nav.mjs` holds the two together. */
 const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> = {
-  admin: (ctx) => {
-    const { onTicketSelect, scope } = ctx;
-    return {
+  admin: (ctx) => ({
     dashboard: dashboardPage('Every campus'),
-    tickets: { page: <RoleTicketsPage onTicketSelect={onTicketSelect} />, subtitle: scope },
+    tickets: { page: <RoleTicketsPage onTicketSelect={ctx.onTicketSelect} />, subtitle: ctx.scope },
     reports: reportsPage(ctx.where),
     technicians: { page: <TechniciansPage />, actions: <SetupAdd label="Add technician" /> },
     facilities: { page: <FacilitiesPage />, actions: <SetupAdd label="Add facility" /> },
@@ -112,37 +116,31 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     users: { page: <UsersPage />, subtitle: <UsersLine />, actions: <SetupAdd label="Add user" /> },
     'sla-rules': { page: <SLARulesPage />, subtitle: 'How fast each priority must be assigned and resolved' },
     'system-feedback': { page: <SystemFeedbackPage />, subtitle: 'What people say about Resolver itself' },
-    notifications: <NotificationsPage onTicketSelect={onTicketSelect} onCardOpen={ctx.onCardOpen} />,
+    notifications: notificationsPage(ctx),
     myRequests: myRequests(ctx),
     card: cardPage(ctx, 'My Requests'),
-  };
-  },
-  // Read-only across every campus: a job opens in the panel to read, and acts on nothing.
-  manager: (ctx) => {
-    const { onTicketSelect, scope } = ctx;
-    return {
+  }),
+  // Every campus, read only.
+  manager: (ctx) => ({
     dashboard: dashboardPage(ctx.where),
-    tickets: { page: <RoleTicketsPage view="campusTickets" onTicketSelect={onTicketSelect} />, subtitle: scope },
+    tickets: { page: <RoleTicketsPage view="campusTickets" onTicketSelect={ctx.onTicketSelect} />, subtitle: ctx.scope },
     reports: reportsPage(ctx.where),
     technicians: <TechniciansPage manage={false} />,
     facilities: <FacilitiesPage manage={false} />,
     campuses: <CampusesPage manage={false} />,
     feedback: sectionRatings(),
-    notifications: <NotificationsPage onTicketSelect={onTicketSelect} onCardOpen={ctx.onCardOpen} />,
+    notifications: notificationsPage(ctx),
     myRequests: myRequests(ctx),
     card: cardPage(ctx, 'My Requests'),
-  };
-  },
+  }),
   hos: (ctx) => supervisor(ctx),
   hod: (ctx) => supervisor(ctx),
-  technician: (ctx) => {
-    const { onTicketSelect, userId } = ctx;
-    return {
+  technician: (ctx) => ({
     dashboard: {
       page: (
         <div className="px-3 py-2.5 sm:px-5 sm:py-4">
-          <DataTable view="myJobs" params={{ assigned_to: userId }} skip={!userId}
-            onOpen={(t) => onTicketSelect(t.id)} actions={{ onUpdate: (t, action) => onTicketSelect(t.id, action) }}
+          <DataTable view="myJobs" params={{ assigned_to: ctx.userId }} enabled={!!ctx.userId}
+            onOpen={(t) => ctx.onTicketSelect(t.id)} actions={{ onUpdate: (t, action) => ctx.onTicketSelect(t.id, action) }}
             empty={{ title: 'No active jobs', body: 'Jobs assigned to you show up here. Available lists the ones free to claim.' }} />
         </div>
       ),
@@ -151,7 +149,7 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     section: {
       page: (
         <div className="px-5 py-4">
-          <DataTable view="section" onOpen={(t) => onTicketSelect(t.id)}
+          <DataTable view="section" onOpen={(t) => ctx.onTicketSelect(t.id)}
             empty={{ title: 'Nothing in your trades', body: 'Jobs in your trades at your campus show up here, whoever has them.' }} />
         </div>
       ),
@@ -159,41 +157,36 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
     },
     reports: { page: <TechnicianReportsPage />, subtitle: <TechnicianReportsLine />, actions: <TechnicianReportsActions /> },
     feedback: { page: <RatingsPage />, subtitle: 'What requesters said about your work · this month' },
-    notifications: <NotificationsPage onTicketSelect={onTicketSelect} onCardOpen={ctx.onCardOpen} />,
+    notifications: notificationsPage(ctx),
     myRequests: myRequests(ctx),
     card: cardPage(ctx, 'My Requests'),
     ...(import.meta.env.DEV
       ? { states: { page: <StatesPage />, title: 'Empty, loading and error states', subtitle: 'One look across the app' } }
       : {}),
-  };
-  },
-  user: (ctx) => {
-    const { onTicketSelect, onNavigate } = ctx;
-    return {
+  }),
+  user: (ctx) => ({
     dashboard: {
-      page: <UserDashboard onNavigate={onNavigate} onTicketSelect={onTicketSelect} onCardOpen={ctx.onCardOpen} />,
+      page: <UserDashboard onNavigate={ctx.onNavigate} onTicketSelect={ctx.onTicketSelect} onCardOpen={ctx.onCardOpen} />,
       title: `Hello, ${ctx.firstName}`,
       subtitle: 'What needs fixing today?',
-      actions: <NewRequestButton onClick={() => onNavigate('submitTicket')} />,
+      actions: <NewRequestButton onClick={() => ctx.onNavigate('submitTicket')} />,
     },
     userTickets: myRequests(ctx),
     card: cardPage(ctx, 'My Tickets'),
-    notifications: <NotificationsPage onTicketSelect={onTicketSelect} onCardOpen={ctx.onCardOpen} />,
-  };
-  },
+    notifications: notificationsPage(ctx),
+  }),
 };
 
-/** The HOS and the HOD read the same sections; the server scopes each to their own. */
+/** The HOS and the HOD have the same sections. The server decides what each one covers. */
 function supervisor(ctx: SectionCtx): Record<string, Section> {
-  const { onTicketSelect, scope } = ctx;
   return {
     dashboard: dashboardPage(ctx.where),
-    tickets: { page: <RoleTicketsPage onTicketSelect={onTicketSelect} />, subtitle: scope },
+    tickets: { page: <RoleTicketsPage onTicketSelect={ctx.onTicketSelect} />, subtitle: ctx.scope },
     technicians: <TechniciansPage manage={false} />,
     facilities: <FacilitiesPage manage={false} />,
     reports: reportsPage(ctx.where),
     feedback: { page: <RatingsPage />, subtitle: `${ctx.where} · last 90 days` },
-    notifications: <NotificationsPage onTicketSelect={onTicketSelect} onCardOpen={ctx.onCardOpen} />,
+    notifications: notificationsPage(ctx),
     myRequests: myRequests(ctx),
     card: cardPage(ctx, 'My Requests'),
     ...(import.meta.env.DEV
@@ -203,11 +196,8 @@ function supervisor(ctx: SectionCtx): Record<string, Section> {
 }
 
 /**
- * A role's workspace: the section its URL names, in the shell, with the two
- * things reachable from anywhere: a job's panel and the request sheet.
- *
- * The open job is `?job=<id>`, so Back closes it. `/<base>/jobs/<id>` is the
- * link to one job, and opens it over the role's first section.
+ * A role's workspace: the page its address names, plus the job panel and the request sheet.
+ * The open job is `?job=<id>`, so Back closes it. `/<base>/jobs/<id>` is the link people share.
  */
 export function RoleSections({ role }: { role: UserRole }) {
   const nav = ROLE_NAV[role];
@@ -223,11 +213,7 @@ export function RoleSections({ role }: { role: UserRole }) {
   const [initialAction, setInitialAction] = useState<UpdateAction | undefined>(undefined);
   const selectJob = (id: number | null, action?: UpdateAction) => {
     setInitialAction(action);
-    setParams((p) => {
-      if (id == null) p.delete('job');
-      else p.set('job', String(id));
-      return p;
-    });
+    setParams(withParam('job', id == null ? null : String(id)));
   };
   const linked = location.pathname.startsWith(`${ROLE_BASE[role]}/jobs/`)
     ? location.pathname.split('/')[3]?.match(/^\d+$/)?.[0]

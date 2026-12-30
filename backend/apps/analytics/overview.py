@@ -1,7 +1,6 @@
 """
 The quarterly report's figures from `metrics`, arranged by section, and the
-rules that pick what to point at. The HOD's and HOS's Reports page reads part
-of it.
+rules that pick what to point at. The Reports page shows part of it.
 """
 
 from apps.accounts.identity import display_name
@@ -27,6 +26,8 @@ FACILITY_ROWS = 7
 # on-time share is news.
 CELL_MIN_TICKETS = 10
 INSIGHT_ROWS = 5
+# The sections only the Excel and PDF reports print.
+PRINTED_ONLY = {"facilities", "campuses", "trade_by_campus", "technicians"}
 
 
 def build(qs, window: dict, role: str, campus_ids) -> dict:
@@ -69,8 +70,14 @@ def build(qs, window: dict, role: str, campus_ids) -> dict:
     return data
 
 
+def page(qs, window: dict, role: str, campus_ids) -> dict:
+    """The part of the overview the Reports page shows."""
+    data = build(qs, window, role, campus_ids)
+    return {name: section for name, section in data.items() if name not in PRINTED_ONLY}
+
+
 def figure_table(qs, window: dict, dimension: str, *, staffed_at=None) -> list:
-    """A row per campus or per trade over `qs` and `window`, in the Reports page's Campuses shape.
+    """A row per campus or per trade over `qs` and `window`.
 
     Given `staffed_at` (campus ids), each row also counts the working technicians there
     (`technicians`) and the live jobs each holds (`jobs_each`), which the report prints.

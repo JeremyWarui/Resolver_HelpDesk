@@ -5,7 +5,7 @@ import { duration } from '@/utils/date';
 import { formatPct, formatRating, plural } from '@/utils/format';
 import type { PeriodBefore, Totals } from '@/types';
 
-export interface StatCardProps {
+interface StatCardProps {
   icon: LucideIcon;
   tone: Tone;
   label: string;
@@ -17,6 +17,9 @@ export interface StatCardProps {
   warn?: boolean;
   loading?: boolean;
 }
+
+/** A card in a row, named by its id. */
+export type StatCardItem = StatCardProps & { id: string };
 
 /** One figure: an icon on its tint, a label, the value and a line of detail. */
 export function StatCard({ icon: Icon, tone, label, value, detail, alert = false, warn = false, loading = false }: StatCardProps) {
@@ -44,7 +47,7 @@ export function StatCard({ icon: Icon, tone, label, value, detail, alert = false
 }
 
 /** A row of stat cards, one line on a wide screen whatever the count. */
-export function StatCardRow({ cards, loading }: { cards: (StatCardProps & { id: string })[]; loading: boolean }) {
+export function StatCardRow({ cards, loading }: { cards: StatCardItem[]; loading: boolean }) {
   return (
     <div className={cn('grid gap-2.5', GRID[cards.length] ?? 'grid-cols-2 lg:grid-cols-4')}>
       {cards.map(({ id, ...card }) => <StatCard key={id} {...card} loading={loading} />)}
@@ -58,13 +61,11 @@ const GRID: Record<number, string> = {
   6: 'grid-cols-2 lg:grid-cols-3 xl:grid-cols-6',
 };
 
-type Card = StatCardProps & { id: string };
-
 /**
  * The figures every report opens with, each against the period before: "86 last week".
  * A page picks the ones it shows and adds its own.
  */
-export function periodFigures(now: Partial<Totals> | undefined, before: Partial<PeriodBefore> | undefined, when: string): Record<'raised' | 'resolved' | 'onTime' | 'time' | 'rating', Card> {
+export function periodFigures(now: Partial<Totals> | undefined, before: Partial<PeriodBefore> | undefined, when: string): Record<'raised' | 'resolved' | 'onTime' | 'time' | 'rating', StatCardItem> {
   return {
     raised: { id: 'raised', label: 'Raised', value: now?.total ?? 0, detail: `${before?.total ?? 0} ${when}`, icon: Inbox, tone: 'blue' },
     resolved: { id: 'resolved', label: 'Resolved', value: now?.settled ?? 0, detail: `${before?.settled ?? 0} ${when}`, icon: Check, tone: 'green' },

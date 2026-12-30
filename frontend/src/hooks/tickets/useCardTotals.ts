@@ -2,9 +2,10 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 import { getTickets } from '@/lib/api/tickets';
 import { isDone } from '@/constants/tickets';
 import { firstRaised, kept, tradesOn } from '@/components/shared/data/groups';
+import type { Page } from '@/lib/api/client';
 import type { CardTotals, Ticket } from '@/types';
 
-/** A card's jobs share its number as their prefix, so `?search=` finds them. `mine` asks for the caller's own, whatever their scope. */
+/** Finds a card's jobs by its number, which starts each of theirs. `mine` asks only for jobs the caller raised. */
 const cardQuery = (cardNo: string, mine = false) => ({
   queryKey: ['tickets', 'card', cardNo, mine],
   queryFn: () => getTickets({ search: cardNo, page_size: 100, ...(mine ? { mine: 1 as const } : {}) }),
@@ -14,27 +15,30 @@ const cardQuery = (cardNo: string, mine = false) => ({
 /** The number after a card's slash, so /10 sorts after /9. */
 const jobIndex = (t: Ticket) => Number(t.ticket_no.slice(t.ticket_no.lastIndexOf('/') + 1));
 
-/** Every job on one card the caller can see, or with `mine` the ones they raised, in the card's own order. */
+/** One card's jobs, in the card's own order. The search may also match another card, so those are dropped. */
+const jobsOnCard = (cardNo: string | null | undefined, page: Page<Ticket> | undefined) =>
+  (page?.results ?? []).filter((t) => t.job_card_no === cardNo).sort((a, b) => jobIndex(a) - jobIndex(b));
+
+/** Every job on one card the caller can see, or with `mine` the ones they raised. */
 export function useCardJobs(cardNo: string | null | undefined, mine = false) {
   const { data, isLoading } = useQuery({ ...cardQuery(cardNo ?? '', mine), enabled: !!cardNo });
-  const jobs = (data?.results ?? []).filter((t) => t.job_card_no === cardNo).sort((a, b) => jobIndex(a) - jobIndex(b));
-  return { jobs, loading: isLoading };
+  return { jobs: jobsOnCard(cardNo, data), loading: isLoading };
 }
 
-/** Every job on each card, keyed by card number; with `mine`, the ones the caller raised. One request per card. */
+/** Every job on each card, by card number. One request per card. */
 export function useCards(cardNos: string[], mine = false): Map<string, Ticket[]> {
   const results = useQueries({
     queries: cardNos.map((cardNo) => cardQuery(cardNo, mine)),
   });
   const cards = new Map<string, Ticket[]>();
   cardNos.forEach((cardNo, i) => {
-    const jobs = (results[i].data?.results ?? []).filter((t) => t.job_card_no === cardNo).sort((a, b) => jobIndex(a) - jobIndex(b));
+    const jobs = jobsOnCard(cardNo, results[i].data);
     if (jobs.length) cards.set(cardNo, jobs);
   });
   return cards;
 }
 
-/** Each job card's totals across every trade on it, for the table's group headers; with `mine`, across the jobs the caller raised. */
+/** Each job card's totals, for the table's group headers. */
 export function useCardTotals(cardNos: string[], mine = false): Map<string, CardTotals> {
   const totals = new Map<string, CardTotals>();
   for (const [cardNo, jobs] of useCards(cardNos, mine)) {

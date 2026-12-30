@@ -1,17 +1,13 @@
 /**
- * The email address is the identity — preview side.
- *
- * The rule lives in `backend/apps/accounts/identity.py` and the server is
- * authoritative; this only shows what it is about to derive, while the address
- * is still being typed, so nobody discovers the name their account was given
- * after the account exists. Change one, change the other.
+ * Shows the name an email will give an account, while it is typed.
+ * The server decides it, in `apps/accounts/identity.py`; change the two together.
  */
 
 import type { Relation } from '@/constants/colors';
 import type { Ticket } from '@/types';
 
 interface DerivedIdentity {
-  /** The email's local part — what the account's username will be. */
+  /** The part of the email before the @, which becomes the username. */
   username: string;
   /** How the person will be displayed: "jeremy.mwangi" → "Jeremy Mwangi". */
   name: string;

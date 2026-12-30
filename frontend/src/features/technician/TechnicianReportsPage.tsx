@@ -28,13 +28,7 @@ const byIssueColumns = (target: number | undefined): FigureColumn<BreakdownRow>[
 /** Points with work below which a trend says nothing: four days or weeks, or two months. */
 const fewPoints = (bucket: string | undefined) => (bucket === 'month' ? 2 : 4);
 
-/**
- * A technician's report on their own work (N5): what they resolved, how much
- * on time, how fast and how they were rated, each against the period before;
- * assigned and resolved over the period, and the same figures by issue. The
- * downloads print the same figures (`analytics/export.py`). The period is the
- * header's, held in the address.
- */
+/** A technician's report on their own work, against the period before. */
 export default function TechnicianReportsPage() {
   const { period } = useReportFilters();
   const params = periodParams(period);

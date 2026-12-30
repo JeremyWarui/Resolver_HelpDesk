@@ -36,5 +36,5 @@ test('N1: the review lists every job by section, a room split says so, and the c
   await rest(page);
 
   await still(page);
-  await expect(review).toHaveScreenshot('N1ReviewSubmit.png', { maxDiffPixelRatio: 0.02 });
+  await expect(review).toHaveScreenshot('N1ReviewSubmit.png');
 });

@@ -1,11 +1,5 @@
-// Single source of truth for the auth session (user + access token).
-//
-// localStorage (authToken / currentUser) is a persistence detail owned
-// exclusively by this store: every read goes through store state and every
-// write goes through a store action. The store hydrates synchronously at
-// module load, so the session is available on first render — no async
-// re-hydration step. Components subscribe via useAuthStore; non-React
-// modules use useAuthStore.getState().
+// Who is signed in, and their access token. Only this file reads or writes them in localStorage.
+// They load before the first render, so no page waits for them.
 
 import { create } from 'zustand';
 import type { SessionUser } from '@/types';
@@ -28,7 +22,7 @@ interface AuthState {
   token: string | null;
 
   setUser: (user: SessionUser, token: string) => void;
-  /** Update only the access token (silent JWT refresh) — user is unchanged. */
+  /** Replaces the access token alone. */
   setToken: (token: string) => void;
   clearUser: () => void;
 }

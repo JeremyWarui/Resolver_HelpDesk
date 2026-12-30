@@ -3,7 +3,7 @@
 
 import type { SystemFeedbackCategory, SystemFeedbackStatus } from '@/types';
 
-/** Mirrors `SystemFeedback.CATEGORIES` in `apps/notifications/models.py`, in the dialog's order. */
+/** In the dialog's order. Matches `SystemFeedback.CATEGORIES` in `notifications/models.py`. */
 export const FEEDBACK_CATEGORIES: {
   key: SystemFeedbackCategory;
   label: string;

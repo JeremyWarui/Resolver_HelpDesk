@@ -39,9 +39,7 @@ export interface Ticket {
   // Read-only nested objects
   /** The requester's campus. Derived server-side, never chosen. */
   requester_campus: { id: number; name: string };
-  /** The trade that owns the work — Plumbing, Electrical, and so on. Derived
-   *  server-side from the chosen service item; together with `requester_campus`
-   *  it is the pair a technician is scoped to. */
+  /** The trade that does the work. The server takes it from the service item. */
   trade: CodeRef;
   raised_by: AssignedUser;
   assigned_to: AssignedUser | null;
@@ -68,19 +66,14 @@ export interface Ticket {
   /** When work finished. Settled SLA outcomes are judged against this, not the clock. */
   resolved_at?: string | null;
 
-  // Why the ticket is on hold. Set on the way into 'pending', cleared on the
-  // way out, so a non-empty `pending_reason` and a running status cannot
-  // disagree. `pending_reason_display` is the label, resolved server-side.
+  // Why the job is on hold; empty when it is not. `pending_reason_display` is the wording to show.
   pending_reason?: string | null;
   pending_reason_display?: string | null;
 
   /** The stars it was given; null until the requester rates it. */
   rating: number | null;
 
-  /** Past its resolution deadline right now, decided server-side. A paused
-   *  ticket is never breaching. Read this, never `resolution_due_at` against
-   *  the clock, so a row's colour agrees with the badge on the ticket and the
-   *  count on the dashboard. */
+  /** Past its target right now, as the server judges it. Use this rather than comparing dates here. */
   is_breaching?: boolean;
 
   /** Detail only: the server's verdict on the resolution target, from
@@ -117,7 +110,7 @@ export interface CreatedJobCard {
   jobs: { id: number; ticket_no: string }[];
 }
 
-// Params for GET /tickets/ — role scoping enforced server-side from JWT.
+// The filters `/tickets/` takes. They narrow what the server lets the viewer see.
 export interface TicketsParams {
   status?: string;
   search?: string;

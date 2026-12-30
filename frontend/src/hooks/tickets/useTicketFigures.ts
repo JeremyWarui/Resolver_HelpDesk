@@ -5,11 +5,9 @@ import { useQueries } from '@tanstack/react-query';
 import { useAnalytics } from '@/hooks/useAnalytics';
 import { getTickets } from '@/lib/api/tickets';
 import { ago } from '@/utils/date';
-import type { StatCardProps } from '@/components/shared/data/StatCard';
+import type { StatCardItem } from '@/components/shared/data/StatCard';
 import type { Page } from '@/lib/api/client';
 import type { Ticket, TicketsParams } from '@/types';
-
-type Card = StatCardProps & { id: string };
 
 /** The live queues the supervisor cards count, each read in full up to the page cap. */
 const QUEUES: Record<'open' | 'working' | 'held' | 'overdue', Partial<TicketsParams>> = {
@@ -25,7 +23,7 @@ const WEEK_MS = 7 * 86_400_000;
  * The figures above a ticket table: what is waiting, being worked, held and
  * late now, and how much finished on time this week. The JWT scopes each.
  */
-export function useTicketFigures(): { cards: Card[]; loading: boolean } {
+export function useTicketFigures(): { cards: StatCardItem[]; loading: boolean } {
   const [now] = useState(Date.now);
   const queues = useQueries({
     queries: Object.entries(QUEUES).map(([key, params]) => ({

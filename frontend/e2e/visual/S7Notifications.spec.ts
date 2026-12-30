@@ -10,5 +10,5 @@ test('S7: the requester reads one message per card per update, by day', async ({
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('S7Notifications.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('S7Notifications.png');
 });

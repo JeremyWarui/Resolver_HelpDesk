@@ -3,12 +3,13 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { toast } from 'sonner';
+import { login } from '@/lib/api/auth';
+import { withParam } from '@/utils/address';
 import { handleDRFError } from '@/utils/handleDRFError';
 import { ROLE_BASE } from '@/constants/roles';
 import { AuthShell } from './AuthShell';
@@ -21,7 +22,6 @@ const loginSchema = z.object({
 });
 
 export function LoginForm() {
-  const { login, isLoading } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Set by `reconcileRole` when the server's role no longer matches the stored one.
@@ -31,10 +31,7 @@ export function LoginForm() {
       setTimeout(() => {
         toast.info('Your role was updated — please log in again to continue.');
       }, 0);
-      setSearchParams((prev) => {
-        prev.delete('reason');
-        return prev;
-      }, { replace: true });
+      setSearchParams(withParam('reason', null), { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -43,20 +40,14 @@ export function LoginForm() {
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' }
   });
+  const sending = loginForm.formState.isSubmitting;
 
   const handleLogin = async (values: z.infer<typeof loginSchema>) => {
     try {
-      const result = await login({
-        email: values.email.trim(),
-        password: values.password,
-      });
-
-      const redirectPath = ROLE_BASE[result.role];
-      // A full load, not a client navigation: the dashboard reads the session
-      // the store hydrates at module load, and the axios interceptor picks up
-      // the new token on the way.
-      window.location.assign(redirectPath);
-    } catch (error: unknown) {
+      const user = await login({ email: values.email.trim(), password: values.password });
+      // A full page load, so nothing cached for the last person is left.
+      window.location.assign(ROLE_BASE[user.role]);
+    } catch (error) {
       handleDRFError(error, 'Sign in failed. Check your connection and try again.');
     }
   };
@@ -72,7 +63,7 @@ export function LoginForm() {
               <FormItem className="gap-1.5">
                 <FormLabel className={AUTH_LABEL}>Email</FormLabel>
                 <FormControl>
-                  <Input type="email" autoComplete="email" placeholder="name@ksg.ac.ke" className={AUTH_FIELD} {...field} disabled={isLoading} />
+                  <Input type="email" autoComplete="email" placeholder="name@ksg.ac.ke" className={AUTH_FIELD} {...field} readOnly={sending} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -88,13 +79,13 @@ export function LoginForm() {
                   <Link to="/forgot-password" className="text-detail font-semibold text-link">Forgot password?</Link>
                 </div>
                 <FormControl>
-                  <PasswordInput autoComplete="current-password" className={AUTH_FIELD} {...field} disabled={isLoading} />
+                  <PasswordInput autoComplete="current-password" className={AUTH_FIELD} {...field} readOnly={sending} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
             )}
           />
-          <Button type="submit" className={AUTH_BUTTON} disabled={isLoading}>{isLoading ? 'Signing in…' : 'Sign in'}</Button>
+          <Button type="submit" className={AUTH_BUTTON} disabled={sending}>{sending ? 'Signing in…' : 'Sign in'}</Button>
         </form>
       </Form>
       <p className="text-center text-ui">

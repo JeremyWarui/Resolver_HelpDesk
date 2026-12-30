@@ -2,12 +2,6 @@ import apiClient, { rows } from './client';
 import type { CodeRef, ServiceItem, Trade } from '@/types';
 import type { FacilityTypeValue } from '@/constants/catalogue';
 
-// ── Catalogue tree ───────────────────────────────────────────────────────────
-//
-// `GET /catalog/` returns every trade with its active service items nested.
-// It takes no campus: all five trades run at every campus, so there is nothing
-// for a campus to narrow.
-
 export type CatalogItem = Pick<ServiceItem, 'id' | 'name' | 'item' | 'shown_in' | 'asks_description'>;
 
 export type CatalogTrade = Pick<Trade, 'id' | 'name' | 'code'> & { items: CatalogItem[] };
@@ -18,22 +12,23 @@ export async function getFacilityTypes(): Promise<CodeRef[]> {
   return rows<CodeRef>(data);
 }
 
-/** How many jobs were raised on each problem at one facility, by the problem's id: the sheet offers the most reported first. */
+/** How many jobs were raised on each problem at one facility, by the problem's id. */
 export async function getCatalogCounts(facilityId: number): Promise<Record<string, number>> {
   const { data } = await apiClient.get<Record<string, number>>('/catalog/counts/', { params: { facility: facilityId } });
   return data;
 }
 
+/** Every active trade with its active problems, for the request sheet. */
 export async function getCatalog(): Promise<CatalogTrade[]> {
   const { data } = await apiClient.get('/catalog/');
   return rows<CatalogTrade>(data);
 }
 
-// ── Read ──────────────────────────────────────────────────────────────────────
-
-export const getTrades = () => apiClient.get<Trade[]>(`/trades/`);
-
-// ── The catalogue's import ─────────────────────────────────────────────────
+/** Every trade with its whole catalogue, retired problems included. */
+export async function getTrades(): Promise<Trade[]> {
+  const { data } = await apiClient.get('/trades/');
+  return rows<Trade>(data);
+}
 
 /** What an import did. */
 interface CatalogueImport { items_added: number; problems_added: number; problems_updated: number; problems_matched: number; dropped: number; retired: number }
@@ -48,8 +43,6 @@ export async function importCatalogue(file: File): Promise<CatalogueImport> {
   return data;
 }
 
-// ── Problems ──────────────────────────────────────────────────────────────────
-
 /** A problem as the side form saves it; `shown_in` is its item's, written in the same save. */
 interface ProblemInput {
   name: string;
@@ -59,10 +52,14 @@ interface ProblemInput {
   default_priority: number | null;
 }
 
-export const createServiceItem = (data: ProblemInput) => apiClient.post<ServiceItem>(`/service-items/`, data);
+export async function createServiceItem(payload: ProblemInput): Promise<void> {
+  await apiClient.post('/service-items/', payload);
+}
 
-export const updateServiceItem = (id: number, data: ProblemInput) =>
-  apiClient.patch<ServiceItem>(`/service-items/${id}/`, data);
+export async function updateServiceItem(id: number, payload: ProblemInput): Promise<void> {
+  await apiClient.patch(`/service-items/${id}/`, payload);
+}
 
-export const deleteServiceItem = (id: number) =>
-  apiClient.delete(`/service-items/${id}/`);
+export async function deleteServiceItem(id: number): Promise<void> {
+  await apiClient.delete(`/service-items/${id}/`);
+}

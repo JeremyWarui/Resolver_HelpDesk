@@ -23,18 +23,16 @@ type DRFBody = { token?: string[]; password?: string[] };
 export function ResetPasswordForm() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  // Kept in state, then taken out of the address bar, so the token is not left
-  // in the history of a shared computer.
+  // Taken out of the address bar, so the link is not left in a shared computer's history.
   const [{ uid, token }] = useState(() => ({ uid: params.get('uid') ?? '', token: params.get('token') ?? '' }));
   const [dead, setDead] = useState(!uid || !token);
   useEffect(() => {
     window.history.replaceState(null, '', '/reset-password');
   }, []);
-  const [saving, setSaving] = useState(false);
   const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { password: '', confirm: '' } });
+  const saving = form.formState.isSubmitting;
 
   const submit = async ({ password }: z.infer<typeof schema>) => {
-    setSaving(true);
     try {
       toast.success(await confirmPasswordReset({ uid, token, password }));
       navigate('/login', { replace: true });
@@ -43,8 +41,6 @@ export function ResetPasswordForm() {
       if (body?.token) setDead(true);
       else if (body?.password) form.setError('password', { message: body.password.join(' ') });
       else handleDRFError(error, 'The password could not be changed. Try again in a moment.');
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -69,7 +65,7 @@ export function ResetPasswordForm() {
                   <FormItem className="gap-1.5">
                     <FormLabel className={AUTH_LABEL}>{name === 'password' ? 'New password' : 'Type it again'}</FormLabel>
                     <FormControl>
-                      <PasswordInput autoComplete="new-password" className={AUTH_FIELD} {...field} disabled={saving} />
+                      <PasswordInput autoComplete="new-password" className={AUTH_FIELD} {...field} readOnly={saving} />
                     </FormControl>
                     {name === 'password' && <span className="text-xs text-text-muted">At least 10 characters.</span>}
                     <FormMessage />

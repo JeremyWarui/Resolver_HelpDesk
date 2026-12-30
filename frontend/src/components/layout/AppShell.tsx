@@ -15,13 +15,7 @@ import { DESK_ROLES, ROLE_BASE } from '@/constants/roles';
 import { ROLE_NAV, sectionFromPath, sectionHref, sectionTitle, sidebarSection } from '@/constants/roleNav';
 import type { UserRole } from '@/types';
 
-/**
- * The frame every signed-in page renders in: the sidebar, the top bar, the page
- * header and the page.
- *
- * The crumb is the sidebar section on screen; the title defaults to it. A
- * section reached from another (a job card from My Tickets) has a link back to it.
- */
+/** The frame of every signed-in page: the sidebar, the top bar, the page header and the page. */
 export function AppShell({ title, subtitle, actions, children }: { title?: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   const role = useRole() ?? 'user';
   const user = useAuthStore((s) => s.user);

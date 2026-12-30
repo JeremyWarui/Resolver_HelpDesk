@@ -8,10 +8,7 @@ interface Tab<K extends string> {
   count?: number;
 }
 
-/**
- * An underlined row of tabs over one panel. Arrow keys move along it and only
- * the chosen tab is a Tab stop. `panelId` names the panel the tabs control.
- */
+/** A row of tabs over one panel. Arrow keys move along it. `panelId` names the panel. */
 export function TabBar<K extends string>({ tabs, active, onSelect, panelId, label, className }: {
   tabs: Tab<K>[];
   active: K;

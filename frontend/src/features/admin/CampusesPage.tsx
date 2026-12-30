@@ -29,12 +29,7 @@ const COLUMNS: FigureColumn<CampusRosterRow>[] = [
   { header: 'Technicians', track: '100px', right: true, cell: (c) => c.technician_count },
 ];
 
-/**
- * The campus register (A3's pattern): each campus with its head of section
- * and technician count. Each has one Maintenance section, and a ticket goes to
- * the campus its requester is based at. The admin manages it; the manager
- * reads it with `manage={false}`.
- */
+/** Every campus, with its head of section and technicians. The manager only reads it (`manage={false}`). */
 export default function CampusesPage({ manage = true }: { manage?: boolean }) {
   const { campuses, loading, refetch } = useCampusRoster();
   return (

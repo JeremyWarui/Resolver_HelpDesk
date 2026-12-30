@@ -11,7 +11,7 @@ import { CampusSelect } from '@/components/shared/forms/CampusSelect';
 import { createRoleAssignment, createUser, deactivateUser, reactivateUser, updateUser } from '@/lib/api/users';
 import { useTrades } from '@/hooks/useCatalogue';
 import { useCampuses } from '@/hooks/useOrganizations';
-import { useRefreshPeople } from '@/hooks/useRefreshPeople';
+import { useRefreshPeople } from '@/hooks/useUsers';
 import { cn } from '@/lib/utils';
 import { handleDRFError } from '@/utils/handleDRFError';
 import { deriveIdentity } from '@/utils/identity';
@@ -21,13 +21,8 @@ import { ROLE_ORDER, ROLE_SHORT, ROLES_REQUIRING_CAMPUS } from '@/constants/role
 import type { User, UserRole } from '@/types';
 
 /**
- * An account and the one role it holds, in the setup side panel (A3): the
- * only writer of a role in the frontend, so the Users page and the
- * Technicians page both come through here.
- *
- * The name and username come from the email, never typed. The campus is
- * where the person is based, and the campus a technician's, HOS's or HOD's
- * role covers. Deactivating stops sign-in; the account and its history stay.
+ * An account and its one role. The Users and Technicians pages both use this form.
+ * The server makes the name from the email, so it is never typed.
  */
 export function UserForm({ user, technician = false, preset, onClose }: {
   user: User | null;
@@ -45,7 +40,7 @@ export function UserForm({ user, technician = false, preset, onClose }: {
   const [role, setRole] = useState<UserRole>(technician ? 'technician' : user?.role ?? 'user');
   const [campus, setCampus] = useState(String(user?.home_campus_id ?? preset?.campusId ?? ''));
   const [tradeIds, setTradeIds] = useState<number[]>(user ? user.trade_ids : preset ? [preset.tradeId] : []);
-  const [active, setActive] = useState(user?.is_active !== false);
+  const [active, setActive] = useState(user?.is_active ?? true);
   const [saving, setSaving] = useState(false);
 
   const name = user?.full_name ?? deriveIdentity(email)?.name ?? '';
@@ -74,7 +69,7 @@ export function UserForm({ user, technician = false, preset, onClose }: {
       if (displaced) {
         toast.warning(`${displaced.full_name} was removed from this post`, { description: displaced.detail, duration: 10000 });
       }
-      if (user && active !== (user.is_active !== false)) await (active ? reactivateUser(id) : deactivateUser(id));
+      if (user && active !== user.is_active) await (active ? reactivateUser(id) : deactivateUser(id));
       toast.success(user ? 'Saved' : `${deriveIdentity(email)?.name ?? 'The account'} can now sign in`);
       refresh();
       onClose();
@@ -96,7 +91,7 @@ export function UserForm({ user, technician = false, preset, onClose }: {
       onSubmit={save}
       onClose={onClose}
     >
-          {user?.problems?.map((p) => (
+          {user?.problems.map((p) => (
             <p key={p.code} role="note" className="rounded-[10px] bg-pill-progress-bg px-3.5 py-2.5 text-detail text-pill-progress"><b className="font-semibold">{p.label}.</b> {p.effect}</p>
           ))}
           <SideField label="Full name" htmlFor="user-name"><Input id="user-name" value={name} readOnly className="h-9" /></SideField>

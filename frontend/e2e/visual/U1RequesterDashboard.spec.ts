@@ -10,5 +10,5 @@ test('U1: a requester reports by kind of work, follows each card, and rates from
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('U1RequesterDashboard.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('U1RequesterDashboard.png');
 });

@@ -47,12 +47,7 @@ const COLUMNS: FigureColumn<SystemFeedbackEntry>[] = [
   { header: 'When', track: '90px', cell: (e) => <span className="block text-right text-text-muted">{ago(e.created_at)}</span> },
 ];
 
-/**
- * What people say about Resolver itself (N8), sent from the sidebar: new
- * first, each read whole in the side panel and answered there, which
- * notifies the sender, or closed without a reply. A rating of a fix is on its
- * ticket instead.
- */
+/** What people say about Resolver itself. The admin replies, which notifies the sender, or closes it. */
 export default function SystemFeedbackPage() {
   const { entries, loading } = useSystemFeedbackList();
   return (

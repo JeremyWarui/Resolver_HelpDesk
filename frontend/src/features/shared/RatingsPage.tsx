@@ -35,10 +35,7 @@ export default function RatingsPage() {
   return RATINGS_PAGE[role] === 'own' ? <OwnRatings /> : <TeamRatings />;
 }
 
-/**
- * A section head's ratings over the last 90 days (R1): the figures, the jobs
- * still waiting for a rating, a row per technician, and the latest comments.
- */
+/** A section head's ratings over the last 90 days, by technician, with the latest comments. */
 function TeamRatings() {
   const role = useRole() ?? 'hos';
   const navigate = useNavigate();
@@ -109,11 +106,7 @@ function TeamRatings() {
 const OWN_CHIPS = { all: {}, commented: { commented: true }, low: { stars: [1, 2, 3] } } as const;
 type OwnChip = keyof typeof OWN_CHIPS;
 
-/**
- * A technician's ratings this month (N6): their average against their
- * trade's, the spread of stars, and every rating with what was said, newest
- * first, narrowed to those with a comment or to three stars or less.
- */
+/** A technician's own ratings this month, against their trade's average. */
 function OwnRatings() {
   const [month] = useState(() => lastDays(30));
   const [chip, setChip] = useState<OwnChip>('all');

@@ -15,5 +15,5 @@ test('S3: the technician resolves a job from My Jobs, with the next one on the c
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('S3TechResolve.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('S3TechResolve.png');
 });

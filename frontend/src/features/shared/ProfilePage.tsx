@@ -10,13 +10,13 @@ import { FIELD } from '@/components/shared/forms/field';
 import { changePassword, updatePhone } from '@/lib/api/auth';
 import { useAuthStore } from '@/stores/authStore';
 import { ROLE_SHORT } from '@/constants/roles';
-import { drfMessages } from '@/utils/handleDRFError';
+import { handleDRFError } from '@/utils/handleDRFError';
 import { formatPhoneLocal } from '@/utils/phone';
 
 const CARD = 'flex flex-col gap-3.5 rounded-lg border border-card-border bg-card p-4.5';
 const FIXED = `${FIELD} bg-row-group text-text-muted`;
 
-/** The signed-in account (N9): its phone, which fills in the contact on new requests, and its password. The rest is the administrator's. */
+/** The signed-in person's own account. They change only their phone and password. */
 export function ProfilePage() {
   const user = useAuthStore((s) => s.user);
   const [phone, setPhone] = useState(() => formatPhoneLocal(user?.phone));
@@ -34,7 +34,7 @@ export function ProfilePage() {
       setPhone(formatPhoneLocal(saved.phone));
       toast.success('Your phone is saved.');
     } catch (error) {
-      toast.error(drfMessages(error).join(' ') || 'Your phone did not save.');
+      handleDRFError(error, 'Your phone did not save.');
     } finally {
       setSaving(false);
     }
@@ -49,7 +49,7 @@ export function ProfilePage() {
       setNext('');
       toast.success('Your password is changed. Other devices are signed out.');
     } catch (error) {
-      toast.error(drfMessages(error).join(' ') || 'Your password did not change.');
+      handleDRFError(error, 'Your password did not change.');
     } finally {
       setChanging(false);
     }

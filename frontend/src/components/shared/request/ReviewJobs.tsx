@@ -16,10 +16,7 @@ const list = (items: string[]) => (items.length < 2 ? items.join('') : `${items.
 /** One job as it will be sent: its number on the card, its issue, where, what was written and its photos. */
 interface ReviewRow { n: number; issue: string; facility: string; where: string; description: string; photos: number }
 
-/**
- * Step 2 of a request (N1): every job it makes, a card per kind of work with
- * the section it goes to, and a note for each issue a comma split into rooms.
- */
+/** Step 2 of a request: every job it will make, by kind of work. */
 export function ReviewJobs({ trades, catalog, facilities, campus, onEdit }: {
   trades: TradeDraft[];
   catalog: CatalogTrade[];

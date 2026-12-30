@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Clock } from 'lucide-react';
-import { StatCardRow, periodFigures, type StatCardProps } from '@/components/shared/data/StatCard';
+import { StatCardRow, periodFigures, type StatCardItem } from '@/components/shared/data/StatCard';
 import { Panel } from '@/components/shared/data/Panel';
 import { DayBars } from '@/components/shared/data/DayBars';
 import { OpenWorkBars } from '@/components/shared/data/OpenWorkBars';
@@ -11,18 +11,15 @@ import { useDashboard } from '@/hooks/useAnalytics';
 import { cn } from '@/lib/utils';
 import { bucketLabel, duration } from '@/utils/date';
 import { belowTarget, formatPct as pct, formatRating } from '@/utils/format';
-import type { DashboardEnvelope, DashboardPeriod, OverviewCampus } from '@/types';
+import type { DashboardEnvelope, DashboardPeriod, FigureRow } from '@/types';
 
 const PERIODS = [7, 30, 90] as const;
 const PERIOD_LABEL: Record<DashboardPeriod, string> = { 7: 'This week', 30: 'This month', 90: 'This quarter' };
 
 
 /**
- * The dashboard of the admin, the manager, the HOD and the HOS (A1): the
- * operation right now and over the last seven days, against the seven before.
- * The server scopes it: every campus, cut by campus, for the admin and the
- * manager; one campus, cut by trade, for an HOS or HOD. Every figure comes
- * from `/analytics/dashboard/`.
+ * The dashboard of the admin, manager, HOD and HOS: work right now, and this week against last week.
+ * The admin and manager see a row per campus; the HOD and HOS a row per trade.
  */
 export default function Dashboard() {
   const [trendDays, setTrendDays] = useState<DashboardPeriod>(7);
@@ -63,7 +60,7 @@ export default function Dashboard() {
 }
 
 /** The breakdown's columns. The row with most overdue, and an on-time share under target, read red. */
-function columns(first: string, rows: OverviewCampus[] | null, target: number | undefined): FigureColumn<OverviewCampus>[] {
+function columns(first: string, rows: FigureRow[] | null, target: number | undefined): FigureColumn<FigureRow>[] {
   const worst = Math.max(0, ...(rows ?? []).map((r) => r.overdue));
   return [
     { header: first, track: 'minmax(0,1.2fr)', cell: (r) => <b className="font-bold">{r.label}</b> },
@@ -76,7 +73,7 @@ function columns(first: string, rows: OverviewCampus[] | null, target: number | 
   ];
 }
 
-function cards(data: DashboardEnvelope | null): (StatCardProps & { id: string })[] {
+function cards(data: DashboardEnvelope | null): StatCardItem[] {
   const live = data?.live;
   const f = periodFigures(data?.this_week, data?.last_week, 'last week');
   return [

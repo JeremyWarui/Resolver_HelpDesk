@@ -11,5 +11,5 @@ test('M1: the manager reads service quality for the quarter: within target, late
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('M1ServiceQuality.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('M1ServiceQuality.png');
 });

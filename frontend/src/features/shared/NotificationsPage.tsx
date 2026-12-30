@@ -17,11 +17,7 @@ function screenfulPageSize(): number {
   return Math.min(20, Math.max(6, Math.floor((window.innerHeight - 240) / 80)));
 }
 
-/**
- * Every message the account has had, newest first and grouped by day, one card
- * each (S7). A message about several jobs on one card lists them, and one
- * waiting for a rating offers it. The chips filter on the server.
- */
+/** Every message the account has had, newest first, by day. */
 export default function NotificationsPage({ onTicketSelect, onCardOpen }: {
   /** Opens a job in the side panel. */
   onTicketSelect: (id: number) => void;

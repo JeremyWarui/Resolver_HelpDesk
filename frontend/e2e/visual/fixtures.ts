@@ -5,7 +5,7 @@ import type { SessionUser, User } from '../../src/types';
 import { SHOWN_IN, type FacilityTypeValue } from '../../src/constants/catalogue';
 import type { Ticket } from '../../src/types/ticket.types';
 
-// The people and numbers the design kit draws, served in place of the API, so
+// Fixed people and numbers, served in place of the API, so
 // a page and its baseline show the same data. The clock starts at NOW, so ages
 // such as "12m" read the same on every run, and `still` stops it before a
 // screenshot.
@@ -144,7 +144,7 @@ export const S1: Handler[] = [shell(PETER, 3), hosTickets, (path, q) => (path ==
 export const R6: Handler[] = [shell(PETER, 3), hosTickets, (path) => (path === '/tickets/' ? paged(R6_ROWS) : undefined)];
 export const R7: Handler[] = [shell(ESTHER, 2)];
 
-/** A flat colour photo, drawn the way the kit draws one. */
+/** A flat colour photo. */
 const photo = (from: string, to: string) => 'data:image/svg+xml,' + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="84" height="60"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect width="84" height="60" fill="url(#g)"/></svg>`);
 
@@ -515,7 +515,7 @@ export const A4: Handler[] = [shell(WANJIKU, 3), (path, q) => {
 // ── Peter's Reports for this month (A2), the HOS's and HOD's ──
 
 const A2_OVERVIEW = {
-  range: { from: ago(60 * 24 * 30), to: ago(0) }, campus: null, target_pct: 60,
+  target_pct: 60,
   current: { total: 333, settled: 279, resolution_sla_pct: 72.4, resolution_seconds_avg: hm(32, 28), rating_avg: 4.1, rating_count: 177 },
   previous: { total: 78, settled: 78, resolution_sla_pct: 61.5, resolution_seconds_avg: hm(36, 29) },
   insights: [
@@ -524,7 +524,6 @@ const A2_OVERVIEW = {
     { kind: 'facility', text: 'Staff Quarters: ceiling board repair 3 times this month.' },
     { kind: 'escalated', text: '6 jobs are with the HOD.' },
   ],
-  facilities: [],
   trades: ([['Plumbing', 96, 88, 78.1, 4.4], ['Electrical', 81, 70, 74, 4.3], ['Carpentry', 62, 49, 69.4, 4.1], ['Masonry', 48, 34, 54.2, 3.9], ['Painting', 46, 38, 73.9, 4.2]] as const)
     .map(([label, total, settled, sla, rating], key) => ({ key, label, total, settled, resolution_sla_pct: sla, rating_avg: rating })),
   trend: ([[71, 60], [84, 70], [92, 77], [86, 72]] as const).map(([total, settled], i) => ({ bucket: `2026-11-0${1 + i}T00:00:00+03:00`, total, settled })),
@@ -718,8 +717,6 @@ export const N2: Handler[] = [shell(CAROLINE, 4), requesterShell, (path, q) => {
 // ── Caroline's profile (N9) ──
 export const N9: Handler[] = [shell({ ...CAROLINE, phone: '+254712345678' }, 4)];
 
-// ── Caroline sends feedback from her dashboard (N7) ──
-export const N7 = U1;
 
 // ── Jeremy's System Feedback inbox, Caroline's message open (N8) ──
 

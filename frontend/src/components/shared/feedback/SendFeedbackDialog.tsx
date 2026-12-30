@@ -18,7 +18,7 @@ import {
 } from '@/constants/systemFeedback';
 import type { SystemFeedbackCategory } from '@/types';
 
-/** Feedback about Resolver itself (N7), sent to the admin with the page it came from, what it was sent on, and a screenshot if one is added. */
+/** Sends the admin feedback about Resolver itself, with the page it came from and a screenshot if one is added. */
 export function SendFeedbackDialog({ open, onOpenChange }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;

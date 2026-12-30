@@ -1,6 +1,4 @@
-// The org register: the campuses, and the facilities on them. Both are served
-// by `lib/api/organizations.ts` and both are scoped server-side, so every role
-// reads the same call and sees its own rows.
+// The campuses and their facilities. The server sends each role only what it covers.
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getCampusRoster, getCampuses, getFacilities } from '@/lib/api/organizations';

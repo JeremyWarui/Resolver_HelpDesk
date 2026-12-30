@@ -34,10 +34,7 @@ export const newIssue = (from: Partial<IssueDraft> = {}): IssueDraft =>
 export const newFacility = (): FacilityDraft => ({ key: key(), typeCode: null, facilityId: null, issues: [newIssue()] });
 export const newTrade = (tradeId: number): TradeDraft => ({ tradeId, open: true, facilities: [newFacility()] });
 
-/**
- * The rooms an issue names: "Room 12, 14" is Room 12 and Room 14. A part that
- * is only a number borrows the words before the first part's number.
- */
+/** The rooms in "Room 12, 14": Room 12 and Room 14. A bare number borrows the first room's words. */
 function splitRooms(text: string): string[] {
   const parts = text.split(',').map((p) => p.trim()).filter(Boolean);
   const prefix = parts[0]?.match(/^(.*\s)[^\s]*\d[^\s]*$/)?.[1] ?? '';
@@ -97,10 +94,7 @@ export function missing(trades: TradeDraft[], describe: (itemId: number) => bool
   return null;
 }
 
-/**
- * An issue moved to another kind of work, for a problem picked from it: out of its block (which keeps a
- * blank row if it empties), into the other kind of work's block at the same facility, made if there is none.
- */
+/** Moves an issue to another kind of work, at the same facility. */
 export function moveIssue(trades: TradeDraft[], from: number, blockKey: number, issue: IssueDraft, to: number): TradeDraft[] {
   const block = trades.find((t) => t.tradeId === from)?.facilities.find((b) => b.key === blockKey);
   if (!block) return trades;

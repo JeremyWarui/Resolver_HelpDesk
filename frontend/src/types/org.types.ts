@@ -1,13 +1,6 @@
-// The reference entities: where work happens and what kind of work it is.
-//
-// Campus, Facility, Trade and ServiceItem are the structure tickets are routed
-// through, and they are read together — a ticket names a campus, a facility and
-// a service item, and the service item names the trade. They are served by
-// `lib/api/organizations.ts` and `lib/api/catalogue.ts`.
+// Campuses, facilities, trades and the problems people report.
 
 import type { FacilityTypeValue } from '@/constants/catalogue';
-
-export type { FacilityTypeValue };
 
 /** A campus. The org tree is one level deep: five campuses, one Maintenance
  *  section each, so a campus is the whole of "where". */
@@ -31,7 +24,7 @@ export interface Facility {
   name: string;
   campus: number;
   campus_name: string;
-  /** FK id — the writable half. */
+  /** The type's id, which the form saves. */
   facility_type: number;
   /** The type's stable key, which picks the location form. The codes are
    *  enumerated once, in `constants/catalogue.ts`. */
@@ -43,9 +36,7 @@ export interface Facility {
   last_used_at: string | null;
 }
 
-/** A trade — Carpentry, Plumbing, and so on. Both the catalogue's top level
- *  and the technician scoping boundary, so its `code` is the one the seed, the
- *  roster and the request sheet's icons share. */
+/** A trade, such as Plumbing. */
 export interface Trade {
   id: number;
   name: string;
@@ -62,9 +53,7 @@ export interface CatalogueItem {
   shown_in: FacilityTypeValue[];
 }
 
-/** One fault a requester can report, as the admin's catalogue reads it. A new
- *  job on it opens at `default_priority` (the lowest when null), and the HOS
- *  sets each job's own when assigning it. */
+/** A problem people can report. A new job on it opens at `default_priority`, or the lowest when null. */
 export interface ServiceItem {
   id: number;
   name: string;

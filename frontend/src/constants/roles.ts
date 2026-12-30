@@ -20,11 +20,7 @@ export const ROLE_SHORT: Record<UserRole, string> = {
 
 export const ROLE_ORDER: UserRole[] = ['admin', 'manager', 'hod', 'hos', 'technician', 'user'];
 
-/**
- * Where each role lives. The sidebar builds its links from this and the login
- * redirect reads it, so a renamed prefix moves both together. App.tsx spells
- * its own paths out; change those by hand.
- */
+/** The first part of each role's addresses. App.tsx writes its routes out by hand, so change both. */
 export const ROLE_BASE: Record<UserRole, string> = {
   user: '/user',
   technician: '/tech',
@@ -41,9 +37,7 @@ export const ESCALATION_LEVEL: Record<string, { short: string; full: string }> =
   hod:        { short: 'HOD',  full: 'the head of department' },
 };
 
-/** The roles whose scope is one campus. Mirrors `CAMPUS_ROLES` in
- *  `backend/apps/accounts/models.py`, which refuses a campus on any other role
- *  and refuses an assignment without one on these. */
+/** The roles that belong to one campus. Matches `CAMPUS_ROLES` in `accounts/models.py`. */
 export const ROLES_REQUIRING_CAMPUS: UserRole[] = ['technician', 'hos', 'hod'];
 
 /** Whether the scheduled escalation check is alive (`schedule_state` from the
@@ -55,13 +49,9 @@ export const ESCALATION_SCHEDULE: Record<'never' | 'failing' | 'stale' | 'runnin
   running: { label: 'Running',       alert: false },
 };
 
-/** The roles whose reports cover every campus: they read the campus sections
- *  and may narrow to one campus. Mirrors `EVERY_CAMPUS_ROLES` in
- *  `backend/apps/analytics/overview.py`; an HOS or HOD reads their
- *  technicians instead. */
+/** The roles that see every campus. Matches `EVERY_CAMPUS_ROLES` in `common/roles.py`. */
 export const EVERY_CAMPUS_ROLES: UserRole[] = ['admin', 'manager'];
 
-/** Roles that run the system from a desk. Their pages open on a phone, but are
- *  laid out for a computer; requesters and technicians are the ones out and about. */
+/** The roles that work at a desk. Their pages are laid out for a computer. */
 export const DESK_ROLES: UserRole[] = ['admin', 'manager', 'hod', 'hos'];
 

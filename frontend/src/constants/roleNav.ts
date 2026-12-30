@@ -1,5 +1,4 @@
-// The one navigation model. Per role, the sections it has: what the sidebar
-// draws, what URL each sits at, and what the header calls it.
+// Each role's sections: what the sidebar shows, the address of each, and its title.
 
 import type { UserRole } from '@/types';
 import { ROLE_BASE } from '@/constants/roles';
@@ -26,8 +25,7 @@ import {
 export type SidebarCount = 'escalated' | 'notifications' | 'systemFeedback';
 
 interface NavItem {
-  /** Section key: the sidebar's item, the layout's section map key, and the
-   *  header title, all keyed the same. */
+  /** The section's key, the same one `RoleSections` uses. */
   id: string;
   /** URL sub-segment under the role's base path. '' is the landing section. */
   path: string;
@@ -37,11 +35,9 @@ interface NavItem {
   count?: SidebarCount;
   /** Opens the request sheet instead of routing to a section. */
   opensSheet?: boolean;
-  /** A tab of another section: routed and rendered, but not listed in the
-   *  sidebar, which marks `parent` instead and names the header after it. */
+  /** The section this page belongs to. It is not in the sidebar; its parent lights up instead. */
   parent?: string;
-  /** Left out of the phone menu. Someone out on a job reaches what they act
-   *  on there; the full registers stay on a computer. The URL still opens. */
+  /** Left out of the phone menu. Its address still opens. */
   desktopOnly?: true;
   /** Drawn in the sidebar's lower group, with the profile and logout. */
   account?: true;
@@ -54,25 +50,30 @@ interface RoleNav {
   search: string;
 }
 
-/** The account's own raised tickets, which every staff role has beside its workspace. */
+// Items more than one role has.
+const REPORTS: NavItem = { id: 'reports', path: 'reports', label: 'Reports', icon: FileText };
+const TECHNICIANS: NavItem = { id: 'technicians', path: 'technicians', label: 'Technicians', icon: Users };
+const FACILITIES: NavItem = { id: 'facilities', path: 'facilities', label: 'Facilities', icon: Building };
+const CAMPUSES: NavItem = { id: 'campuses', path: 'campuses', label: 'Campuses', icon: MapPin };
+const NOTIFICATIONS: NavItem = { id: 'notifications', path: 'notifications', label: 'Notifications', icon: Bell, count: 'notifications' };
+/** The tickets a staff member raised themselves. */
 const MY_REQUESTS: NavItem = { id: 'myRequests', path: 'my-requests', label: 'My Requests', icon: Inbox, account: true };
 
 /** One job card the account sent, at `cards/<card number>`, under the list it belongs to. */
 const card = (parent: string): NavItem => ({ id: 'card', path: 'cards', label: 'Job card', icon: ClipboardList, parent });
 
-/** The HOS and the HOD read the same sections; scope is what differs, and the server decides it. */
+/** The HOS and the HOD have the same sections. The server decides what each one covers. */
 const SUPERVISOR_ITEMS: NavItem[] = [
   { id: 'dashboard',   path: '',            label: 'Dashboard',    icon: LayoutDashboard },
-  // Its count is the jobs escalated in the viewer's scope; the On hold and Overdue chips cover the rest.
   { id: 'tickets',     path: 'tickets',     label: 'Tickets',      icon: ClipboardList, count: 'escalated' },
-  { id: 'technicians', path: 'technicians', label: 'Technicians',  icon: Users },
-  { id: 'facilities',  path: 'facilities',  label: 'Facilities',   icon: Building },
-  { id: 'reports',     path: 'reports',     label: 'Reports',      icon: FileText },
+  TECHNICIANS,
+  FACILITIES,
+  REPORTS,
   { id: 'feedback',    path: 'feedback',    label: 'Ratings',      icon: MessageSquare },
-  { id: 'notifications', path: 'notifications', label: 'Notifications', icon: Bell, count: 'notifications' },
+  NOTIFICATIONS,
   MY_REQUESTS,
   card('myRequests'),
-  // A bulk action's result, for the R6 visual spec. Never built.
+  // For a visual test only; left out of the build.
   ...(import.meta.env.DEV ? [{ id: 'bulkResult', path: 'bulk-result', label: 'Tickets', icon: ClipboardList, parent: 'tickets' }] : []),
 ];
 
@@ -82,7 +83,7 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
       { id: 'dashboard',    path: '',        label: 'Dashboard',  icon: LayoutDashboard },
       { id: 'userTickets',  path: 'tickets', label: 'My Tickets', icon: ClipboardList, desktopOnly: true },
       { id: 'submitTicket', path: 'new',     label: 'New Ticket', icon: PlusCircle, opensSheet: true },
-      { id: 'notifications', path: 'notifications', label: 'Notifications', icon: Bell, count: 'notifications' },
+      NOTIFICATIONS,
       card('userTickets'),
     ],
     search: 'userTickets',
@@ -93,10 +94,10 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
       { id: 'section',         path: 'section',   label: 'Section Tickets',  icon: LayoutDashboard, desktopOnly: true },
       { id: 'reports',         path: 'reports',   label: 'My Reports',       icon: FileText },
       { id: 'feedback',        path: 'feedback',  label: 'My Feedback',      icon: MessageSquare },
-      { id: 'notifications', path: 'notifications', label: 'Notifications', icon: Bell, count: 'notifications' },
+      NOTIFICATIONS,
       MY_REQUESTS,
       card('myRequests'),
-      // The empty, loading and error states side by side, for the R7 visual spec. Never built.
+      // For a visual test only; left out of the build.
       ...(import.meta.env.DEV ? [{ id: 'states', path: 'states', label: 'My Jobs', icon: Wrench, parent: 'dashboard' }] : []),
     ],
     search: 'section',
@@ -111,18 +112,17 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
     subtitle: 'Head of Department Portal',
     search: 'tickets',
   },
-  // The admin's view of the organisation, read-only, without the configuration
-  // screens. The ticket table lists every campus; no ticket opens.
+  // Every campus, read only.
   manager: {
     items: [
       { id: 'dashboard',   path: '',            label: 'Dashboard',   icon: LayoutDashboard },
       { id: 'tickets',     path: 'tickets',     label: 'Tickets',     icon: ClipboardList },
-      { id: 'reports',     path: 'reports',     label: 'Reports',     icon: FileText },
-      { id: 'technicians', path: 'technicians', label: 'Technicians', icon: Users },
-      { id: 'facilities',  path: 'facilities',  label: 'Facilities',  icon: Building },
-      { id: 'campuses',    path: 'campuses',    label: 'Campuses',    icon: MapPin },
+      REPORTS,
+      TECHNICIANS,
+      FACILITIES,
+      CAMPUSES,
       { id: 'feedback',    path: 'feedback',    label: 'Ratings',     icon: MessageSquare },
-      { id: 'notifications', path: 'notifications', label: 'Notifications', icon: Bell, count: 'notifications' },
+      NOTIFICATIONS,
       MY_REQUESTS,
       card('myRequests'),
     ],
@@ -133,16 +133,16 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
     items: [
       { id: 'dashboard',   path: '',            label: 'Dashboard',         icon: BarChart },
       { id: 'tickets',     path: 'tickets',     label: 'Tickets',           icon: ClipboardList },
-      { id: 'reports',     path: 'reports',     label: 'Reports',           icon: FileText },
-      { id: 'technicians', path: 'technicians', label: 'Technicians',       icon: Users },
-      { id: 'facilities',  path: 'facilities',  label: 'Facilities',        icon: Building },
-      { id: 'campuses',    path: 'campuses',    label: 'Campuses',          icon: MapPin },
+      REPORTS,
+      TECHNICIANS,
+      FACILITIES,
+      CAMPUSES,
       { id: 'feedback',    path: 'ratings',     label: 'Ratings',           icon: MessageSquare },
       { id: 'inventory',   path: 'catalogue',   label: 'Service Catalogue', icon: Tool },
       { id: 'users',       path: 'users',       label: 'Users',             icon: UserCog },
       { id: 'sla-rules',   path: 'sla-rules',   label: 'SLA Rules',         icon: Clock },
       { id: 'system-feedback', path: 'system-feedback', label: 'System Feedback', icon: MessagesSquare, count: 'systemFeedback' },
-      { id: 'notifications', path: 'notifications', label: 'Notifications', icon: Bell, count: 'notifications' },
+      NOTIFICATIONS,
       MY_REQUESTS,
       card('myRequests'),
     ],
@@ -161,8 +161,7 @@ export function cardHref(role: UserRole, cardNo: string): string {
   return `${ROLE_BASE[role]}/cards/${encodeURIComponent(cardNo)}`;
 }
 
-/** The section a URL is showing. An unknown sub-segment lands on the role's
- *  first item, so a stale bookmark opens the dashboard rather than nothing. */
+/** The section an address shows. An unknown address shows the role's first section. */
 export function sectionFromPath(nav: RoleNav, pathname: string): string {
   const sub = pathname.split('/').filter(Boolean)[1] ?? '';
   return nav.items.find((item) => item.path === sub)?.id ?? nav.items[0].id;

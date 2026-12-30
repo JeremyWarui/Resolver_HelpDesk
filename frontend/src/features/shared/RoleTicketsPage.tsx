@@ -3,7 +3,7 @@ import { DataTable } from '@/components/shared/data/DataTable';
 import { useTicketFigures } from '@/hooks/tickets/useTicketFigures';
 import type { TicketView } from '@/constants/ticketColumns';
 
-/** The Tickets page of the admin, HOD and HOS (S1), and the manager's every campus, read only (A4). The server scopes the figures and the rows. */
+/** The Tickets page of the admin, HOD, HOS and manager. */
 export default function RoleTicketsPage({ view = 'tickets', onTicketSelect }: {
   view?: Extract<TicketView, 'tickets' | 'campusTickets'>;
   onTicketSelect: (ticketId: number) => void;

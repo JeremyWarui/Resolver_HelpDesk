@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Building, Info, MapPin, Wrench, X } from 'lucide-react';
-import { StatCardRow, type StatCardProps } from '@/components/shared/data/StatCard';
+import { StatCardRow, type StatCardItem } from '@/components/shared/data/StatCard';
 import { Panel } from '@/components/shared/data/Panel';
 import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
 import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
@@ -23,13 +23,7 @@ type FacilityRow = HotspotsEnvelope['facilities'][number];
 const SHADES = ['bg-action/10', 'bg-action/20', 'bg-action/30', 'bg-action/40', 'bg-action/50', 'bg-action/60 text-white', 'bg-action/70 text-white', 'bg-action/80 text-white'] as const;
 const shade = (n: number, most: number) => SHADES[Math.min(SHADES.length - 1, Math.max(0, Math.round((0.12 + 0.7 * (n / most)) * 10) - 1))];
 
-/**
- * Facilities and recurring issues for management (M2), the admin's and
- * manager's second Reports tab: where the work keeps coming from, the same
- * issue at the same place again and again with what is suggested, and jobs by
- * kind of work and facility type. A facility row opens its job history beside
- * the table, read only. Every figure comes from `/analytics/hotspots/`.
- */
+/** The admin's and manager's Facilities and recurring issues report: where work keeps coming from. */
 export default function FacilityHotspotsPage() {
   const { data, loading, error } = useHotspots(useReportFilters().params);
   const [open, setOpen] = useState<FacilityRow | null>(null);
@@ -169,7 +163,7 @@ function History({ facility, onClose }: { facility: FacilityRow; onClose: () => 
   );
 }
 
-function cards(data: HotspotsEnvelope | null): (StatCardProps & { id: string })[] {
+function cards(data: HotspotsEnvelope | null): StatCardItem[] {
   const c = data?.cards;
   return [
     { id: 'repeats', label: 'Facilities with repeats', value: c?.facilities_with_repeats ?? 0, detail: `of ${c?.facilities_with_jobs ?? 0} with any job`, icon: MapPin, tone: 'red' },

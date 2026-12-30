@@ -1,5 +1,4 @@
-// One issue at one facility: what is wrong, where in it, and a word on it. A
-// row in a grid on a computer, a small card of its own on a phone.
+// One issue at one facility: a grid row on a computer, a small card on a phone.
 
 import { useEffect, useRef } from 'react';
 import { Pill } from '@/components/shared/ticket/Pill';

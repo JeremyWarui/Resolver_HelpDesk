@@ -294,7 +294,7 @@ export async function runEscalations(): Promise<EscalationRun> {
 /** One technician among the lowest rated, for the ratings by section. */
 export interface LowTechnician { id: number; full_name: string; trade: string; campus: string; average: number; count: number; low: number }
 
-/** Average stars by section and campus over a period, for the admin and manager (R2); the period is taken as `/analytics/` takes it. */
+/** Average rating by section and campus over a period, for the admin and manager. */
 export interface SectionRatings {
   /** "July to September". */
   period_label: string;

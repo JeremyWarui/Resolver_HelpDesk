@@ -17,5 +17,5 @@ test('S1: the HOS ticks a job card and picks who to assign it to', async ({ page
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('S1HosTable.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('S1HosTable.png');
 });

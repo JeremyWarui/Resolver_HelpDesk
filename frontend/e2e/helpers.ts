@@ -303,9 +303,9 @@ export async function assignTicked(page: Page, technician: RegExp, priority?: st
 /** A row's job number cell, wherever the row's tick box puts it. */
 export const jobCell = (row: Locator) => row.getByRole('cell').filter({ hasText: /^(TKT|JC)-/ }).first();
 
-/** Raises a job card as the requester, one job per room, and returns its number and its jobs. */
-export async function raiseCard(request: APIRequestContext, trade: { trade: string; item: string }, rooms: string[]) {
-  const headers = await authHeaders(request, USERS.requester);
+/** Raises a job card, one job per room, and returns its number and its jobs. The requester sends it unless `sender` says who. */
+export async function raiseCard(request: APIRequestContext, trade: { trade: string; item: string }, rooms: string[], sender: string = USERS.requester) {
+  const headers = await authHeaders(request, sender);
   const catalog = await (await request.get(`${API}/catalog/`, { headers })).json();
   const item = catalog.results.find((t: { name: string }) => t.name === trade.trade)
     .items.find((i: { name: string }) => i.name === trade.item);

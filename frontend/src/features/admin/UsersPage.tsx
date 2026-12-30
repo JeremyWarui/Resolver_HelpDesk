@@ -3,12 +3,12 @@ import { Pill } from '@/components/shared/ticket/Pill';
 import { SetupPage, type SetupChip } from '@/components/shared/data/SetupPage';
 import type { FigureColumn } from '@/components/shared/data/FigureTable';
 import { UserForm } from '@/features/shared/users/UserForm';
-import { useUsers } from '@/hooks/useRefreshPeople';
+import { useUsers } from '@/hooks/useUsers';
 import { useCampuses } from '@/hooks/useOrganizations';
 import { EVERY_CAMPUS_ROLES, ROLE_BADGE_STYLES, ROLE_SHORT } from '@/constants/roles';
 import type { User } from '@/types';
 
-const active = (u: User) => u.is_active !== false;
+const active = (u: User) => u.is_active;
 
 const CHIPS: SetupChip<User>[] = [
   { key: 'all', label: 'All' },
@@ -16,7 +16,7 @@ const CHIPS: SetupChip<User>[] = [
   { key: 'heads', label: 'Heads', match: (u) => active(u) && (u.role === 'hos' || u.role === 'hod') },
   { key: 'requesters', label: 'Requesters', match: (u) => active(u) && u.role === 'user' },
   // Accounts that can sign in but will not work, as `get_problems` in `accounts/serializers.py` finds them.
-  { key: 'fix', label: 'Needs fixing', match: (u) => active(u) && (u.problems ?? []).length > 0 },
+  { key: 'fix', label: 'Needs fixing', match: (u) => active(u) && u.problems.length > 0 },
   { key: 'off', label: 'Deactivated', match: (u) => !active(u) },
 ];
 
@@ -26,17 +26,13 @@ const COLUMNS: FigureColumn<User>[] = [
   { header: 'Campus', track: '110px', cell: (u) => (EVERY_CAMPUS_ROLES.includes(u.role) ? 'Every campus' : u.home_campus_name ?? '—') },
   {
     header: 'Trades', track: 'minmax(0,1.3fr)', cell: (u) => (
-      <span className="block truncate">{u.role === 'technician' ? (u.trade_names?.join(', ') || '—') : u.role === 'hos' || u.role === 'hod' ? 'Every trade' : '—'}</span>
+      <span className="block truncate">{u.role === 'technician' ? (u.trade_names.join(', ') || '—') : u.role === 'hos' || u.role === 'hod' ? 'Every trade' : '—'}</span>
     ),
   },
   { header: 'Status', track: '90px', cell: (u) => (active(u) ? <span className="font-semibold text-tone-green">Active</span> : <span className="text-text-muted">Off</span>) },
 ];
 
-/**
- * The account register (A3): everyone, by what they do, with the accounts
- * that need fixing and the deactivated apart, and each one's form in the side
- * panel. An account is deactivated, never deleted, so its history stays.
- */
+/** Every account. One is deactivated, never deleted, so its history stays. */
 export default function UsersPage() {
   const { data } = useUsers();
   return (

@@ -27,12 +27,11 @@ import { RateJobs } from '@/components/shared/ticket/RateJobs';
 import {
   useTicketAttachments, useTicketComments, useTicketDetail, useTicketInvalidate, useTicketTimeline,
 } from '@/hooks/tickets/useTicketDetail';
-import { useCardJobs } from '@/hooks/tickets/useCardTotals';
-import { useTickets } from '@/hooks/tickets/useTickets';
+import { useNextJobs } from '@/hooks/tickets/useNextJobs';
 import { canClaim, useClaim } from '@/hooks/tickets/useClaim';
 import { useBulkAssign } from '@/hooks/tickets/useBulkAssign';
 import { useFitTechnicians } from '@/hooks/useTechnicians';
-import { usePermissions, useRole } from '@/lib/auth/permissions';
+import { useCanAssign, useRole } from '@/lib/auth/permissions';
 import { addComment, isPhoto, reopenTicket, type TicketAttachmentRow } from '@/lib/api/tickets';
 import { placeOf, toRate } from '@/components/shared/data/groups';
 import { useAddPhotos } from '@/hooks/tickets/useAddPhotos';
@@ -85,7 +84,7 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
 }) {
   const me = useAuthStore((s) => s.user);
   const role = useRole();
-  const { canAssignTicket, canReopenTicket } = usePermissions();
+  const canAssign = useCanAssign();
   const invalidate = useTicketInvalidate();
 
   // Staff who raised a job in their own scope still work it as staff; the server says which.
@@ -96,7 +95,10 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
     : mine || role === 'technician' ? 'technician'
     : role === 'manager' ? 'reader' : 'supervisor';
   const live = HELD_STATUSES.includes(ticket.status);
-  const canMove = live && viewer === 'technician' && mine;
+  const isWorker = viewer === 'technician' && mine;
+  const canMove = live && isWorker;
+  // Whoever raised a job may reopen it, whatever their role.
+  const canReopen = isDone(ticket) && me != null && ticket.raised_by?.id === me.id;
   // Comments open once someone holds the job and close with it; among technicians only the assignee posts.
   const canComment = PANEL[viewer].acts && viewer !== 'requester' && ticket.assigned_to != null && ticket.status !== 'closed'
     && (viewer !== 'technician' || mine);
@@ -106,20 +108,7 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
   const { attachments } = useTicketAttachments(ticket.id);
   const { comments, loading: commentsLoading } = useTicketComments(readsComments ? ticket.id : null);
 
-  // The card's jobs, or for a technician those on it that are theirs.
-  const { jobs: cardJobs } = useCardJobs(ticket.job_card_no, asRequester);
-  const forYou = viewer === 'technician' && mine;
-  const siblings = forYou ? cardJobs.filter((t) => t.assigned_to?.id === me?.id) : cardJobs;
-  const at = siblings.findIndex((t) => t.id === ticket.id);
-  const prev = at > 0 ? siblings[at - 1] : undefined;
-  const nextSibling = at >= 0 ? siblings[at + 1] : undefined;
-  // Resolve & next goes on to the viewer's next job still to finish: on this card first, after this
-  // one and then from its start; with none left on it, the next of their active jobs in My Jobs' order.
-  const workable = (t: Ticket) => t.id !== ticket.id && HELD_STATUSES.includes(t.status);
-  const onCard = at >= 0 ? [...siblings.slice(at + 1), ...siblings.slice(0, at)].find(workable) : undefined;
-  const { tickets: active } = useTickets({ assigned_to: me?.id, status: 'active', page_size: 100 }, !forYou || !me || !!onCard);
-  const here = active.findIndex((t) => t.id === ticket.id);
-  const toFinish = onCard ?? [...active.slice(here + 1), ...active.slice(0, Math.max(here, 0))].find(workable);
+  const jobs = useNextJobs(ticket, { mine: asRequester, workerId: isWorker ? me?.id : undefined });
 
   const tabs = PANEL[viewer].tabs.filter((t) => (t === 'update' ? canMove : t === 'comments' ? readsComments : true));
   const [chosenTab, setTab] = useState<PanelTab>(tabs[0]);
@@ -131,19 +120,18 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
       <header className="flex flex-col gap-2.5 px-4.5 py-3.5">
         <div className="flex items-center gap-1.5">
           <span className="font-mono text-xs text-text-body">{ticket.ticket_no}</span>
-          {at >= 0 && siblings.length > 1 && (
-            <span className="text-xs text-text-muted">· job {at + 1} of {siblings.length}{forYou ? ' for you' : ''}</span>
+          {jobs.position && (
+            <span className="text-xs text-text-muted">· job {jobs.position.number} of {jobs.position.of}{isWorker ? ' for you' : ''}</span>
           )}
           <span className="flex-1" />
           {PANEL[viewer].acts && (
             <>
-              <HeaderActions ticket={ticket} viewer={viewer} canAssign={canAssignTicket && (ticket.status === 'open' || live)}
-                canReopen={canReopenTicket && asRequester && isDone(ticket)} />
+              <HeaderActions ticket={ticket} viewer={viewer} canAssign={canAssign && (ticket.status === 'open' || live)} canReopen={canReopen} />
               <span aria-hidden className="mx-0.5 h-4.5 w-px bg-chip-border" />
             </>
           )}
-          <Button variant="ghost" size="icon" className="size-8" aria-label="Previous job" disabled={!prev} onClick={() => prev && onOpen(prev.id)}><ChevronLeft /></Button>
-          <Button variant="ghost" size="icon" className="size-8" aria-label="Next job" disabled={!nextSibling} onClick={() => nextSibling && onOpen(nextSibling.id)}><ChevronRight /></Button>
+          <Button variant="ghost" size="icon" className="size-8" aria-label="Previous job" disabled={!jobs.previous} onClick={() => jobs.previous && onOpen(jobs.previous.id)}><ChevronLeft /></Button>
+          <Button variant="ghost" size="icon" className="size-8" aria-label="Next job" disabled={!jobs.next} onClick={() => jobs.next && onOpen(jobs.next.id)}><ChevronRight /></Button>
           <Button variant="ghost" size="icon" className="size-8" aria-label="Close" onClick={onClose}><X /></Button>
         </div>
         <div className="flex flex-col gap-2">
@@ -197,12 +185,12 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
 
       <div id="job-panel-tab" role="tabpanel" aria-labelledby={`job-panel-tab-tab-${tab}`} className="flex min-h-0 flex-1 flex-col">
         {tab === 'update' ? (
-          <UpdateTab ticket={ticket} me={me?.id} photos={attachments} next={toFinish} initial={initial} onNext={onOpen} />
+          <UpdateTab ticket={ticket} me={me?.id} photos={attachments} next={jobs.toFinish} initial={initial} onNext={onOpen} />
         ) : (
           <>
             <div className="min-h-0 flex-1 overflow-y-auto px-4.5 pt-4.5">
               {tab === 'activity' && (
-                <ActivityList ticket={ticket} events={events} photos={attachments} me={me?.id} cardSize={cardJobs.length} loading={eventsLoading} />
+                <ActivityList ticket={ticket} events={events} photos={attachments} me={me?.id} cardSize={jobs.cardSize} loading={eventsLoading} />
               )}
               {tab === 'comments' && <CommentList ticket={ticket} comments={comments} me={me?.id} loading={commentsLoading} />}
               {tab === 'photos' && <Photos attachments={attachments} />}

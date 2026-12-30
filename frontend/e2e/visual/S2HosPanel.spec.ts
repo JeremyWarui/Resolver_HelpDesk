@@ -17,5 +17,5 @@ test('S2: the HOS reads a resolved job in the side panel, beside the table', asy
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('S2HosPanel.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('S2HosPanel.png');
 });

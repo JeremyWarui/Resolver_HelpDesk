@@ -12,5 +12,5 @@ test('R4: a job nobody has yet can be withdrawn from the card', async ({ page })
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('R4EditCard.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('R4EditCard.png');
 });

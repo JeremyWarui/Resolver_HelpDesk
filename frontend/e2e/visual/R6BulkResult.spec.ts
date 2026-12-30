@@ -12,5 +12,5 @@ test('R6: a bulk result offers undo and says which job was left alone', async ({
   await expect(toast.getByRole('button', { name: 'Assign to Esther anyway' })).toBeVisible();
 
   await still(page);
-  await expect(page).toHaveScreenshot('R6BulkResult.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('R6BulkResult.png');
 });

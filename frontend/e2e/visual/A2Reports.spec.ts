@@ -10,5 +10,5 @@ test('A2: the HOS reads the month against the one before, what needs attention, 
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('A2Reports.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('A2Reports.png');
 });

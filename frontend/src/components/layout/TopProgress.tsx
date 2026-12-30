@@ -5,10 +5,7 @@ import { usePagesLoading } from '@/lib/lazyPage';
 /** How long loading must last before the bar shows, so a quick change never flickers. */
 const SHOW_AFTER_MS = 150;
 
-/**
- * A thin bar across the top while a page is on its way: its code, or data it
- * has never had. A cached list refreshing in the background does not count.
- */
+/** A thin bar across the top while a page or its first data is loading. */
 export function TopProgress() {
   const fetching = useIsFetching({ predicate: (q) => q.state.data === undefined });
   const busy = usePagesLoading() + fetching > 0;

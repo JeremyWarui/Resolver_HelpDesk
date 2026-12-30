@@ -1,6 +1,4 @@
-// One job card, as the person who sent it follows it: how far it has got, a
-// section per kind of work, a rating given in the row, and a job withdrawn
-// while nobody has it yet.
+// One job card, for the person who sent it: follow each job, rate it, or cancel one nobody has yet.
 
 import { useRef, useState } from 'react';
 import { plural } from '@/utils/format';

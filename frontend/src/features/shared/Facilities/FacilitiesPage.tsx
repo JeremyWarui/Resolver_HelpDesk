@@ -16,12 +16,7 @@ const COLUMNS: FigureColumn<FacilityHealthRow>[] = [
   { header: 'Most in', track: 'minmax(0,1fr)', cell: (f) => <span className="block truncate text-text-muted">{f.topTrade ?? '—'}</span> },
 ];
 
-/**
- * The estate register (A3's pattern): every facility the institution
- * maintains, by campus, with the jobs raised at it ever and open now. A
- * facility with no jobs is still a row. Every source is scoped server-side,
- * so an HOS or HOD reads their campus; `manage`, the admin's, opens the form.
- */
+/** Every facility, with its jobs open now and in total. Only the admin edits it (`manage`). */
 export default function FacilitiesPage({ manage = true }: { manage?: boolean }) {
   const { rows, loading, refetch } = useFacilityHealth(ALL_TIME);
   const campuses = [...new Set(rows.map((f) => f.campus))].sort();

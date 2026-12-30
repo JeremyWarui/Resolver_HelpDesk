@@ -11,5 +11,5 @@ test('A3: the admin edits an account from the register, in a side form', async (
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('A3Users.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('A3Users.png');
 });

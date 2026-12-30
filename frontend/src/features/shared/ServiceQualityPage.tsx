@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pill } from '@/components/shared/ticket/Pill';
 import { Check, Clock, Inbox, Star } from 'lucide-react';
-import { StatCardRow, type StatCardProps } from '@/components/shared/data/StatCard';
+import { StatCardRow, type StatCardItem } from '@/components/shared/data/StatCard';
 import { Panel } from '@/components/shared/data/Panel';
 import { DayBars } from '@/components/shared/data/DayBars';
 import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
@@ -32,14 +32,7 @@ const FINDING: Record<QualityFinding['kind'], { text: string; pill: string }> = 
 /** A share on time in the colour of how far it is from target: green at 80 and up, amber from 65. */
 const shareTone = (pct: number) => (pct >= 80 ? { bar: 'bg-tone-green', text: 'text-green-ink' } : pct >= 65 ? { bar: 'bg-tone-gold', text: 'text-amber-ink' } : { bar: 'bg-tone-red', text: 'text-pill-overdue' });
 
-/**
- * Service quality for management (M1), the admin's and manager's Reports: how
- * many requests came in and how many were resolved within target, how late the
- * rest were, what is open past target now, satisfaction, month by month and by
- * section or campus, and the sentences management reads first. Every figure and
- * sentence comes from `/analytics/quality/`; the header narrows it to a campus,
- * a trade and a period, and downloads the same.
- */
+/** The admin's and manager's Service quality report: requests, how many met their target, and satisfaction. */
 export default function ServiceQualityPage() {
   const { data, loading, error } = useQuality(useReportFilters().params);
   const [by, setBy] = useState<'section' | 'campus'>('section');
@@ -117,7 +110,7 @@ function Findings({ findings }: { findings: QualityFinding[] }) {
   );
 }
 
-function cards(data: QualityEnvelope | null): (StatCardProps & { id: string })[] {
+function cards(data: QualityEnvelope | null): StatCardItem[] {
   const c = data?.cards;
   const before = c?.within_pct_before == null ? '' : ` · ${round(c.within_pct_before)} in ${data!.previous_label}`;
   return [

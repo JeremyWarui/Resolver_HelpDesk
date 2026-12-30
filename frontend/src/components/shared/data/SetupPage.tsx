@@ -21,10 +21,8 @@ export function SetupAdd({ label }: { label: string }) {
 }
 
 /**
- * Every setup page (A3): chips that narrow the register, a search, a row per
- * record, and the record's form in a side panel. The page passes its columns,
- * chips and form; the register is loaded whole, so chips count and narrow it
- * where it is.
+ * The layout of every setup page: chips, a search, a row per record, and the open record's form beside them.
+ * Every record is loaded at once, so chips and search work in the browser.
  */
 export function SetupPage<T>({ label, rows, rowKey, chips, search, columns, empty, form, groupBy }: {
   /** Names the table for screen readers. */

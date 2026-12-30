@@ -12,5 +12,5 @@ test('N4: the admin reads each priority’s targets, how many finished on time, 
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('N4SLARules.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('N4SLARules.png');
 });

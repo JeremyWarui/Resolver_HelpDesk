@@ -2,8 +2,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Every colour and size the design uses. The values are `docs/design/kit/base.py`'s;
-   change them there and here together. */
+/* Every colour and size the design uses. `docs/design/README.md` lists the main ones. */
 :root {
   /* Surfaces and lines */
   --page: #ffffff;
@@ -46,14 +45,8 @@
   --row-with-hos: #fff8e6;
   --row-with-hod: #fdeeee;
 
-  /* The dark bulk bar and result toast */
+  /* A chosen filter chip */
   --dark: #18181b;
-  --dark-raised: #27272a;
-  --dark-line: #3f3f46;
-  --dark-muted: #a1a1aa;
-  --dark-text: #e4e4e7;
-  --dark-danger: #fca5a5;
-  --dark-link: #93c5fd;
 
   /* The sidebar, the auth panel and the avatar */
   --sidebar-from: #3a2a12;
@@ -153,7 +146,7 @@
   --text-phone-title: 19px;
   --text-phone-title--line-height: normal;
   --text-phone-title--letter-spacing: -0.02em;
-  /* The browser's own line height, which the kit's text keeps */
+  /* The browser's own line height, for text that sits at its natural height */
   --leading-natural: normal;
 
   --color-page: var(--page);
@@ -192,12 +185,6 @@
   --color-row-with-hos: var(--row-with-hos);
   --color-row-with-hod: var(--row-with-hod);
   --color-dark: var(--dark);
-  --color-dark-raised: var(--dark-raised);
-  --color-dark-line: var(--dark-line);
-  --color-dark-muted: var(--dark-muted);
-  --color-dark-text: var(--dark-text);
-  --color-dark-danger: var(--dark-danger);
-  --color-dark-link: var(--dark-link);
 
   --color-sidebar-from: var(--sidebar-from);
   --color-sidebar-to: var(--sidebar-to);

@@ -11,5 +11,5 @@ test('R2: the administration reads the average rating by section and campus', as
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('R2SectionRatings.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('R2SectionRatings.png');
 });

@@ -13,6 +13,7 @@ from openpyxl import load_workbook
 from apps.accounts.identity import display_name
 from apps.tickets.lifecycle import assign_ticket, rate_ticket, transition_status
 from tests import factories
+from tests.reports import printed_overview
 
 pytestmark = pytest.mark.django_db
 
@@ -45,6 +46,12 @@ def _workbook(api, user, **params):
     )
     assert response["Content-Disposition"].startswith('attachment; filename="helpdesk-report-')
     return load_workbook(io.BytesIO(response.content))
+
+
+def _page(api, user, **params):
+    """The Reports page's figures, and the sections only the downloads print."""
+    api.force_authenticate(user)
+    return {**printed_overview(user, **params), **api.get(reverse("analytics:overview"), params).json()}
 
 
 def _summary(wb):
@@ -246,8 +253,7 @@ def test_a_huge_period_is_clamped_not_a_server_error(api, manager, worked):
 @pytest.mark.parametrize("narrowed", [False, True], ids=["every-campus", "one-campus"])
 def test_the_manager_workbook_says_what_their_reports_page_says(api, manager, worked, nrb, narrowed):
     query = {"days": 30, **({"campus": nrb.pk} if narrowed else {})}
-    api.force_authenticate(manager)
-    page = api.get(reverse("analytics:overview"), query).json()
+    page = _page(api, manager, **query)
 
     _assert_workbook_matches(_workbook(api, manager, **query), page)
 
@@ -266,8 +272,7 @@ def test_a_supervisors_workbook_says_what_their_reports_page_says(
 ):
     idle = _busy_campus(requester, nrb, electrical, nrb_electrician)
     user = request.getfixturevalue(role)
-    api.force_authenticate(user)
-    page = api.get(reverse("analytics:overview"), {"days": 30}).json()
+    page = _page(api, user, days=30)
     wb = _workbook(api, user, days=30)
 
     _assert_workbook_matches(wb, page)
@@ -279,13 +284,12 @@ def test_a_supervisors_workbook_says_what_their_reports_page_says(
 
 
 @pytest.mark.parametrize("role", ["nrb_hos", "nrb_hod"])
-def test_a_supervisors_pdf_prints_the_pages_technician_figures(
+def test_a_supervisors_pdf_prints_the_reports_technician_figures(
     api, monkeypatch, request, worked, requester, nrb, electrical, nrb_electrician, role
 ):
     _busy_campus(requester, nrb, electrical, nrb_electrician)
     user = request.getfixturevalue(role)
-    api.force_authenticate(user)
-    page = api.get(reverse("analytics:overview"), {"days": 30}).json()
+    page = _page(api, user, days=30)
     _, tables = _pdf(api, user, monkeypatch, days=30)
 
     rows = _table(tables, "Technician")
@@ -386,9 +390,8 @@ def _sheet_from(wb, name, heading):
     return out
 
 
-def test_the_managers_pdf_prints_the_pages_campus_figures(api, monkeypatch, manager, worked):
-    api.force_authenticate(manager)
-    page = api.get(reverse("analytics:overview"), {"days": 30}).json()
+def test_the_managers_pdf_prints_the_reports_campus_figures(api, monkeypatch, manager, worked):
+    page = _page(api, manager, days=30)
     _, tables = _pdf(api, manager, monkeypatch, days=30)
 
     rows = _table(tables, "Campus", "Raised")

@@ -27,11 +27,7 @@ const UPDATES = 3;
 /** One line of Your requests: a job card, or a ticket raised alone, with every job it holds. */
 interface Request { no: string; jobs: Ticket[] }
 
-/**
- * The requester's landing page (U1): report a fault by kind of work, follow
- * each request by job card, rate what was fixed, and read the latest updates.
- * A request stays here while any job on it is live or waiting for a rating.
- */
+/** The requester's first page: report a fault, follow each request, and rate what was fixed. */
 export default function UserDashboard({ onNavigate, onTicketSelect, onCardOpen }: {
   onNavigate: (section: string, start?: RequestStart) => void;
   onTicketSelect: (id: number) => void;

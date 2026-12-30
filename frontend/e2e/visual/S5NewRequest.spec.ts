@@ -24,5 +24,5 @@ test('S5: a requester writes plumbing jobs at three facilities on one sheet', as
   await rest(page);
 
   await still(page);
-  await expect(sheet).toHaveScreenshot('S5NewRequest.png', { maxDiffPixelRatio: 0.02 });
+  await expect(sheet).toHaveScreenshot('S5NewRequest.png');
 });

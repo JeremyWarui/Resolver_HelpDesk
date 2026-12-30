@@ -10,5 +10,5 @@ test('N9: the profile changes the phone and the password; name, email and campus
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('N9Profile.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('N9Profile.png');
 });

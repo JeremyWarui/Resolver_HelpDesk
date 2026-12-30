@@ -31,6 +31,8 @@ export default defineConfig({
     {
       name: 'visual',
       testMatch: 'visual/*.spec.ts',
+      // The first page waits for the dev server to compile it. A screen may differ by a few stray pixels, never by a word.
+      expect: { timeout: 45_000, toHaveScreenshot: { maxDiffPixels: 50 } },
       fullyParallel: true,
       snapshotPathTemplate: '../docs/design/baselines/{arg}{ext}',
       use: { ...devices['Desktop Chrome'], baseURL: at(DEV.port), viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, timezoneId: 'Africa/Nairobi' },

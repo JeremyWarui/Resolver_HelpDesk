@@ -10,5 +10,5 @@ test('R1: the HOS reads the campus ratings, by technician, with the latest comme
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('R1HosRatings.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('R1HosRatings.png');
 });

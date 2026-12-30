@@ -4,11 +4,7 @@ import { addFeedback } from '@/lib/api/tickets';
 import { useTicketInvalidate } from './useTicketDetail';
 import type { Ticket } from '@/types';
 
-/**
- * The requester rates resolved jobs, one or several at once, each with the same
- * stars and comment; rating one closes it. The calls go one after another, as
- * bulk assign's do. `rate` resolves to how many went through.
- */
+/** Rates jobs one after another with the same stars and comment, which closes them. Returns how many went through. */
 export function useRating() {
   const invalidate = useTicketInvalidate();
   const [busy, setBusy] = useState(false);

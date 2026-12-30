@@ -7,22 +7,18 @@ import { uniqueSuffix, login, USERS } from './helpers';
 
 const rows = (page: Page) => page.getByRole('table', { name: 'Campuses' }).locator('[role="row"]').filter({ has: page.getByRole('cell') });
 
-test('each campus row names its head of section and counts its technicians', async ({ page }) => {
-  await login(page, USERS.admin);
-  await page.goto('/dashboard/campuses');
-  await expect(rows(page)).toHaveCount(5, { timeout: 20_000 });
-  // The seed makes Peter Kimani the Nairobi HOS.
-  await expect(rows(page).filter({ hasText: 'Nairobi' })).toContainText('Peter Kimani');
-});
-
 // Self-cleaning: the campus is new, so nothing points at it and it deletes.
-test('campus CRUD: add, edit, delete', async ({ page }) => {
+test('the register names each campus’s head of section, and a campus is added, edited and deleted', async ({ page }) => {
   const suffix = uniqueSuffix();
   const name = `E2E Campus ${suffix}`;
   const code = `E${suffix.slice(-5)}`.toUpperCase();
 
   await login(page, USERS.admin);
   await page.goto('/dashboard/campuses');
+
+  await expect(rows(page)).toHaveCount(5, { timeout: 20_000 });
+  // The seed makes Peter Kimani the Nairobi HOS.
+  await expect(rows(page).filter({ hasText: 'Nairobi' })).toContainText('Peter Kimani');
 
   await page.getByRole('button', { name: 'Add campus' }).click();
   const add = page.getByRole('dialog', { name: 'New campus' });

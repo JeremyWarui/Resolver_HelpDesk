@@ -10,5 +10,5 @@ test('N2: My Tickets groups every request by job card, three rows a card, a rate
   await page.mouse.move(0, 899);
 
   await still(page);
-  await expect(page).toHaveScreenshot('N2RequesterTickets.png', { maxDiffPixelRatio: 0.02 });
+  await expect(page).toHaveScreenshot('N2RequesterTickets.png');
 });

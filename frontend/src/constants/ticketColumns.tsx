@@ -162,7 +162,7 @@ export interface ViewConfig {
 }
 
 export const VIEWS: Record<TicketView, ViewConfig> = {
-  // Every ticket in the role's scope: S1.
+  // Every ticket the role covers.
   tickets: {
     columns: ['job', 'issue', 'trade', 'where', 'priority', 'status', 'technician', 'age'],
     hidden: ['raisedBy'],
@@ -170,7 +170,7 @@ export const VIEWS: Record<TicketView, ViewConfig> = {
     chips: [ALL, UNASSIGNED, IN_PROGRESS, ON_HOLD, OVERDUE, ESCALATED, RESOLVED],
     groups: 'counts', bulk: 'assign', tradeFilter: true, tintEscalated: true,
   },
-  // Every campus, read only: the manager's A4. Nothing ticks; a row opens the job to read.
+  // The manager's list: every campus, read only.
   campusTickets: {
     columns: ['job', 'issue', 'trade', 'campus', 'where', 'status', 'technician', 'age'],
     chips: [{ key: 'active', label: 'All live', params: { status: 'active' } }, UNASSIGNED, ON_HOLD, OVERDUE, ESCALATED],
@@ -183,8 +183,7 @@ export const VIEWS: Record<TicketView, ViewConfig> = {
     chips: [{ key: 'active', label: 'Active', params: { status: 'active' } }, UNASSIGNED, IN_PROGRESS, ON_HOLD, OVERDUE, ALL],
     tradeFilter: true,
   },
-  // The technician's own work, the page pinning it to them; Available alone
-  // lists jobs nobody holds, so it unpins the assignee: S3, S4.
+  // The technician's own jobs. The Available chip lists jobs nobody holds, so it drops the technician filter.
   myJobs: {
     columns: ['job', 'issue', 'where', 'priority', 'status', 'due', 'menu'],
     chips: [
@@ -210,7 +209,7 @@ export const VIEWS: Record<TicketView, ViewConfig> = {
     params: { mine: 1 },
     search: 'Search issue, place or number',
   },
-  // The jobs a bulk action just touched, as R6 draws them under its result.
+  // The jobs a bulk action changed, for its visual test.
   bulkResult: {
     columns: ['job', 'issue', 'where', 'status', 'technician'],
     chips: [],

@@ -1,4 +1,4 @@
-// The shape of GET /api/v1/analytics/ — the one reporting endpoint.
+// What the `/analytics/` endpoints take and return.
 
 /** A period: a rolling number of days, or a financial year by the year it starts and optionally one of its quarters (1 to 4), which wins over days. */
 interface PeriodParams {
@@ -8,7 +8,7 @@ interface PeriodParams {
 }
 
 export interface AnalyticsParams extends PeriodParams {
-  /** One or two of the role's dimensions (`role_config.py`); none, and no breakdown is drawn. */
+  /** One or two of the role's dimensions (`role_config.py` lists them); none, and no breakdown is drawn. */
   group_by?: string;
   bucket?: Bucket;
 }
@@ -52,15 +52,13 @@ export interface AnalyticsEnvelope {
   target_pct: number;
 }
 
-// The shape of GET /api/v1/analytics/overview/ — the HOD's and HOS's Reports page.
-
-/** Service quality's filters: the period, and a campus or trade to narrow to. */
+/** The period, and a campus or trade to narrow to. */
 export interface QualityParams extends PeriodParams {
   campus?: number;
   trade?: number;
 }
 
-/** A download's period, and for a report over every campus, one campus (and for Service quality, one trade) to narrow it to. */
+/** What a report download is narrowed to. */
 export interface ReportParams extends QualityParams {
   bucket?: Bucket;
 }
@@ -91,7 +89,7 @@ export interface QualityFinding {
   text: string;
 }
 
-/** `/analytics/quality/`: the Service quality tab of the admin's and manager's Reports (M1).
+/** `/analytics/quality/`: the Service quality tab of the admin's and manager's Reports.
  *  Served as shown: every percentage whole, every rating to one place. */
 export interface QualityEnvelope {
   /** "July to September", and the period before's. */
@@ -116,8 +114,7 @@ export interface QualityEnvelope {
     /** Of the period's jobs that are resolved, the share rated: the same jobs as `resolved`. */
     rated_pct: number | null;
   };
-  /** A row per Kenyan month of the period, empty ones too; `missed` finished past target. `label` is its
-   *  name, or its dates when the period covers only part of it. */
+  /** One row per month, empty ones included. `missed` finished past target. */
   months: { label: string; total: number; met: number; missed: number; resolution_sla_pct: number | null }[];
   sections: QualityRow[];
   campuses: QualityRow[];
@@ -125,8 +122,7 @@ export interface QualityEnvelope {
   trade: { id: number; name: string } | null;
 }
 
-/** `/analytics/hotspots/`: the Facilities and recurring issues tab of the admin's and manager's Reports (M2).
- *  A repeat is a job at the same facility, place and issue as one within 90 days before it. */
+/** `/analytics/hotspots/`. A repeat is the same issue at the same place within 90 days. */
 export interface HotspotsEnvelope {
   /** "July to September". */
   period_label: string;
@@ -142,8 +138,7 @@ export interface HotspotsEnvelope {
   facilities: { id: number; name: string; type: string; campus: string; jobs: number; issue: { name: string; count: number } | null; repeats: number; trend: number[] }[];
   /** The months `trend` counts, oldest first: "August". */
   trend_months: string[];
-  /** Each issue back three or more times at one place within 90 days, with what is suggested; the first six.
-   *  `location` is empty when no place was given. `span` says how often: "5 times in 74 days". */
+  /** Issues that came back three or more times in 90 days; the first six. `location` may be empty. */
   cases: { facility: string; campus: string; location: string; issue: string; count: number; span: string; note: string }[];
   /** How many cases there are in all. */
   case_count: number;
@@ -156,23 +151,8 @@ export interface OverviewInsight {
   text: string;
 }
 
-export interface OverviewFacility {
-  key: number;
-  label: string;
-  campus: string;
-  type: string;
-  total: number;
-  trades: { label: string; code: string | null; total: number }[];
-  /** Each fault that came back at one place REPEAT_AT times or more within 90 days, and over how long. */
-  repeats: { label: string; total: number; span: string }[];
-  open_now: number;
-  resolution_seconds_avg: number | null;
-  /** `act`: a repeated fault; `watch`: many faults or slow to fix. */
-  flag: 'act' | 'watch';
-  suggestion: string;
-}
-
-export interface OverviewCampus {
+/** One campus or one trade in a table of figures. */
+export interface FigureRow {
   key: number;
   label: string;
   total: number;
@@ -184,44 +164,19 @@ export interface OverviewCampus {
   rating_avg: number | null;
 }
 
-/** A technician's jobs raised in the period and assigned to them, and what they hold now. */
-export interface TechnicianRow {
-  key: number;
-  label: string;
-  total: number;
-  open_now: number;
-  overdue: number;
-  resolution_sla_pct: number | null;
-  resolution_seconds_avg: number | null;
-  rating_avg: number | null;
-}
-
+/** `/analytics/overview/`: the Overview tab of Reports. */
 export interface OverviewEnvelope {
-  range: { from: string; to: string };
-  campus: { id: number; name: string } | null;
   target_pct: number;
   current: Totals;
   previous: PeriodBefore;
   insights: OverviewInsight[];
-  facilities: OverviewFacility[];
   trades: { key: number; label: string; total: number; settled: number; resolution_sla_pct: number | null; rating_avg: number | null }[];
-  /** The manager's: every campus. */
-  campuses?: OverviewCampus[];
-  trade_by_campus?: {
-    trades: string[];
-    rows: { campus: string; counts: Record<string, number>; total: number }[];
-    totals: Record<string, number>;
-    total: number;
-  };
-  /** An HOS's or HOD's: everyone working their campus. */
-  technicians?: TechnicianRow[];
   trend: TrendPoint[];
   /** What is on hold right now, a row per reason. */
   bottlenecks: { total: number }[];
 }
 
-// The shape of GET /api/v1/analytics/dashboard/ — the admin's, manager's, HOD's and HOS's dashboard.
-
+/** `/analytics/dashboard/`. */
 export interface DashboardEnvelope {
   /** Live work right now. */
   live: { overdue: number; at_hod: number };
@@ -234,8 +189,8 @@ export interface DashboardEnvelope {
   open_by: 'campus' | 'trade';
   /** Live work by stage, a row for each, calm ones included. */
   open_work: { key: number; label: string; open_now: number; waiting: number; with_technician: number; on_hold: number }[];
-  /** The week's figures per campus or per trade, as `open_by` cuts them, in the Reports page's Campuses shape. */
-  table: OverviewCampus[];
+  /** The week's figures, a row per campus or per trade as `open_by` says. */
+  table: FigureRow[];
 }
 
 /** The periods the dashboard's chart offers, in days. */
@@ -245,8 +200,7 @@ export interface DashboardParams {
   trend_days: DashboardPeriod;
 }
 
-// The shape of GET /api/v1/analytics/cover/ — technicians per (campus, trade).
-
+/** `/analytics/cover/`: how many technicians cover each trade at each campus. */
 export interface CoverEnvelope {
   /** The campuses the caller reads. */
   campuses: { id: number; name: string }[];

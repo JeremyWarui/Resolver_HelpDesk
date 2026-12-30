@@ -62,11 +62,7 @@ export function periodPhrase(period: ReportPeriod): string {
   return period.kind === 'range' ? periodLabel(period).toLowerCase() : `in ${periodLabel(period)}`;
 }
 
-/**
- * The financial periods the picker offers: this year and its quarters so far,
- * then last year and its four. A quarter yet to start is never offered; the
- * server would refuse it.
- */
+/** The financial periods the picker offers: this year and its quarters so far, then last year and its four. */
 export function fiscalPeriods(now: Date = new Date()): ReportPeriod[][] {
   const fy = fyOf(now);
   const current = quarterOf(now);
@@ -115,22 +111,17 @@ export function samePeriod(a: ReportPeriod, b: ReportPeriod): boolean {
 /** The roles that download both report files. Mirrors `REPORT_ROLES` in `analytics/export.py`. */
 export const REPORT_ROLES: UserRole[] = ['admin', 'manager', 'hod', 'hos', 'technician'];
 
-/** The Reports tabs of the admin and the manager; the rest read A2 alone. */
 export type ReportTab = 'quality' | 'hotspots' | 'overview';
-/** The roles whose Reports read the management tabs (M1, M2), and the overview the HOD and HOS read (A2). */
-const MANAGEMENT_TABS: { key: ReportTab; label: string }[] = [
+
+/** The Reports tabs of the admin and the manager. Every other role reads the overview, with no tabs. */
+export const MANAGEMENT_TABS: { key: ReportTab; label: string }[] = [
   { key: 'quality', label: 'Service quality' },
   { key: 'hotspots', label: 'Facilities and recurring issues' },
   { key: 'overview', label: 'Overview' },
 ];
 export const REPORT_TABS: Partial<Record<UserRole, typeof MANAGEMENT_TABS>> = { admin: MANAGEMENT_TABS, manager: MANAGEMENT_TABS };
 
-/**
- * Which Ratings page a role reads: `team`, a section head's, with a row per
- * technician and the jobs waiting for a rating (R1); or `own`, a
- * technician's, their own rating against their trade's with every rating
- * and comment (N6).
- */
+/** Which Ratings page a role reads: `team`, a row per technician; or `own`, a technician's own ratings. */
 export const RATINGS_PAGE: Partial<Record<UserRole, 'team' | 'own'>> = {
   hos: 'team',
   hod: 'team',

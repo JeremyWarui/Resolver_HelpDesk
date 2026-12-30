@@ -9,9 +9,7 @@ export function drfMessages(error: unknown): string[] {
     .filter(Boolean);
 }
 
-/** Toasts every message in a DRF error body, or fallback when it has none. */
+/** Shows the server's error messages in one toast, or `fallback` when it sent none. */
 export function handleDRFError(error: unknown, fallback: string): void {
-  const messages = drfMessages(error);
-  if (messages.length === 0) toast.error(fallback);
-  else messages.forEach((message) => toast.error(message));
+  toast.error(drfMessages(error).join(' ') || fallback);
 }

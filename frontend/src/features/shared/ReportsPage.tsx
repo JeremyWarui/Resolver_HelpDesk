@@ -1,6 +1,6 @@
 import { Pause } from 'lucide-react';
 import { Pill } from '@/components/shared/ticket/Pill';
-import { StatCardRow, periodFigures, type StatCardProps } from '@/components/shared/data/StatCard';
+import { StatCardRow, periodFigures, type StatCardItem } from '@/components/shared/data/StatCard';
 import { Panel } from '@/components/shared/data/Panel';
 import { DayBars } from '@/components/shared/data/DayBars';
 import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
@@ -20,7 +20,7 @@ import { periodBefore, periodParams, REPORT_TABS, type ReportPeriod } from '@/co
 import { EVERY_CAMPUS_ROLES } from '@/constants/roles';
 import { bucketLabel } from '@/utils/date';
 import { belowTarget, formatPct as pct, formatRating } from '@/utils/format';
-import type { OverviewEnvelope, OverviewInsight, QualityParams } from '@/types';
+import type { OverviewEnvelope, OverviewInsight } from '@/types';
 import FacilityHotspotsPage from './FacilityHotspotsPage';
 import ServiceQualityPage from './ServiceQualityPage';
 
@@ -36,10 +36,7 @@ const KIND: Record<OverviewInsight['kind'], { text: string; pill: string }> = {
 
 type TradeRow = OverviewEnvelope['trades'][number];
 
-/**
- * The Reports page: the HOD's and HOS's overview (A2), or the admin's and manager's Service quality, Facilities
- * and Overview tabs (`REPORT_TABS`). Period, campus and trade are the header's (`ReportsActions`), held in the address.
- */
+/** The Reports page. The admin and manager have three tabs (`REPORT_TABS`); the HOD and HOS see the overview alone. */
 export default function ReportsPage() {
   const role = useRole() ?? 'hos';
   const { tab, setTab } = useReportFilters();
@@ -56,14 +53,13 @@ export default function ReportsPage() {
 }
 
 /**
- * The overview (A2): the period against the one before, what needs attention, raised and resolved, and each
- * section's figures, from `/analytics/overview/`. The HOD's and HOS's whole report; the admin's and manager's
- * Overview tab, `inTab` dropping the page padding the tab panel already has.
+ * The period against the one before, what needs attention, and each section's figures.
+ * `inTab` drops the page padding, which the tab already has.
  */
 function OverviewReport({ inTab = false }: { inTab?: boolean }) {
   const { period, campus } = useReportFilters();
   const params = periodParams(period);
-  const { data, loading, error } = useOverview({ ...params, ...(campus ? { campus } : {}) });
+  const { data, loading, error } = useOverview({ ...params, campus: campus ?? undefined });
   const codeOf = useTradeCodes();
 
   const pad = inTab ? '' : 'px-5 py-4';
@@ -98,35 +94,30 @@ function OverviewReport({ inTab = false }: { inTab?: boolean }) {
   );
 }
 
-/** The header's line: what the report covers, the campus picked or every one the role reads; Service quality names its months. */
+/** The header's line: what the report covers, and its period. */
 export function ReportsLine({ where }: { where: string }) {
   const role = useRole() ?? 'hos';
-  const { campus } = useReportFilters();
+  const { campus, tab } = useReportFilters();
   const { campuses } = useCampuses({ enabled: campus != null });
   const picked = campuses.find((c) => c.id === campus)?.name ?? where;
-  if (REPORT_TABS[role]) return <QualityLine where={picked} />;
-  return <>{picked}, against the period before</>;
+
+  if (!REPORT_TABS[role] || tab === 'overview') return <>{picked}, against the period before</>;
+  return tab === 'hotspots' ? <HotspotsLine where={picked} /> : <QualityLine where={picked} />;
 }
 
-/** "Every campus · July to September, against April to June", with the trade when one is picked;
- *  the facilities tab names its period alone. */
+/** "Every campus, Plumbing · July to September, against April to June". */
 function QualityLine({ where }: { where: string }) {
-  const { params, tab } = useReportFilters();
-  if (tab === 'hotspots') return <HotspotsLine where={where} params={params} />;
-  if (tab === 'overview') return <>{where}, against the period before</>;
-  return <ServiceQualityLine where={where} params={params} />;
+  const { data } = useQuality(useReportFilters().params);
+  const covers = data?.trade ? `${where}, ${data.trade.name}` : where;
+  return <>{covers}{data && ` · ${data.period_label}, against ${data.previous_label}`}</>;
 }
 
-function ServiceQualityLine({ where, params }: { where: string; params: QualityParams }) {
-  const { data } = useQuality(params);
-  const covers = [where, data?.trade?.name].filter(Boolean).join(', ');
-  return <>{covers}{data ? ` · ${data.period_label}, against ${data.previous_label}` : ''}</>;
-}
-
-function HotspotsLine({ where, params }: { where: string; params: QualityParams }) {
+/** "Every campus, Plumbing · July to September". */
+function HotspotsLine({ where }: { where: string }) {
+  const { params } = useReportFilters();
   const { data } = useHotspots(params);
   const trade = useTrades().trades.find((t) => t.id === params.trade)?.name;
-  return <>{[where, trade].filter(Boolean).join(', ')}{data ? ` · ${data.period_label}` : ''}</>;
+  return <>{trade ? `${where}, ${trade}` : where}{data && ` · ${data.period_label}`}</>;
 }
 
 /** The header's controls: the campus, for a role that reads every campus, the trade on Service quality, the period, and the two downloads. */
@@ -171,7 +162,7 @@ function Attention({ data }: { data: OverviewEnvelope }) {
   );
 }
 
-function cards(data: OverviewEnvelope | null, period: ReportPeriod): (StatCardProps & { id: string })[] {
+function cards(data: OverviewEnvelope | null, period: ReportPeriod): StatCardItem[] {
   const f = periodFigures(data?.current, data?.previous, periodBefore(period));
   const held = (data?.bottlenecks ?? []).reduce((sum, row) => sum + row.total, 0);
   return [

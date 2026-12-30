@@ -1,10 +1,7 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-/**
- * A page's title, with a line under it saying what the page covers, the page's own controls on the right, and the way back before the title when there is one.
- * On a phone the top bar carries the title, so the header keeps only the controls.
- */
+/** A page's title, a line under it, and its controls on the right. On a phone the top bar shows the title. */
 export function PageHeader({ title, subtitle, actions, back }: { title: string; subtitle?: ReactNode; actions?: ReactNode; back?: ReactNode }) {
   return (
     <header className={cn('flex shrink-0 items-end gap-3 border-b border-divider px-5 pb-3.5 pt-4.5',

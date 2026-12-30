@@ -12,10 +12,7 @@ import { plural } from '@/utils/format';
 
 const SHOWN_SECONDS = 8;
 
-/**
- * What a bulk action did: how many jobs changed, Undo while its window is
- * open, and each job left alone, with why and a way to do it anyway.
- */
+/** What a bulk action did: how many jobs changed, Undo while it lasts, and why any job was left alone. */
 export function ResultToast({ result, onResult, onDone }: {
   result: BulkResult;
   /** A retry's result, which replaces this one. */
@@ -56,22 +53,22 @@ export function ResultToast({ result, onResult, onDone }: {
     <div role="status" className={cn(floatingBarClass(sidebarOpen), 'bottom-6 flex w-163 max-w-[calc(100vw-2rem)] flex-col gap-2.5 rounded-[14px] px-4 py-3.5 leading-natural')}>
       <div className="flex items-center gap-3">
         <span className="inline-flex size-6.5 shrink-0 items-center justify-center rounded-full bg-tone-green" aria-hidden>
-          <Check className="size-3.5" strokeWidth={2.5} />
+          <Check className="size-3.5 text-white" strokeWidth={2.5} />
         </span>
         <span className="flex-1 text-sm font-bold">
           {done === result.jobs.length ? plural(done, 'job') : `${done} of ${result.jobs.length} jobs`} assigned to {name}
         </span>
         {result.undo_token && (
           <>
-            <Button size="sm" onClick={undo} className="h-7.5 border border-dark-line bg-dark-raised hover:bg-dark-line">Undo</Button>
-            <span className="text-xs tabular-nums text-dark-muted">{left}s</span>
+            <Button variant="outline" size="sm" onClick={undo} className="h-7.5">Undo</Button>
+            <span className="text-xs tabular-nums text-text-muted">{left}s</span>
           </>
         )}
       </div>
       {failed.map((job) => (
-        <div key={job.id} className="flex items-center gap-3 rounded-[10px] bg-dark-raised px-3 py-2.5">
-          <Info className="size-4 shrink-0 text-dark-danger" aria-hidden />
-          <span className="flex-1 text-dark-text">
+        <div key={job.id} className="flex items-center gap-3 rounded-[10px] bg-subtle px-3 py-2.5">
+          <Info className="size-4 shrink-0 text-tone-red" aria-hidden />
+          <span className="flex-1 text-text-body">
             {job.ticket_no ? <span className="font-mono text-xs">{job.ticket_no}</span> : 'A job'} was not changed. {job.reason}
           </span>
           {job.holder && (
@@ -79,7 +76,7 @@ export function ResultToast({ result, onResult, onDone }: {
               type="button"
               disabled={busy}
               onClick={async () => onResult(await assign({ jobs: [{ id: job.id, assigned_to: null }], assignee: result.assignee, force: true }))}
-              className="shrink-0 font-semibold text-dark-link hover:underline"
+              className="shrink-0 font-semibold text-link hover:underline"
             >
               Assign to {first} anyway
             </button>
