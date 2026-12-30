@@ -255,7 +255,7 @@ def test_a_technician_under_the_line_is_named(api, manager, requester, nrb, elec
 def test_the_period_is_named_by_its_months(db):
     from datetime import datetime
 
-    from apps.analytics.sections import period_label
+    from apps.analytics.words import period_label
 
     tz = metrics.REPORT_TZ
     start, end = datetime(2026, 7, 1, tzinfo=tz), datetime(2026, 9, 30, 23, tzinfo=tz)

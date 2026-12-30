@@ -1,10 +1,7 @@
 """Passwords set by an emailed link, and the emails about them.
 
-The link carries Django's reset token, which is built from the password hash,
-so it works once: it stops when the password changes, and after
-`PASSWORD_RESET_TIMEOUT` whatever happens. A deactivated account cannot use it.
-The same link welcomes a new account, and a changed password is reported to
-its owner.
+A link works once: it stops when the password changes, or after `PASSWORD_RESET_TIMEOUT`.
+A deactivated account cannot use it.
 """
 
 import logging

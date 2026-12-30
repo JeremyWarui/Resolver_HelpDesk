@@ -1,9 +1,6 @@
-"""Every email Resolver sends: built from `templates/email/`, sent off the request thread.
+"""Every email Resolver sends: built from `templates/email/`, sent on another thread.
 
-Each email is one template, `<name>.html`, extending `base.html`; its plain-text
-part is made from the HTML. Building and sending both happen on another thread
-and are logged, never raised, so a broken template or mail server fails nobody's
-request.
+Failures are logged, never raised, so a broken template or mail server fails nobody's request.
 """
 
 import logging

@@ -235,7 +235,7 @@ def test_a_campus_name_with_markup_or_accents_still_builds_the_pdf(api, nrb, nrb
 
 def test_an_hos_without_a_campus_is_labelled_plainly(nrb_hos):
     from apps.accounts.models import RoleAssignment
-    from apps.analytics.export import scope_label
+    from apps.analytics.report_data import scope_label
 
     RoleAssignment.objects.filter(user=nrb_hos).update(campus=None)
     assert scope_label(nrb_hos, "hos") == "Your campus"
@@ -302,7 +302,7 @@ def test_a_supervisors_pdf_prints_the_reports_technician_figures(
 
 
 def _duration_text(seconds):
-    from apps.analytics.export import duration
+    from apps.analytics.report_format import duration
 
     return duration(seconds)
 
@@ -406,13 +406,13 @@ def _cell_text(pct):
 
 
 def test_the_pdf_writes_durations_and_percentages_as_the_page_does():
-    from apps.analytics.export import _cell
+    from apps.analytics.report_format import format_value
 
     # duration and formatPct in src/utils.
-    assert (_cell(8100, "duration"), _cell(101_760, "duration"), _cell(900, "duration"), _cell(7200, "duration")) == (
+    assert (format_value(8100, "duration"), format_value(101_760, "duration"), format_value(900, "duration"), format_value(7200, "duration")) == (
         "2h 15m", "1d 4h", "15m", "2h",
     )
-    assert (_cell(100.0, "pct"), _cell(72.3, "pct")) == ("100%", "72.3%")
+    assert (format_value(100.0, "pct"), format_value(72.3, "pct")) == ("100%", "72.3%")
 
 
 def test_the_manager_workbook_lists_facility_health_and_attention(
@@ -497,6 +497,8 @@ def _pdf(api, user, monkeypatch, route=None, **params):
 
     from reportlab import platypus
 
+    from apps.analytics import pdf_parts
+
     words, tables = [], []
 
     def text(cell):
@@ -516,8 +518,8 @@ def _pdf(api, user, monkeypatch, route=None, **params):
             tables.append([[text(cell) for cell in row] for row in rows])
             super().__init__(rows, *args, **kwargs)
 
-    monkeypatch.setattr(platypus, "Paragraph", Paragraph)
-    monkeypatch.setattr(platypus, "Table", Table)
+    monkeypatch.setattr(pdf_parts, "Paragraph", Paragraph)
+    monkeypatch.setattr(pdf_parts, "Table", Table)
     api.force_authenticate(user)
     response = api.get(reverse(route or PDF), params)
     assert response.status_code == 200 and response.content.startswith(b"%PDF")
@@ -702,12 +704,12 @@ def test_a_long_table_runs_on_across_pages_under_its_heading(
 ):
     from reportlab import rl_config
 
-    from apps.analytics import export
+    from apps.analytics import report_data
 
     for _ in range(40):
         t = factories.make_ticket(requester, nrb, electrical)
         type(t).objects.filter(pk=t.pk).update(resolution_due_at=timezone.now() - timedelta(hours=2))
-    monkeypatch.setattr(export, "WATCHLIST_ROWS", 40)
+    monkeypatch.setattr(report_data, "WATCHLIST_ROWS", 40)
     # Plain page streams, so the text printed on each page can be counted.
     monkeypatch.setattr(rl_config, "pageCompression", 0)
     api.force_authenticate(manager)
@@ -721,11 +723,11 @@ def test_a_long_table_runs_on_across_pages_under_its_heading(
 def test_a_logo_in_place_is_printed(api, monkeypatch, tmp_path, manager, worked):
     from PIL import Image as PilImage
 
-    from apps.analytics import export
+    from apps.analytics import pdf_parts
 
     logo = tmp_path / "ksg-logo.png"
     PilImage.new("RGB", (120, 90), "#7F622C").save(logo)
-    monkeypatch.setattr(export, "LOGO", logo)
+    monkeypatch.setattr(pdf_parts, "LOGO", logo)
     api.force_authenticate(manager)
     response = api.get(reverse(PDF))
     assert response.status_code == 200 and b"/Subtype /Image" in response.content
@@ -737,6 +739,8 @@ def test_no_data_table_is_held_whole_on_one_page(api, monkeypatch, request, work
     table of figures or tickets runs on across a page break."""
     from reportlab import platypus
 
+    from apps.analytics import pdf_parts
+
     held = []
 
     class KeepTogether(platypus.KeepTogether):
@@ -744,7 +748,7 @@ def test_no_data_table_is_held_whole_on_one_page(api, monkeypatch, request, work
             held.extend(f for f in flowables if isinstance(f, platypus.Table))
             super().__init__(flowables, *args, **kwargs)
 
-    monkeypatch.setattr(platypus, "KeepTogether", KeepTogether)
+    monkeypatch.setattr(pdf_parts, "KeepTogether", KeepTogether)
     _pdf(api, request.getfixturevalue(role), monkeypatch)
 
     def value(cell):
@@ -758,7 +762,7 @@ def test_no_data_table_is_held_whole_on_one_page(api, monkeypatch, request, work
             return "band"
         if [getattr(c, "text", c) for c in cells[0][2:]] == ["Name", "Signature", "Date"]:
             return "sign-off"
-        if all(len(row) == 2 and type(row[1]).__name__ == "WriteIn" for row in cells):
+        if all(len(row) == 2 and type(row[1]).__name__ == "WriteInLines" for row in cells):
             return "write-in"
         return f"data: {[getattr(c, 'text', c) for c in cells[0]]}"
 
@@ -792,7 +796,7 @@ def test_every_table_in_the_workbook_is_in_the_pdf_under_the_same_headings(
 
 
 def test_both_files_list_the_periods_holds_by_reason(api, worked, manager, monkeypatch):
-    from apps.analytics.export import duration
+    from apps.analytics.report_format import duration
     from apps.analytics.metrics import holds, resolve_window
     from apps.tickets.scope import reporting_ticket_qs
 

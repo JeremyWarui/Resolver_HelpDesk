@@ -49,13 +49,9 @@ def with_handover_note(qs):
 
 
 def scoped_ticket_qs(user, role):
-    """Return the tickets `user` may open, for the given `role`.
+    """The tickets `user` may open and act on in `role`; none for a role with no rule.
 
-    Fails closed. An admin reads every campus; an HOS and an HOD read their
-    own; a technician reads the (campus, trade) pairs they hold; a plain user
-    reads what they raised. A manager acts on no ticket here: they read the
-    ticket list and any one job on it (`listed_ticket_qs`) and the figures
-    (`reporting_ticket_qs`).
+    A manager acts on no ticket: they read `listed_ticket_qs` and `reporting_ticket_qs`.
     """
     base = ticket_base_qs()
 

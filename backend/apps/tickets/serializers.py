@@ -145,12 +145,10 @@ class LocationInputSerializer(serializers.Serializer):
 
 
 def raise_ticket(user, job, *, contact_phone, job_card, ticket_no):
-    """Write one ticket and its `created` log row. The caller holds the transaction.
+    """Write one ticket and its `created` trail row. The caller holds the transaction.
 
-    `job` is validated input: `service_item`, `location` and `description`.
-    Campus, trade and priority are derived: the requester's home campus, the
-    service item's trade, and the item's default priority, or the lowest, until
-    the HOS sets one.
+    `job` is validated input: `service_item`, `location` and `description`. The campus is the
+    requester's, the trade the item's, and the priority the item's default or else the lowest.
     """
     priority = job["service_item"].default_priority or Priority.default()
     location = job["location"]
@@ -324,7 +322,7 @@ MAX_BULK_JOBS = 100
 
 
 class BulkAssignSerializer(serializers.Serializer):
-    """Several jobs to one technician. Whether each may go is `bulk`'s call, job by job."""
+    """Several jobs to one technician. `lifecycle.bulk_assign` decides whether each may go."""
 
     jobs = SeenJobSerializer(many=True)
     assigned_to = serializers.PrimaryKeyRelatedField(queryset=User.objects.filter(is_active=True))

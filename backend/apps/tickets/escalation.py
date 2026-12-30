@@ -1,12 +1,7 @@
-"""Moving a ticket up a level when it has been open too long.
+"""Moving a ticket up a level when it has been open too long: technician to HOS to HOD.
 
-Escalation is structural — technician to HOS to HOD — so the thresholds are
-two columns on the ticket's Priority. A vacant post is skipped and the ticket
-carries on upward.
-
-The check runs on a schedule (`process_auto_escalations`, every
-`ESCALATION_INTERVAL_MINUTES`) and on the admin's word; each pass is an
-`EscalationRun`, which is how the admin knows the schedule is alive.
+Each priority sets the two thresholds. A vacant post is skipped. Every pass of the check is kept
+as an `EscalationRun`, which is how the admin knows the schedule is alive.
 """
 
 import logging
@@ -122,12 +117,9 @@ def _candidates():
 def _escalate_candidates(candidates, now, on_move=None, on_error=None):
     """Escalate each candidate still at the level it was read at; yield (ticket, from, to).
 
-    Each ticket is locked in its own transaction. A run that overlaps another
-    waits on the lock, finds the level has changed since it read the
-    candidates, and leaves the ticket to the next run: one level per run.
-    `on_move` is called inside that transaction, so a tally commits with the
-    move it counts. With `on_error`, a ticket that raises is rolled back, its
-    error passed on, and the run goes on to the next.
+    Each ticket is locked in its own transaction, so two runs at once never move one twice. `on_move`
+    runs inside that transaction, so its count commits with the move. With `on_error`, a ticket that
+    raises is skipped and the run goes on.
     """
     for pk, level in candidates:
         try:
@@ -161,10 +153,7 @@ def run_escalations():
 def record_run(started_by=None, scheduled=False):
     """Run the check and keep a record of it, counting each move as it lands.
 
-    Each count and each skipped ticket's name is saved as it happens, so a
-    task killed part-way still says what it moved and what it skipped. A ticket
-    that raises is skipped; the rest still climb. A run that cannot start keeps
-    its error and is re-raised.
+    A ticket that raises is noted and skipped. A run that cannot start keeps its error and re-raises.
     """
     run = EscalationRun.objects.create(started_by=started_by, scheduled=scheduled)
     errors = []
@@ -196,11 +185,7 @@ def _tally(run_pk, level):
 
 
 def preview():
-    """What a run would move now: (ticket, from_level, to_level) for each.
-
-    It asks `next_step`, the question a run asks before it writes, and writes
-    and locks nothing.
-    """
+    """What a run would move now, as (ticket, from_level, to_level). Writes nothing."""
     now = timezone.now()
     moves = []
     for ticket in _climbable().select_related("priority", "requester_campus"):
@@ -218,10 +203,8 @@ def overdue_after():
 def schedule_state():
     """The schedule's state, with its last finished run. Only scheduled runs count.
 
-    "never": none has ever started. "stale": none has started within
-    `overdue_after`, so the task has stopped. "failing": the latest run that is
-    no longer in progress failed, or never finished, as one killed at its time
-    limit does. "running" otherwise, a run still in progress included.
+    "never": none has started. "stale": none has started within `overdue_after`. "failing": the latest
+    run to end failed or was killed. "running": otherwise.
     """
     now = timezone.now()
     scheduled = EscalationRun.objects.filter(scheduled=True)

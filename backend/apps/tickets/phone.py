@@ -1,14 +1,7 @@
-"""Kenyan phone numbers: the single definition of what a number is.
+"""Kenyan phone numbers: what counts as one, and how it is stored.
 
-A job card's contact number and an account's phone both pass through
-`normalise_phone`. Stored in E.164 (`+254712345678`), so a number is dialable
-as written.
-
-Kenyan numbering plan, national significant number (what follows +254):
-  mobile    9 digits beginning 7 or 1   → 0712 345 678, 0110 123 456
-  landline  8-9 digits beginning 2-6    → 020 271 1000 (Nairobi), 041 …
-
-Both are accepted: an office worker's contactable number is a desk extension.
+A mobile is 9 digits after +254, beginning 7 or 1; a landline 8 or 9, beginning 2 to 6.
+Both are stored as `+254712345678`.
 """
 
 import re
@@ -32,11 +25,7 @@ class InvalidPhoneNumber(ValueError):
 
 
 def normalise_phone(value):
-    """Return `value` as an E.164 Kenyan number, or "" if it is blank.
-
-    Punctuation, spacing and any leading 0 or +254 are stripped; what is left
-    is checked against `VALID_LENGTHS`. Raises InvalidPhoneNumber otherwise.
-    """
+    """`value` as +254 and its digits, or "" when blank. Raises InvalidPhoneNumber for anything else."""
     if not (value or "").strip():
         return ""
 

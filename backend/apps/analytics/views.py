@@ -1,10 +1,6 @@
-"""
-The reporting endpoints: every figure the system reports, as JSON, and the
-same figures as an Excel workbook or a PDF summary.
+"""The reporting endpoints: every figure as JSON, and the same figures as a workbook or a PDF.
 
-All of them read `reporting_ticket_qs`. Scope derives from the role on the JWT
-and is never taken from a query param: a supervisor does not tell the server
-which campus they run.
+All of them read `reporting_ticket_qs`: scope comes from the role on the JWT, never a query param.
 """
 
 from django.http import HttpResponse
@@ -20,8 +16,9 @@ from apps.common.roles import DESK_ROLES, EVERY_CAMPUS_ROLES, resolve_role
 from apps.org.models import Campus, Trade
 from apps.tickets.scope import reporting_ticket_qs
 
-from . import cover, dashboard, export, hotspots, overview, quality
+from . import cover, dashboard, hotspots, overview, quality
 from .metrics import SLA_TARGET_PCT, before, group, public, resolve_window, totals, trend
+from .report_data import REPORT_ROLES, filename, management_data, report_data
 from .role_config import resolve_group_by
 
 # What each download format is served as.
@@ -37,6 +34,14 @@ def scoped_for(request):
     return role, reporting_ticket_qs(request.user, role)
 
 
+def _named(model, param, raw):
+    """The row `?param=raw` names, or a 400."""
+    row = model.objects.filter(pk=int(raw)).first() if is_an_id(raw) else None
+    if row is None:
+        raise ValidationError({param: f"Not a {param}."})
+    return row
+
+
 def campus_param(request, role):
     """The campus `?campus=<id>` names, or None without one.
 
@@ -48,10 +53,7 @@ def campus_param(request, role):
         return None
     if role not in EVERY_CAMPUS_ROLES:
         raise ValidationError({"campus": "Only a report over every campus narrows to one."})
-    campus = Campus.objects.filter(pk=int(raw)).first() if is_an_id(raw) else None
-    if campus is None:
-        raise ValidationError({"campus": "Not a campus."})
-    return campus
+    return _named(Campus, "campus", raw)
 
 
 def trade_param(request):
@@ -59,10 +61,7 @@ def trade_param(request):
     raw = request.query_params.get("trade")
     if raw is None:
         return None
-    trade = Trade.objects.filter(pk=int(raw)).first() if is_an_id(raw) else None
-    if trade is None:
-        raise ValidationError({"trade": "Not a trade."})
-    return trade
+    return _named(Trade, "trade", raw)
 
 
 def quality_scope(request):
@@ -86,10 +85,15 @@ class ReportingView(APIView):
     permission_classes = [IsAuthenticated]
 
 
-def _download(data, fmt, build) -> HttpResponse:
-    """`data` built into a `fmt` file, as an attachment."""
+def _download(data, fmt) -> HttpResponse:
+    """The report in `data` as a file to download, `fmt` being "xlsx" or "pdf"."""
+    # Loaded only for a download: both libraries are slow to load.
+    if fmt == "xlsx":
+        from .workbook import build_workbook as build
+    else:
+        from .pdf_report import build_pdf as build
     response = HttpResponse(build(data), content_type=CONTENT_TYPES[fmt])
-    response["Content-Disposition"] = f'attachment; filename="{export.filename(data, fmt)}"'
+    response["Content-Disposition"] = f'attachment; filename="{filename(data, fmt)}"'
     return response
 
 
@@ -100,17 +104,15 @@ class ReportExportView(ReportingView):
     to one; anyone else already reads one campus, and asking is a 400.
     """
 
-    BUILDERS = {"xlsx": export.build_workbook, "pdf": export.build_pdf}
-
     def get(self, request, fmt):
         role = resolve_role(request)
-        if role not in export.REPORT_ROLES:
+        if role not in REPORT_ROLES:
             raise PermissionDenied("This report is not available to your role.")
         campus = campus_param(request, role)
-        data = export.report_data(
+        data = report_data(
             request.user, role, resolve_window(request.query_params), campus, _campus_ids(request, role)
         )
-        return _download(data, fmt, self.BUILDERS[fmt])
+        return _download(data, fmt)
 
 
 class AnalyticsView(ReportingView):
@@ -135,7 +137,7 @@ class AnalyticsView(ReportingView):
 
 
 class QualityView(ReportingView):
-    """GET /analytics/quality/: the Service quality tab of the admin's and manager's Reports (M1)."""
+    """GET /analytics/quality/: the Service quality tab of the admin's and manager's Reports."""
 
     def get(self, request):
         _, qs, window, _, trade = quality_scope(request)
@@ -145,7 +147,7 @@ class QualityView(ReportingView):
 
 
 class HotspotsView(ReportingView):
-    """GET /analytics/hotspots/: the Facilities and recurring issues tab of the admin's and manager's Reports (M2)."""
+    """GET /analytics/hotspots/: the Facilities and recurring issues tab of the admin's and manager's Reports."""
 
     def get(self, request):
         _, qs, window, _, _ = quality_scope(request)
@@ -155,12 +157,10 @@ class HotspotsView(ReportingView):
 class ManagementExportView(ReportingView):
     """GET /analytics/export/management/xlsx/ and pdf/: Service quality as a workbook or a PDF for management."""
 
-    BUILDERS = {"xlsx": export.build_management_workbook, "pdf": export.build_pdf}
-
     def get(self, request, fmt):
         role, qs, window, campus, trade = quality_scope(request)
-        data = export.management_data(request.user, role, qs, window, campus, trade)
-        return _download(data, fmt, self.BUILDERS[fmt])
+        data = management_data(request.user, role, qs, window, campus, trade)
+        return _download(data, fmt)
 
 
 def _campus_ids(request, role):

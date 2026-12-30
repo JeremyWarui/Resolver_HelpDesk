@@ -2,10 +2,8 @@
 The issue catalogue's import: a CSV of code, kind of work, item, problem and
 where it is shown, as the maintenance team keeps it. The file is the master.
 
-A row matches the problem with its code, or else one under the same item and
-name that has no code or a code the file no longer lists, which then takes the
-row's code. A match takes the row's name and item; every item in the file is
-shown where the file says. The import that first leaves out a problem turns it
+A problem is known by its code, or by its item and name when it has no code or
+one the file no longer lists; it then takes the row's code. The import that first leaves one out turns it
 off, and the file listing it again turns it back on. Otherwise on or off and
 the default priority stay as the admin set them, and a problem the admin added
 (no code) is left alone. Issues from before the catalogue (no item) are turned
@@ -76,95 +74,130 @@ def _row(n: int, row: dict) -> dict:
 def import_csv(text: str) -> dict:
     """Bring the catalogue in line with CSV text, all or nothing.
 
-    Returns how many items and problems were added, how many problems were changed to match the file and how many
-    already did, how many the file left out were turned off, and how many issues from before the catalogue were.
+    Returns a count of each thing it did: items_added, problems_added, problems_updated, problems_matched,
+    dropped (left out of the file, so turned off) and retired (from before the catalogue, so turned off).
     """
     rows = _rows(text)
     trades = {_key(t.name): t for t in Trade.objects.all()}
     types = {t.code: t for t in FacilityType.objects.all()}
-    first_of = {}
-    for row in rows:
-        for what, key in (("code", _key(row["code"])), ("problem", (_key(row["trade"]), _key(row["item"]), _key(row["problem"])))):
-            first = first_of.setdefault((what, key), row)
-            if first is not row:
-                said = f"the code {row['code']}" if what == "code" else f"{row['item']}: {row['problem']}"
-                raise CatalogueError(f"Row {row['row']} has {said}, which row {first['row']} has already.")
-        first = first_of.setdefault(("item", _key(row["trade"]), _key(row["item"])), row)
-        if set(first["shown"]) != set(row["shown"]):
-            raise CatalogueError(
-                f"Row {row['row']} shows {row['item']} somewhere other than row {first['row']} does; an item is shown in one set of places."
-            )
-        if _key(row["trade"]) not in trades:
-            raise CatalogueError(f"Row {row['row']}'s kind of work, {row['trade']}, is not one Resolver has.")
-        missing = [code for code in row["shown"] if code not in types]
-        if missing:
-            raise CatalogueError(f"Row {row['row']} is shown at a facility type Resolver has not set up: {', '.join(missing)}.")
-
-    report = {"items_added": 0, "problems_added": 0, "problems_updated": 0, "problems_matched": 0, "dropped": 0, "retired": 0}
+    _check_rows(rows, trades, types)
     with transaction.atomic():
         # One import at a time: a second waits here rather than adding the same codes alongside. No key update,
         # so a job raised meanwhile, which only checks its trade exists, does not wait for the import.
         list(Trade.objects.select_for_update(no_key=True).order_by("pk"))
-        items = {(i.trade_id, _key(i.name)): i for i in Item.objects.all()}
         catalogue = list(ServiceItem.objects.filter(item__isnull=False).select_related("item"))
-        listed = {_key(r["code"]) for r in rows}
-        coded = {_key(p.code): p for p in catalogue if p.code and _key(p.code) in listed}
-        # A problem with no code, or one the file now numbers differently, is found by its item and name.
-        free = {(p.item_id, _key(p.name)): p for p in catalogue if not p.code or _key(p.code) not in listed}
+        items_added = _place_items(rows, trades, types)
+        _match_problems(rows, catalogue)
+        _check_names_are_free(rows, catalogue)
+        updated = _update_problems([row for row in rows if row["match"] and _differs(row)])
+        added = [row for row in rows if not row["match"]]
+        for row in added:
+            ServiceItem.objects.create(trade=row["in_trade"], item=row["in_item"], name=row["problem"], code=row["code"])
+        return {
+            "items_added": items_added,
+            "problems_added": len(added),
+            "problems_updated": updated,
+            "problems_matched": len(rows) - len(added) - updated,
+            "dropped": _drop_left_out(rows, catalogue),
+            "retired": ServiceItem.objects.filter(item__isnull=True, is_active=True).update(is_active=False),
+        }
 
-        plan, shown_set = [], set()
-        for row in rows:
-            trade = trades[_key(row["trade"])]
-            item = items.get((trade.pk, _key(row["item"])))
-            if item is None:
-                item = items[(trade.pk, _key(row["item"]))] = Item.objects.create(trade=trade, name=row["item"])
-                report["items_added"] += 1
-            if item.pk not in shown_set:
-                shown_set.add(item.pk)
-                item.facility_types.set([types[code] for code in row["shown"]])
-            problem = coded.get(_key(row["code"])) or free.pop((item.pk, _key(row["problem"])), None)
-            if problem is not None and problem.stays_in_its_trade(trade.pk):
-                raise CatalogueError(
-                    f"Row {row['row']} moves {problem.name} to {trade.name}, but jobs have been raised on it under its own kind of work."
-                )
-            plan.append((row, trade, item, problem))
 
-        # Each item's problem names once the file is applied: the file's, beside those it leaves as they are.
-        touched = {problem.pk for *_, problem in plan if problem}
-        taken = {(p.item_id, _key(p.name)) for p in catalogue if p.pk not in touched}
-        for row, _, item, _ in plan:
-            if (item.pk, _key(row["problem"])) in taken:
-                raise CatalogueError(f"Row {row['row']} names {row['problem']} under {item.name}, which has a problem of that name already.")
+def _check_rows(rows, trades, types) -> None:
+    """Refuse a file that repeats a code or a problem, shows one item in two sets of places, or names a kind of
+    work or a facility type Resolver does not have."""
+    codes, problems, items = {}, {}, {}
+    for row in rows:
+        n, item = row["row"], (_key(row["trade"]), _key(row["item"]))
+        _refuse_repeat(codes, _key(row["code"]), row, f"the code {row['code']}")
+        _refuse_repeat(problems, (item, _key(row["problem"])), row, f"{row['item']}: {row['problem']}")
+        first = items.setdefault(item, row)
+        if set(first["shown"]) != set(row["shown"]):
+            raise CatalogueError(
+                f"Row {n} shows {row['item']} somewhere other than row {first['row']} does; an item is shown in one set of places."
+            )
+        if _key(row["trade"]) not in trades:
+            raise CatalogueError(f"Row {n}'s kind of work, {row['trade']}, is not one Resolver has.")
+        missing = [code for code in row["shown"] if code not in types]
+        if missing:
+            raise CatalogueError(f"Row {n} is shown at a facility type Resolver has not set up: {', '.join(missing)}.")
 
-        changes = []
-        for row, trade, item, problem in plan:
-            if problem is None:
-                continue
-            new = (row["code"], row["problem"], item.pk, trade.pk)
-            if (problem.code, problem.name, problem.item_id, problem.trade_id) == new and not problem.unlisted:
-                report["problems_matched"] += 1
-                continue
-            changes.append((problem, new))
-        # A problem changing its name or item gives up the old one first, so two may swap theirs in one file.
-        for problem, (_, name, item_id, *_) in changes:
-            if (_key(name), item_id) != (_key(problem.name), problem.item_id):
-                problem.name = uuid.uuid4().hex
-                problem.save(update_fields=["name"])
-        for problem, (code, name, item_id, trade_id) in changes:
-            problem.code, problem.name, problem.item_id, problem.trade_id = code, name, item_id, trade_id
-            if problem.dropped:
-                problem.is_active, problem.dropped = True, False
-            problem.unlisted = False
-            problem.save(update_fields=["code", "name", "item", "trade", "is_active", "dropped", "unlisted"])
-            report["problems_updated"] += 1
-        for row, trade, item, problem in plan:
-            if problem is None:
-                ServiceItem.objects.create(trade=trade, item=item, name=row["problem"], code=row["code"])
-                report["problems_added"] += 1
 
-        # Only the import that first leaves a problem out turns it off; one the admin turns on after stays on.
-        left_out = [p for p in catalogue if p.code and p.pk not in touched and not p.unlisted]
-        report["dropped"] = ServiceItem.objects.filter(pk__in=[p.pk for p in left_out if p.is_active]).update(is_active=False, dropped=True)
-        ServiceItem.objects.filter(pk__in=[p.pk for p in left_out]).update(unlisted=True)
-        report["retired"] = ServiceItem.objects.filter(item__isnull=True, is_active=True).update(is_active=False)
-    return report
+def _refuse_repeat(seen, key, row, what) -> None:
+    first = seen.setdefault(key, row)
+    if first is not row:
+        raise CatalogueError(f"Row {row['row']} has {what}, which row {first['row']} has already.")
+
+
+def _place_items(rows, trades, types) -> int:
+    """Give each row its trade and item (`in_trade`, `in_item`), adding the items that are new, and show every item
+    where the file says. Returns how many were added."""
+    items = {(i.trade_id, _key(i.name)): i for i in Item.objects.all()}
+    before, shown = len(items), set()
+    for row in rows:
+        trade = trades[_key(row["trade"])]
+        key = (trade.pk, _key(row["item"]))
+        if key not in items:
+            items[key] = Item.objects.create(trade=trade, name=row["item"])
+        row["in_trade"], row["in_item"] = trade, items[key]
+        if key not in shown:
+            shown.add(key)
+            items[key].facility_types.set([types[code] for code in row["shown"]])
+    return len(items) - before
+
+
+def _match_problems(rows, catalogue) -> None:
+    """Give each row the problem it already is, as `match`: the one with its code, or else one of its name under its
+    item that has no code or a code the file no longer lists. None when it is new."""
+    listed = {_key(row["code"]) for row in rows}
+    coded = {_key(p.code): p for p in catalogue if p.code and _key(p.code) in listed}
+    free = {(p.item_id, _key(p.name)): p for p in catalogue if not p.code or _key(p.code) not in listed}
+    for row in rows:
+        row["match"] = coded.get(_key(row["code"])) or free.pop((row["in_item"].pk, _key(row["problem"])), None)
+        if row["match"] and row["match"].stays_in_its_trade(row["in_trade"].pk):
+            raise CatalogueError(
+                f"Row {row['row']} moves {row['match'].name} to {row['in_trade'].name}, but jobs have been raised on it under its own kind of work."
+            )
+
+
+def _check_names_are_free(rows, catalogue) -> None:
+    """Refuse a row whose name another problem under the item keeps once the file is applied."""
+    matched = {row["match"].pk for row in rows if row["match"]}
+    kept = {(p.item_id, _key(p.name)) for p in catalogue if p.pk not in matched}
+    for row in rows:
+        if (row["in_item"].pk, _key(row["problem"])) in kept:
+            raise CatalogueError(f"Row {row['row']} names {row['problem']} under {row['in_item'].name}, which has a problem of that name already.")
+
+
+def _differs(row) -> bool:
+    problem = row["match"]
+    now = (problem.code, problem.name, problem.item_id, problem.trade_id)
+    return problem.unlisted or now != (row["code"], row["problem"], row["in_item"].pk, row["in_trade"].pk)
+
+
+def _update_problems(rows) -> int:
+    """Bring each matched problem in line with its row, and turn back on one an import had turned off."""
+    # A problem changing its name or item gives up the old one first, so two may swap theirs in one file.
+    for row in rows:
+        problem = row["match"]
+        if (_key(row["problem"]), row["in_item"].pk) != (_key(problem.name), problem.item_id):
+            problem.name = uuid.uuid4().hex
+            problem.save(update_fields=["name"])
+    for row in rows:
+        problem = row["match"]
+        problem.code, problem.name = row["code"], row["problem"]
+        problem.item, problem.trade = row["in_item"], row["in_trade"]
+        if problem.dropped:
+            problem.is_active, problem.dropped = True, False
+        problem.unlisted = False
+        problem.save(update_fields=["code", "name", "item", "trade", "is_active", "dropped", "unlisted"])
+    return len(rows)
+
+
+def _drop_left_out(rows, catalogue) -> int:
+    """Turn off the problems this file is the first to leave out; one the admin turns on after stays on."""
+    matched = {row["match"].pk for row in rows if row["match"]}
+    left_out = [p for p in catalogue if p.code and p.pk not in matched and not p.unlisted]
+    turned_off = ServiceItem.objects.filter(pk__in=[p.pk for p in left_out if p.is_active]).update(is_active=False, dropped=True)
+    ServiceItem.objects.filter(pk__in=[p.pk for p in left_out]).update(unlisted=True)
+    return turned_off

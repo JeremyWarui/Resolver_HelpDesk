@@ -13,6 +13,9 @@ from apps.org.serializers import CampusSerializer
 User = get_user_model()
 
 
+EMAIL_TAKEN = "A user with this email already exists."
+
+
 class CampusRosterSerializer(CampusSerializer):
     """A campus and who staffs it.
 
@@ -186,7 +189,7 @@ def _email_must_be_free(value, instance=None):
     if instance is not None:
         qs = qs.exclude(pk=instance.pk)
     if qs.exists():
-        raise serializers.ValidationError("A user with this email already exists.")
+        raise serializers.ValidationError(EMAIL_TAKEN)
     return value
 
 
@@ -233,7 +236,7 @@ class UserCreateSerializer(serializers.Serializer):
             except IntegrityError:
                 if User.objects.filter(email__iexact=email).exists():
                     raise serializers.ValidationError(
-                        {"email": ["A user with this email already exists."]}
+                        {"email": [EMAIL_TAKEN]}
                     ) from None
         raise serializers.ValidationError({"email": ["The account could not be created. Try again."]})
 
@@ -271,6 +274,6 @@ class UserUpdateSerializer(serializers.Serializer):
                     instance.save(update_fields=fields)
             except IntegrityError:
                 raise serializers.ValidationError(
-                    {"email": ["A user with this email already exists."]}
+                    {"email": [EMAIL_TAKEN]}
                 ) from None
         return instance

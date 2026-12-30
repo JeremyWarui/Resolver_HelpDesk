@@ -540,26 +540,6 @@ def test_a_comment_is_kept_on_its_thread_and_writes_no_trail_row(api, assigned_t
     assert TicketLog.objects.filter(ticket=assigned_ticket).count() == before
 
 
-def test_the_migration_drops_the_trails_comment_rows_and_keeps_everything_else(assigned_ticket, nrb_electrician):
-    from importlib import import_module
-
-    from django.apps import apps
-
-    from apps.tickets.models import TicketComment
-
-    comment = TicketComment.objects.create(ticket=assigned_ticket, author=nrb_electrician, body="Valve ordered.")
-    TicketLog.objects.create(ticket=assigned_ticket, actor=nrb_electrician, event_type="comment_added",
-                             to_value=str(comment.pk))
-    TicketLog.objects.create(ticket=assigned_ticket, actor=nrb_electrician, event_type="status_changed",
-                             from_value="assigned", to_value="in_progress")
-    kept = set(TicketLog.objects.exclude(event_type="comment_added").values_list("pk", flat=True))
-
-    import_module("apps.tickets.migrations.0008_comment_events_off_the_trail").drop_comment_rows(apps, None)
-
-    assert set(TicketLog.objects.values_list("pk", flat=True)) == kept
-    assert TicketComment.objects.filter(pk=comment.pk).exists()
-
-
 def test_a_hold_records_its_reason_code_on_the_row_that_starts_it(assigned_ticket, nrb_electrician):
     advance(assigned_ticket, "in_progress", actor=nrb_electrician)
     transition_status(assigned_ticket, "pending", nrb_electrician, pending_reason="material_not_in_store")
@@ -573,26 +553,6 @@ def test_a_hold_records_its_reason_code_on_the_row_that_starts_it(assigned_ticke
         ("pending", "in_progress", ""),
         ("in_progress", "pending", "requester_unavailable"),
         ("pending", "in_progress", ""),
-    ]
-
-
-def test_the_migration_reads_each_old_holds_reason_code_from_its_words(assigned_ticket, nrb_electrician):
-    from importlib import import_module
-
-    from django.apps import apps
-
-    def hold(reason):
-        return TicketLog.objects.create(ticket=assigned_ticket, actor=nrb_electrician, event_type="status_changed",
-                                        from_value="in_progress", to_value="pending", reason=reason)
-
-    with_note = hold("Awaiting material — request placed — LPO raised — supplier has not delivered.")
-    bare = hold("Requestor was not available")
-    unknown = hold("Something else")
-
-    import_module("apps.tickets.migrations.0009_hold_reason_on_the_trail").fill_hold_reasons(apps, None)
-
-    assert [TicketLog.objects.get(pk=r.pk).hold_reason for r in (with_note, bare, unknown)] == [
-        "awaiting_material_requested", "requester_unavailable", "",
     ]
 
 

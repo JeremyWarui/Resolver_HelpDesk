@@ -1,35 +1,21 @@
 """
-Service quality for management (M1): requests, how many were resolved within
-target and how late the rest were, what is open past target now, satisfaction,
-month by month and by section or campus, and the plain sentences management
-reads first.
+Service quality for management: requests, jobs resolved within target, late work
+and ratings, by month, section and campus, with the sentences read first.
 
-Nothing here counts tickets itself; every number comes from `metrics`. The page
-and both management downloads read `build`, so they say the same things. Every
-figure is served as it is shown, a percentage whole and a rating to one place,
-each rounded once from its exact counts (`metrics.whole_share`, `metrics.tenths`),
-and every sentence judges the figure it prints.
+Every number comes from `metrics`, and is served as it is shown: a percentage
+whole, a rating to one place. The page and both management downloads read `build`.
 """
 
-import math
-
 from datetime import timedelta
-
-from django.utils import timezone
 
 from apps.org.models import Campus, Trade
 
 from . import metrics, sections
-from .sections import compared, period_label, plural
+from .words import compared, is_are, period_label, plural
 
 # A section, a month or a period is judged on this many resolved jobs, so one
 # late job in a quiet trade or month is not news.
 JUDGED_FROM = 10
-
-
-def whole(value: float) -> int:
-    """A measure to the nearest whole, halves up, as the page's Math.round does."""
-    return math.floor(value + 0.5)
 
 
 def _names(names) -> str:
@@ -38,36 +24,35 @@ def _names(names) -> str:
 
 
 def _rows(qs, window, dimension, sums) -> list:
-    """A row per trade or campus with requests in the window, or open late work now.
+    """A row per trade or campus with requests in the window, or open late work now, the most requests first.
 
-    `met`, `measurable` and `raised_late` (its period's jobs open past target now) stay on the server,
-    for the sentences to judge with."""
+    `sums` is `metrics.cell_rating_sums`: (stars, ratings) by (trade id, campus id). `met`, `measurable` and
+    `raised_late` (the period's jobs open past target now) are for the findings; `_served` takes them out.
+    """
+    model, side = (Trade, 0) if dimension == "trade" else (Campus, 1)
     period = {row["key"]: row for row in metrics.group(qs, window, [dimension])}
     live = {row["key"]: row for row in metrics.snapshot(qs, [dimension])}
-    at = 0 if dimension == "trade" else 1
-    keys = list(dict.fromkeys([*period, *live, *(pair[at] for pair in sums)]))
-    model = Trade if dimension == "trade" else Campus
-    names = dict(model.objects.filter(pk__in=keys).values_list("pk", "name"))
+    names = dict(model.objects.filter(pk__in={*period, *live}).values_list("pk", "name"))
     rows = []
-    for key in sorted(keys, key=lambda k: (-period.get(k, {}).get("total", 0), names.get(k) or "")):
-        row, now = period.get(key, {}), live.get(key, {})
+    for key, name in names.items():
+        row = period.get(key, {})
+        rated = [cell for pair, cell in sums.items() if pair[side] == key]
+        ratings = sum(count for _, count in rated)
         met, measurable = row.get("met", 0), row.get("measurable", 0)
-        stars = [cell for pair, cell in sums.items() if pair[at] == key]
-        count = sum(n for _, n in stars)
         rows.append({
             "key": key,
-            "label": names.get(key) or row.get("label") or now.get("label"),
+            "label": name,
             "requests": row.get("total", 0),
             "resolved": row.get("settled", 0),
             "met": met,
             "measurable": measurable,
             "raised_late": row.get("overdue_raised", 0),
             "within_pct": metrics.whole_share(met, measurable),
-            "open_late": now.get("overdue", 0),
-            "rating_avg": metrics.tenths(sum(t for t, _ in stars), count),
-            "rating_count": count,
+            "open_late": live.get(key, {}).get("overdue", 0),
+            "rating_avg": metrics.tenths(sum(stars for stars, _ in rated), ratings),
+            "rating_count": ratings,
         })
-    return rows
+    return sorted(rows, key=lambda r: (-r["requests"], r["label"]))
 
 
 def _served(row) -> dict:
@@ -75,33 +60,36 @@ def _served(row) -> dict:
     return {k: v for k, v in row.items() if k not in ("met", "measurable", "raised_late")}
 
 
-def _month_labels(months, window) -> list:
-    """Each month with its label: "July", "July 2026" when the period spans two years, or its dates
-    when the window covers only part of it: "31 October"."""
-    if not months:
-        return months
-    spans = months[0]["month"].year != months[-1]["month"].year
-    labelled = []
-    for m in months:
-        start = m["month"]
+def _months(qs, window) -> list:
+    """A row per month of the window, with its label: "July", "July 2026" when the period spans two years,
+    or its dates when the window covers only part of it: "31 October"."""
+    months = metrics.outcomes_by_month(qs, window)
+    two_years = bool(months) and months[0]["month"].year != months[-1]["month"].year
+    rows = []
+    for month in months:
+        start = month["month"]
         end = (start + timedelta(days=32)).replace(day=1) - timedelta(microseconds=1)
         part = {"from": max(start, window["from"]), "to": min(end, window["to"])}
-        whole = part["from"] == start and part["to"] == end
-        label = timezone.localtime(start, metrics.REPORT_TZ).strftime("%B %Y" if spans else "%B") if whole else period_label(part, years=spans)
-        labelled.append(m | {"label": label})
-    return labelled
+        part["whole_months"] = part["from"] == start and part["to"] == end
+        rows.append({
+            "total": month["total"], "met": month["met"], "missed": month["missed"],
+            "resolution_sla_pct": metrics.whole_share(month["met"], month["met"] + month["missed"]),
+            "label": period_label(part, years=two_years),
+        })
+    return rows
 
 
 def _open_late(n: int, jobs: str = "job{s} raised in the period") -> str:
     """ "5 jobs raised in the period are open past target": late, with no outcome yet, so in no share."""
-    return f"{n} {jobs.format(s='' if n == 1 else 's')} {'is' if n == 1 else 'are'} open past target"
+    return f"{n} {jobs.format(s='' if n == 1 else 's')} {is_are(n)} open past target"
 
 
 def _direction(now, before, months, previous_label, open_late, open_late_before=0) -> dict | None:
-    """Whether resolved within target rose, fell or held against the period before, on enough resolved jobs each
-    side. Nothing is compared while the period before has jobs open past target, as its share would flatter it;
-    a rise or a hold is not claimed while this period's own jobs are open past target: they can only finish late,
-    and no share counts them until they do."""
+    """Whether resolved within target rose, fell or held against the period before, on enough resolved jobs each side.
+
+    Jobs open past target are in no share until they close late, so nothing is compared while the period before
+    has some, and no rise or hold is claimed while this one has.
+    """
     if min(now["measurable"], before["measurable"]) < JUDGED_FROM:
         return None
     within, was = (metrics.whole_share(n["met"], n["measurable"]) for n in (now, before))
@@ -109,25 +97,36 @@ def _direction(now, before, months, previous_label, open_late, open_late_before=
         text = (f"Resolved within target is {within}%; {previous_label} cannot be set beside it yet, as "
                 f"{_open_late(open_late_before, 'of its jobs')}")
         if open_late:
-            text += f", and so {'is' if open_late == 1 else 'are'} {open_late} of this period's"
-        return {"kind": "unsettled", "text": text + "."}
+            text += f", and so {is_are(open_late)} {open_late} of this period's"
+        return _finding("unsettled", f"{text}.")
     if open_late and within >= was:
-        return {"kind": "unsettled", "text": (f"Resolved within target is {within}%, against {was}% in {previous_label}, "
-                                              f"but {_open_late(open_late)} and will count as late when {'it closes' if open_late == 1 else 'they close'}.")}
+        they_close = "it closes" if open_late == 1 else "they close"
+        return _finding("unsettled", f"Resolved within target is {within}%, against {was}% in {previous_label}, "
+                                     f"but {_open_late(open_late)} and will count as late when {they_close}.")
     if within == was:
-        return {"kind": "steady", "text": f"Resolved within target held at {within}%, as in {previous_label}."}
+        return _finding("steady", f"Resolved within target held at {within}%, as in {previous_label}.")
     rose = within > was
     text = f"Resolved within target {'rose' if rose else 'fell'} to {within}%, from {was}% in {previous_label}"
-    worked = [m for m in months if m["met"] + m["missed"]]
-    if len(worked) > 1 and all(m["met"] + m["missed"] >= JUDGED_FROM for m in worked):
-        edge = (max if rose else min)(m["resolution_sla_pct"] for m in worked)
-        picked = [m for m in worked if m["resolution_sla_pct"] == edge]
-        # Only a month that stands alone is the best or the weakest.
-        if len(picked) == 1:
-            text += f"; {picked[0]['label']} was the {'best' if rose else 'weakest'} month at {edge}%"
+    text += _standout_month(months, rose)
     if open_late:
         text += f", and {_open_late(open_late)}"
-    return {"kind": "improving" if rose else "slipping", "text": text + "."}
+    return _finding("improving" if rose else "slipping", f"{text}.")
+
+
+def _standout_month(months, rose) -> str:
+    """The best month of a rise, or the weakest of a fall, when one stands alone and every month can be judged."""
+    worked = [m for m in months if m["met"] + m["missed"]]
+    if len(worked) < 2 or any(m["met"] + m["missed"] < JUDGED_FROM for m in worked):
+        return ""
+    edge = (max if rose else min)(m["resolution_sla_pct"] for m in worked)
+    picked = [m for m in worked if m["resolution_sla_pct"] == edge]
+    if len(picked) > 1:
+        return ""
+    return f"; {picked[0]['label']} was the {'best' if rose else 'weakest'} month at {edge}%"
+
+
+def _finding(kind, text) -> dict:
+    return {"kind": kind, "text": text}
 
 
 def _where_late(low, pairs) -> str:
@@ -136,35 +135,36 @@ def _where_late(low, pairs) -> str:
     if len({p["key_2"] for p in pairs}) < 2:
         return ""
     late_at = sorted((p for p in pairs if p["key"] == low["key"] and p["missed"]), key=lambda p: (-p["missed"], p["label_2"]))
-    total = sum(p["missed"] for p in late_at)
-    if len(late_at) == 1:
-        return f"; all its late jobs were at {late_at[0]['label_2']}"
-    if late_at and late_at[0]["missed"] * 2 > total:
-        return f"; most late jobs were at {late_at[0]['label_2']}"
+    if not late_at:
+        return ""
+    first, *others = late_at
+    if not others:
+        return f"; all its late jobs were at {first['label_2']}"
+    half = sum(p["missed"] for p in late_at) / 2
+    if first["missed"] > half:
+        return f"; most late jobs were at {first['label_2']}"
+    second, *rest = others
     # Two are named only when no third holds as many as the second.
-    clear = len(late_at) == 2 or (len(late_at) > 2 and late_at[2]["missed"] < late_at[1]["missed"])
-    if len(late_at) > 1 and clear and (late_at[0]["missed"] + late_at[1]["missed"]) * 2 > total:
-        return f"; most late jobs were at {late_at[0]['label_2']} and {late_at[1]['label_2']}"
+    if first["missed"] + second["missed"] > half and not (rest and rest[0]["missed"] == second["missed"]):
+        return f"; most late jobs were at {first['label_2']} and {second['label_2']}"
     return ""
 
 
 def _below_target(trades, pairs) -> dict | None:
-    """The lowest sections under target on enough resolved jobs, judged on the figure printed, where their late
-    jobs were and how many more are open past target. No section is called on target while any judged one has
-    jobs from the period open past target."""
+    """The lowest sections under target on enough resolved jobs, where their late jobs were, and how many more are
+    open past target. No section is called on target while any judged one has jobs open past target."""
     judged = [r for r in trades if r["measurable"] >= JUDGED_FROM]
     if not judged:
         return None
-    lowest = min(r["within_pct"] for r in judged)
-    if lowest >= metrics.SLA_TARGET_PCT:
+    target, lowest = metrics.SLA_TARGET_PCT, min(r["within_pct"] for r in judged)
+    if lowest >= target:
         if any(r["raised_late"] for r in judged):
             return None
-        return {"kind": "on_target", "text": (f"Every section with {JUDGED_FROM} or more resolved jobs had at least "
-                                              f"{metrics.SLA_TARGET_PCT}% of them within target.")}
+        return _finding("on_target", f"Every section with {JUDGED_FROM} or more resolved jobs had at least "
+                                     f"{target}% of them within target.")
     low = sorted((r for r in judged if r["within_pct"] == lowest), key=lambda r: r["label"])
-    each = "" if len(low) == 1 else " each"
-    text = (f"{_names([r['label'] for r in low])}{each} resolved {lowest}% within target, "
-            f"against a target of {metrics.SLA_TARGET_PCT}%")
+    names, each = _names([r["label"] for r in low]), "" if len(low) == 1 else " each"
+    text = f"{names}{each} resolved {lowest}% within target, against a target of {target}%"
     if len(low) < len(judged):
         # Lowest only of those judged: a smaller section can sit lower in the table.
         text += f", the lowest of the sections with {JUDGED_FROM} or more resolved jobs"
@@ -172,29 +172,32 @@ def _below_target(trades, pairs) -> dict | None:
         text += _where_late(low[0], pairs)
         if low[0]["raised_late"]:
             text += f"; {_open_late(low[0]['raised_late'], 'more of its jobs')}"
-    return {"kind": "below_target", "text": text + "."}
+    return _finding("below_target", f"{text}.")
 
 
 def _satisfaction(average, count, sums) -> dict | None:
-    """The period's average rating, and the trades at one campus under the line on enough ratings, the lowest named."""
+    """The period's average rating, and the lowest-rated trades at one campus when they are under the line."""
     if not count:
         return None
     text = f"Ratings average {average:.1f} from {plural(count, 'rating')}."
+    return _finding("satisfaction", f"{text}{_lowest_rated(sums)}")
+
+
+def _lowest_rated(sums) -> str:
     enough = {pair: (metrics.tenths(total, n), n) for pair, (total, n) in sums.items() if n >= sections.ENOUGH}
-    lowest = min((avg for avg, _ in enough.values()), default=None)
+    lowest = min((average for average, _ in enough.values()), default=None)
     if lowest is None or lowest >= sections.BELOW:
-        return {"kind": "satisfaction", "text": text}
-    trades = dict(Trade.objects.filter(pk__in={t for t, _ in enough}).values_list("pk", "name"))
-    campuses = dict(Campus.objects.filter(pk__in={c for _, c in enough}).values_list("pk", "name"))
-    low = sorted((f"{trades[t]} at {campuses[c]}", n) for (t, c), (avg, n) in enough.items() if avg == lowest)
+        return ""
+    trades = dict(Trade.objects.values_list("pk", "name"))
+    campuses = dict(Campus.objects.values_list("pk", "name"))
+    low = sorted((f"{trades[t]} at {campuses[c]}", n) for (t, c), (average, n) in enough.items() if average == lowest)
     under = f"under the {sections.BELOW} line"
     if len(low) == 1:
-        lowest_of = "" if len(enough) == 1 else f", the lowest of any trade at a campus with {sections.ENOUGH} or more"
-        text += f" {low[0][0]} averages {lowest:.1f} from {plural(low[0][1], 'rating')}{lowest_of}, {under}."
-    else:
-        lowest_of = "" if len(low) == len(enough) else ", the lowest"
-        text += f" {_names([name for name, _ in low])} each average {lowest:.1f}{lowest_of}, {under}."
-    return {"kind": "satisfaction", "text": text}
+        (name, ratings), = low
+        which = "" if len(enough) == 1 else f", the lowest of any trade at a campus with {sections.ENOUGH} or more"
+        return f" {name} averages {lowest:.1f} from {plural(ratings, 'rating')}{which}, {under}."
+    which = "" if len(low) == len(enough) else ", the lowest"
+    return f" {_names([name for name, _ in low])} each average {lowest:.1f}{which}, {under}."
 
 
 def _unrated(rated: int, resolved: int) -> dict | None:
@@ -203,59 +206,65 @@ def _unrated(rated: int, resolved: int) -> dict | None:
     if shown is None or shown >= 100:
         return None
     if shown == 0 and rated:
-        return {"kind": "unrated", "text": "Fewer than 1% of resolved jobs are rated."}
-    return {"kind": "unrated", "text": f"{100 - shown}% of resolved jobs are not yet rated."}
+        return _finding("unrated", "Fewer than 1% of resolved jobs are rated.")
+    return _finding("unrated", f"{100 - shown}% of resolved jobs are not yet rated.")
 
 
 def build(qs, window: dict) -> dict:
     """Every figure on the Service quality tab, over `qs` (scoped, and narrowed to a campus or trade)."""
     previous = metrics.previous_window(window)
+    label, previous_label = compared(window, previous)
     current, before = metrics.totals(qs, window), metrics.totals(qs, previous)
-    months = _month_labels([m | {"resolution_sla_pct": metrics.whole_share(m["met"], m["met"] + m["missed"])}
-                            for m in metrics.outcomes_by_month(qs, window)], window)
-    within = metrics.whole_share(current["met"], current["measurable"])
-    was = metrics.whole_share(before["met"], before["measurable"])
+    months = _months(qs, window)
     # Like every figure on the page, ratings are of the jobs raised in the window.
     sums = metrics.cell_rating_sums(metrics.raised_in(qs, window))
-    count = sum(n for _, n in sums.values())
-    average = metrics.tenths(sum(total for total, _ in sums.values()), count)
+    ratings = sum(count for _, count in sums.values())
+    average = metrics.tenths(sum(stars for stars, _ in sums.values()), ratings)
     trades = _rows(qs, window, "trade", sums)
-    campuses = _rows(qs, window, "campus", sums)
-    label, previous_label = compared(window, previous)
-
     findings = [
         _direction(current, before, months, previous_label, current["overdue_raised"], before["overdue_raised"]),
         _below_target(trades, metrics.group(qs, window, ["trade", "campus"])),
-        _satisfaction(average, count, sums),
+        _satisfaction(average, ratings, sums),
         # Of the jobs the Requests card calls resolved, so its count and the share rated speak of the same jobs.
         _unrated(current["settled_rated"], current["settled"]),
     ]
-    findings = [f for f in findings if f]
-    if current["total"] and not findings:
-        findings = [{"kind": "too_few", "text": (f"Too few jobs were resolved to judge the period yet; "
-                                                 f"each reading needs {JUDGED_FROM} or more.")}]
     return {
         "period_label": label,
         "previous_label": previous_label,
         "target_pct": metrics.SLA_TARGET_PCT,
         "cards": {
-            "requests": current["total"],
-            "resolved": current["settled"],
-            "open": current["open"],
-            "met": current["met"],
-            "measurable": current["measurable"],
-            "within_pct": within,
-            "within_pct_before": was,
-            "late": current["missed"],
+            **_cards(current, before),
             "late_median_seconds": metrics.lateness(qs, window),
-            "overdue": current["overdue"],
             "overdue_oldest_seconds": metrics.oldest_overdue(qs),
             "rating_avg": average,
-            "rating_count": count,
-            "rated_pct": metrics.whole_share(current["settled_rated"], current["settled"]),
+            "rating_count": ratings,
         },
-        "months": [{k: v for k, v in m.items() if k != "month"} for m in months],
+        "months": months,
         "sections": [_served(r) for r in trades],
-        "campuses": [_served(r) for r in campuses],
-        "findings": findings,
+        "campuses": [_served(r) for r in _rows(qs, window, "campus", sums)],
+        "findings": [f for f in findings if f] or _too_few(current["total"]),
     }
+
+
+def _cards(current, before) -> dict:
+    """The cards read straight off the period's totals and the period before's."""
+    return {
+        "requests": current["total"],
+        "resolved": current["settled"],
+        "open": current["open"],
+        "met": current["met"],
+        "measurable": current["measurable"],
+        "within_pct": metrics.whole_share(current["met"], current["measurable"]),
+        "within_pct_before": metrics.whole_share(before["met"], before["measurable"]),
+        "late": current["missed"],
+        "overdue": current["overdue"],
+        "rated_pct": metrics.whole_share(current["settled_rated"], current["settled"]),
+    }
+
+
+def _too_few(requests) -> list:
+    """What to say when there are requests but nothing can be judged yet."""
+    if not requests:
+        return []
+    return [_finding("too_few", "Too few jobs were resolved to judge the period yet; "
+                                f"each reading needs {JUDGED_FROM} or more.")]

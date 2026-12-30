@@ -1,20 +1,10 @@
-"""Page-size policy. Two shapes, because there are two kinds of list.
-
-`DefaultPagination` is the project default, set in `REST_FRAMEWORK`, so a view
-names a pagination class only when it deviates: an append-only feed, or a list
-short enough not to page at all.
-"""
+"""How lists are paged: by page number unless a view says otherwise."""
 
 from rest_framework.pagination import CursorPagination, PageNumberPagination
 
 
 class DefaultPagination(PageNumberPagination):
-    """Page numbers, and a client that may ask for a different page size.
-
-    The size itself is `PAGE_SIZE` in settings — one number, in one place. All
-    this adds over DRF's default is letting a caller override it, which the
-    admin tables need and DRF does not enable on its own.
-    """
+    """Page numbers, `PAGE_SIZE` rows unless the client asks for another size with `?page_size=`."""
 
     page_size_query_param = "page_size"
     max_page_size = 100

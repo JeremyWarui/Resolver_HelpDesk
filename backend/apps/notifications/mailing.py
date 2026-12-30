@@ -1,12 +1,9 @@
-"""Email copies of in-app notifications, for the moves worth reaching someone outside the app.
+"""Email copies of the notifications worth reaching someone outside the app.
 
-A message is emailed once the transaction that wrote it commits, or, when it
-is held for an undo, once the hold ends and only if it was not undone.
-`emailed_at` claims each row before it is read, so however many writes touch
-a card's message, its reader gets the card as it stands; `emailed` marks it
-done once sent. A claim still not done after `CLAIM_FOR` (a failed send, a
-restart, a frozen thread) is taken again by `send_unsent`, which each
-scheduled escalation check runs.
+A message is emailed once the transaction that wrote it commits, or once its hold for an undo ends.
+`emailed_at` claims a row for one sender; `emailed` marks it done. What a failed send or a restart
+leaves behind, `send_unsent` sends on a later escalation check: once the claim is `CLAIM_FOR` old, and
+only within `RETRY_FOR`.
 """
 
 import functools
@@ -123,19 +120,12 @@ def _send_when_due(ids, until, settle=False):
 
 
 def send_due(ids, held_margin=timedelta(0)) -> None:
-    """Claim and email each of these messages not done, not claimed by another sender, and no longer held."""
+    """Claim and email each of these messages that is not done, claimed by another sender, or still held."""
     now = timezone.now()
-    due = (Q(emailed=False) & (Q(emailed_at__isnull=True) | Q(emailed_at__lt=now - CLAIM_FOR))
-           & (Q(held_until__isnull=True) | Q(held_until__lte=now - held_margin)))
-    # Claim, then read: a job merged into a card's message before the claim is
-    # in this email, and one merged after it clears the claim and is emailed again.
-    claimed = [pk for pk in Notification.objects.filter(due, pk__in=ids).values_list("pk", flat=True)
-               if Notification.objects.filter(due, pk=pk).update(emailed_at=now)]
     outgoing, done = [], []
     # Only rows still under this claim: one a job joined since is the merge's to send.
-    for row in Notification.objects.filter(pk__in=claimed, emailed_at=now).select_related("user", "actor"):
-        quiet = row.event_type == "ticket_status_changed" and row.to_status in QUIET_MOVES
-        if quiet or not (row.user.is_active and row.user.email):
+    for row in Notification.objects.filter(pk__in=_claim(ids, now, held_margin), emailed_at=now).select_related("user", "actor"):
+        if not _worth_an_email(row):
             done.append(row.pk)
             continue
         try:
@@ -147,6 +137,24 @@ def send_due(ids, held_margin=timedelta(0)) -> None:
     done += [pk for pk, message in outgoing if not any(message is f for f in failed)]
     # A job joining since the read clears the claim, so that version is emailed too.
     Notification.objects.filter(pk__in=done, emailed_at=now).update(emailed=True)
+
+
+def _claim(ids, now, held_margin) -> list:
+    """Mark the messages that are due as this sender's, one at a time, and return the ones it got.
+
+    Claimed before they are read, so a job merged into a card's message after that clears the claim
+    and is emailed again.
+    """
+    unclaimed = Q(emailed_at__isnull=True) | Q(emailed_at__lt=now - CLAIM_FOR)
+    released = Q(held_until__isnull=True) | Q(held_until__lte=now - held_margin)
+    due = Notification.objects.filter(unclaimed, released, emailed=False)
+    candidates = list(due.filter(pk__in=ids).values_list("pk", flat=True))
+    return [pk for pk in candidates if due.filter(pk=pk).update(emailed_at=now)]
+
+
+def _worth_an_email(row) -> bool:
+    quiet = row.event_type == "ticket_status_changed" and row.to_status in QUIET_MOVES
+    return not quiet and row.user.is_active and bool(row.user.email)
 
 
 def send_unsent() -> None:

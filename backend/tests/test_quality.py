@@ -9,8 +9,8 @@ from django.utils import timezone
 
 from apps.analytics import metrics
 from apps.analytics import quality
-from apps.analytics.export import duration
-from apps.analytics.sections import period_label
+from apps.analytics.report_format import duration
+from apps.analytics.words import period_label
 from apps.tickets.models import Ticket
 
 from . import factories
@@ -187,8 +187,8 @@ def test_a_section_row_carries_live_overdue_work_and_its_rating_count(
 # ─── The sentences ──────────────────────────────────────────────────────────
 
 
-def test_a_half_rounds_up_as_the_page_rounds_it():
-    assert [quality.whole(v) for v in (72.5, 71.5, 0.5, 99.4)] == [73, 72, 1, 99]
+def test_half_a_minute_rounds_up_as_the_page_rounds_it():
+    assert [duration(minutes * 60) for minutes in (12.5, 11.5, 0.5, 9.4)] == ["13m", "12m", "1m", "9m"]
 
 
 def test_the_direction_says_the_rise_against_the_months_before_and_the_best_month(
@@ -600,7 +600,7 @@ def test_a_smaller_section_lower_in_the_table_is_not_passed_over_as_lowest():
 def test_a_running_year_set_beside_the_same_dates_a_year_before_names_both_years():
     from datetime import datetime
 
-    from apps.analytics.sections import compared
+    from apps.analytics.words import compared
 
     tz = metrics.REPORT_TZ
     period = {"fy": 2026, "quarter": None, "from": datetime(2026, 7, 1, tzinfo=tz), "to": datetime(2027, 6, 30, tzinfo=tz)}

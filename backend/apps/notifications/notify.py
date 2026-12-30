@@ -1,14 +1,9 @@
-"""In-app notifications: one message per thing that happened to a ticket.
+"""In-app notifications: one message to each person an action concerns, never to who did it.
 
-A message names who acted and what they did, and carries what they typed,
-when they typed something, to the people it was written for. One action sends
-one message to each recipient, and nobody is told about their own action. A
-job on a job card joins the reader's unread message for that card and update,
-so a card's jobs arrive as one message, not one each.
-
-Every emitter is wrapped in `@_never_fails`: these rows are the courtesy, the
-ticket is the work. The frontend polls `/notifications/`; nothing is pushed.
-Each message written is also handed to `mailing`, which emails it.
+A job on a job card joins the reader's unread message for that card and
+update, so a card's jobs arrive as one message. Every emitter is wrapped in
+`@_never_fails`, so a failed message never undoes the work it reports. Each
+message is also handed to `mailing`, which emails it.
 """
 
 import contextvars
@@ -155,34 +150,18 @@ def _merge_into(uid, event_type, to_status, ticket, actor, note):
     return existing.pk
 
 
-def _notify_users(
-    user_ids,
-    event_type: str,
-    title: str,
-    body: str,
-    ticket=None,
-    actor=None,
-    note: str = "",
-    to_status: str = "",
-    merge: bool = False,
-) -> None:
-    """Write one message per recipient, never to the actor.
+def _notify_users(user_ids, event_type, title, body, ticket=None, actor=None, note="", to_status="", merge=False) -> None:
+    """Write one message per recipient, never to the actor, and hand them all to `mailing`.
 
-    A job on a card with `merge` joins the reader's unread message for that
-    card and update instead of arriving on its own. Inside `held`, every
-    message waits out the undo window.
+    With `merge`, a job on a card joins the reader's unread message for that card and update.
     """
-    actor_id = getattr(actor, "pk", None)
-    recipients = {uid for uid in user_ids if uid and uid != actor_id}
+    recipients = {uid for uid in user_ids if uid and uid != getattr(actor, "pk", None)}
     card = ticket.job_card if ticket is not None else None
-    hold = _HOLD.get()
+    batch, held_until = _HOLD.get() or (None, None)
     written = []
     for uid in recipients:
         merged = card and merge and _merge_into(uid, event_type, to_status, ticket, actor, note)
-        if merged:
-            written.append(merged)
-            continue
-        row = Notification.objects.create(
+        written.append(merged or Notification.objects.create(
             user_id=uid,
             event_type=event_type,
             title=_clip(title, 128),
@@ -193,11 +172,10 @@ def _notify_users(
             to_status=to_status,
             job_card=card,
             jobs=[_job_line(ticket, actor, note)] if card else [],
-            batch=hold[0] if hold else None,
-            held_until=hold[1] if hold else None,
-        )
-        written.append(row.pk)
-    mailing.queue(written, until=hold[1] if hold else None, card=card is not None)
+            batch=batch,
+            held_until=held_until,
+        ).pk)
+    mailing.queue(written, until=held_until, card=card is not None)
 
 
 @_never_fails
@@ -217,51 +195,33 @@ def emit_ticket_created(ticket) -> None:
 
 @_never_fails
 def emit_ticket_assigned(ticket, actor, previous_assignee=None, note="", claimed=False) -> None:
-    """Who has the job now, as one message to each person concerned.
+    """Tell the technician, whoever had the job before, and the requester who has it now.
 
-    The technician hears the HOS's handover note; the previous technician and
-    the requester hear only who has it. A person in two of those places hears
-    once, as the first. Handing the job to the technician who already has it
-    is no news, so only a note, if there is one, goes to them.
+    Only the technician reads the HOS's handover note. Handing the job to the
+    technician who already has it is no news: they hear the note, if there is one.
     """
-    assignee = ticket.assigned_to
-    service = _service(ticket)
-    assignee_name = _name(assignee, "a technician")
-    no = ticket.ticket_no
-    same_hands = (
-        previous_assignee is not None and assignee is not None
-        and previous_assignee.pk == assignee.pk
-    )
+    assignee, service, no = ticket.assigned_to, _service(ticket), ticket.ticket_no
+    if previous_assignee is not None and previous_assignee.pk == assignee.pk:
+        if note:
+            _notify_users([assignee.pk], "ticket_assigned", f"{_name(actor)} sent you a note on {service}", no,
+                          ticket, actor=actor, note=note)
+        return
 
-    # (user_id, title, body, note, merge), first one per person wins. A job
-    # handed to someone joins their message for the card; one taken away does not.
-    messages = []
-    if assignee is not None and not (same_hands and not note):
-        if same_hands:
-            title = f"{_name(actor)} sent you a note on {service}"
-        else:
-            verb = "reassigned" if previous_assignee is not None else "assigned"
-            title = f"{_name(actor)} {verb} you {service}"
-        messages.append((assignee.pk, title, no, note, not same_hands))
-    if not same_hands:
-        if previous_assignee is not None:
-            messages.append(
-                (previous_assignee.pk, f"{service} was reassigned",
-                 f"{assignee_name} has it now · {no}", "", False)
-            )
-        if claimed:
-            title = f"{assignee_name} has started on your request"
-        elif previous_assignee is not None:
-            title = f"{assignee_name} is now handling your request"
-        else:
-            title = f"{assignee_name} will handle your request"
-        messages.append((ticket.raised_by_id, title, f"{service} · {no}", "", True))
-
-    told = set()
-    for uid, title, body, text, merge in messages:
-        if uid in told:
-            continue
-        told.add(uid)
+    name = _name(assignee, "a technician")
+    verb = "assigned" if previous_assignee is None else "reassigned"
+    # By person, so someone in two of these places hears once, as the first:
+    # {user id: (title, body, note, whether it joins their message for the card)}.
+    messages = {assignee.pk: (f"{_name(actor)} {verb} you {service}", no, note, True)}
+    if previous_assignee is not None:
+        messages.setdefault(previous_assignee.pk, (f"{service} was reassigned", f"{name} has it now · {no}", "", False))
+    if claimed:
+        news = f"{name} has started on your request"
+    elif previous_assignee is not None:
+        news = f"{name} is now handling your request"
+    else:
+        news = f"{name} will handle your request"
+    messages.setdefault(ticket.raised_by_id, (news, f"{service} · {no}", "", True))
+    for uid, (title, body, text, merge) in messages.items():
         _notify_users([uid], "ticket_assigned", title, body, ticket, actor=actor, note=text, merge=merge)
 
 
@@ -269,70 +229,33 @@ def emit_ticket_assigned(ticket, actor, previous_assignee=None, note="", claimed
 def emit_ticket_status_changed(
     ticket, actor, old_status, new_status=None, note="", hold_reason="", previous_assignee_id=None
 ) -> None:
-    """A move the people waiting on the ticket need to hear about, with its note.
-
-    Work starting or resuming goes to the requester; a hold and its reason go
-    to the requester and the HOS, and so does a resume; a reopen goes to the
-    HOS, who must assign it again, and to the technician who had it. A ticket
-    closed by its requester's rating tells nobody: they did it.
+    """Tell the people waiting on the ticket that it moved, with the note written.
 
     `new_status` defaults to the ticket's; the seed passes it, replaying a
     history on a ticket already at its final status.
     """
-    service = _service(ticket)
-    who = _name(actor)
-    no = ticket.ticket_no
+    who, service, no = _name(actor), _service(ticket), ticket.ticket_no
     status = new_status or ticket.status
-
+    was_held = old_status == "pending"
+    recipients, body, merge = [ticket.raised_by_id], no, False
     if status == "in_progress":
-        resumed = old_status == "pending"
-        recipients = [ticket.raised_by_id] + (_hos_ids(ticket) if resumed else [])
-        _notify_users(
-            recipients,
-            "ticket_status_changed",
-            f"{who} {'resumed' if resumed else 'started'} work on {service}",
-            no,
-            ticket,
-            actor=actor,
-            note=note,
-            to_status="in_progress",
-            merge=True,
-        )
+        title, merge = f"{who} {'resumed' if was_held else 'started'} work on {service}", True
+        if was_held:
+            recipients += _hos_ids(ticket)
     elif status == "pending":
-        changed = old_status == "pending"
-        _notify_users(
-            [ticket.raised_by_id] + _hos_ids(ticket),
-            "ticket_status_changed",
-            f"{who} changed the hold reason on {service}" if changed else f"{who} put {service} on hold",
-            f"{hold_reason} · {no}" if hold_reason else no,
-            ticket,
-            actor=actor,
-            note=note,
-            to_status="pending",
-            merge=not changed,
-        )
+        title = f"{who} changed the hold reason on {service}" if was_held else f"{who} put {service} on hold"
+        body, merge = f"{hold_reason} · {no}" if hold_reason else no, not was_held
+        recipients += _hos_ids(ticket)
     elif status == "open":
-        _notify_users(
-            _hos_ids(ticket) + [previous_assignee_id],
-            "ticket_status_changed",
-            f"{who} reopened {service}",
-            f"It needs assigning again · {no}",
-            ticket,
-            actor=actor,
-            note=note,
-            to_status="open",
-        )
+        # The HOS must assign it again; whoever had it hears it came back.
+        title, body = f"{who} reopened {service}", f"It needs assigning again · {no}"
+        recipients = [*_hos_ids(ticket), previous_assignee_id]
     elif status == "closed":
-        _notify_users(
-            [ticket.raised_by_id],
-            "ticket_status_changed",
-            f"{service} was closed",
-            no,
-            ticket,
-            actor=actor,
-            note=note,
-            to_status="closed",
-        )
+        title = f"{service} was closed"
+    else:
+        return
+    _notify_users(recipients, "ticket_status_changed", title, body, ticket,
+                  actor=actor, note=note, to_status=status, merge=merge)
 
 
 @_never_fails
@@ -388,12 +311,9 @@ def emit_comment_added(ticket, comment) -> None:
 
 @_never_fails
 def emit_ticket_escalated(ticket, holder, actor=None, note="") -> None:
-    """Tell the two people an escalation actually concerns.
+    """Tell `holder`, whose level the ticket reached, and the technician whose level it left.
 
-    `holder` holds the post the ticket escalated to, the user the TicketLog
-    records as `level_user`. The assignee is told separately: the ticket is
-    leaving their level. `actor` and `note` are set when someone escalated it
-    by hand, and nobody is told of their own escalation.
+    `actor` and `note` are set when someone escalated it by hand.
     """
     level = ticket.current_level.upper()
     service = _service(ticket)

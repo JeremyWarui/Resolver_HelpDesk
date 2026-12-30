@@ -6,19 +6,18 @@ A view never writes a Ticket — it calls `tickets.lifecycle`. Everything under
 client-supplied and scope is not.
 """
 
-from rest_framework import generics, serializers as drf_serializers, status
+from rest_framework import generics, status
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.generics import get_object_or_404
 
 from collections import Counter
 
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.core.files.base import ContentFile
 from django.db import transaction
 from django.utils import timezone
 
@@ -51,11 +50,7 @@ from apps.tickets.serializers import (
     TicketLogSerializer,
     TicketAttachmentSerializer,
 )
-from apps.tickets.attachments import (
-    process_upload,
-    MAX_ATTACHMENTS_PER_TICKET,
-    MIME_TO_EXT,
-)
+from apps.tickets.attachments import store_uploads
 from apps.tickets.lifecycle import (
     AlreadyRated,
     bulk_assign,
@@ -90,13 +85,9 @@ def get_ticket_for_request_or_403(
     """Fetch a ticket, or 403. The IDOR guard every action view goes through.
 
     Your own ticket, or one inside your role's scope; `supervisor_only` narrows
-    that to the roles that may direct a ticket. `read` widens it to what the
-    role's table lists, which lets the manager read any job and act on none.
-    Fails closed.
-
-    `lock` holds the row until the caller's transaction ends, so a write starts
-    from the row as it is now and a second writer waits its turn. It needs an
-    open `transaction.atomic()`.
+    that to the roles that may direct a ticket, and `read` widens it to what
+    the role's table lists. `lock` holds the row until the caller's
+    `transaction.atomic()` ends, so a second writer waits its turn.
     """
     qs = qs if qs is not None else Ticket.objects.all()
     if lock:
@@ -151,30 +142,16 @@ class TicketStatusView(APIView):
             return self._apply(request, ticket, serializer.validated_data)
 
     def _apply(self, request, ticket, data):
-        role = resolve_role(request)
-        is_assigned_tech = (
-            role == "technician" and ticket.assigned_to_id == request.user.pk
-        )
-        is_requester = ticket.raised_by_id == request.user.pk
-        if not is_assigned_tech:
-            if not (
-                is_requester
-                and data["status"] in self.REQUESTER_TARGETS
-            ):
-                raise PermissionDenied(
-                    "You do not have permission to change this ticket's status."
-                )
-
+        works_it = resolve_role(request) == "technician" and ticket.assigned_to_id == request.user.pk
+        raised_it = ticket.raised_by_id == request.user.pk
+        if not (works_it or (raised_it and data["status"] in self.REQUESTER_TARGETS)):
+            raise PermissionDenied("You do not have permission to change this ticket's status.")
         try:
             transition_status(
-                ticket,
-                data["status"],
-                actor=request.user,
-                reason=data.get("reason", ""),
-                pending_reason=data.get("pending_reason", ""),
+                ticket, data["status"], request.user, reason=data["reason"], pending_reason=data["pending_reason"]
             )
         except TransitionError as e:
-            return Response({"detail": str(e)}, status=400)
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -325,29 +302,17 @@ class TicketCommentListCreateView(generics.ListCreateAPIView):
 
     @transaction.atomic
     def perform_create(self, serializer):
-        """Post a comment, if the ticket is open to comments and this caller may."""
+        """Post a comment, if this caller may, on a job someone has and nobody has closed."""
         ticket = get_ticket_for_request_or_403(self.request, self.kwargs["pk"], lock=True)
         if views_as_requester(self.request, ticket):
             raise PermissionDenied("The requester cannot post comments.")
-
         if ticket.status == "closed":
-            raise drf_serializers.ValidationError(
-                {"detail": "Comments are disabled on a closed ticket."}
-            )
+            raise ValidationError({"detail": "Comments are disabled on a closed ticket."})
         if ticket.assigned_to_id is None:
-            raise drf_serializers.ValidationError(
-                {"detail": "Comments open once a technician is assigned."}
-            )
-        if (
-            resolve_role(self.request) == "technician"
-            and ticket.assigned_to_id != self.request.user.pk
-        ):
-            raise PermissionDenied(
-                "Only the assigned technician may comment on this ticket."
-            )
-
-        serializer.save(ticket=ticket, author=self.request.user)
-        emit_comment_added(ticket, serializer.instance)
+            raise ValidationError({"detail": "Comments open once a technician is assigned."})
+        if resolve_role(self.request) == "technician" and ticket.assigned_to_id != self.request.user.pk:
+            raise PermissionDenied("Only the assigned technician may comment on this ticket.")
+        emit_comment_added(ticket, serializer.save(ticket=ticket, author=self.request.user))
 
 
 class TicketFeedbackView(APIView):
@@ -372,9 +337,9 @@ class TicketFeedbackView(APIView):
                     serializer.validated_data["comment"],
                 )
             except AlreadyRated as e:
-                return Response({"detail": str(e)}, status=409)
+                return Response({"detail": str(e)}, status=status.HTTP_409_CONFLICT)
             except TransitionError as e:
-                return Response({"detail": str(e)}, status=400)
+                return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -425,42 +390,43 @@ class TicketListView(generics.ListAPIView):
     ordering_fields = ["ticket_no", "trade__name", "status", "created_at", "resolution_due_at"]
     ordering = ["-updated_at"]
     serializer_class = TicketReadSerializer
+    ID_FILTERS = {
+        "campus": "requester_campus_id",
+        "trade": "trade_id",
+        "facility": "facility_id",
+        "assigned_to": "assigned_to_id",
+    }
 
     def get_queryset(self):
-        """Scope first, then the filters. In that order, and never the reverse."""
-        user = self.request.user
-        params = self.request.query_params
+        """Scope first, then the filters, which only ever narrow it."""
+        return self._narrow(self._scoped(), self.request.query_params).annotate(issue=problem_label())
 
-        role = resolve_role(self.request)
-        if params.get("mine") == "1":
+    def _scoped(self):
+        user, role = self.request.user, resolve_role(self.request)
+        if self.request.query_params.get("mine") == "1":
             # The literal "user", never the caller's role: ?mine=1 can only narrow.
-            qs = scoped_ticket_qs(user, "user")
-        else:
-            qs = listed_ticket_qs(user, role)
-            # The handover is written for the technician; a requester's list leaves it out.
-            if role not in (None, "user"):
-                qs = with_handover_note(qs)
+            return scoped_ticket_qs(user, "user")
+        qs = listed_ticket_qs(user, role)
+        # The handover is written for the technician; a requester's list leaves it out.
+        return qs if role in (None, "user") else with_handover_note(qs)
 
+    def _narrow(self, qs, params):
         # "active" is every live status at once: what a worklist shows by default.
         if params.get("status") == "active":
             qs = qs.filter(status__in=ACTIVE_STATUSES)
         elif params.get("status"):
             qs = qs.filter(status=params["status"])
-        # An id that is not a number matches nothing. `facility` is one facility's jobs, for its history panel.
-        for param, field in (("campus", "requester_campus_id"), ("trade", "trade_id"), ("facility", "facility_id"), ("assigned_to", "assigned_to_id")):
-            raw = params.get(param)
-            if raw:
-                qs = qs.filter(**{field: int(raw)}) if is_an_id(raw) else qs.none()
+        for param, field in self.ID_FILTERS.items():
+            value = params.get(param)
+            if value:
+                # An id that is not a number matches nothing.
+                qs = qs.filter(**{field: int(value)}) if is_an_id(value) else qs.none()
         # Active only: `current_level` survives resolution, so a closed job keeps it.
         if params.get("escalated") == "1":
-            qs = qs.filter(
-                current_level__in=ESCALATED_LEVELS, status__in=ACTIVE_STATUSES
-            )
-        # The same Q analytics counts as `breached`, so the pill and the card agree.
+            qs = qs.filter(current_level__in=ESCALATED_LEVELS, status__in=ACTIVE_STATUSES)
         if params.get("overdue") == "1":
             qs = qs.filter(q_overdue())
-
-        return qs.annotate(issue=problem_label())
+        return qs
 
 
 def _announce_jobs(card, tickets):
@@ -509,7 +475,7 @@ class JobCardJobsView(APIView):
             if card.raised_by_id != request.user.pk:
                 raise PermissionDenied("Only the person who sent the card can add to it.")
             if card.requester_campus_id != request.user.campus_id:
-                raise drf_serializers.ValidationError(
+                raise ValidationError(
                     {"detail": "The card is from another campus. Send a new card."}
                 )
             tickets = raise_jobs(card, request.user, serializer.validated_data["jobs"])
@@ -585,70 +551,21 @@ class TicketAttachmentView(APIView):
         return Response(serializer.data)
 
     def post(self, request, pk):
-        """Upload files into the ticket's free slots, compressing each first.
-
-        `stage` tags every file in the upload as taken before the work or after.
-
-        All or nothing: every file is checked before any is stored, and the
-        count is read under the row lock, so two uploads cannot both take the
-        last slot.
-        """
+        """Add files to the ticket, all or none. `stage` says they were taken before the work or after."""
         files = request.FILES.getlist("files")
         if not files:
-            return Response(
-                {"detail": "No files provided. Send them as 'files'."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            return Response({"detail": "No files provided. Send them as 'files'."}, status=status.HTTP_400_BAD_REQUEST)
         stage = request.data.get("stage") or None
         if stage not in (None, *dict(TicketAttachment.STAGES)):
             return Response({"stage": "Must be before or after."}, status=status.HTTP_400_BAD_REQUEST)
 
-        with transaction.atomic():
-            ticket = get_ticket_for_request_or_403(request, pk, lock=True)
-            slots_left = MAX_ATTACHMENTS_PER_TICKET - ticket.attachments.count()
-            if slots_left <= 0:
-                return Response(
-                    {"detail": f"Maximum {MAX_ATTACHMENTS_PER_TICKET} attachments per ticket."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            if len(files) > slots_left:
-                return Response(
-                    {"detail": f"Only {slots_left} attachment slot(s) remaining."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            processed = []
-            for f in files:
-                try:
-                    processed.append((f, *process_upload(f, f.content_type or "application/octet-stream")))
-                except DjangoValidationError as exc:
-                    return Response(
-                        {"detail": str(exc.message)},
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
-
-            created = []
-            try:
-                for f, data, mime in processed:
-                    attachment = TicketAttachment(
-                        ticket=ticket,
-                        original_name=f.name,
-                        mime_type=mime,
-                        stage=stage,
-                    )
-                    # The stored path is random; only this name's extension is kept.
-                    attachment.file.save(f"upload{MIME_TO_EXT[mime]}", ContentFile(data), save=False)
-                    created.append(attachment)
-                    attachment.save()
-            except Exception:
-                # The rows roll back with the transaction; the files on disk do not.
-                for attachment in created:
-                    attachment.file.delete(save=False)
-                raise
-
-        serializer = TicketAttachmentSerializer(
-            created, many=True, context={"request": request}
-        )
+        try:
+            with transaction.atomic():
+                ticket = get_ticket_for_request_or_403(request, pk, lock=True)
+                created = store_uploads(ticket, files, stage)
+        except DjangoValidationError as exc:
+            return Response({"detail": exc.message}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = TicketAttachmentSerializer(created, many=True, context={"request": request})
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
@@ -658,12 +575,9 @@ FEEDBACK_ROLES = ("admin", "manager", "hod", "hos", "technician")
 def feedback_scope(request, roles=FEEDBACK_ROLES):
     """The caller's role, the tickets their ratings cover, and the requested period.
 
-    A technician reads the ratings on jobs assigned to them; a supervisor
-    their campus; the manager and admin every campus. A requester has none.
-    The period is the Reports page's (`days`, `date_from` and `date_to`, or
-    `fy` and `quarter`), measured on when the rating was given. A client
-    paging through a list sends a fixed `date_from` and `date_to`, so the
-    window cannot move between pages.
+    The period is the Reports page's, measured on when the rating was given. A
+    client paging through a list sends a fixed `date_from` and `date_to`, so
+    the window cannot move between pages.
     """
     role = resolve_role(request)
     if role not in roles:
@@ -677,7 +591,7 @@ def _stars(param):
         return None
     asked = param.split(",")
     if not asked or any(s not in {str(n) for n in metrics.STARS} for s in asked):
-        raise drf_serializers.ValidationError({"rating": "Stars from 1 to 5, separated by commas."})
+        raise ValidationError({"rating": "Stars from 1 to 5, separated by commas."})
     return {int(s) for s in asked}
 
 
@@ -704,13 +618,10 @@ class TicketFeedbackListView(generics.ListAPIView):
 
 
 class TicketFeedbackSummaryView(APIView):
-    """GET /tickets/feedback/summary/: the period's figures, over every rating in it.
+    """GET /tickets/feedback/summary/: the period's figures, over every rating in it, whatever `?rating=` says.
 
-    Anyone but a technician also gets the share of the period's resolved jobs
-    rated, the jobs waiting for a rating now, and a row per technician. A
-    technician gets instead each of their trades' average over the period,
-    across everyone in it, to set their own against.
-    `?rating` is ignored: the figures are always the whole period's.
+    A technician also gets each of their trades' average, to set their own against. Anyone else gets
+    the share of resolved jobs rated, the jobs waiting for a rating now, and a row per technician.
     """
 
     permission_classes = [IsAuthenticated]

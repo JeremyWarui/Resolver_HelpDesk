@@ -8,7 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.analytics import metrics
-from apps.analytics.export import period_words
+from apps.analytics.report_data import period_words
 from apps.tickets.lifecycle import assign_ticket, transition_status
 from apps.tickets.models import Ticket, TicketLog
 from tests import factories

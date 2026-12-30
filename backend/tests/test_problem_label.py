@@ -4,7 +4,7 @@ import pytest
 from django.urls import reverse
 
 from apps.analytics import metrics
-from apps.analytics.export import _ticket_rows
+from apps.analytics.report_data import ticket_rows
 from apps.notifications.models import Notification
 from apps.notifications.notify import emit_ticket_created
 from apps.org.catalogue import import_csv
@@ -71,7 +71,7 @@ def test_a_new_request_message_names_the_issue_with_the_item(two_leaks, nrb_hos)
 
 
 def test_the_report_downloads_name_the_issue_with_the_item(two_leaks):
-    rows = _ticket_rows(Ticket.objects.all(), metrics.resolve_window({"days": "30"}))
+    rows = ticket_rows(Ticket.objects.all(), metrics.resolve_window({"days": "30"}))
     assert sorted(r["service"] for r in rows) == ["Leaking · Shower", "Leaking · Toilet"]
 
 

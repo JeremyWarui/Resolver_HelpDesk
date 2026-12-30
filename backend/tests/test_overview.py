@@ -6,7 +6,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.analytics import overview
+from apps.analytics import insights, overview
 from apps.tickets.models import Ticket
 
 from . import factories
@@ -350,7 +350,7 @@ def test_the_insights_name_the_weakest_technician_for_a_supervisor(
     nrb_hos, requester, nrb, electrical, priorities, nrb_electrician
 ):
     steady = factories.make_technician("steady", nrb, [electrical])
-    for n in range(overview.CELL_MIN_TICKETS):
+    for n in range(insights.CELL_MIN_TICKETS):
         _settled_by(nrb_electrician, requester, nrb, electrical, late=n < 6)
         _settled_by(steady, requester, nrb, electrical, late=False)
 
@@ -364,7 +364,7 @@ def test_no_technician_is_named_when_everyone_meets_the_target(
     api, nrb_hos, requester, nrb, electrical, priorities, nrb_electrician
 ):
     steady = factories.make_technician("steady", nrb, [electrical])
-    for _ in range(overview.CELL_MIN_TICKETS):
+    for _ in range(insights.CELL_MIN_TICKETS):
         _settled_by(nrb_electrician, requester, nrb, electrical, late=False)
         _settled_by(steady, requester, nrb, electrical, late=False)
 
@@ -373,9 +373,9 @@ def test_no_technician_is_named_when_everyone_meets_the_target(
 
 def test_a_technician_with_few_jobs_is_not_named(api, nrb_hos, requester, nrb, electrical, priorities, nrb_electrician):
     steady = factories.make_technician("steady", nrb, [electrical])
-    for n in range(overview.CELL_MIN_TICKETS - 1):
+    for n in range(insights.CELL_MIN_TICKETS - 1):
         _settled_by(nrb_electrician, requester, nrb, electrical, late=True)
-    for _ in range(overview.CELL_MIN_TICKETS):
+    for _ in range(insights.CELL_MIN_TICKETS):
         _settled_by(steady, requester, nrb, electrical, late=False)
 
     assert not [i for i in _get(api, nrb_hos, days=30)["insights"] if i["kind"] == "technician"]
@@ -384,7 +384,7 @@ def test_a_technician_with_few_jobs_is_not_named(api, nrb_hos, requester, nrb, e
 def test_a_lone_technician_is_never_called_the_lowest(api, nrb_hos, requester, nrb, electrical, priorities, nrb_electrician):
     # A colleague with no jobs is in the table but measures nothing, so is no comparison.
     factories.make_technician("idle_one", nrb, [electrical])
-    for _ in range(overview.CELL_MIN_TICKETS):
+    for _ in range(insights.CELL_MIN_TICKETS):
         _settled_by(nrb_electrician, requester, nrb, electrical, late=True)
 
     assert not [i for i in _get(api, nrb_hos, days=30)["insights"] if i["kind"] == "technician"]

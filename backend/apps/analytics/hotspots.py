@@ -1,18 +1,15 @@
-"""
-Facilities and recurring issues for management (M2): where the work keeps
-coming from, the same issue at the same place again and again, and the jobs
-by kind of work and facility type.
+"""Facilities and recurring issues: where the work keeps coming from, and what comes back.
 
-Nothing here counts tickets itself; every number comes from `metrics`. A repeat
-is `metrics.repeats` at `overview.REPEAT_AT`, the rule Reports' Facility Health
-flags by too, with its suggestion per trade from `overview.SUGGESTIONS`.
+Every number comes from `metrics`. A repeat is `metrics.repeats` at `overview.REPEAT_AT`.
 """
+
+from collections import Counter
 
 from apps.org.models import Facility, ServiceItem
 
 from . import metrics
-from .overview import REPEAT_AT, SUGGESTIONS
-from .sections import period_label
+from .overview import REPEAT_AT, SUGGESTIONS, most_first
+from .words import period_label
 
 # How many facilities the busiest list shows, how many cases, and how many months each facility's trend covers.
 FACILITY_ROWS = 6
@@ -20,20 +17,19 @@ CASE_ROWS = 6
 TREND_MONTHS = 4
 
 
-def _top_issue(by_item, facility_id):
+def _top_issue(by_issue, facility_id):
     """A facility's most frequent issue and its count; a tie goes by name."""
-    items = [r for r in by_item if r["key"] == facility_id]
-    top = min(items, key=lambda r: (-r["total"], r["label_2"]), default=None)
-    return {"name": top["label_2"], "count": top["total"]} if top else None
+    issues = [r for r in by_issue if r["key"] == facility_id]
+    top = min(issues, key=lambda r: (-r["total"], r["label_2"]))
+    return {"name": top["label_2"], "count": top["total"]}
 
 
-def _case(case, facilities, items) -> dict:
-    facility = facilities[case["facility_id"]]
+def _case(case, facility, issue) -> dict:
     return {
         "facility": facility.name,
         "campus": facility.campus.name,
         "location": case["location"],
-        "issue": items[case["service_item_id"]],
+        "issue": issue.label,
         "count": case["count"],
         "span": metrics.span_words(case["count"], case["days"]),
         "note": f"Suggested: {SUGGESTIONS.get(case['trade_code'], 'an inspection of the fixture').lower()}.",
@@ -42,70 +38,76 @@ def _case(case, facilities, items) -> dict:
 
 def _grid(cells) -> dict:
     """Jobs by trade and facility type, the busiest trade and type first, a tie by name."""
-    by_trade, by_type = {}, {}
-    for c in cells:
-        if c["label_2"]:
-            by_trade[c["label"]] = by_trade.get(c["label"], 0) + c["total"]
-            by_type[c["label_2"]] = by_type.get(c["label_2"], 0) + c["total"]
-    busiest = lambda totals: sorted(totals, key=lambda name: (-totals[name], name))  # noqa: E731
-    return {
-        "types": busiest(by_type),
-        "rows": [{"trade": t, "jobs": {c["label_2"]: c["total"] for c in cells if c["label"] == t and c["label_2"]}}
-                 for t in busiest(by_trade)],
-    }
+    trades, types, rows = Counter(), Counter(), {}
+    for cell in cells:
+        trade, kind, jobs = cell["label"], cell["label_2"], cell["total"]
+        trades[trade] += jobs
+        types[kind] += jobs
+        rows.setdefault(trade, {})[kind] = jobs
+    return {"types": _busiest_first(types), "rows": [{"trade": t, "jobs": rows[t]} for t in _busiest_first(trades)]}
+
+
+def _busiest_first(counts):
+    return sorted(counts, key=lambda name: (-counts[name], name))
 
 
 def build(qs, window: dict, facility_rows: int | None = FACILITY_ROWS, case_rows: int | None = CASE_ROWS) -> dict:
     """Every figure on the Facilities and recurring issues tab, over `qs` (scoped, and narrowed to a campus or trade).
 
-    The page shows the busiest `facility_rows` and the first `case_rows` cases; the downloads pass None for all."""
-    by_facility = sorted(
-        (r for r in metrics.group(qs, window, ["facility"]) if r["key"] is not None),
-        key=lambda r: (-r["total"], r["label"]),
-    )
-    by_item = metrics.group(qs, window, ["facility", "service_item"])
-    by_issue = sorted(metrics.group(qs, window, ["service_item"]), key=lambda r: (-r["total"], r["label"]))
+    The page shows the busiest `facility_rows` and the first `case_rows` cases; the downloads pass None for all.
+    """
+    busiest = sorted(metrics.group(qs, window, ["facility"]), key=most_first)
+    issues_there = metrics.group(qs, window, ["facility", "service_item"])
     found = metrics.repeats(qs, window, REPEAT_AT)
-    repeat_at = found["by_facility"]
-    cases = found["cases"][:case_rows]
-    shown = [r["key"] for r in by_facility[:facility_rows]]
-    facilities = Facility.objects.select_related("campus", "facility_type").in_bulk(
-        set(shown) | {c["facility_id"] for c in cases}
+    cases, shown = found["cases"][:case_rows], busiest[:facility_rows]
+    places = Facility.objects.select_related("campus", "facility_type").in_bulk(
+        {r["key"] for r in shown} | {c["facility_id"] for c in cases}
     )
-    items = {p.pk: p.label for p in ServiceItem.objects.select_related("item").filter(pk__in={c["service_item_id"] for c in cases})}
-    trend = metrics.monthly_by(qs.filter(facility_id__in=shown), window["to"], TREND_MONTHS, "facility")
-    jobs = sum(r["total"] for r in by_facility)
-    busiest = by_facility[0] if by_facility else None
-    issue = by_issue[0] if by_issue else None
-    grid = metrics.group(qs, window, ["trade", "facility_type"])
-
+    issues = ServiceItem.objects.select_related("item").in_bulk({c["service_item_id"] for c in cases})
+    trend = metrics.monthly_by(
+        qs.filter(facility_id__in=[r["key"] for r in shown]), window["to"], TREND_MONTHS, "facility"
+    )
     return {
         "period_label": period_label(window),
         "cards": {
-            "facilities_with_repeats": len(repeat_at),
-            "facilities_with_jobs": len(by_facility),
-            "repeat_pct": metrics.whole_share(len(found["ids"]), jobs),
-            "busiest": {"name": busiest["label"], "campus": facilities[busiest["key"]].campus.name, "jobs": busiest["total"]}
-            if busiest else None,
-            "issue": {"name": issue["label"], "jobs": issue["total"],
-                      "facilities": len({r["key"] for r in by_item if r["key_2"] == issue["key"] and r["key"] is not None})}
-            if issue else None,
+            "facilities_with_repeats": len(found["by_facility"]),
+            "facilities_with_jobs": len(busiest),
+            "repeat_pct": metrics.whole_share(len(found["ids"]), sum(r["total"] for r in busiest)),
+            "busiest": _busiest(busiest, places),
+            "issue": _most_frequent(qs, window, issues_there),
         },
         "facilities": [
             {
                 "id": r["key"],
                 "name": r["label"],
-                "type": facilities[r["key"]].facility_type.name,
-                "campus": facilities[r["key"]].campus.name,
+                "type": places[r["key"]].facility_type.name,
+                "campus": places[r["key"]].campus.name,
                 "jobs": r["total"],
-                "issue": _top_issue(by_item, r["key"]),
-                "repeats": repeat_at.get(r["key"], 0),
+                "issue": _top_issue(issues_there, r["key"]),
+                "repeats": found["by_facility"].get(r["key"], 0),
                 "trend": trend.get(r["key"], [0] * TREND_MONTHS),
             }
-            for r in by_facility[:facility_rows]
+            for r in shown
         ],
         "trend_months": metrics.month_names(window["to"], TREND_MONTHS),
-        "cases": [_case(c, facilities, items) for c in cases],
+        "cases": [_case(c, places[c["facility_id"]], issues[c["service_item_id"]]) for c in cases],
         "case_count": len(found["cases"]),
-        "grid": _grid(grid),
+        "grid": _grid(metrics.group(qs, window, ["trade", "facility_type"])),
     }
+
+
+def _busiest(rows, places):
+    if not rows:
+        return None
+    top = rows[0]
+    return {"name": top["label"], "campus": places[top["key"]].campus.name, "jobs": top["total"]}
+
+
+def _most_frequent(qs, window, issues_there):
+    """The issue with the most jobs, and at how many facilities."""
+    issues = metrics.group(qs, window, ["service_item"])
+    if not issues:
+        return None
+    top = min(issues, key=most_first)
+    return {"name": top["label"], "jobs": top["total"],
+            "facilities": sum(1 for r in issues_there if r["key_2"] == top["key"])}

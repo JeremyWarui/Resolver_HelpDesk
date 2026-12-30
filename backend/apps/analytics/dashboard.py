@@ -1,12 +1,7 @@
-"""
-The dashboard for the admin, the manager, the HOD and the HOS: the operation
-right now and this week, at a glance.
+"""The dashboard for the admin, the manager, the HOD and the HOS: live work now, and this week.
 
-Live work as it stands, the last seven Kenyan days against the seven before,
-and raised and resolved over a chosen period. The admin and manager read
-live work by stage and the week's figures per campus; an HOS or HOD per
-trade. Every number comes from `metrics` or `overview`; this module only
-arranges them. Reports is where any other period is read.
+It has a row per campus for the admin and manager, per trade for an HOS or HOD. Every number comes
+from `metrics` or `overview`.
 """
 
 from datetime import timedelta

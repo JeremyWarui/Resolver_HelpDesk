@@ -77,13 +77,21 @@ def visible(user):
     return Notification.objects.filter(user=user).exclude(held_until__gt=timezone.now())
 
 
-class NotificationListView(APIView):
-    """GET /notifications/ — the caller's own feed, newest first.
+def _before(own, rows, pk):
+    """The rows older than message `pk`, or all of them without one; none when it is not the reader's own."""
+    if pk is None:
+        return rows
+    at = own.filter(pk=pk).values_list("created_at", flat=True).first()
+    if at is None:
+        return rows.none()
+    return rows.filter(Q(created_at__lt=at) | Q(created_at=at, pk__lt=pk))
 
-    `?limit=` sets the page size (50 unless asked, at most 100), `?unread=1`
-    keeps unread rows, `?event_type=a,b` keeps those types, and `?before=<id>`
-    returns the page after that row. `unread_count` covers the whole feed,
-    whatever the filters, so the badge does not stop at the page.
+
+class NotificationListView(APIView):
+    """GET /notifications/: the caller's own feed, newest first.
+
+    `?limit=` (50 unless asked, at most 100), `?unread=1`, `?event_type=a,b`, and `?before=<id>` for the
+    page after that row. `unread_count` ignores them all, so the badge never stops at a filter.
     """
 
     permission_classes = [IsAuthenticated]
@@ -92,46 +100,34 @@ class NotificationListView(APIView):
     MAX_LIMIT = 100
 
     def get(self, request):
-        own = visible(request.user)
         params = request.query_params
-
         limit = _whole_number(params, "limit", default=self.FEED_LIMIT)
         if limit < 1:
             raise ValidationError({"limit": "Must be a whole number from 1."})
         limit = min(limit, self.MAX_LIMIT)
 
-        rows = own
+        own = visible(request.user)
+        rows = _before(own, self._filtered(own, params), _whole_number(params, "before"))
+        # One more than the page, to know whether there is another. The id breaks
+        # ties, so paging never skips or repeats a row.
+        found = list(rows.select_related("job_card").order_by("-created_at", "-pk")[: limit + 1])
+        page = found[:limit]
+        to_rate = _waiting_for_rating(request.user, page)
+        return Response({
+            "results": [_serialize_notification(n, to_rate) for n in page],
+            "unread_count": own.filter(read=False).count(),
+            "has_more": len(found) > limit,
+        })
+
+    def _filtered(self, rows, params):
         if params.get("unread") == "1":
             rows = rows.filter(read=False)
         if params.get("event_type"):
             types = set(params["event_type"].split(","))
-            unknown = types - EVENT_TYPES
-            if unknown:
+            if unknown := types - EVENT_TYPES:
                 raise ValidationError({"event_type": f"Unknown: {', '.join(sorted(unknown))}."})
             rows = rows.filter(event_type__in=types)
-        before = _whole_number(params, "before")
-        if before is not None:
-            # The page after that row in time order. Its own feed only, so an id
-            # from someone else's feed pages nothing rather than leaking a time.
-            anchor = own.filter(pk=before).values_list("created_at", flat=True).first()
-            if anchor is None:
-                rows = rows.none()
-            else:
-                rows = rows.filter(
-                    Q(created_at__lt=anchor) | Q(created_at=anchor, pk__lt=before)
-                )
-
-        # Newest first by when it happened; the id breaks ties so paging never
-        # skips or repeats a row.
-        page = list(rows.select_related("job_card").order_by("-created_at", "-pk")[: limit + 1])
-        to_rate = _waiting_for_rating(request.user, page[:limit])
-        return Response(
-            {
-                "results": [_serialize_notification(n, to_rate) for n in page[:limit]],
-                "unread_count": own.filter(read=False).count(),
-                "has_more": len(page) > limit,
-            }
-        )
+        return rows
 
 
 class NotificationMarkReadView(APIView):

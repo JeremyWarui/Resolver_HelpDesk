@@ -5,7 +5,7 @@ import json
 from rest_framework.renderers import JSONRenderer
 
 from apps.accounts.scope import visible_campuses
-from apps.analytics.export import report_data
+from apps.analytics.report_data import report_data
 from apps.analytics.metrics import resolve_window
 from apps.common.roles import EVERY_CAMPUS_ROLES
 from apps.org.models import Campus

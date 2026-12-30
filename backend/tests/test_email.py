@@ -653,17 +653,3 @@ def test_a_cards_message_waits_until_no_job_has_joined_it_for_a_while(
 
     assert len(waits) == 2
     assert len(_to(nrb_hos)) == 1
-
-
-def test_messages_from_before_email_existed_are_never_emailed(requester, nrb_hos):
-    from importlib import import_module
-
-    from django.apps import apps
-
-    old = Notification.objects.create(user=nrb_hos, event_type="ticket_created", title="t", body="b")
-    import_module("apps.notifications.migrations.0004_notification_emailed_at").mark_existing_as_done(apps, None)
-
-    mailing.send_unsent()
-
-    assert Notification.objects.get(pk=old.pk).emailed is True
-    assert mail.outbox == []

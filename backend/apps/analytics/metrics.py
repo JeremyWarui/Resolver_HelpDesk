@@ -5,6 +5,7 @@ window filters on `created_at`; `open_backlog`, `overdue`, `snapshot` and
 """
 
 import statistics
+from collections import Counter
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -150,13 +151,8 @@ def _fiscal_period(params, now):
 def resolve_window(params) -> dict:
     """The period being reported on, and how finely a trend over it is cut.
 
-    `?fy=` (with `?quarter=` 1 to 4) wins, then `date_from` with `date_to`, then
-    `days`. A financial period still running is counted up to now; the full
-    period stays under `window["period"]` for the report's title.
-
-    Every bad value falls back to the default window rather than raising. These
-    arrive straight off the query string, and a client should not be able to
-    500 the page by typing a date wrong.
+    `fy` (with `quarter`) wins, then `date_from` with `date_to`, then `days`; a bad value falls back to
+    the default. A financial period still running counts up to now, and `window["period"]` keeps it whole.
     """
     now = timezone.now()
     period = _fiscal_period(params, now)
@@ -175,12 +171,8 @@ def resolve_window(params) -> dict:
 
 
 def previous_window(window: dict) -> dict:
-    """The window a report sets beside this one.
-
-    A financial quarter or year is set beside the whole one before it, or, while
-    this one is still running, as much of it as this one has run. Any other window
-    is set beside the one of the same length ending a microsecond before it starts,
-    as both ends are inclusive.
+    """The window a report sets beside this one: the whole financial period before, or as much of it
+    as this one has run, or else the same length of time just before.
     """
     span = window["to"] - window["from"]
     period = window.get("period")
@@ -343,12 +335,9 @@ def _duration(expression):
 
 
 def measured(qs):
-    """Attach the first-assignment timestamp, which response time is measured to.
+    """Attach the moment each ticket was first assigned, which response time is measured to.
 
-    A subquery, not a join: a ticket with twelve log rows must still count once.
-    `assigned` is written by both the claim and the first hand-over; a later
-    reassignment writes `reassigned`, so this is the moment the ticket first
-    reached somebody.
+    A subquery, not a join: a ticket with twelve trail rows must still count once.
     """
     first_assigned = (
         TicketLog.objects.filter(ticket=OuterRef("pk"), event_type="assigned")
@@ -359,11 +348,9 @@ def measured(qs):
 
 
 def _figure_set() -> dict:
-    """The figures every total and every breakdown row carries.
+    """The figures every total and every breakdown row carries, defined once.
 
-    One definition, so a facility's resolution time and the campus total above
-    it can never be computed two different ways. Only valid over a queryset that
-    has been through `measured()`: two of these read `first_assigned_at`.
+    Only valid over a queryset that has been through `measured()`.
     """
     settled = Q(status__in=TERMINAL_STATUSES)
     responded = Q(first_assigned_at__isnull=False)
@@ -406,12 +393,10 @@ def _pct(met, measurable):
 
 
 def _report(row: dict) -> dict:
-    """Turn one row of raw aggregates into the shape that is reported.
+    """Turn one row of raw aggregates into the figures that are reported.
 
-    Durations become seconds, met-of-measurable pairs become percentages, and
-    `missed` is named: a settled ticket that finished after its target. `met`,
-    `measurable`, `settled_rated` and `overdue_raised` stay for the server's own
-    sentences; `public` strips them before a row is served.
+    `met`, `measurable`, `settled_rated` and `overdue_raised` are for the server's own sentences;
+    `public` takes them out before a row is served.
     """
     met = row["met"] = row.pop("resolution_sla_met")
     measurable = row["measurable"] = row.pop("resolution_sla_measurable")
@@ -464,13 +449,7 @@ def _keys(dimensions) -> dict:
 
 
 def group(qs, window: dict, dimensions) -> list:
-    """The same figures, cut by one or two dimensions.
-
-    Two dimensions is what facility health is: tickets by facility *and* trade,
-    so a row says which building keeps breaking and which craft it breaks for.
-    An unknown dimension comes back empty rather than raising, so a stale client
-    cannot 500 the page.
-    """
+    """The same figures, cut by one or two dimensions. An unknown dimension comes back empty."""
     specs = [DIMENSIONS[d] for d in dimensions if d in DIMENSIONS]
     if not specs or len(specs) != len(dimensions):
         return []
@@ -503,16 +482,7 @@ def movement(qs, window: dict) -> dict:
     quarter and resolved in this one counts here. An escalation counts under
     the level it reached.
     """
-    rows = (
-        TicketLog.objects.filter(
-            ticket__in=qs.order_by().values("pk"),
-            created_at__gte=window["from"],
-            created_at__lte=window["to"],
-        )
-        .values("event_type", "to_value")
-        .annotate(n=Count("id"))
-        .order_by()
-    )
+    rows = _trail(qs, window).values("event_type", "to_value").annotate(n=Count("id")).order_by()
     counts = dict.fromkeys(MOVEMENT_EVENTS, 0)
     for row in rows:
         key = f"escalated_{row['to_value']}" if row["event_type"] == "escalated" else row["event_type"]
@@ -555,12 +525,19 @@ def bottlenecks(qs) -> list:
 
 
 def holds(qs, window: dict) -> list:
-    """The holds placed in the window, a row per reason, most first: how many, how many
-    were released and how long those lasted on average, how many were still held when the
-    window ended, and the trades they were in.
+    """The holds placed in the window, a row per reason, most first: how many, how many were released and how
+    long those lasted on average, how many were still held when the window ended, and their trades."""
+    by_reason = {}
+    for hold in _holds_placed(qs, window):
+        by_reason.setdefault(hold["hold_reason"], []).append(hold)
+    rows = [_hold_row(reason, placed, window["to"]) for reason, placed in by_reason.items()]
+    return sorted(rows, key=lambda r: (-r["placed"], r["label"]))
 
-    A hold is the trail row that put a ticket on hold (`hold_reason`); it ends at the
-    ticket's next move out of `pending`: work resumed, the job resolved, or its reason changed.
+
+def _holds_placed(qs, window):
+    """Each trail row in the window that put a ticket on hold, with when that hold ended.
+
+    A hold ends at the ticket's next move out of `pending`: work resumed, the job resolved, or its reason changed.
     """
     after = Q(created_at__gt=OuterRef("created_at")) | Q(created_at=OuterRef("created_at"), id__gt=OuterRef("id"))
     released = (
@@ -570,43 +547,35 @@ def holds(qs, window: dict) -> list:
         .order_by("created_at", "id")
         .values("created_at")[:1]
     )
-    placed = (
-        TicketLog.objects.filter(
-            ticket__in=qs.order_by().values("pk"),
-            created_at__gte=window["from"],
-            created_at__lte=window["to"],
-        )
+    return (
+        _trail(qs, window)
         .exclude(hold_reason="")
         .annotate(released_at=Subquery(released))
         .values("hold_reason", "created_at", "released_at", trade=F("ticket__trade__name"))
         .order_by()
     )
-    rows = {}
-    for hold in placed:
-        row = rows.setdefault(hold["hold_reason"], {"placed": 0, "lengths": [], "trades": {}})
-        row["placed"] += 1
-        if hold["released_at"] is not None and hold["released_at"] <= window["to"]:
-            row["lengths"].append(hold["released_at"] - hold["created_at"])
-        row["trades"][hold["trade"]] = row["trades"].get(hold["trade"], 0) + 1
-    return sorted(
-        (
-            {
-                "key": key,
-                "label": PENDING_REASON_LABELS[key],
-                "placed": row["placed"],
-                "released": len(row["lengths"]),
-                "still_held": row["placed"] - len(row["lengths"]),
-                "held_seconds_avg": (
-                    _seconds(sum(row["lengths"], timedelta()) / len(row["lengths"])) if row["lengths"] else None
-                ),
-                "trades": [
-                    {"label": label, "total": n}
-                    for label, n in sorted(row["trades"].items(), key=lambda t: (-t[1], t[0]))
-                ],
-            }
-            for key, row in rows.items()
-        ),
-        key=lambda r: (-r["placed"], r["label"]),
+
+
+def _hold_row(reason, placed, end) -> dict:
+    lengths = [h["released_at"] - h["created_at"] for h in placed if h["released_at"] and h["released_at"] <= end]
+    trades = Counter(hold["trade"] for hold in placed)
+    return {
+        "key": reason,
+        "label": PENDING_REASON_LABELS[reason],
+        "placed": len(placed),
+        "released": len(lengths),
+        "still_held": len(placed) - len(lengths),
+        "held_seconds_avg": _seconds(sum(lengths, timedelta()) / len(lengths)) if lengths else None,
+        "trades": [
+            {"label": label, "total": n} for label, n in sorted(trades.items(), key=lambda t: (-t[1], t[0]))
+        ],
+    }
+
+
+def _trail(qs, window):
+    """The trail rows written in the window about the tickets in `qs`, whenever those were raised."""
+    return TicketLog.objects.filter(
+        ticket__in=qs.order_by().values("pk"), created_at__gte=window["from"], created_at__lte=window["to"]
     )
 
 
@@ -741,6 +710,7 @@ def outcomes_by_month(qs, window: dict) -> list:
 
 # A repeat is the same issue at the same place within this many days of the one before.
 REPEAT_DAYS = 90
+REPEAT_SPAN = timedelta(days=REPEAT_DAYS)
 
 
 def span_words(count: int, days: int) -> str:
@@ -751,58 +721,76 @@ def span_words(count: int, days: int) -> str:
 def repeats(qs, window: dict, at_least: int) -> dict:
     """The repeat jobs raised in the window, and the cases of `at_least` jobs at one place within REPEAT_DAYS.
 
-    A place is the facility, its location_detail without case or spacing, and the issue; a job raised before
-    the last one there was repaired is the same occurrence. Returns {ids, by_facility, cases}, cases most
-    repeated first.
+    A place is the facility, its location_detail without case or spacing, and the issue. Returns
+    {ids, by_facility, cases}: the repeat jobs' ids, how many at each facility, and cases most repeated first.
     """
-    span = timedelta(days=REPEAT_DAYS)
+    ids, by_facility, cases = set(), {}, []
+    for (facility_id, *_), jobs in _faults_by_place(qs, window).items():
+        for before, job in zip(jobs, jobs[1:]):
+            if job["created_at"] >= window["from"] and job["created_at"] - before["created_at"] <= REPEAT_SPAN:
+                ids.add(job["id"])
+                by_facility[facility_id] = by_facility.get(facility_id, 0) + 1
+        for run in _runs(jobs):
+            most = _most_within_span(run, window["from"])
+            if len(most) >= at_least:
+                cases.append(_repeat_case(most))
+    cases.sort(key=lambda c: (-c["count"], -c.pop("last").timestamp()))
+    return {"ids": ids, "by_facility": by_facility, "cases": cases}
+
+
+def _faults_by_place(qs, window) -> dict:
+    """The jobs at each place, oldest first, each a new fault: a job raised before the last one there was
+    repaired reports the same fault, which counts as repaired when the last of them is."""
     rows = (
-        qs.filter(created_at__gte=window["from"] - span, created_at__lte=window["to"], facility__isnull=False)
+        qs.filter(created_at__gte=window["from"] - REPEAT_SPAN, created_at__lte=window["to"])
         .order_by("created_at", "id")
         .values("id", "facility_id", "location_detail", "service_item_id", "trade__code", "created_at", "resolved_at")
     )
     places: dict = {}
-    for row in rows:
-        place = (row["facility_id"], " ".join(row["location_detail"].lower().split()), row["service_item_id"])
-        jobs = places.setdefault(place, [])
-        # A job raised before the last one at the place was repaired reports the same fault again: one occurrence.
-        last = jobs[-1] if jobs else None
-        if last is None or (last["resolved_at"] is not None and last["resolved_at"] <= row["created_at"]):
-            jobs.append(row)
-        elif row["resolved_at"] is not None and (last["resolved_at"] is None or row["resolved_at"] > last["resolved_at"]):
-            last["resolved_at"] = row["resolved_at"]
-    ids, by_facility, cases = set(), {}, []
-    for (facility_id, location, item_id), jobs in places.items():
-        for i, job in enumerate(jobs):
-            if job["created_at"] >= window["from"] and i and job["created_at"] - jobs[i - 1]["created_at"] <= span:
-                ids.add(job["id"])
-                by_facility[facility_id] = by_facility.get(facility_id, 0) + 1
-        # A place's jobs part into runs wherever REPEAT_DAYS pass with none; each run is its own case.
-        runs, run = [], [jobs[0]]
-        for prev, job in zip(jobs, jobs[1:]):
-            if job["created_at"] - prev["created_at"] > span:
-                runs.append(run)
-                run = []
-            run.append(job)
-        runs.append(run)
-        for run in runs:
-            best = None
-            for i, job in enumerate(run):
-                if job["created_at"] < window["from"]:
-                    continue
-                within = [j for j in run[: i + 1] if job["created_at"] - j["created_at"] <= span]
-                if len(within) >= at_least and (best is None or len(within) >= len(best)):
-                    best = within
-            if best:
-                cases.append({
-                    "facility_id": facility_id, "location": " ".join(best[-1]["location_detail"].split()),
-                    "service_item_id": item_id, "trade_code": best[-1]["trade__code"], "count": len(best),
-                    "days": (timezone.localtime(best[-1]["created_at"], REPORT_TZ).date()
-                             - timezone.localtime(best[0]["created_at"], REPORT_TZ).date()).days,
-                    "last": best[-1]["created_at"],
-                })
-    cases.sort(key=lambda c: (-c["count"], -c["last"].timestamp()))
-    return {"ids": ids, "by_facility": by_facility, "cases": cases}
+    for job in rows:
+        place = (job["facility_id"], " ".join(job["location_detail"].lower().split()), job["service_item_id"])
+        faults = places.setdefault(place, [])
+        if not faults or _repaired_by(faults[-1], job["created_at"]):
+            faults.append(job)
+        else:
+            repairs = [moment for moment in (faults[-1]["resolved_at"], job["resolved_at"]) if moment]
+            faults[-1]["resolved_at"] = max(repairs, default=None)
+    return places
+
+
+def _repaired_by(job, moment) -> bool:
+    return job["resolved_at"] is not None and job["resolved_at"] <= moment
+
+
+def _runs(jobs) -> list:
+    """A place's jobs, parted wherever REPEAT_DAYS pass with none."""
+    runs = [[jobs[0]]]
+    for before, job in zip(jobs, jobs[1:]):
+        if job["created_at"] - before["created_at"] > REPEAT_SPAN:
+            runs.append([])
+        runs[-1].append(job)
+    return runs
+
+
+def _most_within_span(run, since) -> list:
+    """The most jobs of a run that fall within REPEAT_DAYS and end on one raised at or after `since`; the latest
+    such on a tie."""
+    most = []
+    for i, job in enumerate(run):
+        within = [j for j in run[: i + 1] if job["created_at"] - j["created_at"] <= REPEAT_SPAN]
+        if job["created_at"] >= since and len(within) >= len(most):
+            most = within
+    return most
+
+
+def _repeat_case(jobs) -> dict:
+    first, last = jobs[0], jobs[-1]
+    days = [timezone.localtime(job["created_at"], REPORT_TZ).date() for job in (first, last)]
+    return {
+        "facility_id": last["facility_id"], "location": " ".join(last["location_detail"].split()),
+        "service_item_id": last["service_item_id"], "trade_code": last["trade__code"],
+        "count": len(jobs), "days": (days[1] - days[0]).days, "last": last["created_at"],
+    }
 
 
 def _month_starts(end, months: int) -> list:

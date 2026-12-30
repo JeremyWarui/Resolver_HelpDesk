@@ -195,14 +195,11 @@ class FacilityViewSet(
     mixins.UpdateModelMixin,
     viewsets.GenericViewSet,
 ):
-    """The facility registry: admin create and edit, read within the caller's campuses.
+    """The facility registry: the admin creates and edits; there is no delete.
 
-    No delete: a facility tickets point at stays on their record.
-
-    The admin and the manager read every campus. Everyone else reads their
-    home campus, where they raise tickets, plus any campus their post or
-    trades cover. `?campus=` narrows it further. Each row says when the
-    caller last raised a job there, so the request sheet lists those first.
+    The admin and manager read every campus; everyone else their home campus and any their post or
+    trades cover. Each row says when the caller last raised a job there, so the request sheet lists
+    those first.
     """
 
     http_method_names = ["get", "post", "patch", "head", "options"]

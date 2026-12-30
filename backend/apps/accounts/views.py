@@ -374,13 +374,10 @@ class UserActiveView(APIView):
 
 
 class ScopedTechnicianRosterView(APIView):
-    """GET /technicians/ — the technicians in the caller's scope, their trades, and the live jobs each holds.
+    """GET /technicians/: the technicians in the caller's scope, their trades and live jobs, idle ones included.
 
-    Includes idle ones, unlike any list derived from tickets. `active` counts
-    the live jobs the caller's ticket table lists, however long ago raised. Scope comes from
-    the JWT role and fails closed; `?campus=` and `?trade=` narrow what it
-    returned. The assignment modal must send the trade, or an HOS can give a
-    Plumbing job to a carpenter, who then gets a 403 on their own ticket.
+    `?campus=` and `?trade=` narrow it. The assign dialog must send the trade, or an HOS can give a
+    plumbing job to a carpenter.
     """
 
     permission_classes = [IsAuthenticated]

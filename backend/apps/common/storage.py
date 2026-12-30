@@ -1,13 +1,7 @@
-"""Ticket attachments in a private Vercel Blob store.
+"""Ticket attachments in a private Vercel Blob store, as Vercel keeps no files between requests.
 
-Vercel's functions keep no files between requests, so on Vercel uploads go to
-Blob instead of MEDIA_ROOT. The store is private: nothing in it has a public
-URL. Files reach a browser only through `attachment-file`, whose links are
-signed and expire (see apps.tickets.attachments).
-
-settings.py switches to this backend when BLOB_READ_WRITE_TOKEN (or
-BLOB_STORE_ID with Vercel's OIDC token) is set; otherwise files stay on disk,
-as they do locally and on a server.
+settings.py uses it when BLOB_READ_WRITE_TOKEN, or BLOB_STORE_ID with Vercel's OIDC token, is set;
+otherwise files stay on disk.
 """
 
 import mimetypes

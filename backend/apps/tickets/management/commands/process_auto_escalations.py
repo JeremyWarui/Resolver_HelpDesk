@@ -1,14 +1,10 @@
-"""Management command: process automatic ticket escalations.
+"""Run the escalation check, as the server's task does every ESCALATION_INTERVAL_MINUTES.
 
-Delegates to apps.tickets.escalation. The server's task runs it every
-ESCALATION_INTERVAL_MINUTES with --scheduled (on Windows,
-scripts/windows/register-escalation-task.ps1 sets that up); only those runs
-tell the SLA Rules page the schedule is alive, and those runs also email any
-notification a failed send or a restart left unsent:
     python manage.py process_auto_escalations --scheduled   # what the task runs
     python manage.py process_auto_escalations               # a run by hand
 
-What a run would move is previewed on the SLA Rules page (/escalations/preview/).
+Only a --scheduled run tells the SLA Rules page the schedule is alive, and it also emails
+any notification left unsent.
 """
 
 import logging

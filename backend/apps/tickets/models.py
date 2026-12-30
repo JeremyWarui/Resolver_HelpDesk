@@ -1,11 +1,7 @@
-"""
-What a ticket is, as rows, and the ticket vocabulary: statuses, escalation
-levels and hold reasons, each defined once here.
+"""What a ticket is, as rows, and its vocabulary: statuses, escalation levels and hold reasons.
 
-The Ticket row carries intrinsic current state only — what happened to it is a
-TicketLog row. No status is ever changed here; that is `tickets.lifecycle`'s.
-A ticket's location and its rating are columns on it: each is exactly one per
-ticket.
+A Ticket holds current state only; what happened to it is a TicketLog row. `tickets.lifecycle`
+changes a ticket, and `tickets.escalation` moves its level.
 """
 
 import os
@@ -323,10 +319,8 @@ class TicketLog(models.Model):
 class EscalationRun(models.Model):
     """One pass of the escalation check: when it ran, who started it, what moved.
 
-    `scheduled` marks a run the server's task started, the only kind that says
-    the schedule is alive; `started_by` names the admin behind a Run now, and
-    neither is set for a run typed at the command line. A run that raised
-    keeps its error and no `finished_at`.
+    Only a `scheduled` run says the schedule is alive. A run that raised keeps its error and has no
+    `finished_at`.
     """
 
     started_at = models.DateTimeField(default=timezone.now)

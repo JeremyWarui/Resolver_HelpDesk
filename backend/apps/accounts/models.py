@@ -81,13 +81,9 @@ class CustomUser(AbstractUser):
 
 
 class RoleAssignment(models.Model):
-    """A user's one role, and the campus it is scoped to.
+    """A user's one role, and the campus it is scoped to when it is in `CAMPUS_ROLES`.
 
-    One row per user, held for as long as they hold the post. Which roles carry a campus is `CAMPUS_ROLES`.
-    A technician's trades are not here: they are TechnicianTrade rows, because one FK cannot hold two pairs.
-
-    Only `accounts.posts.assign_role` writes these rows, and the trade links
-    with them.
+    Only `accounts.posts.assign_role` writes these rows, and the trade links with them.
     """
 
     user = models.OneToOneField(
@@ -153,12 +149,9 @@ class RoleAssignment(models.Model):
 
 
 class TechnicianTrade(models.Model):
-    """Links a technician to one trade at one campus.
+    """One trade a technician covers at one campus.
 
-    One row is one (campus, trade) pair. A technician's scope is the set of
-    those pairs, never the cross product of the campuses and trades they appear
-    in: someone who is Carpentry@Nairobi and Plumbing@Mombasa must not thereby
-    reach Plumbing@Nairobi.
+    Their scope is the set of these pairs, never every campus crossed with every trade.
     """
 
     user = models.ForeignKey(

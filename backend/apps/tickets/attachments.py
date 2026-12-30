@@ -1,11 +1,8 @@
 """
-Ticket attachments: making an upload safe and small enough to keep, and the
-signed, expiring link that serves it.
+Ticket attachments: checking and shrinking an upload, storing it, and the signed link that serves it.
 
-Size-capped and type-checked, then images are resized, EXIF-stripped and
-recompressed. PDFs and Word documents are stored as uploaded. `<img>` and
-`<a>` carry no JWT, so the link is the permission: it names one attachment
-and expires after ATTACHMENT_LINK_MAX_AGE.
+`<img>` and `<a>` carry no JWT, so the link is the permission: it names one
+file and expires after ATTACHMENT_LINK_MAX_AGE.
 """
 
 import io
@@ -13,6 +10,7 @@ import io
 from django.conf import settings
 from django.core import signing
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
 from django.http import Http404, HttpResponse
 from django.urls import reverse
 from django.utils.http import content_disposition_header
@@ -91,24 +89,60 @@ def _compress_image(raw: bytes, content_type: str) -> tuple[bytes, str]:
     return out.getvalue(), "image/jpeg"
 
 
+def store_uploads(ticket, files, stage) -> list:
+    """Store the files on the ticket, all or none, and return the new attachments.
+
+    The caller holds the ticket's row lock, so two uploads cannot both take the last slot.
+    Raises ValidationError when they do not fit or one is refused.
+    """
+    slots_left = MAX_ATTACHMENTS_PER_TICKET - ticket.attachments.count()
+    if slots_left <= 0:
+        raise ValidationError(f"Maximum {MAX_ATTACHMENTS_PER_TICKET} attachments per ticket.")
+    if len(files) > slots_left:
+        raise ValidationError(f"Only {slots_left} attachment slot(s) remaining.")
+    # Every file is checked before any is stored.
+    ready = [(f.name, *process_upload(f, f.content_type or "application/octet-stream")) for f in files]
+
+    created = []
+    try:
+        for name, data, mime in ready:
+            attachment = TicketAttachment(ticket=ticket, original_name=name, mime_type=mime, stage=stage)
+            # The stored path is random; only this name's extension is kept.
+            attachment.file.save(f"upload{MIME_TO_EXT[mime]}", ContentFile(data), save=False)
+            created.append(attachment)
+            attachment.save()
+    except Exception:
+        # The rows roll back with the transaction; the files on disk do not.
+        for attachment in created:
+            attachment.file.delete(save=False)
+        raise
+    return created
+
+
+def signed_link(route, pk, salt, request=None) -> str:
+    """The address of `route` for this one file, open to whoever holds it until it expires."""
+    path = reverse(route, args=[signing.dumps(pk, salt=salt, compress=True)])
+    return request.build_absolute_uri(path) if request else path
+
+
+def signed_pk(token, salt) -> int:
+    """The file a link names, or a 404 when the link is not ours or has expired."""
+    try:
+        return signing.loads(token, salt=salt, max_age=settings.ATTACHMENT_LINK_MAX_AGE)
+    except signing.BadSignature:  # includes SignatureExpired
+        raise Http404("This link has expired or is not valid.")
+
+
 def signed_url(attachment, request=None):
     """The link that serves `attachment` to whoever holds it, until it expires."""
-    token = signing.dumps(attachment.pk, salt=SALT, compress=True)
-    path = reverse("attachment-file", args=[token])
-    return request.build_absolute_uri(path) if request else path
+    return signed_link("attachment-file", attachment.pk, SALT, request)
 
 
 @require_GET
 def attachment_file(request, token):
-    try:
-        pk = signing.loads(token, salt=SALT, max_age=settings.ATTACHMENT_LINK_MAX_AGE)
-    except signing.BadSignature:  # includes SignatureExpired
-        raise Http404("This link has expired or is not valid.")
-
-    attachment = TicketAttachment.objects.filter(pk=pk).first()
+    attachment = TicketAttachment.objects.filter(pk=signed_pk(token, SALT)).first()
     if attachment is None:
         raise Http404("This attachment no longer exists.")
-
     return serve_stored(attachment.file, attachment.mime_type, attachment.original_name)
 
 

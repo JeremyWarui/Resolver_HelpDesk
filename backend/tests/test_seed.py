@@ -58,7 +58,7 @@ def test_most_seeded_accounts_have_a_phone_of_their_own_some_none_and_cards_carr
 def test_every_demo_ticket_is_raised_on_a_card_and_some_cards_carry_several(seeded):
     from collections import Counter
 
-    from apps.common.management.commands.seed import DEMO_TICKET_COUNT
+    from apps.common.demo_data import DEMO_TICKET_COUNT
 
     tickets = Ticket.objects.all()
     assert tickets.count() == DEMO_TICKET_COUNT
