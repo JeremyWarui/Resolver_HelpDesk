@@ -21,7 +21,7 @@ import { isPhoto, moveJob, uploadAttachments, type TicketAttachmentRow } from '@
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
 import { useTicketFilterOptions } from '@/hooks/tickets/useTickets';
 import { ESCALATION_LEVEL } from '@/constants/roles';
-import { MOVED, NEXT_LEVEL, UPDATE_LABEL, defaultUpdateAction, updateActions, type UpdateAction } from '@/constants/tickets';
+import { MOVED, NEXT_LEVEL, PROMPT, UPDATE_LABEL, defaultUpdateAction, updateActions, type UpdateAction } from '@/constants/tickets';
 import type { AssignedUser, Ticket, TicketTimelineEvent } from '@/types';
 
 /** The job Resolve & next goes to, and its room: after the slash on the same card, the full number off it. */
@@ -54,7 +54,7 @@ export function UpdateTab({ ticket, events, me, photos, next, initial, onNext }:
   const level = NEXT_LEVEL[ticket.current_level ?? 'technician'];
   const words = text.trim();
   // A hold is said by its reason; the details are optional.
-  const needsWords = action === 'resolve' || action === 'resume' || action === 'escalate';
+  const needsWords = action in HINT;
   const reasonPicked = (action !== 'hold' && action !== 'reason') || reason !== '';
   const ready = action === 'start' || (reasonPicked && (!needsWords || words.length >= 3));
 
@@ -65,9 +65,7 @@ export function UpdateTab({ ticket, events, me, photos, next, initial, onNext }:
     try {
       await uploadAttachments(ticket.id, files, 'after');
     } catch {
-      toast.warning(`The photos on ${ticket.ticket_no} did not upload.`, { duration: 30_000, action: { label: 'Try again', onClick: () => sendPhotos(files) } });
-    } finally {
-      invalidate(ticket.id);
+      toast.warning(`The photos on ${ticket.ticket_no} did not upload.`, { duration: 30_000, action: { label: 'Try again', onClick: () => sendPhotos(files).then(() => invalidate(ticket.id)) } });
     }
   }
 
@@ -90,7 +88,6 @@ export function UpdateTab({ ticket, events, me, photos, next, initial, onNext }:
 
   // The server says what the holder was told; the trail, who told them.
   const handedBy = events.find((e) => (e.event_type === 'assigned' || e.event_type === 'reassigned') && e.note === ticket.handover_note)?.actor;
-  // The trail is newest first, so this is the latest.
   const reopened = events.find((e) => e.event_type === 'reopened');
   return (
     <>
@@ -179,15 +176,6 @@ function Said({ by, when, ticket, me, children }: { by: AssignedUser; when: stri
     </div>
   );
 }
-
-const PROMPT: Record<UpdateAction, (level: string) => string> = {
-  start: () => '',
-  hold: () => 'Details (optional)',
-  reason: () => 'Details (optional)',
-  resume: () => 'What changed (needed)',
-  resolve: () => 'What was done (needed)',
-  escalate: (level) => `Why it needs ${level} (needed)`,
-};
 
 /** What to write, where the move waits for words. */
 const HINT: Partial<Record<UpdateAction, string>> = {

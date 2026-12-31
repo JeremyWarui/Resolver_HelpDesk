@@ -1,5 +1,5 @@
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
-import { login, USERS, API, PLUMBING, assignJob, authHeaders, jobRows, raiseCard, settled, uniqueSuffix } from './helpers';
+import { test, expect, type Page } from '@playwright/test';
+import { login, USERS, API, PLUMBING, assignedCard, assignJob, authHeaders, jobRows, raiseCard, settled, uniqueSuffix } from './helpers';
 
 // A technician's queues: their own jobs, and their section's open ones.
 
@@ -115,21 +115,8 @@ test('the technician escalates a job they are working, saying why, and it climbs
   expect(after.current_level).toBe('hos');
 });
 
-/** Raises a card of plumbing jobs, one per room, assigned to the technician and started. */
-async function startedCard(request: APIRequestContext, rooms: string[]) {
-  const techAuth = await authHeaders(request, USERS.technician);
-  const hosAuth = await authHeaders(request, USERS.hos);
-  const card = await raiseCard(request, PLUMBING, rooms);
-  const me = await (await request.get(`${API}/auth/me/`, { headers: techAuth })).json();
-  for (const job of card.jobs) {
-    expect((await assignJob(request, hosAuth, job, me.id)).ok).toBeTruthy();
-    expect((await request.post(`${API}/tickets/${job.id}/status/`, { headers: techAuth, data: { status: 'in_progress', reason: 'Started work' } })).ok()).toBeTruthy();
-  }
-  return card;
-}
-
 test('Hold and Resolve in the bar act on the ticked jobs they apply to, and say what they left alone', async ({ page, request }) => {
-  const card = await startedCard(request, [`Room ${uniqueSuffix()}-1`, `Room ${uniqueSuffix()}-2`]);
+  const card = await assignedCard(request, [`Room ${uniqueSuffix()}-1`, `Room ${uniqueSuffix()}-2`], { start: true });
   const [first, second] = card.jobs;
   const techAuth = await authHeaders(request, USERS.technician);
   const read = async (id: number) => (await request.get(`${API}/tickets/${id}/`, { headers: techAuth })).json();
@@ -168,7 +155,7 @@ test('Hold and Resolve in the bar act on the ticked jobs they apply to, and say 
 
 test('the Update tab opens on Resolve, and Resolve & next goes to the next job on the card, then off it', async ({ page, request }) => {
   const suffix = uniqueSuffix();
-  const card = await startedCard(request, [`Room ${suffix}-1`, `Room ${suffix}-2`]);
+  const card = await assignedCard(request, [`Room ${suffix}-1`, `Room ${suffix}-2`], { start: true });
   const [first, second] = card.jobs;
 
   await login(page, USERS.technician);
@@ -199,7 +186,7 @@ test('the Update tab opens on Resolve, and Resolve & next goes to the next job o
 });
 
 test('with no other active job there is no Resolve & next, only Resolve', async ({ page, request }) => {
-  const [job] = (await startedCard(request, [`Room ${uniqueSuffix()}`])).jobs;
+  const [job] = (await assignedCard(request, [`Room ${uniqueSuffix()}`], { start: true })).jobs;
   const techAuth = await authHeaders(request, USERS.technician);
   const { results } = await (await request.get(`${API}/tickets/?search=${encodeURIComponent(job.ticket_no)}`, { headers: techAuth })).json();
   // The technician's active list is this one job, whatever else the seed dealt them.

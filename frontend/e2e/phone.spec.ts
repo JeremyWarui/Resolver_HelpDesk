@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { API, login, raiseCard, raiseTicket, assignJob, authHeaders, settled, uniqueSuffix, USERS, PLUMBING, apiGet, jobRows } from './helpers';
+import { assignedCard, login, raiseTicket, settled, uniqueSuffix, USERS, PLUMBING, apiGet, jobRows } from './helpers';
 
 // On a phone the menu opens what each role acts on out and about, and no page
 // is wider than the screen. The registers a requester or technician reads at a
@@ -128,20 +128,12 @@ for (const role of ['hos', 'hod', 'manager', 'admin'] as const) {
 }
 
 test('the job panel keeps the whole place and its buttons on a phone when the next job is on another card', async ({ page, request }) => {
-  const technician = await authHeaders(request, USERS.technician);
-  const hos = await authHeaders(request, USERS.hos);
-  const me = await (await request.get(`${API}/auth/me/`, { headers: technician })).json();
   const room = `Second floor washroom ${uniqueSuffix()}`;
-  const jobs = [];
-  for (let i = 0; i < 2; i += 1) {
-    const [job] = (await raiseCard(request, PLUMBING, [room])).jobs;
-    expect((await assignJob(request, hos, job, me.id)).ok).toBeTruthy();
-    jobs.push(job);
-  }
-  expect((await request.post(`${API}/tickets/${jobs[0].id}/status/`, { headers: technician, data: { status: 'in_progress' } })).ok()).toBeTruthy();
+  const [job] = (await assignedCard(request, [room], { start: true })).jobs;
+  await assignedCard(request, [room]);
 
   await login(page, USERS.technician);
-  await page.goto(`/tech?job=${jobs[0].id}`);
+  await page.goto(`/tech?job=${job.id}`);
   const panel = page.getByRole('dialog').first();
   const next = panel.getByRole('button', { name: /^Resolve & next/ });
   await expect(next).toBeVisible();
@@ -150,6 +142,18 @@ test('the job panel keeps the whole place and its buttons on a phone when the ne
   const where = panel.getByRole('definition').first();
   await expect(where).toContainText(room);
   expect(await where.evaluate((el) => el.scrollWidth - el.clientWidth), 'the place wraps, never cut').toBeLessThanOrEqual(0);
+});
+
+test('Enter opens a job from its row on a phone, never from its tick box', async ({ page, request }) => {
+  const [job] = (await assignedCard(request, [`Room ${uniqueSuffix()}`])).jobs;
+  await login(page, USERS.technician);
+  await page.goto(`/tech?search=${encodeURIComponent(job.ticket_no)}`);
+  const tick = page.getByRole('checkbox', { name: `Select ${job.ticket_no}` });
+  await tick.press('Enter');
+  await expect(page).not.toHaveURL(/job=/);
+
+  await page.getByRole('listitem').filter({ has: tick }).last().press('Enter');
+  await expect(page).toHaveURL((url) => url.searchParams.get('job') === String(job.id));
 });
 
 test('the note stays dismissed for that account only', async ({ page }) => {

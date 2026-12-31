@@ -226,7 +226,7 @@ def test_a_reopen_leaves_a_late_response_late(
     claim_ticket(nrb_electrical_ticket, nrb_electrician)
     transition_status(nrb_electrical_ticket, "resolved", nrb_electrician)
 
-    transition_status(nrb_electrical_ticket, "open", requester)
+    transition_status(nrb_electrical_ticket, "open", requester, reason="Still broken.")
     claim_ticket(nrb_electrical_ticket, nrb_electrician)
 
     figures = _figures(nrb_hos, "hos", window)
@@ -269,7 +269,7 @@ def test_a_reopened_ticket_is_timed_on_its_latest_attempt(
     ticket = factories.age_ticket(nrb_electrical_ticket, days=2)
     claim_ticket(ticket, nrb_electrician)
     transition_status(ticket, "resolved", nrb_electrician)
-    transition_status(ticket, "open", requester)
+    transition_status(ticket, "open", requester, reason="Still broken.")
 
     Ticket.objects.filter(pk=ticket.pk).update(
         clock_started_at=timezone.now() - timedelta(hours=1)

@@ -2,6 +2,7 @@ import { MapPin } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { JobStatus } from '@/components/shared/ticket/JobStatus';
 import { cardNote, doneOf, type Group } from '@/components/shared/data/groups';
+import { openable } from '@/components/shared/data/openable';
 import { CardProgress } from '@/components/shared/data/CardProgress';
 import { cn } from '@/lib/utils';
 import type { CardTotals, Ticket } from '@/types';
@@ -22,23 +23,24 @@ export function JobList({ groups, totals, note, selected, onTick, onOpen }: {
       <Checkbox checked={selected.has(t.id)} onCheckedChange={(on) => onTick([t], on === true)} aria-label={`Select ${t.ticket_no}`} />
     </span>
   );
-  const row = (t: Ticket, sub: string, className: string) => (
-    <div
-      key={t.id}
-      role="listitem"
-      tabIndex={onOpen ? 0 : undefined}
-      onClick={onOpen ? () => onOpen(t) : undefined}
-      onKeyDown={onOpen ? (e) => { if (e.key === 'Enter') onOpen(t); } : undefined}
-      className={cn('flex items-center gap-3 px-3.5 py-3', selected?.has(t.id) && 'bg-row-selected', className)}
-    >
-      {box(t)}
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm leading-natural font-medium">{t.service_item}</span>
-        <span className="block text-xs leading-natural text-text-muted">{sub}</span>
-      </span>
-      <JobStatus ticket={t} />
-    </div>
-  );
+  const row = (t: Ticket, sub: string, className: string) => {
+    const open = openable(onOpen && (() => onOpen(t)));
+    return (
+      <div
+        key={t.id}
+        role="listitem"
+        {...open}
+        className={cn('flex items-center gap-3 px-3.5 py-3', open.className, selected?.has(t.id) && 'bg-row-selected hover:bg-row-selected', className)}
+      >
+        {box(t)}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm leading-natural font-medium">{t.service_item}</span>
+          <span className="block text-xs leading-natural text-text-muted">{sub}</span>
+        </span>
+        <JobStatus ticket={t} />
+      </div>
+    );
+  };
 
   return (
     <div className="flex flex-col gap-2.5">

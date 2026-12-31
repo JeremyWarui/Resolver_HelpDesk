@@ -1,7 +1,7 @@
 import { StatCardRow, periodFigures } from '@/components/shared/data/StatCard';
 import { Panel } from '@/components/shared/data/Panel';
 import { DayBars } from '@/components/shared/data/DayBars';
-import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
+import { FigureTable, OnTime, type FigureColumn } from '@/components/shared/data/FigureTable';
 import RangeSelector from '@/components/shared/data/RangeSelector';
 import ReportDownloads from '@/components/shared/data/ReportDownloads';
 import { useAnalytics } from '@/hooks/useAnalytics';
@@ -9,8 +9,7 @@ import { useReportFilters } from '@/hooks/useReportFilters';
 import { useTechnicianLine } from '@/hooks/useTechnicianLine';
 import { periodBefore, periodLabel, periodParams } from '@/constants/analytics';
 import { bucketLabel, duration } from '@/utils/date';
-import { belowTarget, formatRating, roundPct as pct } from '@/utils/format';
-import { cn } from '@/lib/utils';
+import { formatRating, roundPct } from '@/utils/format';
 import type { BreakdownRow } from '@/types';
 
 /** The by-issue table; an on-time share under `target` reads red, as on every report. */
@@ -19,7 +18,7 @@ const byIssueColumns = (target: number | undefined): FigureColumn<BreakdownRow>[
   { header: 'Resolved', track: '90px', right: true, cell: (r) => r.settled },
   {
     header: 'On time', track: '100px', right: true,
-    cell: (r) => <span className={cn('font-semibold', belowTarget(r.resolution_sla_pct, target, r.settled) && 'text-tone-red')}>{pct(r.resolution_sla_pct)}</span>,
+    cell: (r) => <OnTime row={r} target={target} format={roundPct} />,
   },
   { header: 'Time to resolve', track: '120px', right: true, cell: (r) => duration(r.resolution_seconds_avg) },
   { header: 'Rating', track: '90px', right: true, cell: (r) => formatRating(r.rating_avg, false) },

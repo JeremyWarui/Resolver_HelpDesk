@@ -37,8 +37,8 @@ export function IssueRow({ n, issue, problems, tradeId, facilityName, counts, ty
   const photos = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLButtonElement>(null);
   const place = useRef<HTMLInputElement>(null);
-  const said = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (gap) ({ issue: picker, where: place, description: said, facility: picker }[gap.field]).current?.focus(); }, [gap]);
+  const description = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (gap) ({ issue: picker, where: place, description, facility: picker }[gap.field]).current?.focus(); }, [gap]);
   const describe = problems.find((p) => p.id === issue.itemId)?.asks_description ?? false;
   const jobs = jobsIn(issue, type);
   const tile = type ? FACILITY_TILES[type] : null;
@@ -78,7 +78,7 @@ export function IssueRow({ n, issue, problems, tradeId, facilityName, counts, ty
         </span>
       </div>
 
-      <Input ref={said} aria-label={`Description for row ${n}`} aria-required={describe || undefined} aria-invalid={gap?.field === 'description' || undefined}
+      <Input ref={description} aria-label={`Description for row ${n}`} aria-required={describe || undefined} aria-invalid={gap?.field === 'description' || undefined}
         placeholder={describe ? 'Describe the problem (needed)' : type === 'residential' ? "House no. if known, and what's wrong" : 'Description (optional)'} value={issue.description}
         onChange={(e) => set({ description: e.target.value })} className={cn(FIELD, 'ml-6 w-[calc(100%-24px)] px-2.5 sm:ml-0 sm:w-full')} />
     </div>

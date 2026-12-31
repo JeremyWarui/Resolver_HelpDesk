@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { PROMPT } from '@/constants/tickets';
 import { AREA } from '@/components/shared/forms/field';
 import { AssignForm } from '@/components/shared/ticket/AssignForm';
 import { useTicketFilterOptions } from '@/hooks/tickets/useTickets';
@@ -107,7 +108,7 @@ function AskButton({ move, label, count, busy, onSend }: {
           </div>
         )}
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="bulk-text" className="text-detail font-semibold">{move === 'hold' ? 'Details (optional)' : 'What was done (needed)'}</Label>
+          <Label htmlFor="bulk-text" className="text-detail font-semibold">{PROMPT[move]('')}</Label>
           <Textarea id="bulk-text" rows={3} value={words} onChange={(e) => setWords(e.target.value)} className={AREA} />
         </div>
         {count === 0 ? (

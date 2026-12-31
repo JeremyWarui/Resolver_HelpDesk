@@ -141,9 +141,7 @@ test('the issue field searches problem and item, offers the most reported first,
 test('the issue field knows everyday words, and offers to describe what it does not', async ({ page }) => {
   await login(page, USERS.requester);
   const plumbing = await startRequest(page, PLUMBING.trade);
-  await plumbing.getByRole('button', { name: 'Facility', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Facility' }).fill('Wamalwa');
-  await page.getByRole('option').first().click();
+  await fillFacility(page, plumbing, 0, NRB_HOSTEL, []);
   await plumbing.getByRole('button', { name: 'Issue for row 1', exact: true }).click();
   const box = page.getByRole('combobox', { name: 'Issue for row 1' });
 

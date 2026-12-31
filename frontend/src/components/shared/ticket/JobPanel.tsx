@@ -137,7 +137,7 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
         <Button variant="ghost" size="icon" className="size-8" aria-label="Close" onClick={onClose}><X /></Button>
       </div>
 
-      {/* Everything under the toolbar scrolls as one, the tabs and the buttons staying in reach, so a short screen keeps its room for the work. */}
+      {/* Scrolls as one under the toolbar; the tabs and buttons stay in reach. */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto *:shrink-0">
         <header className={cn('flex flex-col gap-3 pt-2 pb-6', GUTTER)}>
           <h2 id={titleId} className="text-xl leading-natural font-extrabold tracking-[-0.02em]">

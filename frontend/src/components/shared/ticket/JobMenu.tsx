@@ -18,7 +18,7 @@ export function JobMenu({ ticket, onUpdate }: { ticket: Ticket; onUpdate?: (tick
   if (!claim && (!onUpdate || moves.length === 0)) return null;
 
   return (
-    <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+    <span onClick={(e) => e.stopPropagation()}>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="size-8 text-text-muted" aria-label={`Actions for ${ticket.ticket_no}`}>

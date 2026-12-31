@@ -1,5 +1,5 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
-import { API, apiGet, assignJob, authHeaders, login, USERS, PLUMBING, jobRows, raiseCard, uniqueSuffix } from './helpers';
+import { API, apiGet, assignedCard, assignJob, authHeaders, login, USERS, PLUMBING, jobRows, raiseCard, uniqueSuffix } from './helpers';
 
 // The job panel leads with what the job is and where it stands: a title, the
 // status, five steps whose current one matches it, and one line on its target.
@@ -146,13 +146,9 @@ test('another job switches the panel, and a click on the page beside it closes i
 /** A job `sender` raised, assigned to the technician and resolved. */
 async function resolvedJob(request: APIRequestContext, sender: string) {
   const techAuth = await authHeaders(request, USERS.technician);
-  const [job] = (await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`], sender)).jobs;
-  const technician = await (await request.get(`${API}/auth/me/`, { headers: techAuth })).json();
-  expect((await assignJob(request, await authHeaders(request, USERS.hos), job, technician.id)).ok).toBeTruthy();
-  for (const status of ['in_progress', 'resolved']) {
-    const moved = await request.post(`${API}/tickets/${job.id}/status/`, { headers: techAuth, data: { status, reason: 'Replaced the washer.' } });
-    expect(moved.ok(), `the job moves to ${status}`).toBeTruthy();
-  }
+  const [job] = (await assignedCard(request, [`Room ${uniqueSuffix()}`], { start: true, sender })).jobs;
+  const moved = await request.post(`${API}/tickets/${job.id}/status/`, { headers: techAuth, data: { status: 'resolved', reason: 'Replaced the washer.' } });
+  expect(moved.ok(), 'the job is resolved').toBeTruthy();
   return job;
 }
 
@@ -239,10 +235,7 @@ test('a resolved job opens on a Rate this fix row, and rating it there closes it
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 test('a photo that will not upload leaves the job resolved, and says only the photo failed', async ({ page, request }) => {
-  const [job] = (await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`])).jobs;
-  const technician = await authHeaders(request, USERS.technician);
-  const me = await (await request.get(`${API}/auth/me/`, { headers: technician })).json();
-  expect((await assignJob(request, await authHeaders(request, USERS.hos), job, me.id)).ok).toBeTruthy();
+  const [job] = (await assignedCard(request, [`Room ${uniqueSuffix()}`])).jobs;
 
   let down = true;
   await page.route(`**/tickets/${job.id}/attachments/`, (route) => (down && route.request().method() === 'POST' ? route.abort() : route.continue()));
@@ -264,17 +257,13 @@ test('a photo that will not upload leaves the job resolved, and says only the ph
   await expect(panel.getByRole('list', { name: 'Activity' }).getByText('After', { exact: true })).toBeVisible();
 
   // Starting work carries no note of its own, so the requester's message says it once.
-  const logs = await (await request.get(`${API}/tickets/${job.id}/logs/`, { headers: technician })).json();
+  const logs = await (await request.get(`${API}/tickets/${job.id}/logs/`, { headers: await authHeaders(request, USERS.technician) })).json();
   expect(logs.results.find((l: { to_value: string }) => l.to_value === 'in_progress').reason).toBe('');
 });
 
 test('on a short screen the panel scrolls under its tabs, which stay in reach with the buttons', async ({ page, request }) => {
   await page.setViewportSize({ width: 1366, height: 600 });
-  const [job] = (await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`])).jobs;
-  const technician = await authHeaders(request, USERS.technician);
-  const me = await (await request.get(`${API}/auth/me/`, { headers: technician })).json();
-  expect((await assignJob(request, await authHeaders(request, USERS.hos), job, me.id, { note: 'Ask for the key.' })).ok).toBeTruthy();
-  expect((await request.post(`${API}/tickets/${job.id}/status/`, { headers: technician, data: { status: 'in_progress' } })).ok()).toBeTruthy();
+  const [job] = (await assignedCard(request, [`Room ${uniqueSuffix()}`], { start: true, note: 'Ask for the key.' })).jobs;
 
   await login(page, USERS.technician);
   await page.goto(`/tech?job=${job.id}`);

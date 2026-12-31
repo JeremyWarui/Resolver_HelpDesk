@@ -39,21 +39,15 @@ def with_handover_note(qs):
     """
     from apps.tickets.models import TicketLog
 
-    assigned = TicketLog.objects.filter(event_type__in=("assigned", "reassigned"))
-    # An undo takes back the assignment just before it.
-    undone_at = TicketLog.objects.filter(
-        ticket=OuterRef("ticket"), event_type="unassigned", id__gt=OuterRef("id")
-    ).order_by("id")
+    moves = TicketLog.objects.filter(event_type__in=("assigned", "reassigned", "unassigned"))
+    following = moves.filter(ticket=OuterRef("ticket"), id__gt=OuterRef("id")).order_by("id")
     last = (
-        assigned.filter(ticket=OuterRef("pk"), created_at__gte=OuterRef("clock_started_at"))
+        moves.filter(ticket=OuterRef("pk"), created_at__gte=OuterRef("clock_started_at"))
+        .exclude(event_type="unassigned")
         .exclude(reason="", from_value=F("to_value"))
-        .annotate(undone_by=Subquery(undone_at.values("id")[:1]))
-        .exclude(
-            ~Exists(
-                assigned.filter(ticket=OuterRef("ticket"), id__gt=OuterRef("id"), id__lt=OuterRef("undone_by"))
-            ),
-            undone_by__isnull=False,
-        )
+        # An undo takes back the assignment just before it.
+        .annotate(followed_by=Coalesce(Subquery(following.values("event_type")[:1]), Value("")))
+        .exclude(followed_by="unassigned")
         .order_by("-created_at", "-id")
     )
     return qs.annotate(

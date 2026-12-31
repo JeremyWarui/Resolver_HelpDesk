@@ -119,6 +119,16 @@ export const UPDATE_LABEL: Record<UpdateAction, string> = {
   start: 'Start', hold: 'Hold', resume: 'Resume', reason: 'Change reason', resolve: 'Resolve', escalate: 'Escalate',
 };
 
+/** What each move asks for in words; `level` is who an escalation goes to. */
+export const PROMPT: Record<UpdateAction, (level: string) => string> = {
+  start: () => '',
+  hold: () => 'Details (optional)',
+  reason: () => 'Details (optional)',
+  resume: () => 'What changed (needed)',
+  resolve: () => 'What was done (needed)',
+  escalate: (level) => `Why it needs ${level} (needed)`,
+};
+
 /** Where a held job escalates to next; the HOD is the last level. */
 export const NEXT_LEVEL: Partial<Record<NonNullable<Ticket['current_level']>, 'hos' | 'hod'>> = { technician: 'hos', hos: 'hod' };
 

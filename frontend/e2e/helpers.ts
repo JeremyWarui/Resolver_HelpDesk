@@ -319,6 +319,23 @@ export async function raiseCard(request: APIRequestContext, trade: { trade: stri
   return (await res.json()) as { card_no: string; jobs: { id: number; ticket_no: string }[] };
 }
 
+/** Raises a card of plumbing jobs, one per room, assigned to the technician, and started if asked. */
+export async function assignedCard(
+  request: APIRequestContext,
+  rooms: string[],
+  { start = false, note, sender }: { start?: boolean; note?: string; sender?: string } = {},
+) {
+  const technician = await authHeaders(request, USERS.technician);
+  const hos = await authHeaders(request, USERS.hos);
+  const card = await raiseCard(request, PLUMBING, rooms, sender);
+  const me = await (await request.get(`${API}/auth/me/`, { headers: technician })).json();
+  for (const job of card.jobs) {
+    expect((await assignJob(request, hos, job, me.id, { note })).ok).toBeTruthy();
+    if (start) expect((await request.post(`${API}/tickets/${job.id}/status/`, { headers: technician, data: { status: 'in_progress' } })).ok()).toBeTruthy();
+  }
+  return card;
+}
+
 /** How long a bulk assign holds its messages back for its undo. Mirrors `UNDO_SECONDS` in `tickets/lifecycle.py`. */
 const UNDO_MS = 10_000;
 

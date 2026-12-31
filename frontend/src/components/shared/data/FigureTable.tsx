@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { cn } from '@/lib/utils';
 import { openable } from '@/components/shared/data/openable';
+import { belowTarget, formatPct } from '@/utils/format';
 
 export interface FigureColumn<T> {
   header: string;
@@ -11,6 +12,16 @@ export interface FigureColumn<T> {
   cell: (row: T) => ReactNode;
   /** Figures line up on the right. */
   right?: true;
+}
+
+/** A row's share resolved on time, red when it falls short of the target. */
+export function OnTime({ row, target, format = formatPct }: {
+  row: { resolution_sla_pct: number | null; settled: number };
+  target: number | undefined;
+  format?: typeof formatPct;
+}) {
+  const share = row.resolution_sla_pct;
+  return <span className={cn('font-semibold', belowTarget(share, target, row.settled) && 'text-tone-red')}>{format(share)}</span>;
 }
 
 /** Rows under a heading of their own, which folds them away: a catalogue's problems under their item. */

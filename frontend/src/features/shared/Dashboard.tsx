@@ -4,13 +4,13 @@ import { StatCardRow, periodFigures, type StatCardItem } from '@/components/shar
 import { Panel } from '@/components/shared/data/Panel';
 import { DayBars } from '@/components/shared/data/DayBars';
 import { OpenWorkBars } from '@/components/shared/data/OpenWorkBars';
-import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
+import { FigureTable, OnTime, type FigureColumn } from '@/components/shared/data/FigureTable';
 import HeaderSelect from '@/components/shared/data/HeaderSelect';
 import { EmptyState } from '@/components/shared/feedback/EmptyState';
 import { useDashboard } from '@/hooks/useAnalytics';
 import { cn } from '@/lib/utils';
 import { bucketLabel, duration } from '@/utils/date';
-import { belowTarget, formatPct as pct, formatRating } from '@/utils/format';
+import { formatRating } from '@/utils/format';
 import type { DashboardEnvelope, DashboardPeriod, FigureRow } from '@/types';
 
 const PERIODS = [7, 30, 90] as const;
@@ -67,7 +67,7 @@ function columns(first: string, rows: FigureRow[] | null, target: number | undef
     { header: 'Raised', track: 'minmax(0,1fr)', right: true, cell: (r) => r.total },
     { header: 'Open', track: 'minmax(0,1fr)', right: true, cell: (r) => r.open_now },
     { header: 'Overdue', track: 'minmax(0,1fr)', right: true, cell: (r) => <span className={cn(worst > 0 && r.overdue === worst && 'text-tone-red')}>{r.overdue}</span> },
-    { header: 'On time', track: 'minmax(0,1fr)', right: true, cell: (r) => <span className={cn('font-semibold', belowTarget(r.resolution_sla_pct, target, r.settled) && 'text-tone-red')}>{pct(r.resolution_sla_pct)}</span> },
+    { header: 'On time', track: 'minmax(0,1fr)', right: true, cell: (r) => <OnTime row={r} target={target} /> },
     { header: 'Time to resolve', track: 'minmax(0,1fr)', right: true, cell: (r) => duration(r.resolution_seconds_avg) },
     { header: 'Rating', track: '90px', right: true, cell: (r) => formatRating(r.rating_avg, false) },
   ];

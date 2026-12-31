@@ -145,7 +145,7 @@ def test_resolving_stamps_resolved_at(assigned_ticket, nrb_electrician):
 def test_reopen_clears_the_assignee(assigned_ticket, nrb_electrician):
     """`open` is the unassigned state — claim and assign both depend on it."""
     advance(assigned_ticket, "in_progress", "resolved", actor=nrb_electrician)
-    transition_status(assigned_ticket, "open", actor=nrb_electrician)
+    transition_status(assigned_ticket, "open", actor=nrb_electrician, reason="Still broken.")
 
     assert assigned_ticket.status == "open"
     assert assigned_ticket.assigned_to_id is None
@@ -160,7 +160,7 @@ def test_reopen_restarts_the_sla_and_drops_stale_timestamps(
     advance(assigned_ticket, "in_progress", "resolved", actor=nrb_electrician)
     resolved_due = assigned_ticket.resolution_due_at
 
-    transition_status(assigned_ticket, "open", actor=nrb_electrician)
+    transition_status(assigned_ticket, "open", actor=nrb_electrician, reason="Still broken.")
 
     assert assigned_ticket.resolved_at is None
     assert assigned_ticket.paused_at is None
@@ -179,7 +179,7 @@ def test_reopen_drops_the_ticket_back_to_the_technician_level(
     Ticket.objects.filter(pk=assigned_ticket.pk).update(current_level="hod")
     assigned_ticket.refresh_from_db()
 
-    transition_status(assigned_ticket, "open", actor=nrb_electrician)
+    transition_status(assigned_ticket, "open", actor=nrb_electrician, reason="Still broken.")
     assigned_ticket.refresh_from_db()
 
     assert assigned_ticket.current_level == "technician"
@@ -194,7 +194,7 @@ def test_a_reopened_ticket_escalates_on_its_new_clock_not_its_first(
     advance(assigned_ticket, "in_progress", "resolved", actor=nrb_electrician)
     factories.age_ticket(assigned_ticket, days=7)
 
-    transition_status(assigned_ticket, "open", actor=nrb_electrician)
+    transition_status(assigned_ticket, "open", actor=nrb_electrician, reason="Still broken.")
     assigned_ticket.refresh_from_db()
 
     assert timezone.now() - assigned_ticket.clock_started_at < timedelta(minutes=1)
@@ -218,7 +218,7 @@ def test_a_priority_set_after_a_reopen_measures_the_resolution_from_the_reopen(
     factories.age_ticket(ticket, days=7)
     ticket.refresh_from_db()
     first_response_due = ticket.response_due_at
-    transition_status(ticket, "open", actor=nrb_electrician)
+    transition_status(ticket, "open", actor=nrb_electrician, reason="Still broken.")
     ticket.refresh_from_db()
     assert ticket.response_due_at == first_response_due
 
@@ -647,7 +647,7 @@ def test_reopening_clears_the_rating_so_the_next_fix_can_be_rated(
     assert _rate(api, t, rating=2).status_code == 204
 
     t.refresh_from_db()
-    transition_status(t, "open", requester)
+    transition_status(t, "open", requester, reason="Still broken.")
     t.refresh_from_db()
     assert (t.rating, t.rated_at) == (None, None)
     assert TicketLog.objects.filter(ticket=t, event_type="rated").count() == 1
@@ -763,7 +763,7 @@ def test_a_cancelled_job_is_final(nrb_electrical_ticket, requester, nrb_hos, nrb
 
     cancel_ticket(nrb_electrical_ticket, requester)
     with pytest.raises(TransitionError):
-        transition_status(nrb_electrical_ticket, "open", requester)
+        transition_status(nrb_electrical_ticket, "open", requester, reason="Still broken.")
     with pytest.raises(TransitionError):
         assign_ticket(nrb_electrical_ticket, nrb_electrician, nrb_hos)
     with pytest.raises(TransitionError):

@@ -80,13 +80,13 @@ class AlreadyRated(TransitionError):
 def transition_status(ticket, new_status, actor, reason="", pending_reason="", notify=True):
     """Move a ticket to `new_status`: check the move, carry the clock with it, log it, tell people.
 
-    `reason` is the free-text note. `pending_reason` is one of the six codes, required to go on hold.
+    `reason` is the free-text note, required to reopen. `pending_reason` is one of the six codes, required to go on hold.
     `notify` is off when the caller sends one message for several moves.
     """
     reason, pending_reason = (reason or "").strip(), (pending_reason or "").strip()
     if ticket.status == "pending" and new_status == "pending":
         return _change_hold_reason(ticket, actor, reason, pending_reason)
-    _check_move(ticket.status, new_status, pending_reason)
+    _check_move(ticket.status, new_status, reason, pending_reason)
 
     old_status, previous_assignee_id = ticket.status, ticket.assigned_to_id
     now = timezone.now()
@@ -120,10 +120,12 @@ def transition_status(ticket, new_status, actor, reason="", pending_reason="", n
     return ticket
 
 
-def _check_move(old_status, new_status, pending_reason):
-    """Raise TransitionError unless the ticket may move, and a hold says why."""
+def _check_move(old_status, new_status, reason, pending_reason):
+    """Raise TransitionError unless the ticket may move, and a hold or a reopen says why."""
     if new_status not in ALLOWED.get(old_status, set()):
         raise TransitionError(f"Cannot transition from '{old_status}' to '{new_status}'.")
+    if new_status == "open" and not reason:
+        raise TransitionError("Say what is still wrong.")
     if new_status != "pending":
         return
     if not pending_reason:

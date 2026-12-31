@@ -22,17 +22,13 @@ def build(qs, window, *, campuses, trades, cells, gaps, repeat, technicians) -> 
 
 
 def _weakest_campus(campuses, qs, window):
-    judged = _judged(campuses)
-    if len(judged) < 2:
-        return None
-    worst = min(judged, key=on_time)
-    if not _below_target(worst):
+    worst, lowest = _lowest(campuses, "campuses")
+    if worst is None:
         return None
     before = {row["key"]: on_time(row) for row in _judged(metrics.group(qs, metrics.previous_window(window), ["campus"]))}
     was = before.get(worst["key"])
     change = f", down from {was:g}%" if was is not None and was > on_time(worst) else ""
-    return _insight("campus", f"{worst['label']} resolved {on_time(worst):g}% on time, "
-                              f"the lowest of {len(judged)} campuses with {JUDGED_FROM} or more resolved jobs{change}.")
+    return _insight("campus", f"{worst['label']} resolved {on_time(worst):g}% on time, {lowest}{change}.")
 
 
 def _weakest_cell(cells):
@@ -45,14 +41,10 @@ def _weakest_cell(cells):
 
 
 def _weakest_technician(technicians):
-    judged = _judged(technicians)
-    if len(judged) < 2:
+    person, lowest = _lowest(technicians, "technicians")
+    if person is None:
         return None
-    person = min(judged, key=lambda t: (on_time(t), t["label"]))
-    if not _below_target(person):
-        return None
-    return _insight("technician", f"{person['label']}: {person['total']} jobs, {on_time(person):g}% on time, "
-                                  f"the lowest of {len(judged)} technicians with {JUDGED_FROM} or more resolved jobs.")
+    return _insight("technician", f"{person['label']}: {person['total']} jobs, {on_time(person):g}% on time, {lowest}.")
 
 
 def _staffing_gap(gaps):
@@ -82,16 +74,14 @@ def _most_escalated_campus(campuses):
 
 
 def _weakest_trade(trades, cells, one_campus):
-    judged = _judged(trades)
-    if len(judged) < 2:
+    trade, lowest = _lowest(trades, "trades")
+    if trade is None:
         return None
-    trade = min(judged, key=on_time)
     # With one campus, the trade-at-campus line has already named it.
     named = one_campus and trade["label"] in {cell["label_2"] for cell in weak_cells(cells)}
-    if named or not _below_target(trade):
+    if named:
         return None
-    return _insight("trade", f"{trade['label']} resolved {on_time(trade):g}% on time, "
-                             f"the lowest of {len(judged)} trades with {JUDGED_FROM} or more resolved jobs.")
+    return _insight("trade", f"{trade['label']} resolved {on_time(trade):g}% on time, {lowest}.")
 
 
 def _insight(kind, text):
@@ -110,6 +100,15 @@ def _below_target(row):
 def _judged(rows):
     """The rows with enough resolved jobs to judge."""
     return [row for row in rows if on_time(row) is not None and row["settled"] >= JUDGED_FROM]
+
+
+def _lowest(rows, noun):
+    """The lowest judged row and the words that say so; None when it meets the target or has nothing to compare with."""
+    judged = _judged(rows)
+    row = min(judged, key=lambda r: (on_time(r), r["label"]), default=None)
+    if len(judged) < 2 or not _below_target(row):
+        return None, ""
+    return row, f"the lowest of {len(judged)} {noun} with {JUDGED_FROM} or more resolved jobs"
 
 
 def weak_cells(cells):

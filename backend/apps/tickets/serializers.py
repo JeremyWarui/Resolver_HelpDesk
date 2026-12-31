@@ -309,11 +309,6 @@ class TicketStatusUpdateSerializer(serializers.Serializer):
         default="",
     )
 
-    def validate(self, data):
-        if data["status"] == "open" and not data["reason"]:
-            raise serializers.ValidationError({"reason": "Say what is still wrong."})
-        return data
-
 
 class SeenJobSerializer(serializers.Serializer):
     """A job as the table showed it: which one, and who held it then."""

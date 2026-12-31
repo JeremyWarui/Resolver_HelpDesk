@@ -133,16 +133,7 @@ def test_an_undone_reassignment_leaves_the_holder_their_own_handover(
 ):
     second = factories.make_technician("second.sparky", nrb, [electrical])
     factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, "Bring the long ladder.")
-    api.force_authenticate(nrb_hos)
-    answer = api.post(
-        reverse("ticket-bulk-assign"),
-        {
-            "jobs": [{"id": nrb_electrical_ticket.pk, "holder": nrb_electrician.pk}],
-            "assigned_to": second.pk,
-            "note": "Use the spare key.",
-        },
-        format="json",
-    ).json()
+    answer = factories.assign(api, nrb_hos, nrb_electrical_ticket, second, note="Use the spare key.").json()
     assert _detail_handover(api, second, nrb_electrical_ticket) == "Use the spare key."
 
     api.force_authenticate(nrb_hos)
@@ -168,7 +159,7 @@ def test_a_reopened_ticket_carries_no_old_handover(api, nrb_hos, nrb_electrician
     factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, "Bring the long ladder.")
     ticket = Ticket.objects.get(pk=nrb_electrical_ticket.pk)
     for status in ("in_progress", "resolved", "open"):
-        transition_status(ticket, status, nrb_electrician)
+        transition_status(ticket, status, nrb_electrician, reason="Still broken.")
 
     assert _row(api, nrb_hos)["handover_note"] == ""
 

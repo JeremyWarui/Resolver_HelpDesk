@@ -3,7 +3,7 @@ import { Pill } from '@/components/shared/ticket/Pill';
 import { StatCardRow, periodFigures, type StatCardItem } from '@/components/shared/data/StatCard';
 import { Panel } from '@/components/shared/data/Panel';
 import { DayBars } from '@/components/shared/data/DayBars';
-import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
+import { FigureTable, OnTime, type FigureColumn } from '@/components/shared/data/FigureTable';
 import { TabBar } from '@/components/shared/data/TabBar';
 import HeaderSelect from '@/components/shared/data/HeaderSelect';
 import RangeSelector from '@/components/shared/data/RangeSelector';
@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils';
 import { periodBefore, periodParams, REPORT_TABS, type ReportPeriod } from '@/constants/analytics';
 import { EVERY_CAMPUS_ROLES } from '@/constants/roles';
 import { bucketLabel } from '@/utils/date';
-import { belowTarget, formatPct as pct, formatRating } from '@/utils/format';
+import { formatRating } from '@/utils/format';
 import type { OverviewEnvelope, OverviewInsight } from '@/types';
 import FacilityHotspotsPage from './FacilityHotspotsPage';
 import ServiceQualityPage from './ServiceQualityPage';
@@ -69,7 +69,7 @@ function OverviewReport({ inTab = false }: { inTab?: boolean }) {
     { header: 'Section', track: 'minmax(0,1.2fr)', cell: (r) => <TradeBadge code={codeOf(r.label)} name={r.label} /> },
     { header: 'Raised', track: 'minmax(0,1fr)', right: true, cell: (r) => r.total },
     { header: 'Resolved', track: 'minmax(0,1fr)', right: true, cell: (r) => r.settled },
-    { header: 'On time', track: 'minmax(0,1fr)', right: true, cell: (r) => <span className={cn('font-semibold', belowTarget(r.resolution_sla_pct, data?.target_pct, r.settled) && 'text-tone-red')}>{pct(r.resolution_sla_pct)}</span> },
+    { header: 'On time', track: 'minmax(0,1fr)', right: true, cell: (r) => <OnTime row={r} target={data?.target_pct} /> },
     { header: 'Rating', track: 'minmax(0,1fr)', right: true, cell: (r) => formatRating(r.rating_avg, false) },
   ];
 
