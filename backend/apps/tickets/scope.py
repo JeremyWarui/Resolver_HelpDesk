@@ -15,20 +15,16 @@ def ticket_base_qs():
     """The one Ticket queryset every read starts from, most recently updated first.
 
     Carries the relations `TicketReadSerializer` touches. A second copy
-    elsewhere costs a query per row.
+    elsewhere costs a query per row. The small lookup tables are prefetched:
+    joined as well, PostgreSQL takes far longer to plan the query than to run it.
     """
     from apps.tickets.models import Ticket
 
-    return Ticket.objects.select_related(
-        "trade",
-        "priority",
-        "service_item__item",
-        "assigned_to",
-        "raised_by",
-        "requester_campus",
-        "job_card",
-        "facility",
-    ).order_by("-updated_at")
+    return (
+        Ticket.objects.select_related("assigned_to", "raised_by", "job_card", "facility")
+        .prefetch_related("trade", "priority", "requester_campus", "service_item__item")
+        .order_by("-updated_at")
+    )
 
 
 def with_handover_note(qs):

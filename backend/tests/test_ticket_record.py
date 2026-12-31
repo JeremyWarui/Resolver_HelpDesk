@@ -4,7 +4,8 @@ import re
 from datetime import timedelta
 
 import pytest
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -81,6 +82,28 @@ def test_a_list_row_says_where_in_the_facility_when_its_clock_started_and_when_i
         return when.isoformat().replace("+00:00", "Z")
 
     assert (row["location_detail"], row["clock_started_at"], row["paused_at"]) == ("Room 12", iso(restarted), iso(held))
+
+
+def test_the_ticket_list_joins_few_tables_and_reads_in_a_fixed_number_of_queries(
+    api, nrb_hos, requester, nrb, electrical, priorities
+):
+    api.force_authenticate(nrb_hos)
+
+    def read():
+        with CaptureQueriesContext(connection) as queries:
+            rows = api.get(reverse("ticket-list")).json()["results"]
+        return rows, [q["sql"] for q in queries]
+
+    factories.make_ticket(requester, nrb, electrical)
+    _, one = read()
+    for _ in range(4):
+        factories.make_ticket(requester, nrb, electrical)
+    rows, five = read()
+
+    assert len(rows) == 5
+    assert len(five) == len(one)
+    # PostgreSQL's planning time climbs steeply with each table joined.
+    assert max(sql.count(" JOIN ") for sql in five) <= 4
 
 
 def test_the_detail_carries_the_resolution_target_and_the_list_row_does_not(api, nrb_hos, nrb_electrical_ticket):

@@ -400,7 +400,10 @@ class TicketListView(generics.ListAPIView):
 
     def get_queryset(self):
         """Scope first, then the filters, which only ever narrow it."""
-        return self._narrow(self._scoped(), self.request.query_params).annotate(issue=problem_label())
+        params = self.request.query_params
+        qs = self._narrow(self._scoped(), params)
+        # Only a search reads the issue's label, and it joins two more tables.
+        return qs.annotate(issue=problem_label()) if params.get("search") else qs
 
     def _scoped(self):
         user, role = self.request.user, resolve_role(self.request)
@@ -615,9 +618,7 @@ class TicketFeedbackListView(generics.ListAPIView):
             qs = qs.filter(rating__in=stars)
         if self.request.query_params.get("commented") == "1":
             qs = qs.exclude(rating_comment="")
-        return qs.select_related(
-            "service_item__item", "assigned_to", "raised_by", "facility"
-        ).order_by("-rated_at", "-id")
+        return qs.order_by("-rated_at", "-id")
 
 
 class TicketFeedbackSummaryView(APIView):
