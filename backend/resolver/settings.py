@@ -101,7 +101,11 @@ WSGI_APPLICATION = "resolver.wsgi.application"
 if not os.getenv("DATABASE_URL"):
     raise RuntimeError("DATABASE_URL environment variable is not set.")
 DATABASES = {
-    "default": dj_database_url.config(conn_health_checks=True),
+    "default": dj_database_url.config(
+        # Seconds each server thread keeps its connection; 0 opens one per request.
+        conn_max_age=int(os.environ.get("CONN_MAX_AGE", "0")),
+        conn_health_checks=True,
+    ),
 }
 # A pooled connection (Neon's "-pooler" host, PgBouncer in transaction mode)
 # cannot hold the server-side cursor that .iterator() would open.
