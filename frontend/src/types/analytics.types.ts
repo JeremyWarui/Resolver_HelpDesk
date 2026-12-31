@@ -42,9 +42,15 @@ interface TrendPoint {
 /** The figures a report sets beside the period before. */
 export type PeriodBefore = Pick<Totals, 'total' | 'settled' | 'resolution_sla_pct' | 'resolution_seconds_avg'>;
 
-export interface AnalyticsEnvelope {
+/** "July to September", and the period before's. */
+interface PeriodLabels {
+  period_label: string;
+  previous_label: string;
+}
+
+export interface AnalyticsEnvelope extends PeriodLabels {
   totals: Totals;
-  /** The same figures over the period before, as long and ending where this one starts. */
+  /** The same figures over the period before, which `previous_label` names. */
   previous: PeriodBefore;
   breakdown: BreakdownRow[];
   trend: TrendPoint[];
@@ -91,10 +97,7 @@ export interface QualityFinding {
 
 /** `/analytics/quality/`: the Service quality tab of the admin's and manager's Reports.
  *  Served as shown: every percentage whole, every rating to one place. */
-export interface QualityEnvelope {
-  /** "July to September", and the period before's. */
-  period_label: string;
-  previous_label: string;
+export interface QualityEnvelope extends PeriodLabels {
   /** The share within target a section is held to, as a whole percentage. */
   target_pct: number;
   cards: {
@@ -166,7 +169,7 @@ export interface FigureRow {
 }
 
 /** `/analytics/overview/`: the Overview tab of Reports. */
-export interface OverviewEnvelope {
+export interface OverviewEnvelope extends PeriodLabels {
   target_pct: number;
   current: Totals;
   previous: PeriodBefore;
@@ -181,16 +184,14 @@ export interface OverviewEnvelope {
 export interface DashboardEnvelope {
   /** Live work right now. */
   live: { overdue: number; at_hod: number };
-  this_week: Pick<Totals, 'total' | 'settled' | 'resolution_sla_pct' | 'resolution_seconds_avg' | 'rating_avg' | 'rating_count'>;
+  this_week: Pick<Totals, 'total' | 'settled' | 'resolution_sla_pct' | 'rating_avg' | 'rating_count'>;
   last_week: PeriodBefore;
   /** Raised and resolved over the chart's period: a row per day, or per seven days from the first. */
   trend: { bucket: Bucket; rows: { start: string; raised: number; resolved: number }[] };
   target_pct: number;
-  /** What open work and the table are cut by: every campus for the admin and manager, every trade for an HOS or HOD. */
-  open_by: 'campus' | 'trade';
-  /** Live work by stage, a row for each, calm ones included. */
+  /** Live work by stage: a row per campus for the admin and manager, per trade for an HOS or HOD, calm ones included. */
   open_work: { key: number; label: string; open_now: number; waiting: number; with_technician: number; on_hold: number }[];
-  /** The week's figures, a row per campus or per trade as `open_by` says. */
+  /** The week's figures, cut the same way. */
   table: FigureRow[];
 }
 

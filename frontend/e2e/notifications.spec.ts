@@ -30,7 +30,7 @@ test('an assignment reaches the requester, unread, and opens its ticket', async 
 
   // The sidebar counts it.
   const navItem = page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /Notifications/ });
-  const badge = navItem.getByLabel(/Notifications$/);
+  const badge = navItem.getByLabel(/^\d+ unread$/);
   await expect(badge).toBeVisible();
   expect(Number(await badge.innerText())).toBeGreaterThan(0);
   await navItem.click();

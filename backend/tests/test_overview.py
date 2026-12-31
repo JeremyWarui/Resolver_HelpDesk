@@ -42,7 +42,7 @@ def _get(api, user, **params):
 @pytest.mark.parametrize("role", ["admin_user", "manager", "nrb_hod", "nrb_hos"])
 def test_the_page_is_sent_only_the_sections_it_shows(api, request, role):
     assert set(_get(api, request.getfixturevalue(role), days=30)) == {
-        "target_pct", "current", "previous", "insights", "trades", "trend", "bottlenecks",
+        "period_label", "previous_label", "target_pct", "current", "previous", "insights", "trades", "trend", "bottlenecks",
     }
 
 

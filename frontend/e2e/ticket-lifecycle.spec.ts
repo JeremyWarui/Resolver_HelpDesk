@@ -138,10 +138,10 @@ test('the assignee resolves it, and the requester sees it resolved', async ({ pa
 
   // Rating is the requester's half of the lifecycle. A press on the stars opens
   // the rating with those stars chosen and room for a comment; sending both closes it.
-  const stars = row.getByRole('radiogroup', { name: `Rate ${ticketNo}` });
+  const stars = row.getByRole('radiogroup', { name: /^Rate / });
   await expect(stars.getByRole('radio')).toHaveCount(5);
   await stars.getByRole('radio', { name: '4 stars' }).click();
-  const form = page.getByRole('dialog', { name: `Rate ${ticketNo}` });
+  const form = page.getByRole('dialog', { name: /^Rate / });
   await expect(form.getByRole('radio', { name: '4 stars' })).toHaveAttribute('aria-checked', 'true');
   const said = `Quick and tidy (${suffix}).`;
   await form.getByLabel('Comment (optional)').fill(said);

@@ -1,5 +1,5 @@
-import { test, expect, type APIRequestContext } from '@playwright/test';
-import { API, apiGet, assignedCard, assignJob, authHeaders, login, USERS, PLUMBING, jobRows, raiseCard, uniqueSuffix } from './helpers';
+import { test, expect } from '@playwright/test';
+import { API, apiGet, assignedCard, assignJob, authHeaders, login, USERS, PLUMBING, jobRows, raiseCard, resolvedCard, uniqueSuffix } from './helpers';
 
 // The job panel leads with what the job is and where it stands: a title, the
 // status, five steps whose current one matches it, and one line on its target.
@@ -143,18 +143,9 @@ test('another job switches the panel, and a click on the page beside it closes i
   await expect(page).not.toHaveURL(/job=/);
 });
 
-/** A job `sender` raised, assigned to the technician and resolved. */
-async function resolvedJob(request: APIRequestContext, sender: string) {
-  const techAuth = await authHeaders(request, USERS.technician);
-  const [job] = (await assignedCard(request, [`Room ${uniqueSuffix()}`], { start: true, sender })).jobs;
-  const moved = await request.post(`${API}/tickets/${job.id}/status/`, { headers: techAuth, data: { status: 'resolved', reason: 'Replaced the washer.' } });
-  expect(moved.ok(), 'the job is resolved').toBeTruthy();
-  return job;
-}
-
 test('an HOS reopens a job they raised, and is not offered it on one they did not', async ({ page, request }) => {
-  const own = await resolvedJob(request, USERS.hos);
-  const other = await resolvedJob(request, USERS.requester);
+  const [own] = (await resolvedCard(request, [`Room ${uniqueSuffix()}`], USERS.hos)).jobs;
+  const [other] = (await resolvedCard(request, [`Room ${uniqueSuffix()}`], USERS.requester)).jobs;
   await login(page, USERS.hos);
   const panel = page.getByRole('dialog', { name: PLUMBING.item });
 
@@ -183,7 +174,7 @@ test('an HOS reopens a job they raised, and is not offered it on one they did no
 });
 
 test('a requester whose job is not fixed reopens it from the rating', async ({ page, request }) => {
-  const job = await resolvedJob(request, USERS.requester);
+  const [job] = (await resolvedCard(request, [`Room ${uniqueSuffix()}`], USERS.requester)).jobs;
   await login(page, USERS.requester);
   await page.goto(`/user/cards/${job.ticket_no.split('/')[0]}`);
   await page.getByRole('radio', { name: '1 star', exact: true }).click();
@@ -212,7 +203,7 @@ test('a requester whose job is not fixed reopens it from the rating', async ({ p
 });
 
 test('a resolved job opens on a Rate this fix row, and rating it there closes it', async ({ page, request }) => {
-  const job = await resolvedJob(request, USERS.requester);
+  const [job] = (await resolvedCard(request, [`Room ${uniqueSuffix()}`], USERS.requester)).jobs;
   await login(page, USERS.requester);
   await page.goto(`/user/jobs/${job.id}`);
   const panel = page.getByRole('dialog', { name: PLUMBING.item });
@@ -221,7 +212,9 @@ test('a resolved job opens on a Rate this fix row, and rating it there closes it
   await expect(row.getByRole('radio')).toHaveCount(5);
 
   await row.getByRole('radio', { name: '5 stars' }).click();
-  const form = page.getByRole('dialog', { name: `Rate ${job.ticket_no}` });
+  // The box asks about the fix in the requester's words, not its number.
+  const form = page.getByRole('dialog', { name: `Rate ${PLUMBING.item}` });
+  await expect(form.getByText(`How was the work on ${PLUMBING.item}`)).toBeVisible();
   await expect(form.getByRole('radio', { name: '5 stars' })).toHaveAttribute('aria-checked', 'true');
   await form.getByLabel('Comment (optional)').fill('Fixed the same morning.');
   const rated = page.waitForResponse((r) => r.url().includes(`/tickets/${job.id}/feedback/`) && r.request().method() === 'POST');

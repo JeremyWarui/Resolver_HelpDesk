@@ -44,19 +44,21 @@ export default function UserDashboard({ onNavigate, onTicketSelect, onCardOpen }
   ];
   const [shown, setShown] = useState(STEP);
   const loading = live.loading || resolved.loading;
+  const failed = live.failed || resolved.failed;
 
   return (
     <div className="flex flex-col gap-3.5 px-5 py-4">
       <TradeTiles onPick={(tradeCode) => onNavigate('submitTicket', { tradeCode })} />
 
-      <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-3.5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <Panel title="Your requests" right={(
           <button type="button" onClick={() => onNavigate('userTickets')}
             className="hidden items-center gap-1 text-ui font-semibold text-link sm:inline-flex">
-            All my requests<ChevronRight className="size-3.5" aria-hidden />
+            My Tickets<ChevronRight className="size-3.5" aria-hidden />
           </button>
         )}>
           {loading ? <SkeletonRows label="Loading your requests…" className="px-4.5 pb-4" />
+            : failed ? <EmptyState kind="error" title="Could not load your requests" body="Check your connection." action={<Button onClick={() => { live.retry(); resolved.retry(); }}>Try again</Button>} />
             : requests.length === 0 ? <EmptyState kind="empty" title="No requests in flight" body="Anything you report is followed here until it is fixed." />
             : requests.slice(0, shown).map((r) => (
               <RequestRow key={r.no} request={r} onOpen={() => (r.jobs[0]?.job_card_no ? onCardOpen(r.no) : onTicketSelect(r.jobs[0].id))} />
@@ -71,7 +73,7 @@ export default function UserDashboard({ onNavigate, onTicketSelect, onCardOpen }
         </Panel>
 
         <div className="flex flex-col gap-3.5">
-          <RateYourFixes jobs={resolved.tickets.filter(toRate)} total={resolved.totalTickets} loading={resolved.loading} />
+          {!resolved.failed && <RateYourFixes jobs={resolved.tickets.filter(toRate)} total={resolved.totalTickets} loading={resolved.loading} />}
           <LatestUpdates onSeeAll={() => onNavigate('notifications')} />
         </div>
       </div>
@@ -92,7 +94,7 @@ function TradeTiles({ onPick }: { onPick: (tradeCode: string) => void }) {
               className="flex items-center gap-3 rounded-lg border border-card-border bg-card px-4 py-3.5 text-left hover:bg-row-group">
               <TradeBadge code={t.code} size="lg" />
               <span className="flex-1 truncate text-sm font-semibold">{t.name}</span>
-              <Plus className="size-3.75 text-text-quiet" aria-hidden />
+              <Plus className="size-3.75 text-text-quiet max-sm:hidden" aria-hidden />
             </button>
           ))}
         </div>
@@ -101,28 +103,30 @@ function TradeTiles({ onPick }: { onPick: (tradeCode: string) => void }) {
   );
 }
 
-/** A request's number, state and age, its places, how far it has got, and each kind of work on it. */
+/** A request: what is broken and where, its state, number and age, how far it has got, and each kind of work on it. */
 function RequestRow({ request, onOpen }: { request: Request; onOpen: () => void }) {
   const { no, jobs } = request;
   const counted = kept(jobs);
   const done = counted.filter(isDone).length;
+  const issues = [...new Set(jobs.map((t) => t.service_item))].join(', ');
   const places = jobs.length === 1 ? placeOf(jobs[0]) : [...new Set(jobs.map((t) => t.facility).filter(Boolean))].join(', ');
   const rateable = jobs.filter(toRate);
 
   return (
-    <div role="group" aria-label={no} onClick={onOpen}
+    <div role="group" aria-label={`${issues}, ${no}`} onClick={onOpen}
       className="flex cursor-pointer flex-col gap-2.5 border-t border-divider px-4.5 py-4 hover:bg-row-group">
       <div className="flex items-center gap-2.5">
-        <span className="font-mono text-xs text-text-body">{no}</span>
+        {/* What the keyboard and a screen reader open; its click is the row's. */}
+        <button type="button" className="min-w-0 flex-1 truncate rounded-sm text-left text-sm font-semibold outline-ring focus-visible:outline-2" title={issues}>{issues}</button>
         <Pill tone={jobs.length === 1 ? jobs[0].status : cardStatus(jobs)} />
-        <span className="text-detail text-text-muted">Raised {formatDate(firstRaised(jobs))}</span>
-        <span className="flex-1" />
-        {rateable.length > 0 && (
-          <span onClick={(e) => e.stopPropagation()}><RateJobs jobs={rateable} label={`Rate ${rateable.length}`} /></span>
-        )}
         <ChevronRight className="size-4 text-text-quiet" aria-hidden />
       </div>
       <span className="truncate text-ui text-text-body">{places}</span>
+      <div className="flex min-h-7.5 flex-wrap items-center gap-x-2.5 gap-y-1.5 whitespace-nowrap">
+        <span className="font-mono text-xs text-text-body">{no}</span>
+        <span className="text-detail text-text-muted">Raised {formatDate(firstRaised(jobs))}</span>
+        {rateable.length > 0 && <span className="ml-auto" onClick={(e) => e.stopPropagation()}><RateJobs jobs={rateable} /></span>}
+      </div>
       <div className="flex items-center gap-3">
         <CardProgress done={done} of={counted.length} className="h-1.5 flex-1" />
         <span className="text-detail font-semibold tabular-nums">{done} of {counted.length} done</span>

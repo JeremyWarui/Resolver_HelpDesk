@@ -54,7 +54,7 @@ ESCALATED_LEVELS = ("hos", "hod")
 PENDING_REASONS = (
     ("material_not_in_store", "Material not in store"),
     ("awaiting_material_requested", "Awaiting material — request placed"),
-    ("requester_unavailable", "Requestor was not available"),
+    ("requester_unavailable", "Requester was not available"),
     ("location_inaccessible", "Location/Room was not accessible"),
     ("additional_labour_required", "Additional labour required"),
     ("technical_assistance_required", "Technical assistance required"),
@@ -192,7 +192,8 @@ class Ticket(models.Model):
     rating_comment = models.TextField(blank=True)
     rated_at = models.DateTimeField(null=True, blank=True)
 
-    created_at = models.DateTimeField(auto_now_add=True)
+    # One time for every job sent together.
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
     updated_at = models.DateTimeField(auto_now=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
 

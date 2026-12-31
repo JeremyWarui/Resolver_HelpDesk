@@ -99,7 +99,7 @@ const QUEUES: Record<string, Ticket[]> = {
 };
 
 /** A chip's count, by the one param that sets it. */
-const COUNTS: Record<string, number> = { all: 112, open: 9, in_progress: 13, pending: 7, overdue: 4, escalated: 6, resolved: 14 };
+const COUNTS: Record<string, number> = { all: 112, waiting: 13, open: 9, in_progress: 13, pending: 7, overdue: 4, escalated: 6, resolved: 14 };
 
 /** R6: the four jobs just assigned, one of them taken by Kevin first. */
 const R6_ROWS = [
@@ -130,7 +130,7 @@ const hosTickets: Handler = (path, q) => {
   if (search === 'JC-NRB-00042') return paged(CARD_42);
   if (search === 'JC-NRB-00051') return paged(S1_ROWS.slice(4, 6));
   if (q.get('page_size') === '1') {
-    const key = q.get('overdue') ? 'overdue' : q.get('escalated') ? 'escalated' : q.get('status') ?? 'all';
+    const key = q.get('waiting') ? 'waiting' : q.get('overdue') ? 'overdue' : q.get('escalated') ? 'escalated' : q.get('status') ?? 'all';
     return paged([], COUNTS[key] ?? 0);
   }
   if (q.get('page_size') === '100') {
@@ -151,9 +151,9 @@ const photo = (from: string, to: string) => 'data:image/svg+xml,' + encodeURICom
 /** S2: JC-NRB-00042 under way, its /1 resolved this morning and open in the panel. */
 const S2_JOB = 4201;
 const ROWS_42 = [
-  job('JC-NRB-00042/4', 'Burst pipe', 'Main Kitchen', 'Under the sink', { id: 4204, pri: 'High', status: 'closed', assigned_to: ESTHER, minutes: 1440 }),
   job('JC-NRB-00042/1', 'Leaking tap or pipe', 'Mekatilili', 'Room 12', { id: S2_JOB, status: 'resolved', assigned_to: ESTHER, minutes: 1440 }),
   job('JC-NRB-00042/2', 'Leaking tap or pipe', 'Mekatilili', 'Room 14', { id: 4202, status: 'pending', assigned_to: ESTHER, minutes: 1440 }),
+  job('JC-NRB-00042/4', 'Burst pipe', 'Main Kitchen', 'Under the sink', { id: 4204, pri: 'High', status: 'closed', assigned_to: ESTHER, minutes: 1440 }),
   job('JC-NRB-00042/5', 'Lighting fault', 'Mekatilili', 'Room 14', { id: 4205, trade: TRADES[1], status: 'resolved', assigned_to: KEVIN, minutes: 1440 }),
   job('JC-NRB-00042/10', 'Plaster repair', 'Main Kitchen', 'Store', { id: 4210, trade: TRADES[3], pri: 'Low', minutes: 1440 }),
 ];
@@ -166,7 +166,7 @@ const CARD_42_S2 = [
 ];
 
 const S2_DETAIL = {
-  ...(ROWS_42[1] as object),
+  ...(ROWS_42[0] as object),
   description: 'Drips all night.',
   priority: { name: 'Medium', resolution_minutes: 1440 },
   service_item: 'Leaking tap or pipe',
@@ -244,7 +244,7 @@ export const S3: Handler[] = [shell(ESTHER, 2), (path, q) => {
   if (path !== '/tickets/') return undefined;
   if (q.get('search') === 'JC-NRB-00042') return paged(S3_CARD);
   if (q.get('page_size') === '1') {
-    const key = q.get('overdue') ? 'overdue' : q.get('escalated') ? 'escalated' : q.get('status') ?? 'all';
+    const key = q.get('waiting') ? 'waiting' : q.get('overdue') ? 'overdue' : q.get('escalated') ? 'escalated' : q.get('status') ?? 'all';
     return paged([], S3_COUNTS[key] ?? 0);
   }
   return q.get('status') === 'active' ? paged(S3_ROWS) : paged([]);
@@ -314,7 +314,7 @@ const FACILITIES = [
 const requesterShell: Handler = (path) => {
   if (path === '/catalog/') return CATALOG;
   if (path === '/facilities/') return FACILITIES;
-  if (path === '/job-cards/') return { card_no: 'JC-NRB-00042', jobs: Array.from({ length: 12 }, (_, i) => ({ id: 4201 + i, ticket_no: `JC-NRB-00042/${i + 1}` })) };
+  if (path === '/job-cards/') return { card_no: 'JC-NRB-00042', jobs: Array.from({ length: 12 }, (_, i) => ({ id: 4201 + i, ticket_no: `JC-NRB-00042/${i + 1}`, resolution_due_at: ago(-60 * 24 * 3) })) };
   return undefined;
 };
 
@@ -426,8 +426,8 @@ const R1_TECHNICIANS = ([
 ] as const).map(([id, full_name, trade, count, average, dist, low]) => ({ id, full_name, trade, count, average, stars: dist, low }));
 
 export const R1: Handler[] = [shell(PETER, 3), (path, q) => {
-  // The page asks for two windows: 90 days for its figures, 30 for the low ratings.
-  const days = Math.round((Date.parse(q.get('date_to') ?? '') - Date.parse(q.get('date_from') ?? '')) / 86_400_000);
+  // The page asks for two periods: 90 days for its figures, 30 for the low ratings.
+  const days = Number(q.get('days'));
   if (path === '/tickets/feedback/summary/') {
     return days > 30
       ? { count: 212, average: 4.4, commented: 61, stars: stars([150, 40, 12, 6, 4]), rated_pct: 86, waiting: { count: 14, oldest_days: 9 }, technicians: R1_TECHNICIANS }
@@ -451,11 +451,10 @@ const campusRow = (key: number, label: string, total: number, open_now: number, 
   ({ key, label, total, settled: Math.max(0, total - open_now), open_now, overdue, at_hod: 0, resolution_sla_pct: sla, resolution_seconds_avg: secs, rating_avg: rating });
 const A1_DASHBOARD = {
   live: { overdue: 18, at_hod: 17 },
-  this_week: { total: 128, settled: 85, resolution_sla_pct: 70.6, resolution_seconds_avg: hm(28, 4), rating_avg: 4.1, rating_count: 41 },
+  this_week: { total: 128, settled: 85, resolution_sla_pct: 70.6, rating_avg: 4.1, rating_count: 41 },
   last_week: { total: 86, settled: 75, resolution_sla_pct: 70.7, resolution_seconds_avg: hm(32, 42) },
   trend: { bucket: 'day', rows: ([[14, 17], [17, 15], [24, 16], [18, 18], [24, 13], [11, 20], [20, 10]] as const).map(([raised, resolved], i) => ({ start: `2026-11-${19 + i}T00:00:00+03:00`, raised, resolved })) },
   target_pct: 60,
-  open_by: 'campus',
   open_work: ([['Baringo', 6, 4, 1], ['Embu', 2, 5, 1], ['Matuga', 5, 4, 1], ['Mombasa', 4, 1, 0], ['Nairobi', 0, 13, 7]] as const)
     .map(([label, waiting, with_technician, on_hold], key) => ({ key, label, waiting, with_technician, on_hold, open_now: waiting + with_technician + on_hold })),
   table: [
@@ -512,14 +511,15 @@ export const A4: Handler[] = [shell(WANJIKU, 3), (path, q) => {
   return paged(A4_ROWS);
 }];
 
-// ── Peter's Reports for this month (A2), the HOS's and HOD's ──
+// ── Peter's Reports for the last 90 days (A2), the HOS's and HOD's ──
 
 const A2_OVERVIEW = {
+  period_label: '28 August to 25 November', previous_label: '30 May to 27 August up to 14:20',
   target_pct: 60,
   current: { total: 333, settled: 279, resolution_sla_pct: 72.4, resolution_seconds_avg: hm(32, 28), rating_avg: 4.1, rating_count: 177 },
   previous: { total: 78, settled: 78, resolution_sla_pct: 61.5, resolution_seconds_avg: hm(36, 29) },
   insights: [
-    { kind: 'trade', text: 'Masonry resolved 54.2% on time, the lowest trade, down from 70.0%.' },
+    { kind: 'trade', text: 'Masonry resolved 54.2% on time, the lowest of 5 sections with 10 or more resolved jobs.' },
     { kind: 'staffing', text: 'Nobody covers painting here, and 3 painting jobs are open.' },
     { kind: 'facility', text: 'Staff Quarters: ceiling board repair 3 times this month.' },
     { kind: 'escalated', text: '6 jobs are with the HOD.' },
@@ -538,7 +538,7 @@ const quality = (key: number, label: string, requests: number, resolved: number,
   key, label, requests, resolved, within_pct: within, open_late: late, rating_avg: rating, rating_count: ratings,
 });
 const M1_QUALITY = {
-  period_label: 'July to September', previous_label: 'April to June', target_pct: 75,
+  period_label: 'July to September 2026', previous_label: 'April to June 2026', target_pct: 75,
   cards: {
     requests: 312, resolved: 287, open: 25, met: 218, measurable: 287, within_pct: 76, within_pct_before: 69,
     late: 69, late_median_seconds: 86_400, overdue: 9, overdue_oldest_seconds: 12 * 86_400,
@@ -553,9 +553,9 @@ const M1_QUALITY = {
   ],
   campuses: CAMPUSES_M1.map((c, i) => quality(c.id, c.name, [96, 54, 70, 48, 44][i], [90, 49, 62, 45, 41][i], [81, 74, 66, 78, 77][i], [2, 1, 3, 2, 1][i], [4.3, 4.2, 4.0, 4.3, 4.1][i], [72, 40, 55, 39, 35][i])),
   findings: [
-    { kind: 'improving', text: 'Resolved within target rose to 76%, from 69% in April to June; September was the best month at 78%.' },
+    { kind: 'improving', text: 'Resolved within target rose to 76%, from 69% in April to June 2026; September was the best month at 78%.' },
     { kind: 'below_target', text: 'Masonry resolved 58% within target, against a target of 75%, the lowest of the sections with 10 or more resolved jobs; most late jobs were at Mombasa and Matuga.' },
-    { kind: 'satisfaction', text: 'Ratings average 4.2 from 241 ratings. Carpentry at Matuga averages 2.9 from 7 ratings, the lowest of any trade at a campus with 5 or more, under the 3.8 line.' },
+    { kind: 'satisfaction', text: 'Ratings average 4.2 from 241 ratings. Carpentry at Matuga averages 2.9 from 7 ratings, the lowest of any section at a campus with 5 or more, under the 3.8 line.' },
     { kind: 'unrated', text: '16% of resolved jobs are not yet rated.' },
   ],
   trade: null,
@@ -566,7 +566,7 @@ const hotspot = (id: number, name: string, type: string, campus: string, jobs: n
   id, name, type, campus, jobs, issue: { name: issue, count }, repeats, trend,
 });
 const M2_HOTSPOTS = {
-  period_label: 'July to September',
+  period_label: 'July to September 2026',
   cards: {
     facilities_with_repeats: 11, facilities_with_jobs: 68, repeat_pct: 23,
     busiest: { name: 'Administration Block', campus: 'Baringo', jobs: 14 },
@@ -634,7 +634,7 @@ export const A3: Handler[] = [shell(JEREMY, 3), (path) => {
 // ── Jeremy reads the ratings by section and campus this quarter (R2) ──
 
 const R2_SECTIONS = {
-  period_label: 'July to September', average: 4.3, count: 1046,
+  period_label: '28 August to 25 November', average: 4.3, count: 1046,
   best: { trade: 'Plumbing', average: 4.4 },
   worst: { trade: 'Masonry', campus: 'Mombasa', average: 3.6, count: 18 },
   waiting: { count: 61, campuses: 5 },
@@ -802,7 +802,7 @@ export const N3: Handler[] = [shell(JEREMY, 3), (path) => {
   return undefined;
 }, A3[1]];
 
-// ── Esther's My Reports this month (N5) ──
+// ── Esther's My Reports for the last 90 days (N5) ──
 
 const figures = (settled: number, sla: number, secs: number, rating: number | null, rated: number) =>
   ({ total: settled + 4, settled, open_backlog: 4, overdue: 0, resolution_sla_pct: sla, resolution_seconds_avg: secs, rating_avg: rating, rating_count: rated });
@@ -819,12 +819,13 @@ export const N5: Handler[] = [shell(ESTHER, 2), (path, q) => {
     ] };
   }
   return {
+    period_label: '28 August to 25 November', previous_label: '30 May to 27 August up to 14:20',
     totals: figures(38, 84, hm(6, 12), 4.7, 29), previous: { total: 35, settled: 31, resolution_sla_pct: 76, resolution_seconds_avg: hm(8, 40) }, breakdown: [],
     trend: ([[9, 8], [11, 10], [10, 9], [12, 11]] as const).map(([total, settled], i) => ({ bucket: `2026-11-0${1 + i * 7}T00:00:00+03:00`, total, settled })),
   };
 }];
 
-// ── Esther's My Feedback this month (N6) ──
+// ── Esther's My Feedback for the last 30 days (N6) ──
 
 const N6_ROWS = [
   { id: 1, ticket_no: 'JC-NRB-00042/4', service_item: 'Burst pipe', rating: 5, comment: 'Came within the hour and cleaned up after.', requester: 'Caroline Wafula', facility: 'Main Kitchen', created_at: ago(120) },

@@ -1,4 +1,5 @@
-import { Check, Clock, Inbox, Star, type LucideIcon } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Check, ChevronRight, Clock, Inbox, Star, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { TONE, type Tone } from '@/constants/colors';
 import { duration } from '@/utils/date';
@@ -7,6 +8,7 @@ import type { PeriodBefore, Totals } from '@/types';
 
 interface StatCardProps {
   icon: LucideIcon;
+  /** Red shows only while `alert` is on; otherwise the icon is grey. */
   tone: Tone;
   label: string;
   value: number | string;
@@ -16,20 +18,26 @@ interface StatCardProps {
   /** Paints the value amber: a count that wants attention, short of bad news. */
   warn?: boolean;
   loading?: boolean;
+  /** Where the whole card leads: the list behind its count. */
+  to?: string;
 }
 
 /** A card in a row, named by its id. */
 export type StatCardItem = StatCardProps & { id: string };
 
 /** One figure: an icon on its tint, a label, the value and a line of detail. */
-export function StatCard({ icon: Icon, tone, label, value, detail, alert = false, warn = false, loading = false }: StatCardProps) {
+export function StatCard({ icon: Icon, tone, label, value, detail, alert = false, warn = false, loading = false, to }: StatCardProps) {
   return (
-    <div role="group" aria-label={label} className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-card-border bg-card px-4.5 py-4 shadow-card">
+    <div role="group" aria-label={label}
+      className={cn('relative flex min-w-0 flex-col gap-2.5 rounded-lg border border-card-border bg-card px-4.5 py-4 shadow-card', to && 'hover:bg-row-group')}>
       <div className="flex items-center gap-2.5">
-        <span className={cn('inline-flex size-8 shrink-0 items-center justify-center rounded-lg', TONE[tone].tile)}>
+        <span className={cn('inline-flex size-8 shrink-0 items-center justify-center rounded-lg', TONE[tone === 'red' && !alert ? 'grey' : tone].tile)}>
           <Icon className="size-4" aria-hidden />
         </span>
-        <span className="truncate text-ui font-semibold text-text-label">{label}</span>
+        <span className="flex-1 text-ui leading-tight font-semibold text-text-label">
+          {to ? <Link to={to} className="after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring">{label}</Link> : label}
+        </span>
+        {to && <ChevronRight className="size-3.5 shrink-0 text-text-quiet" aria-hidden />}
       </div>
       {loading ? (
         <div className="flex flex-col gap-1.5" aria-hidden>
@@ -62,7 +70,7 @@ const GRID: Record<number, string> = {
 };
 
 /**
- * The figures every report opens with, each against the period before: "86 last week".
+ * The figures every report opens with, each against the period before: "86 the week before".
  * A page picks the ones it shows and adds its own.
  */
 export function periodFigures(now: Partial<Totals> | undefined, before: Partial<PeriodBefore> | undefined, when: string): Record<'raised' | 'resolved' | 'onTime' | 'time' | 'rating', StatCardItem> {

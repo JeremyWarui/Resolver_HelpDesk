@@ -3,7 +3,6 @@ import { flexRender, type Row } from '@tanstack/react-table';
 import { Checkbox } from '@/components/ui/checkbox';
 import { openable } from '@/components/shared/data/openable';
 import { escalatedTo } from '@/constants/tickets';
-import { ESCALATION_LEVEL } from '@/constants/roles';
 import { cn } from '@/lib/utils';
 import type { Ticket } from '@/types';
 
@@ -60,19 +59,5 @@ export function TicketRow({ row, grid, onOpen, current, tint, ticked, onTick, fl
         <span key={cell.id} role="cell" className="min-w-0">{flexRender(cell.column.columnDef.cell, cell.getContext())}</span>
       ))}
     </div>
-  );
-}
-
-/** What each row colour means, under a table that colours escalated rows. */
-export function EscalationKey() {
-  return (
-    <p className="flex flex-wrap items-center gap-4 text-detail text-text-muted">
-      {(['hos', 'hod'] as const).map((level) => (
-        <span key={level} className="flex items-center gap-2">
-          <span className={cn('h-3.5 w-5.5 rounded-sm border border-card-border', ESCALATED_ROW[level])} aria-hidden />
-          Escalated to {ESCALATION_LEVEL[level].short}
-        </span>
-      ))}
-    </p>
   );
 }

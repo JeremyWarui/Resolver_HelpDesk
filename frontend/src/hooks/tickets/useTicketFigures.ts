@@ -1,4 +1,4 @@
-import { Check, Clock, Inbox, PauseCircle, Wrench } from 'lucide-react';
+import { Check, Clock, PauseCircle, UserPlus, Wrench } from 'lucide-react';
 import { plural, tooFew } from '@/utils/format';
 import { useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
@@ -21,7 +21,7 @@ const WEEK_MS = 7 * 86_400_000;
 
 /**
  * The figures above a ticket table: what is waiting, being worked, held and
- * late now, and how much finished on time this week. The JWT scopes each.
+ * late now, and how much finished on time in the last seven days. The JWT scopes each.
  */
 export function useTicketFigures(): { cards: StatCardItem[]; loading: boolean } {
   const [now] = useState(Date.now);
@@ -42,17 +42,20 @@ export function useTicketFigures(): { cards: StatCardItem[]; loading: boolean } 
   const atHod = rows(overdue).filter((t) => t.current_level === 'hod').length;
   const totals = week.data?.totals;
   const pct = totals?.resolution_sla_pct;
+  // A queue that did not load has no count, which is not the same as none.
+  const count = (page: Page<Ticket> | undefined, detail: string) =>
+    page ? { value: page.count ?? 0, detail } : { value: '—', detail: 'Could not load' };
   return {
     loading: queues.some((q) => q.isLoading) || week.loading,
     cards: [
-      { id: 'open', icon: Inbox, tone: 'blue', label: 'Unassigned', value: open?.count ?? 0,
-        detail: oldest ? `${plural(cards, 'job card')} · oldest ${ago(oldest.created_at)}` : 'Nothing waiting' },
-      { id: 'working', icon: Wrench, tone: 'amber', label: 'In progress', value: working?.count ?? 0,
-        detail: `across ${plural(technicians, 'technician')}` },
-      { id: 'held', icon: PauseCircle, tone: 'violet', label: 'On hold', value: held?.count ?? 0,
-        detail: `${stalled} held over a week` },
-      { id: 'overdue', icon: Clock, tone: 'red', label: 'Overdue', value: overdue?.count ?? 0,
-        detail: `${atHod} with the HOD`, alert: (overdue?.count ?? 0) > 0 },
+      { id: 'open', icon: UserPlus, tone: 'blue', label: 'Unassigned',
+        ...count(open, oldest ? `${plural(cards, 'job card')} · oldest ${ago(oldest.created_at)}` : 'None right now') },
+      { id: 'working', icon: Wrench, tone: 'amber', label: 'In progress',
+        ...count(working, `across ${plural(technicians, 'technician')}`) },
+      { id: 'held', icon: PauseCircle, tone: 'violet', label: 'On hold',
+        ...count(held, `${stalled} held over a week`) },
+      { id: 'overdue', icon: Clock, tone: 'red', label: 'Overdue',
+        ...count(overdue, `${atHod} with the HOD`), alert: (overdue?.count ?? 0) > 0 },
       { id: 'on-time', icon: Check, tone: 'green', label: 'Resolved on time', value: pct == null ? '—' : `${pct}%`,
         detail: tooFew(totals?.settled, 'job') ?? 'last 7 days' },
     ],

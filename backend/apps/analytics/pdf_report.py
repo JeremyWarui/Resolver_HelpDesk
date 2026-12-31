@@ -82,7 +82,7 @@ def _technician_overview(data, campuses):
     t = data["totals"]
     trades = ", ".join(sorted({trade for trade, _ in data["areas"]}))
     return boxes([
-        [_box("Technician", data["name"]), _box("Campus", campuses or "—"), _box("Trades", trades or "—")],
+        [_box("Technician", data["name"]), _box("Campus", campuses or "—"), _box("Sections", trades or "—")],
         [_box("Jobs assigned", t["total"], "Raised in the period"),
          _box("Active now", t["open_backlog"], f"{t['overdue']} overdue"),
          _box("Jobs finished", t["settled"], f"{t['missed']} missed a deadline")],
@@ -99,7 +99,7 @@ def _box(label, value, note=""):
 def _areas(areas):
     """The trades the technician covers and where, as a numbered list."""
     lines = [f"{n}. {trade} at {campus} campus." for n, (trade, campus) in enumerate(areas, start=1)]
-    return boxes([[[text(line) for line in lines or ["No trade is linked to this account."]]]], (1,),
+    return boxes([[[text(line) for line in lines or ["No section is linked to this account."]]]], (1,),
                  ("LEFTPADDING", (0, 0), (-1, -1), 8), ("TOPPADDING", (0, 0), (-1, -1), 6),
                  ("BOTTOMPADDING", (0, 0), (-1, -1), 6))
 

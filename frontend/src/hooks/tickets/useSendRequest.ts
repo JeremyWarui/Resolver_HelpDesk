@@ -5,7 +5,7 @@ import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
 import { addJobsToCard, createJobCard, uploadAttachments } from '@/lib/api/tickets';
 import { handleDRFError } from '@/utils/handleDRFError';
 
-/** Sends a request as a new job card, or onto `cardNo`. Gives the card's number and how many jobs went, or null if it failed. */
+/** Sends a request as a new job card, or onto `cardNo`. Gives the card's number, how many jobs went and when the last is due, or null if it failed. */
 export function useSendRequest(cardNo?: string) {
   const invalidate = useTicketInvalidate();
   const [busy, setBusy] = useState(false);
@@ -31,7 +31,7 @@ export function useSendRequest(cardNo?: string) {
         }
       }
       if (failed.length) toast.warning(`${card.card_no} is sent, but the photos on ${failed.join(', ')} did not upload. Add them from each job.`);
-      return { cardNo: card.card_no, jobs: planned.length };
+      return { cardNo: card.card_no, jobs: planned.length, dueBy: card.jobs.map((j) => j.resolution_due_at).sort().reverse()[0] };
     } catch (error) {
       handleDRFError(error, 'The request did not send. Please try again.');
       return null;

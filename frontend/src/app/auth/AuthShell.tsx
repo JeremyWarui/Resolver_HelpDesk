@@ -24,7 +24,7 @@ export function AuthShell({ title, description, children }: {
         </p>
       </div>
 
-      <main className="flex flex-1 items-center justify-center px-4 py-10">
+      <main className="flex min-w-0 flex-1 items-center justify-center px-4 py-10">
         <div className="flex w-95 max-w-full flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <h1 className="text-title font-extrabold tracking-[-0.02em]">{title}</h1>

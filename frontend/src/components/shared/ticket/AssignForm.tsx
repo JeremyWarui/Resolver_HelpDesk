@@ -31,6 +31,8 @@ export function AssignForm({ jobs, stacked = false, onResult }: {
   const [note, setNote] = useState('');
   const tech = fit.find((t) => String(t.id) === techId);
   const one = jobs.length === 1 ? jobs[0] : null;
+  const nobody = one ? 'Nobody covers this section here'
+    : new Set(jobs.map((t) => t.trade.id)).size > 1 ? 'Pick jobs from one section at a time' : 'Nobody covers every job picked';
 
   const submit = async () => {
     if (!tech) return;
@@ -56,7 +58,7 @@ export function AssignForm({ jobs, stacked = false, onResult }: {
       {field('Assign to', (
         <Select value={techId} onValueChange={setTechId}>
           <SelectTrigger aria-label="Assign to" className={picker} disabled={fit.length === 0}>
-            <SelectValue placeholder={loading ? 'Loading…' : fit.length ? 'Pick a technician' : one ? 'Nobody covers this trade here' : 'Nobody covers every job picked'} />
+            <SelectValue placeholder={loading ? 'Loading…' : fit.length ? 'Pick a technician' : nobody} />
           </SelectTrigger>
           <SelectContent>
             {fit.map((t) => (

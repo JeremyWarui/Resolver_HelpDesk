@@ -18,16 +18,16 @@ const COLUMNS: FigureColumn<Row>[] = [
       : <PersonCell name={r.tech.full_name} colourKey={r.tech.id} sub={r.tech.email} />),
   },
   { header: 'Campus', track: '120px', cell: (r) => (r.kind === 'gap' ? r.campus.name : r.tech.primary_campus_name ?? '—') },
-  { header: 'Trades', track: 'minmax(0,1.3fr)', cell: (r) => <span className="block truncate">{r.kind === 'gap' ? r.trade.name : r.tech.trade_names.join(', ') || '—'}</span> },
+  { header: 'Sections', track: 'minmax(0,1.3fr)', cell: (r) => <span className="block truncate">{r.kind === 'gap' ? r.trade.name : r.tech.trade_names.join(', ') || '—'}</span> },
   { header: 'Open jobs', track: '90px', right: true, cell: (r) => r.open },
   {
     header: 'Status', track: '100px', cell: (r) => (r.kind === 'gap'
       ? <span className="font-semibold text-tone-red">No cover</span>
-      : r.tech.is_active ? <span className="font-semibold text-tone-green">Active</span> : <span className="text-text-muted">Off</span>),
+      : r.tech.is_active ? <span className="font-semibold text-green-ink">Active</span> : <span className="text-text-muted">Off</span>),
   },
 ];
 
-/** Every technician, and under No cover the trades with nobody at a campus. Only the admin edits it (`manage`). */
+/** Every technician, and under No cover the sections with nobody at a campus. Only the admin edits it (`manage`). */
 export default function TechniciansPage({ manage = true }: { manage?: boolean }) {
   const { technicians, loading } = useTechnicians();
   const { cover } = useCover();
@@ -58,7 +58,7 @@ export default function TechniciansPage({ manage = true }: { manage?: boolean })
       chips={chips}
       search={{ label: 'Search technicians', placeholder: 'Search name, email or campus', text: (r) => (r.kind === 'tech' ? `${r.tech.full_name} ${r.tech.email} ${r.tech.primary_campus_name ?? ''}` : `${r.campus.name} ${r.trade.name}`) }}
       columns={COLUMNS}
-      empty={{ title: 'Nobody here', body: 'Technicians show here once they hold a trade at a campus.' }}
+      empty={{ title: 'Nobody here', body: 'Technicians show here once they are in a section at a campus.' }}
       form={manage ? (row, close) => (
         <UserForm
           user={row?.kind === 'tech' ? row.tech : null}

@@ -160,6 +160,25 @@ def test_a_filter_narrows_scope_and_never_widens_it(
     assert _listed(api, nrb_hos, **params) == {nrb_electrical_ticket.id}
 
 
+def test_waiting_lists_what_waits_for_the_supervisor_asking_and_nothing_for_anyone_else(
+    api, nrb_hos, nrb_hod, admin_user, requester, nrb, electrical, msa_electrical_ticket
+):
+    """The HOS answers for jobs nobody has and those at the HOS level, the HOD for those at the HOD level."""
+    unassigned = factories.make_ticket(requester, nrb, electrical)
+    with_hos = factories.make_ticket(requester, nrb, electrical, status="in_progress")
+    with_hod = factories.make_ticket(requester, nrb, electrical, status="pending")
+    factories.make_ticket(requester, nrb, electrical, status="in_progress")
+    done = factories.make_ticket(requester, nrb, electrical, status="closed")
+    Ticket.objects.filter(pk__in=[with_hos.pk, done.pk]).update(current_level="hos")
+    Ticket.objects.filter(pk=with_hod.pk).update(current_level="hod")
+    # Another campus's unassigned job is never the Nairobi HOS's.
+    assert msa_electrical_ticket.status == "open"
+
+    assert _listed(api, nrb_hos, waiting="1") == {unassigned.id, with_hos.id}
+    assert _listed(api, nrb_hod, waiting="1") == {with_hod.id}
+    assert _listed(api, admin_user, waiting="1") == set()
+
+
 def test_trade_filter_outside_scope_returns_nothing_not_everything(
     api,
     nrb_electrician,

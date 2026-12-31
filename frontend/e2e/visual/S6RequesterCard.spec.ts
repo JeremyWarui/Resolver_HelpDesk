@@ -6,7 +6,7 @@ test('S6: a requester follows a job card and rates in the row', async ({ page })
   await open(page, '/user/cards/JC-NRB-00042');
 
   await expect(page.getByText('7 of 12 done')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Rate all 4 resolved' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Rate 4 fixes' })).toBeVisible();
   // A section with nothing to do sits folded away.
   await expect(page.locator('main section[aria-label]')).toHaveCount(2);
   await page.mouse.move(0, 899);

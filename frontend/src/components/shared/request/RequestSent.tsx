@@ -5,6 +5,7 @@ import { Bell, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
+import { formatDate } from '@/utils/date';
 import { plural } from '@/utils/format';
 
 export interface SectionLine {
@@ -32,10 +33,12 @@ function SectionLines({ lines }: { lines: SectionLine[] }) {
   );
 }
 
-export function RequestSent({ cardNo, jobs, added = false, lines, onAnother, onOpenCard }: {
+export function RequestSent({ cardNo, jobs, dueBy, added = false, lines, onAnother, onOpenCard }: {
   cardNo: string;
   /** The jobs just sent. */
   jobs: number;
+  /** When the last of them is due. */
+  dueBy: string;
   /** They were added to a card already sent. */
   added?: boolean;
   lines: SectionLine[];
@@ -50,7 +53,7 @@ export function RequestSent({ cardNo, jobs, added = false, lines, onAnother, onO
       <div className="flex flex-col gap-1.5">
         <DialogTitle className="text-brand leading-natural font-extrabold tracking-[-0.02em]">Request sent</DialogTitle>
         <DialogDescription className="text-sm leading-normal text-text-label">
-          Job card <b className="font-mono text-ui">{cardNo}</b> has {plural(jobs, added ? 'new job' : 'job')}. Each section has its own jobs and will assign a technician.
+          Job card <b className="font-mono text-ui">{cardNo}</b> has {plural(jobs, added ? 'new job' : 'job')}, due by <b>{formatDate(dueBy)}</b>. Each section has its own jobs and will assign a technician.
         </DialogDescription>
       </div>
       <SectionLines lines={lines} />

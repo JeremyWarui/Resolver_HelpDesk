@@ -19,7 +19,7 @@ import { useAddressSearch } from '@/hooks/useAddressSearch';
 import { useIsPhone } from '@/hooks/useIsPhone';
 import { JobList } from '@/components/shared/data/JobList';
 import { HeaderCell } from '@/components/shared/data/HeaderCell';
-import { EscalationKey, TicketRow } from '@/components/shared/data/TicketRow';
+import { TicketRow } from '@/components/shared/data/TicketRow';
 import { groupByCard, type Group } from '@/components/shared/data/groups';
 import { GroupHeader } from '@/components/shared/data/GroupHeader';
 import { CampusFilter, ColumnsMenu, GroupMenu, TradeFilter } from '@/components/shared/data/TableFilters';
@@ -80,6 +80,7 @@ export function DataTable({ view, params, enabled = true, onOpen, actions = {}, 
   'use no memo';
   const config = VIEWS[view];
   const role = useRole();
+  const chips = config.chips.filter((c) => !c.roles || (role && c.roles.includes(role)));
   const canAssign = useCanAssign();
   const phoneList = useIsPhone() && !!config.phoneList;
   const selects = (config.bulk === 'assign' && canAssign) || (config.bulk === 'work' && role === 'technician');
@@ -88,9 +89,9 @@ export function DataTable({ view, params, enabled = true, onOpen, actions = {}, 
   const { search, typed, setTyped, clear: clearSearch } = useAddressSearch();
   // The job open in the side panel, marked in the list.
   const current = Number(urlParams.get('job')) || null;
-  const firstChip = config.chips[0]?.key ?? 'all';
+  const firstChip = chips[0]?.key ?? 'all';
   // `?show=<chip>` opens the table on that chip, as a link from another page does.
-  const [chip, setChip] = useState(() => config.chips.find((c) => c.key === urlParams.get('show'))?.key ?? firstChip);
+  const [chip, setChip] = useState(() => chips.find((c) => c.key === urlParams.get('show'))?.key ?? firstChip);
   const [trade, setTrade] = useState<number | null>(null);
   const [campus, setCampus] = useState<number | null>(null);
   const [page, setPage] = useState(0);
@@ -107,7 +108,7 @@ export function DataTable({ view, params, enabled = true, onOpen, actions = {}, 
     ...(campus ? { campus } : {}),
     ...(search ? { search } : {}),
   };
-  const chipParams = config.chips.find((c) => c.key === chip)?.params ?? {};
+  const chipParams = chips.find((c) => c.key === chip)?.params ?? {};
   const { tickets, totalTickets, loading, failed, retry, pageGone } = useTickets(
     { ...base, ...chipParams, ordering, page: page + 1, page_size: PAGE_SIZE },
     enabled,
@@ -126,7 +127,7 @@ export function DataTable({ view, params, enabled = true, onOpen, actions = {}, 
   const relist = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPage(0); clearTicks(); };
 
   const counts = useQueries({
-    queries: config.chips.map((c) => ({
+    queries: chips.map((c) => ({
       queryKey: ['tickets', 'count', base, c.key],
       queryFn: () => getTickets({ ...base, ...c.params, page_size: 1 }).then((r) => r.count),
       enabled,
@@ -145,7 +146,7 @@ export function DataTable({ view, params, enabled = true, onOpen, actions = {}, 
     // The server sorts and pages, so the table never resets a page index of its own.
     manualSorting: true,
     manualPagination: true,
-    meta: { actions, flash: tinted },
+    meta: { actions, flash: tinted, tint: !!config.tintEscalated },
   });
   const rowsById = new Map(table.getRowModel().rows.map((r) => [r.original.id, r]));
 
@@ -190,15 +191,20 @@ export function DataTable({ view, params, enabled = true, onOpen, actions = {}, 
     if (filtered) {
       return <EmptyState kind="no-match" title="No jobs match" body="Nothing here for these filters. Try another." action={<Button variant="outline" onClick={clearFilters}>Clear filters</Button>} />;
     }
-    return <EmptyState kind="empty" title={empty.title} body={empty.body} action={empty.action} />;
+    const { whenEmpty } = config;
+    const there = whenEmpty && counts[chips.findIndex((c) => c.key === whenEmpty.chip)]?.data;
+    return (
+      <EmptyState kind="empty" title={empty.title} body={empty.body}
+        action={there ? <Button onClick={() => relist(setChip)(whenEmpty.chip)}>{whenEmpty.label(there)}</Button> : empty.action} />
+    );
   };
 
   return (
     <div className="flex flex-col gap-3.5">
       {!config.bare && <div className={cn('flex items-center gap-2', phoneList ? 'flex-nowrap' : 'flex-wrap')}>
-        {config.chips.length > 0 && (
+        {chips.length > 0 && (
           <FilterPills
-            pills={config.chips.map((c, i) => ({ key: c.key, label: c.label, count: counts[i]?.data ?? undefined }))}
+            pills={chips.map((c, i) => ({ key: c.key, label: c.label, count: counts[i]?.data ?? undefined }))}
             active={chip}
             onChange={relist(setChip)}
             className={cn(phoneList && '-mx-3 flex-nowrap overflow-x-auto px-3 [scrollbar-width:none]')}
@@ -217,12 +223,12 @@ export function DataTable({ view, params, enabled = true, onOpen, actions = {}, 
         <span className="flex-1" />
         {config.search && !phoneList && <SearchBox label="Search tickets" placeholder={config.search} value={typed} onChange={setTyped} />}
         {!phoneList && !config.search && (
-          <>
+          <div className="flex items-center gap-2">
             {config.campusFilter && <CampusFilter value={campus} onChange={relist(setCampus)} />}
             {config.tradeFilter && <TradeFilter value={trade} onChange={relist(setTrade)} />}
             {config.groups && <GroupMenu grouped={grouped} onChange={setGrouped} />}
             <ColumnsMenu columns={allColumns} hidden={hidden} onToggle={(id) => setHidden((ids) => flip(ids, id))} />
-          </>
+          </div>
         )}
       </div>}
 
@@ -238,7 +244,7 @@ export function DataTable({ view, params, enabled = true, onOpen, actions = {}, 
       ) : (
       <div className="overflow-x-auto rounded-lg border border-card-border bg-card">
         <div role="table" aria-label="Tickets" aria-rowcount={totalTickets}>
-          <div role="rowgroup">
+          {!phoneList && <div role="rowgroup">
             <div role="row" style={grid} className="grid h-9.5 items-center gap-3 px-3.5 text-ui font-bold text-text-body">
               {selects && (
                 <span role="columnheader">
@@ -247,7 +253,7 @@ export function DataTable({ view, params, enabled = true, onOpen, actions = {}, 
               )}
               {shown.map((id) => <HeaderCell key={id} id={id} ordering={ordering} onSort={relist(setOrdering)} />)}
             </div>
-          </div>
+          </div>}
           {loading ? (
             <SkeletonRows label="Loading jobs…" className="border-t border-divider" />
           ) : tickets.length === 0 ? (
@@ -279,8 +285,6 @@ export function DataTable({ view, params, enabled = true, onOpen, actions = {}, 
         </div>
       </div>
       )}
-
-      {config.tintEscalated && <EscalationKey />}
 
       {config.note && (
         <p className="flex items-center gap-2 text-detail text-text-muted"><Info className="size-3.5" aria-hidden />{config.note}</p>

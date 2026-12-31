@@ -6,7 +6,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.analytics.metrics import SLA_TARGET_PCT, bottlenecks, group, totals, trend
+from apps.analytics.metrics import SLA_TARGET_PCT, bottlenecks, group, last_days, totals, trend
 from apps.analytics.role_config import resolve_group_by
 from apps.org.models import Facility
 from apps.tickets.lifecycle import claim_ticket, transition_status
@@ -60,9 +60,6 @@ def test_a_breakdown_of_an_empty_scope_is_empty_not_everything(
     [
         {"days": "abc"},
         {"days": "-5"},
-        {"date_from": "not-a-date", "date_to": "also-not"},
-        # Backwards: a window that ends before it starts is not a window.
-        {"date_from": "2030-01-01", "date_to": "2020-01-01"},
         {"group_by": "trade,trade"},
         {"group_by": "nonsense"},
         {"bucket": "fortnight"},
@@ -508,13 +505,21 @@ def test_durations_cross_the_wire_as_numbers(
         assert isinstance(figures[key], (int, float)), f"{key} is {figures[key]!r}"
 
 
+@pytest.mark.parametrize("url", ["analytics:analytics", "analytics:overview"])
+def test_a_report_says_the_dates_it_covers_and_those_it_is_set_against(api, nrb_hos, url):
+    api.force_authenticate(nrb_hos)
+    body = api.get(reverse(url), {"fy": 2025, "quarter": 1}).json()
+
+    assert (body["period_label"], body["previous_label"]) == ("July to September 2025", "April to June 2025")
+
+
 def test_the_envelope_carries_every_reported_section(
     api, nrb_hos, nrb_electrical_ticket
 ):
     api.force_authenticate(nrb_hos)
     body = api.get(reverse("analytics:analytics")).json()
 
-    assert set(body) == {"totals", "previous", "breakdown", "trend", "target_pct"}
+    assert set(body) == {"period_label", "previous_label", "totals", "previous", "breakdown", "trend", "target_pct"}
     assert body["breakdown"] == []
 
 
@@ -587,20 +592,14 @@ def test_sla_outcome_matches_the_query_definitions(nrb_electrical_ticket):
 
 
 def test_trend_days_are_kenyan_days(api, manager, nrb, electrical, requester, priorities):
-    """01:00 in Nairobi is still the previous day in UTC; it counts as today."""
-    from datetime import datetime
-    from zoneinfo import ZoneInfo
-
+    """01:00 in Nairobi is still the previous day in UTC; it counts on the day it is there."""
     ticket = factories.make_ticket(requester, nrb, electrical)
-    nairobi_1am = datetime(2026, 10, 10, 1, 0, tzinfo=ZoneInfo("Africa/Nairobi"))
+    nairobi_1am = last_days(3)["from"] + timedelta(hours=1)
     Ticket.objects.filter(pk=ticket.pk).update(created_at=nairobi_1am)
 
     api.force_authenticate(manager)
-    trend = api.get(
-        reverse("analytics:analytics"),
-        {"date_from": "2026-10-08T00:00:00+03:00", "date_to": "2026-10-12T00:00:00+03:00"},
-    ).json()["trend"]
-    assert [p["bucket"][:10] for p in trend] == ["2026-10-10"]
+    trend = api.get(reverse("analytics:analytics"), {"days": 7}).json()["trend"]
+    assert [p["bucket"][:10] for p in trend] == [nairobi_1am.date().isoformat()]
 
 
 def test_analytics_reports_completion_and_escalation_split(

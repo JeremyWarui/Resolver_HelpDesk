@@ -2,10 +2,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Key } from '@/components/shared/data/DayBars';
 import type { DashboardEnvelope } from '@/types';
 
-/** The three stages of live work, in the order a job moves through them. */
+/** The three stages of live work, in the order a job moves through them, in the colours of their cards on Tickets. */
 const STAGES = [
-  { key: 'waiting', label: 'Waiting', fill: 'bg-tone-gold' },
-  { key: 'with_technician', label: 'With a technician', fill: 'bg-action' },
+  { key: 'waiting', label: 'Unassigned', fill: 'bg-tone-blue' },
+  { key: 'with_technician', label: 'With a technician', fill: 'bg-tone-amber' },
   { key: 'on_hold', label: 'On hold', fill: 'bg-tone-violet' },
 ] as const;
 
@@ -22,7 +22,7 @@ export function OpenWorkBars({ rows }: { rows: OpenWorkRow[] | null }) {
           <li key={row.key} className="grid grid-cols-[80px_minmax(0,1fr)_28px] items-center gap-2.5 px-4 py-1.75 text-ui">
             <span className="truncate">{row.label}</span>
             <span className="flex h-2.5 overflow-hidden rounded-full bg-subtle" role="img"
-              aria-label={`${row.label}: ${row.waiting} waiting, ${row.with_technician} with a technician, ${row.on_hold} on hold`}>
+              aria-label={`${row.label}: ${row.waiting} unassigned, ${row.with_technician} with a technician, ${row.on_hold} on hold`}>
               {STAGES.map((s) => row[s.key] > 0 && (
                 <span key={s.key} className={s.fill} style={{ width: `${(row[s.key] / most) * 100}%` }} />
               ))}

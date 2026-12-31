@@ -4,7 +4,7 @@ Scope derives server-side from the JWT role claim, never from client
 params, and fails closed: a role with no rule sees nothing.
 """
 
-from django.db.models import Exists, F, OuterRef, Subquery, TextField, Value
+from django.db.models import Exists, F, OuterRef, Q, Subquery, TextField, Value
 from django.db.models.functions import Coalesce
 
 from apps.accounts.models import TechnicianTrade
@@ -49,6 +49,19 @@ def with_handover_note(qs):
     return qs.annotate(
         handover_note=Coalesce(Subquery(last.values("reason")[:1]), Value(""), output_field=TextField())
     )
+
+
+def waiting_for(qs, role):
+    """Narrow to the live jobs waiting for a supervisor: the HOS's are those nobody has and those escalated
+    to the HOS, the HOD's those escalated to the HOD. No other role has any.
+    """
+    from apps.tickets.models import ACTIVE_STATUSES
+
+    if role == "hos":
+        return qs.filter(Q(status="open") | Q(status__in=ACTIVE_STATUSES, current_level="hos"))
+    if role == "hod":
+        return qs.filter(status__in=ACTIVE_STATUSES, current_level="hod")
+    return qs.none()
 
 
 def scoped_ticket_qs(user, role):

@@ -25,11 +25,11 @@ const COLUMNS: FigureColumn<User>[] = [
   { header: 'Role', track: '120px', cell: (u) => <Pill colours={ROLE_BADGE_STYLES[u.role]}>{ROLE_SHORT[u.role]}</Pill> },
   { header: 'Campus', track: '110px', cell: (u) => (EVERY_CAMPUS_ROLES.includes(u.role) ? 'Every campus' : u.home_campus_name ?? '—') },
   {
-    header: 'Trades', track: 'minmax(0,1.3fr)', cell: (u) => (
-      <span className="block truncate">{u.role === 'technician' ? (u.trade_names.join(', ') || '—') : u.role === 'hos' || u.role === 'hod' ? 'Every trade' : '—'}</span>
+    header: 'Sections', track: 'minmax(0,1.3fr)', cell: (u) => (
+      <span className="block truncate">{u.role === 'technician' ? (u.trade_names.join(', ') || '—') : u.role === 'hos' || u.role === 'hod' ? 'Every section' : '—'}</span>
     ),
   },
-  { header: 'Status', track: '90px', cell: (u) => (active(u) ? <span className="font-semibold text-tone-green">Active</span> : <span className="text-text-muted">Off</span>) },
+  { header: 'Status', track: '90px', cell: (u) => (active(u) ? <span className="font-semibold text-green-ink">Active</span> : <span className="text-text-muted">Off</span>) },
 ];
 
 /** Every account. One is deactivated, never deleted, so its history stays. */

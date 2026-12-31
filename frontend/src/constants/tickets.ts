@@ -85,6 +85,9 @@ export const PANEL: Record<PanelViewer, { tabs: PanelTab[]; fact: 'technician' |
 /** When the requester may read the comments. Matches the same name in `apps/tickets/models.py`. */
 export const REQUESTER_COMMENT_STATUSES: Ticket['status'][] = ['pending', 'resolved'];
 
+/** What a button that rates says. */
+export const rateLabel = (fixes: number) => (fixes === 1 ? 'Rate this fix' : `Rate ${fixes} fixes`);
+
 /** Resolved or closed: the work is done, rated or not. */
 export const isDone = (t: Pick<Ticket, 'status'>) => t.status === 'resolved' || t.status === 'closed';
 

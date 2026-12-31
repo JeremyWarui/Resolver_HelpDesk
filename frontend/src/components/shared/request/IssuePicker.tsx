@@ -97,7 +97,7 @@ export const IssuePicker = forwardRef<HTMLButtonElement, {
       onSearch={() => setByItem(false)}
       footer={(restart) => (
         <>
-          <span className="flex-1">↑↓ to move · Enter to pick</span>
+          <span className="flex-1 max-sm:hidden">↑↓ to move · Enter to pick</span>
           <button type="button" className="font-semibold text-link hover:underline" onMouseDown={(e) => { e.preventDefault(); restart(); setByItem(true); }}>
             Browse by item
           </button>

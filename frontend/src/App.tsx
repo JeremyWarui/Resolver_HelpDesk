@@ -15,7 +15,7 @@ import type { UserRole } from "./types";
 const RoleSections = lazy(() => import("./app/dashboard/RoleSections").then(m => ({ default: m.RoleSections })));
 const ProfilePage = lazy(() => import("./features/shared/ProfilePage").then(m => ({ default: m.ProfilePage })));
 
-const RouteLoading = () => <SkeletonRows label="Loading…" className="p-6" />;
+const RouteLoading = () => <SkeletonRows label="Loading…" className="min-h-svh bg-sheet p-6" />;
 
 const App = () => {
   useRegisterSW({ immediate: true });
@@ -55,8 +55,8 @@ const App = () => {
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
-      {/* Left of centre, clear of the side panel on a computer. */}
-      <Toaster richColors position="top-center" className="sm:-ml-20!" />
+      {/* Left of centre, clear of the side panel on a computer; on a phone, below the panel's buttons. */}
+      <Toaster richColors position="top-center" mobileOffset={{ top: 60 }} className="sm:-ml-20!" />
     </Router>
   );
 };

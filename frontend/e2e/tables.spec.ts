@@ -71,6 +71,9 @@ test('search and sort on the tickets table reach past the first page', async ({ 
   await page.goto('/dashboard/tickets');
   const rows = jobRows(page);
   await expect(rows.first()).toBeVisible({ timeout: 20_000 });
+  // Nothing waits for the admin, so the chip for it is the HOS's and HOD's alone.
+  await expect(page.getByRole('button', { name: /^Unassigned/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^For you/ })).toHaveCount(0);
 
   // The oldest ticket, which the default newest-first order puts on a late page.
   const oldest = (await apiGet(page, '/tickets/?ordering=created_at&page_size=1')).results[0].ticket_no;
@@ -152,7 +155,7 @@ test('the top bar search opens the ticket table already searched, from any page'
   await expect(rows).toHaveCount(0);
 });
 
-test('the short ticket columns fit what they hold, and a cut Issue or Default Area says the rest on hover', async ({ page }) => {
+test('the short ticket columns fit what they hold, and a cut Issue or Where says the rest on hover', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page, USERS.hos);
   await page.goto('/hos/tickets');
@@ -171,7 +174,7 @@ test('the short ticket columns fit what they hold, and a cut Issue or Default Ar
       const over = range.getBoundingClientRect().right - cell.getBoundingClientRect().right > 1;
       const clipped = [...cell.querySelectorAll<HTMLElement>('.truncate')].find((e) => e.scrollWidth > e.clientWidth);
       if (['Job', 'Section', 'Priority', 'Status', 'Technician', 'Raised'].includes(heads[i]) && (over || clipped)) cut.push(`${heads[i]}: ${cell.textContent}`);
-      if (['Issue', 'Default Area'].includes(heads[i]) && clipped && clipped.title !== clipped.textContent) untitled.push(`${heads[i]}: ${cell.textContent}`);
+      if (['Issue', 'Where'].includes(heads[i]) && clipped && clipped.title !== clipped.textContent) untitled.push(`${heads[i]}: ${cell.textContent}`);
     });
     return { rows: rows.length, cut, untitled, cutHeads };
   });
@@ -194,7 +197,7 @@ for (const [role, base] of [['hos', '/hos'], ['manager', '/director']] as const)
   expect(await table.evaluate((t) => t.parentElement!.scrollWidth <= t.parentElement!.clientWidth), 'nothing runs past the edge').toBe(true);
 });
 
-test('the Escalated chip lists the live escalated jobs, each row coloured by the level it reached', async ({ page }) => {
+test('the Escalated chip lists the live escalated jobs, each row coloured by the level it reached and saying it', async ({ page }) => {
   await login(page, USERS.hos);
   await page.goto('/hos/tickets');
   await expect(jobRows(page).first()).toBeVisible({ timeout: 20_000 });
@@ -204,12 +207,12 @@ test('the Escalated chip lists the live escalated jobs, each row coloured by the
   await page.getByRole('button', { name: /^Escalated/ }).click();
   const rows = jobRows(page);
   await expect(rows).toHaveCount(Math.min(escalated, 100), { timeout: 20_000 });
-  const levels = await rows.evaluateAll((els) => els.map((e) => [e.getAttribute('data-escalated'), getComputedStyle(e).backgroundColor]));
-  for (const [level, bg] of levels) {
+  const levels = await rows.evaluateAll((els) => els.map((e) => [e.getAttribute('data-escalated')!, getComputedStyle(e).backgroundColor, e.textContent!]));
+  for (const [level, bg, text] of levels) {
     expect(['hos', 'hod']).toContain(level);
+    expect(text, 'the colour is never the only sign').toContain(`Escalated to ${level.toUpperCase()}`);
     expect(bg, 'an escalated row is coloured').not.toMatch(/rgba\(0, 0, 0, 0\)|rgb\(255, 255, 255\)/);
   }
-  await expect(page.getByText('Escalated to HOD')).toBeVisible();
 
   // Every other job, a finished one too whatever level it reached, keeps the plain row.
   await page.getByRole('button', { name: /^All/ }).click();

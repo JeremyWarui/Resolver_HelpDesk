@@ -39,6 +39,19 @@ test('On hold and Escalated list only the technician\'s own jobs, and Available 
   expect(available.searchParams.get('assigned_to'), 'Available lists jobs nobody holds').toBeNull();
 });
 
+test('with no active job, My Jobs offers the ones free to claim, with no table heading on a phone', async ({ page, request }) => {
+  await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route(/\/tickets\/\?.*status=active/, (route) => route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } }));
+  await login(page, USERS.technician);
+
+  await expect(page.getByText('No active jobs')).toBeVisible();
+  await expect(page.getByRole('columnheader')).toHaveCount(0);
+  await page.getByRole('button', { name: /^See \d+ available jobs?$/ }).click();
+  await expect(chip(page, 'Available')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('list').first()).toBeVisible();
+});
+
 test('Section Tickets asks for live work by default', async ({ page }) => {
   await login(page, USERS.technician);
   const listRequest = page.waitForRequest(

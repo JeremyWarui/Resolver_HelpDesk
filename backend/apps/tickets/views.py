@@ -19,6 +19,7 @@ from collections import Counter
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.db.models import F, Max, OrderBy, Window
 from django.utils import timezone
 
 from apps.tickets import escalation
@@ -66,6 +67,7 @@ from apps.tickets.scope import (
     reporting_ticket_qs,
     scoped_ticket_qs,
     ticket_base_qs,
+    waiting_for,
     with_handover_note,
 )
 from apps.tickets.sla import q_overdue
@@ -369,10 +371,15 @@ class TicketLogListView(generics.ListAPIView):
 
 
 class TicketOrdering(OrderingFilter):
-    """`?ordering=`, with the id last so tied rows keep one order across pages."""
+    """`?ordering=`, tied rows keeping one order across pages: card by card, its jobs as numbered."""
+
+    # A number sorts by its card, so /10 follows /9, and activity by the card's latest.
+    SORTS = {"ticket_no": F("job_card__card_no"), "updated_at": Window(Max("updated_at"), partition_by="job_card")}
 
     def get_ordering(self, request, queryset, view):
-        return [*super().get_ordering(request, queryset, view), "-id"]
+        asked = super().get_ordering(request, queryset, view)
+        by = [OrderBy(self.SORTS.get(f.lstrip("-"), F(f.lstrip("-"))), descending=f.startswith("-")) for f in asked]
+        return [*by, "-job_card_id" if asked[0].startswith("-") else "job_card_id", "id"]
 
 
 class TicketListView(generics.ListAPIView):
@@ -430,18 +437,22 @@ class TicketListView(generics.ListAPIView):
             qs = qs.filter(current_level__in=ESCALATED_LEVELS, status__in=ACTIVE_STATUSES)
         if params.get("overdue") == "1":
             qs = qs.filter(q_overdue())
+        if params.get("waiting") == "1":
+            qs = waiting_for(qs, resolve_role(self.request))
         return qs
 
 
 def _announce_jobs(card, tickets):
-    """Tell the supervisors of each new job, and answer with the card and its new jobs' numbers."""
+    """Tell the supervisors of each new job, and answer with the card, and each new job's number and target."""
     with mailing.together():
         for ticket in tickets:
             emit_ticket_created(ticket)
     return Response(
         {
             "card_no": card.card_no,
-            "jobs": [{"id": t.id, "ticket_no": t.ticket_no} for t in tickets],
+            "jobs": [
+                {"id": t.id, "ticket_no": t.ticket_no, "resolution_due_at": t.resolution_due_at} for t in tickets
+            ],
         },
         status=status.HTTP_201_CREATED,
     )
@@ -581,9 +592,7 @@ FEEDBACK_ROLES = ("admin", "manager", "hod", "hos", "technician")
 def feedback_scope(request, roles=FEEDBACK_ROLES):
     """The caller's role, the tickets their ratings cover, and the requested period.
 
-    The period is the Reports page's, measured on when the rating was given. A
-    client paging through a list sends a fixed `date_from` and `date_to`, so
-    the window cannot move between pages.
+    The period is the Reports page's, measured on when the rating was given.
     """
     role = resolve_role(request)
     if role not in roles:

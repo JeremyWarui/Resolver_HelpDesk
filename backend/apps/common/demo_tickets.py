@@ -133,13 +133,11 @@ class DemoTickets:
             status=status,
             # A held job always has a reason; `DemoHistory` draws the real one.
             pending_reason=PENDING_REASON_CODES[0] if status == "pending" else "",
+            created_at=raised_at,
             clock_started_at=raised_at,
             response_due_at=response_due_at,
             resolution_due_at=resolution_due_at,
         )
-        # `created_at` is set to now on its own.
-        Ticket.objects.filter(pk=ticket.pk).update(created_at=raised_at)
-        ticket.refresh_from_db()
         _, hos = self.posts[card.requester_campus.code]
         DemoHistory(ticket, technician, hos, self.rng, self.now).write()
 

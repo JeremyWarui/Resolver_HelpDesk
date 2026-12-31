@@ -60,7 +60,7 @@ export function IssueRow({ n, issue, problems, tradeId, facilityName, counts, ty
       <div className="flex gap-2 pl-6 sm:contents">
         {/* The label sits in the field, and follows the facility's type. */}
         <label className={cn(FIELD, 'flex min-w-0 flex-1 items-center gap-2 border bg-card px-2.75 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50')}>
-          <span className="shrink-0 text-xs font-semibold text-text-quiet">{where}</span>
+          <span className="shrink-0 text-xs font-semibold text-text-muted">{where}</span>
           <input ref={place} aria-label={`${where} for row ${n}`} aria-invalid={gap?.field === 'where' || undefined} placeholder={tile?.hint ?? 'Pick the facility first'} value={issue.where}
             onChange={(e) => set({ where: e.target.value })} className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-muted" />
           {jobs > 1 && (

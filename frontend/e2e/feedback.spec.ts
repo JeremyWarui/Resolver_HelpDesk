@@ -6,12 +6,7 @@ import { apiGet, jobRows, login, USERS } from './helpers';
 // them, the low ratings the last 30, and the side card the latest comments.
 // Read-only; the seeded demo data rates fixes every day.
 
-async function summaryOver(page: Page, days: number): Promise<FeedbackSummary> {
-  const to = new Date();
-  const from = new Date(to.getTime() - days * 24 * 60 * 60 * 1000);
-  const query = `?date_from=${encodeURIComponent(from.toISOString())}&date_to=${encodeURIComponent(to.toISOString())}`;
-  return apiGet<FeedbackSummary>(page, `/tickets/feedback/summary/${query}`);
-}
+const summaryOver = (page: Page, days: number) => apiGet<FeedbackSummary>(page, `/tickets/feedback/summary/?days=${days}`);
 
 const card = (page: Page, label: string) => page.getByRole('group', { name: label, exact: true });
 
@@ -79,7 +74,7 @@ test('the section grid reads any report period, and its picker says which', asyn
   await expect(card(page, 'Across KSG')).toContainText(`${data.count.toLocaleString('en-KE')} rated jobs in FY ${fy}/`);
 
   await picker.click();
-  await page.getByRole('menuitem', { name: 'This quarter' }).click();
+  await page.getByRole('menuitem', { name: 'Last 90 days' }).click();
   await expect(page).toHaveURL(/period=quarter/);
-  await expect(page.getByRole('button', { name: 'This quarter' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Last 90 days' })).toBeVisible();
 });

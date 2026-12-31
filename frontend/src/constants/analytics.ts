@@ -8,10 +8,10 @@ type RangeKey = 'day' | 'week' | 'month' | 'quarter' | 'year';
 /** The windows a report may be read over, and how finely each one is cut. */
 const RANGES: Record<RangeKey, { label: string; days: number; bucket: Bucket }> = {
   day: { label: 'Today', days: 1, bucket: 'day' },
-  week: { label: 'This week', days: 7, bucket: 'day' },
-  month: { label: 'This month', days: 30, bucket: 'week' },
-  quarter: { label: 'This quarter', days: 90, bucket: 'week' },
-  year: { label: 'This year', days: 365, bucket: 'month' },
+  week: { label: 'Last 7 days', days: 7, bucket: 'day' },
+  month: { label: 'Last 30 days', days: 30, bucket: 'week' },
+  quarter: { label: 'Last 90 days', days: 90, bucket: 'week' },
+  year: { label: 'Last 365 days', days: 365, bucket: 'month' },
 };
 
 export const RANGE_KEYS = Object.keys(RANGES) as RangeKey[];
@@ -19,7 +19,7 @@ export const RANGE_KEYS = Object.keys(RANGES) as RangeKey[];
 /** The month Kenya's financial year starts in. Mirrors `FY_START_MONTH` in `analytics/metrics.py`. */
 const FY_START_MONTH = 7;
 
-/** A report's period: a rolling window, or a financial year (named by the year it starts) or one of its quarters. */
+/** A report's period: the last so many days, today included, or a financial year (named by the year it starts) or one of its quarters. */
 export type ReportPeriod =
   | { kind: 'range'; key: RangeKey }
   | { kind: 'fiscal'; fy: number; quarter: number | null };
@@ -57,9 +57,10 @@ export function periodLabel(period: ReportPeriod): string {
   return period.quarter ? `FY ${fyName(period.fy)} Q${period.quarter}` : `FY ${fyName(period.fy)}`;
 }
 
-/** The period inside a sentence: "this quarter", "in FY 2026/27 Q1". */
+/** The period inside a sentence: "in the last 90 days", "in FY 2026/27 Q1". */
 export function periodPhrase(period: ReportPeriod): string {
-  return period.kind === 'range' ? periodLabel(period).toLowerCase() : `in ${periodLabel(period)}`;
+  if (period.kind === 'fiscal') return `in ${periodLabel(period)}`;
+  return period.key === 'day' ? 'today' : `in the ${periodLabel(period).toLowerCase()}`;
 }
 
 /** The financial periods the picker offers: this year and its quarters so far, then last year and its four. */
@@ -86,10 +87,10 @@ export function periodParams(period: ReportPeriod): { days?: number; fy?: number
   };
 }
 
-/** What a figure is set against: "the month before", "the quarter before". */
+/** What a figure is set against: "the period before", "the quarter before". */
 export function periodBefore(period: ReportPeriod): string {
   if (period.kind === 'fiscal') return period.quarter ? 'the quarter before' : 'the year before';
-  return `the ${period.key === 'day' ? 'day' : period.key} before`;
+  return 'the period before';
 }
 
 /** A period as the address holds it: "month", "fy2026", "fy2026q1". */

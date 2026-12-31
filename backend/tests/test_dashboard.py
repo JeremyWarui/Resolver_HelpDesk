@@ -1,5 +1,7 @@
 """The dashboard of the admin, manager, HOD and HOS: who may read it, and what it says."""
 
+from datetime import timedelta
+
 import pytest
 from django.urls import reverse
 from django.utils import timezone
@@ -14,9 +16,9 @@ pytestmark = pytest.mark.django_db
 URL = "analytics:dashboard"
 
 
-def _get(api, user, **params):
+def _get(api, user, url=URL, **params):
     api.force_authenticate(user)
-    response = api.get(reverse(URL), params)
+    response = api.get(reverse(url), params)
     assert response.status_code == 200, response.content[:300]
     return response.json()
 
@@ -146,7 +148,7 @@ def test_the_campus_table_is_the_reports_table_over_the_week(
     factories.age_ticket(factories.make_ticket(requester, nrb, electrical), days=9)
 
     data = _get(api, request.getfixturevalue(who))
-    window = dashboard.week()
+    window = dashboard.recent(dashboard.DAYS)
 
     assert data["table"] == overview.figure_table(Ticket.objects.all(), window, "campus")
     assert [(r["label"], r["total"], r["open_now"]) for r in data["table"]] == [("Nairobi", 1, 2)]
@@ -173,8 +175,7 @@ def test_a_supervisors_table_is_a_row_per_trade_on_their_campus(
 def test_the_admin_and_manager_read_open_work_by_campus(api, request, who):
     data = _get(api, request.getfixturevalue(who))
 
-    assert data["open_by"] == "campus"
-    assert set(data) == {"live", "this_week", "last_week", "trend", "open_by", "open_work", "target_pct", "table"}
+    assert set(data) == {"live", "this_week", "last_week", "trend", "open_work", "target_pct", "table"}
 
 
 # ─── The HOS and HOD ────────────────────────────────────────────────────────
@@ -191,7 +192,6 @@ def test_a_supervisor_reads_open_work_by_trade_on_their_campus_only(
     data = _get(api, request.getfixturevalue(role))
     rows = {r["label"]: r for r in data["open_work"]}
 
-    assert data["open_by"] == "trade"
     assert (rows["Electrical"]["waiting"], rows["Plumbing"]["on_hold"], rows["Plumbing"]["waiting"]) == (1, 1, 0)
     assert sum(r["open_now"] for r in data["open_work"]) == 2
 
@@ -206,9 +206,21 @@ def test_the_dashboard_refuses_a_campus_it_would_not_narrow_to(api, request, msa
     assert api.get(reverse(URL), {"campus": msa.pk}).status_code == 400
 
 
+def test_the_week_counts_the_jobs_the_last_seven_days_on_reports_count(
+    api, manager, requester, nrb, electrical, priorities
+):
+    start = metrics.last_days(7)["from"]
+    for raised in (start, start - timedelta(seconds=1)):
+        ticket = factories.make_ticket(requester, nrb, electrical)
+        Ticket.objects.filter(pk=ticket.pk).update(created_at=raised)
+
+    report = _get(api, manager, "analytics:overview", days=7)
+    assert _get(api, manager)["this_week"]["total"] == report["current"]["total"] == 1
+
+
 def test_the_week_starts_at_kenyan_midnight_six_days_back():
     now = timezone.now()
-    window = dashboard.week(now)
+    window = dashboard.recent(dashboard.DAYS, now)
     start = window["from"].astimezone(metrics.REPORT_TZ)
 
     assert (start.hour, start.minute) == (0, 0)

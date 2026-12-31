@@ -20,6 +20,7 @@ from . import cover, dashboard, hotspots, overview, quality
 from .metrics import SLA_TARGET_PCT, before, group, public, resolve_window, totals, trend
 from .report_data import REPORT_ROLES, filename, report_data
 from .role_config import resolve_group_by
+from .words import period_labels
 
 # What each download format is served as.
 CONTENT_TYPES = {
@@ -113,7 +114,7 @@ class ReportExportView(ReportingView):
 
 
 class AnalyticsView(ReportingView):
-    """GET /analytics/: the period's totals and the period before's, its trend, the on-time target, and a breakdown when `group_by` asks for one.
+    """GET /analytics/: the period's dates and totals and the period before's, its trend, the on-time target, and a breakdown when `group_by` asks for one.
 
     `resolve_group_by` checks `group_by` against the role's list before it reaches the engine.
     """
@@ -124,6 +125,7 @@ class AnalyticsView(ReportingView):
         dimensions = resolve_group_by(role, request.query_params.get("group_by"))
         return Response(
             {
+                **period_labels(window),
                 "totals": public(totals(qs, window)),
                 "previous": before(qs, window),
                 "breakdown": [public(row) for row in group(qs, window, dimensions)] if dimensions else [],

@@ -283,7 +283,7 @@ def test_satisfaction_names_the_lowest_trade_at_a_campus_only_under_the_line(
 
     assert _finding(_page(api, manager), "satisfaction") == (
         "Ratings average 3.3 from 11 ratings. Electrical at Mombasa averages 2.0 from 5 ratings,"
-        " the lowest of any trade at a campus with 5 or more, under the 3.8 line."
+        " the lowest of any section at a campus with 5 or more, under the 3.8 line."
     )
 
 
@@ -436,10 +436,9 @@ def test_a_period_over_two_years_names_its_years():
 def test_a_rolling_week_is_named_by_its_dates_not_its_month():
     from datetime import datetime
 
-    tz = metrics.REPORT_TZ
-    week = {"from": datetime(2026, 11, 23, tzinfo=tz), "to": datetime(2026, 11, 30, tzinfo=tz), "bucket": "day"}
+    week = {**metrics.last_days(7, datetime(2026, 11, 30, 9, tzinfo=metrics.REPORT_TZ)), "bucket": "day"}
 
-    assert (period_label(week), period_label(metrics.previous_window(week))) == ("23 to 30 November", "16 to 22 November")
+    assert (period_label(week), period_label(metrics.previous_window(week))) == ("24 to 30 November", "17 to 23 November")
 
 
 def test_a_whole_quarter_is_set_beside_the_whole_quarter_before_however_long_each_is():
@@ -555,7 +554,7 @@ def test_a_running_year_set_beside_the_same_dates_a_year_before_names_both_years
     period = {"fy": 2026, "quarter": None, "from": datetime(2026, 7, 1, tzinfo=tz), "to": datetime(2027, 6, 30, tzinfo=tz)}
     window = {"from": period["from"], "to": datetime(2026, 11, 30, 12, tzinfo=tz), "period": period, "bucket": "day"}
 
-    assert compared(window, metrics.previous_window(window)) == ("1 July to 30 November 2026", "1 July to 30 November 2025")
+    assert compared(window, metrics.previous_window(window)) == ("1 July to 30 November 2026", "1 July to 30 November 2025 up to 12:00")
 
 
 def test_a_month_the_window_only_partly_covers_is_labelled_by_its_dates(
@@ -563,16 +562,8 @@ def test_a_month_the_window_only_partly_covers_is_labelled_by_its_dates(
 ):
     months = _page(api, manager)["months"]
 
-    first = timezone.localtime(timezone.now() - timedelta(days=30), metrics.REPORT_TZ)
+    first = timezone.localtime(timezone.now() - timedelta(days=29), metrics.REPORT_TZ)
     assert months[0]["label"].startswith(f"{first.day} ") and all(m["label"] for m in months)
-
-
-@pytest.mark.parametrize("dates", [("0001-01-02", "0002-01-01"), ("1900-01-01", "2026-01-01")])
-def test_a_date_range_out_of_bounds_falls_back_to_the_default_period(api, manager, dates):
-    api.force_authenticate(manager)
-    for route in (QUALITY, "analytics:export-xlsx", "analytics:export-pdf"):
-        response = api.get(reverse(route), {"date_from": dates[0], "date_to": dates[1]})
-        assert response.status_code == 200, route
 
 
 def test_a_rise_is_not_claimed_while_the_periods_own_jobs_are_open_past_target(

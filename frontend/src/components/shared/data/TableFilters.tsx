@@ -1,4 +1,4 @@
-// The dropdowns above a ticket table: campus, trade, grouping and columns.
+// The dropdowns above a ticket table: campus, section, grouping and columns.
 
 import type { ReactNode } from 'react';
 import { ChevronDown, Filter } from 'lucide-react';
@@ -19,11 +19,11 @@ interface FilterProps {
   onChange: (id: number | null) => void;
 }
 
-/** Narrows the table to one trade, from the trades the viewer's tickets are in. */
+/** Narrows the table to one section, from those the viewer's tickets are in. */
 export function TradeFilter({ value, onChange }: FilterProps) {
   const { trades } = useTicketFilterOptions();
   const codeOf = useTradeCodes();
-  return <OptionFilter noun="Trade" all="All trades" options={trades} value={value} onChange={onChange}
+  return <OptionFilter noun="Section" all="All sections" options={trades} value={value} onChange={onChange}
     show={(t) => <TradeBadge code={codeOf(t.name)} name={t.name} />} />;
 }
 
@@ -64,11 +64,11 @@ export function GroupMenu({ grouped, onChange }: { grouped: boolean; onChange: (
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="h-8">Group: {grouped ? 'Job card' : 'None'} <ChevronDown /></Button>
+        <Button variant="outline" className="h-8">Group: {grouped ? 'Card' : 'None'} <ChevronDown /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuRadioGroup value={grouped ? 'card' : 'none'} onValueChange={(v) => onChange(v === 'card')}>
-          <DropdownMenuRadioItem value="card">Job card</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="card">Card</DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="none">None</DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>

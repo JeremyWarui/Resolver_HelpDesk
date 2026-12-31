@@ -27,7 +27,7 @@ import ServiceQualityPage from './ServiceQualityPage';
 /** Each kind of attention, by the words and colours of its pill. */
 const KIND: Record<OverviewInsight['kind'], { text: string; pill: string }> = {
   campus: { text: 'Campus', pill: 'bg-pill-overdue-bg text-pill-overdue' },
-  trade: { text: 'Trade', pill: 'bg-pill-progress-bg text-pill-progress' },
+  trade: { text: 'Section', pill: 'bg-pill-progress-bg text-pill-progress' },
   technician: { text: 'Technician', pill: 'bg-pill-hold-bg text-pill-hold' },
   staffing: { text: 'Staffing', pill: 'bg-pill-progress-bg text-pill-progress' },
   facility: { text: 'Facility', pill: 'bg-pill-open-bg text-pill-open' },
@@ -101,18 +101,25 @@ export function ReportsLine({ where }: { where: string }) {
   const { campuses } = useCampuses({ enabled: campus != null });
   const picked = campuses.find((c) => c.id === campus)?.name ?? where;
 
-  if (!REPORT_TABS[role] || tab === 'overview') return <>{picked}, against the period before</>;
+  if (!REPORT_TABS[role] || tab === 'overview') return <OverviewLine where={picked} campus={campus} />;
   return tab === 'hotspots' ? <HotspotsLine where={picked} /> : <QualityLine where={picked} />;
 }
 
-/** "Every campus, Plumbing · July to September, against April to June". */
+/** "Nairobi · 3 October to 31 December, against 5 July to 2 October". */
+function OverviewLine({ where, campus }: { where: string; campus: number | null }) {
+  const { period } = useReportFilters();
+  const { data } = useOverview({ ...periodParams(period), campus: campus ?? undefined });
+  return <>{where}{data && ` · ${data.period_label}, against ${data.previous_label}`}</>;
+}
+
+/** "Every campus, Plumbing · July to September 2026, against April to June 2026". */
 function QualityLine({ where }: { where: string }) {
   const { data } = useQuality(useReportFilters().params);
   const covers = data?.trade ? `${where}, ${data.trade.name}` : where;
   return <>{covers}{data && ` · ${data.period_label}, against ${data.previous_label}`}</>;
 }
 
-/** "Every campus, Plumbing · July to September". */
+/** "Every campus, Plumbing · July to September 2026". */
 function HotspotsLine({ where }: { where: string }) {
   const { params } = useReportFilters();
   const { data } = useHotspots(params);
@@ -136,8 +143,8 @@ export function ReportsActions() {
           options={[{ value: 'all', label: 'All campuses' }, ...campuses.map((c) => ({ value: String(c.id), label: c.name }))]} />
       )}
       {quality && (
-        <HeaderSelect label="Trade" value={trade ? String(trade) : 'all'} onChange={(v) => setTrade(v === 'all' ? null : Number(v))}
-          options={[{ value: 'all', label: 'All trades' }, ...trades.map((t) => ({ value: String(t.id), label: t.name }))]} />
+        <HeaderSelect label="Section" value={trade ? String(trade) : 'all'} onChange={(v) => setTrade(v === 'all' ? null : Number(v))}
+          options={[{ value: 'all', label: 'All sections' }, ...trades.map((t) => ({ value: String(t.id), label: t.name }))]} />
       )}
       <RangeSelector value={period} onChange={setPeriod} />
       <ReportDownloads role={role} params={{ ...periodParams(period), campus: params.campus }} />

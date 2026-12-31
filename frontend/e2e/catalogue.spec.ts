@@ -16,7 +16,7 @@ test('a problem added under an item opens at its priority, then is renamed and d
 
   await page.getByRole('button', { name: 'Add problem' }).click();
   const form = page.getByRole('dialog', { name: 'New problem' });
-  await form.getByRole('combobox', { name: 'Kind of work' }).click();
+  await form.getByRole('combobox', { name: 'Section' }).click();
   await page.getByRole('option', { name: 'Plumbing' }).click();
   await form.getByRole('combobox', { name: 'Item' }).click();
   await page.getByRole('option', { name: 'Shower', exact: true }).click();

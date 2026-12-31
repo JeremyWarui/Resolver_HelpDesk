@@ -1,5 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
-import { assignedCard, login, raiseTicket, settled, uniqueSuffix, USERS, PLUMBING, apiGet, jobRows } from './helpers';
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { assignedCard, login, raiseTicket, resolvedCard, settled, uniqueSuffix, USERS, PLUMBING, apiGet, jobRows } from './helpers';
 
 // On a phone the menu opens what each role acts on out and about, and no page
 // is wider than the screen. The registers a requester or technician reads at a
@@ -156,6 +156,16 @@ test('Enter opens a job from its row on a phone, never from its tick box', async
   await expect(page).toHaveURL((url) => url.searchParams.get('job') === String(job.id));
 });
 
+test('the signed-out pages fit the screen', async ({ page }) => {
+  for (const path of ['/login', '/forgot-password']) {
+    await page.goto(path);
+    await expect(page.getByLabel('Email')).toBeVisible();
+    expect(await overflow(page), path).toBeLessThanOrEqual(0);
+    const box = (await page.getByLabel('Email').boundingBox())!;
+    expect(box.x + box.width, path).toBeLessThan(390);
+  }
+});
+
 test('the note stays dismissed for that account only', async ({ page }) => {
   await signIn(page, 'hos');
   const notice = page.getByRole('note').filter({ hasText: NOTICE });
@@ -184,6 +194,61 @@ test('the note leaves My Requests alone, and a technician or requester never see
   }
 });
 
+test('a kind of work picked on the home page is in sight in the form, and every name is whole', async ({ page }) => {
+  await signIn(page, 'requester');
+  const tiles = page.getByRole('region', { name: 'Report a fault: pick the kind of work' }).getByRole('button');
+  await expect(tiles.first()).toBeVisible();
+  expect(await tiles.locator('.truncate').evaluateAll((names) => names.filter((n) => n.scrollWidth > n.clientWidth).map((n) => n.textContent))).toEqual([]);
+
+  // The last tile's chip starts out of sight at the end of the row.
+  const last = await tiles.last().innerText();
+  await tiles.last().click();
+  const chosen = page.getByRole('dialog', { name: 'New Ticket' }).getByRole('button', { name: new RegExp(`^${last}`), pressed: true });
+  await expect(chosen).toBeInViewport({ ratio: 0.99 });
+});
+
+test('a long place never pushes a request or its card off the screen', async ({ page, request }) => {
+  const place = `Second floor, past the conference hall, the third washroom on the left ${uniqueSuffix()}`;
+  const [job] = (await resolvedCard(request, [place])).jobs;
+  await signIn(page, 'requester');
+  const inside = async (what: Locator) => {
+    await expect(what).toBeVisible();
+    const box = (await what.boundingBox())!;
+    // Between the page's margins, so neither edge is cut.
+    expect(box.x).toBeGreaterThanOrEqual(20);
+    expect(box.x + box.width).toBeLessThanOrEqual(370);
+  };
+
+  const section = page.getByRole('region', { name: 'Your requests' });
+  // Requests waiting only for a rating come after the live ones.
+  const row = section.getByRole('group', { name: job.ticket_no.split('/')[0] });
+  const more = section.getByRole('button', { name: /^Show \d+ more/ });
+  await expect(section.getByRole('group').first()).toBeVisible();
+  while (await more.count()) await more.click();
+  await inside(row.getByRole('button', { name: 'Rate this fix' }));
+  await inside(row.getByText('Resolved'));
+
+  await row.getByText(PLUMBING.item).click();
+  await expect(page).toHaveURL(/\/cards\//);
+  await inside(page.getByRole('button', { name: 'Rate this fix' }));
+  const onCard = page.getByRole('table', { name: `${PLUMBING.trade} jobs` }).getByRole('row');
+  await inside(onCard.getByText(PLUMBING.item));
+  await inside(onCard.getByText(place));
+  await inside(onCard.getByRole('radiogroup'));
+});
+
+test('a message leaves the open job’s buttons clear', async ({ page, request }) => {
+  const [job] = (await assignedCard(request, [`Room ${uniqueSuffix()}`])).jobs;
+  await signIn(page, 'technician');
+  await page.goto(`/tech/jobs/${job.id}`);
+  const panel = page.getByRole('dialog');
+  await panel.getByRole('button', { name: 'Start work' }).click();
+  const message = page.locator('[data-sonner-toast]');
+  await expect(message).toBeVisible();
+  const close = (await panel.getByRole('button', { name: 'Close', exact: true }).boundingBox())!;
+  await expect.poll(async () => (await message.boundingBox())!.y).toBeGreaterThanOrEqual(close.y + close.height);
+});
+
 test('a requester pages through every request in flight on the dashboard', async ({ page }) => {
   await signIn(page, 'requester');
   // A request is a job card, or a ticket raised alone, with a job live or waiting for a rating.
@@ -194,10 +259,10 @@ test('a requester pages through every request in flight on the dashboard', async
   const total = new Set(rows.map((t) => t.job_card_no ?? t.ticket_no)).size;
 
   const section = page.getByRole('region', { name: 'Your requests' });
-  const requests = section.getByRole('group', { name: /^(JC|TKT)-/ });
+  const requests = section.getByRole('group', { name: /(JC|TKT)-/ });
   const more = section.getByRole('button', { name: /^Show \d+ more/ });
   // My Tickets is a table, kept for a computer.
-  await expect(section.getByRole('button', { name: 'All my requests' })).toBeHidden();
+  await expect(section.getByRole('button', { name: 'My Tickets' })).toBeHidden();
 
   if (total === 0) {
     await expect(section.getByText('No requests in flight')).toBeVisible();

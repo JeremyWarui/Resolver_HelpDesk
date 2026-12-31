@@ -17,7 +17,7 @@ DATETIME_FORMAT = "yyyy-mm-dd hh:mm"
 FORMATS = {"pct": "0.0%", "whole_pct": "0%", "datetime": DATETIME_FORMAT, "rating": "0.0"}
 
 TICKET_COLUMNS = [
-    ("ticket_no", "Ticket", "text"), ("campus", "Campus", "text"), ("trade", "Trade", "text"),
+    ("ticket_no", "Ticket", "text"), ("campus", "Campus", "text"), ("trade", "Section", "text"),
     ("service", "Service", "text"), ("facility", "Facility", "text"), ("where", "Where", "text"),
     ("raised_by", "Raised by", "text"), ("assigned_to", "Assigned to", "text"),
     ("priority", "Priority", "text"), ("status", "Status", "text"), ("level", "Escalation level", "text"),
@@ -66,7 +66,7 @@ def _snapshot(wb, data):
     if "sections" in data:
         _columns_sheet(wb, "Sections", [("label", "Section", "text"), *WORK_COLUMNS], data["sections"])
     if "technicians" in data:
-        _columns_sheet(wb, "Technicians", [("label", "Technician", "text"), ("trades", "Trades", "text"), *WORK_COLUMNS],
+        _columns_sheet(wb, "Technicians", [("label", "Technician", "text"), ("trades", "Sections", "text"), *WORK_COLUMNS],
                        data["technicians"])
     _columns_sheet(wb, "Months", MONTH_COLUMNS, data["months"])
     _columns_sheet(wb, "Ratings", [("stars", "Stars", "count"), ("count", "Ratings", "count")], data["stars"])
@@ -97,7 +97,7 @@ def _snapshot_sheet(ws, data):
 
 def _technician(wb, data):
     _technician_overview_sheet(wb.active, data)
-    _table_sheet(wb, "2 Areas of work", ["Trade", "Campus"], [_texts(*area) for area in data["areas"]])
+    _table_sheet(wb, "2 Areas of work", ["Section", "Campus"], [_texts(*area) for area in data["areas"]])
     _table_sheet(wb, "3 Jobs", JOB_HEADINGS, [
         [(job["raised"], "datetime"), *_texts(job["ticket_no"], job["service"], f"{job['facility']}, {job['campus']}",
                                               job["status"], job_outcome(job))]

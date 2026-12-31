@@ -100,7 +100,7 @@ export function SearchPicker<T extends { id: number }>({
           {shown.length === 0 && <p className="px-3 py-2 text-ui text-text-muted">{empty(q)}</p>}
           {shown.map((g) => (
             <div key={g.heading} role="group" aria-label={g.heading}>
-              <p className="px-3 pt-2 pb-1 text-micro font-bold tracking-[0.06em] text-text-quiet uppercase">{g.heading}</p>
+              <p className="px-3 pt-2 pb-1 text-micro font-bold tracking-[0.06em] text-text-muted uppercase">{g.heading}</p>
               {g.items.map((item) => {
                 const i = options.indexOf(item);
                 return (

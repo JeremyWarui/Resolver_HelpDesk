@@ -7,6 +7,7 @@ from apps.common.roles import EVERY_CAMPUS_ROLES
 from apps.org.models import Campus, Facility, ServiceItem
 
 from . import insights, metrics
+from .words import period_labels
 
 # The same fault this many times at one place within `metrics.REPEAT_DAYS` is a pattern.
 REPEAT_AT = 3
@@ -18,6 +19,7 @@ def build(qs, window: dict, role: str) -> dict:
     # Only an HOS or HOD reads about a technician.
     technicians = [] if role in EVERY_CAMPUS_ROLES else metrics.group(qs, window, ["technician"])
     return {
+        **period_labels(window),
         "target_pct": metrics.SLA_TARGET_PCT,
         "current": metrics.public(metrics.totals(qs, window)),
         "previous": metrics.before(qs, window),

@@ -6,7 +6,7 @@ test('U1: a requester reports by kind of work, follows each card, and rates from
   await open(page, '/user');
 
   await expect(page.getByRole('group', { name: 'JC-NRB-00042' })).toContainText('5 of 12 done');
-  await expect(page.getByRole('radiogroup', { name: 'Rate JC-NRB-00042/2' })).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'Rate Leaking tap or pipe, Room 14' })).toBeVisible();
   await page.mouse.move(0, 899);
 
   await still(page);

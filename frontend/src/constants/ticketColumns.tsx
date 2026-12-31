@@ -9,8 +9,10 @@ import { Stars } from '@/components/shared/ticket/Stars';
 import { RateJobs } from '@/components/shared/ticket/RateJobs';
 import { JobMenu } from '@/components/shared/ticket/JobMenu';
 import { placeOf } from '@/components/shared/data/groups';
-import type { UpdateAction } from '@/constants/tickets';
+import { ESCALATION_LEVEL } from '@/constants/roles';
+import { escalatedTo, type UpdateAction } from '@/constants/tickets';
 import { dueLabel, formatDate, formatDateTime } from '@/utils/date';
+import { plural } from '@/utils/format';
 import type { Ticket, TicketsParams, UserRole } from '@/types';
 
 /** What a row's buttons do, handed to the table by the page that owns them. */
@@ -25,6 +27,8 @@ declare module '@tanstack/react-table' {
     actions: TicketActions;
     /** Rows a bulk action just changed (true) or could not (false). */
     flash: Map<number, boolean>;
+    /** Escalated rows are coloured, so the job says who it went to. */
+    tint: boolean;
   }
 }
 
@@ -38,7 +42,15 @@ const muted = (text: string) => <span className="text-text-muted">{text}</span>;
 export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string; track: string }> = {
   job: {
     id: 'job', header: 'Job', sortField: 'ticket_no', track: '110px',
-    cell: ({ row }) => <span className="font-mono text-xs text-text-body">{row.original.ticket_no}</span>,
+    cell: ({ row, table }) => {
+      const level = table.options.meta?.tint ? escalatedTo(row.original) : null;
+      return (
+        <span className="flex flex-col whitespace-nowrap">
+          <span className="font-mono text-xs text-text-body">{row.original.ticket_no}</span>
+          {level && <span className="text-micro font-semibold text-text-label">Escalated to {ESCALATION_LEVEL[level].short}</span>}
+        </span>
+      );
+    },
   },
   issue: {
     id: 'issue', header: 'Issue', track: 'minmax(90px,1fr)',
@@ -56,7 +68,7 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
     cell: ({ row }) => <span className="block truncate">{row.original.requester_campus?.name}</span>,
   },
   where: {
-    id: 'where', header: 'Default Area', track: 'minmax(90px,1fr)',
+    id: 'where', header: 'Where', track: 'minmax(90px,1fr)',
     cell: ({ row }) => {
       const text = placeOf(row.original);
       return text ? <span className="block truncate text-text-body" title={text}>{text}</span> : muted('—');
@@ -121,9 +133,13 @@ interface Chip {
   key: string;
   label: string;
   params: Partial<TicketsParams>;
+  /** The roles that see it; every role without. */
+  roles?: readonly UserRole[];
 }
 
 const ALL: Chip = { key: 'all', label: 'All', params: {} };
+/** What the sidebar's Tickets badge counts. */
+const FOR_YOU: Chip = { key: 'waiting', label: 'For you', params: { waiting: '1' }, roles: ['hos', 'hod'] };
 const UNASSIGNED: Chip = { key: 'open', label: 'Unassigned', params: { status: 'open' } };
 const IN_PROGRESS: Chip = { key: 'in_progress', label: 'In progress', params: { status: 'in_progress' } };
 const ON_HOLD: Chip = { key: 'pending', label: 'On hold', params: { status: 'pending' } };
@@ -149,8 +165,10 @@ export interface ViewConfig {
   tradeFilter?: true;
   /** The campus dropdown, for a role that reads every campus. */
   campusFilter?: true;
-  /** Escalated rows take the colour of the level they reached, with a key under the table. */
+  /** Escalated rows take the colour of the level they reached, and say it under the job's number. */
   tintEscalated?: true;
+  /** The chip an empty list offers, when it has jobs, and what the button says. */
+  whenEmpty?: { chip: string; label: (count: number) => string };
   /** A line under the table. */
   note?: string;
   /** No toolbar: the rows alone. */
@@ -167,7 +185,7 @@ export const VIEWS: Record<TicketView, ViewConfig> = {
     columns: ['job', 'issue', 'trade', 'where', 'priority', 'status', 'technician', 'age'],
     hidden: ['raisedBy'],
     // Resolved is what waits for the requester's rating; the Ratings page links to it.
-    chips: [ALL, UNASSIGNED, IN_PROGRESS, ON_HOLD, OVERDUE, ESCALATED, RESOLVED],
+    chips: [ALL, FOR_YOU, UNASSIGNED, IN_PROGRESS, ON_HOLD, OVERDUE, ESCALATED, RESOLVED],
     groups: 'counts', bulk: 'assign', tradeFilter: true, tintEscalated: true,
   },
   // The manager's list: every campus, read only.
@@ -194,6 +212,7 @@ export const VIEWS: Record<TicketView, ViewConfig> = {
       { key: 'all', label: 'All my jobs', params: {} },
     ],
     groups: 'handover', bulk: 'work', phoneList: true,
+    whenEmpty: { chip: 'available', label: (n) => `See ${plural(n, 'available job')}` },
   },
   // What the account raised itself: My Tickets, and every staff role's My Requests.
   myTickets: {

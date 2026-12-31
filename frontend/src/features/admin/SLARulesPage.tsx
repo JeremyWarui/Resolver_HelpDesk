@@ -51,7 +51,7 @@ export default function SLARulesPage() {
 
   return (
     <div className="flex flex-col gap-3.5 px-5 py-4">
-      <Panel title="Targets for every campus and trade" right={<span className="text-detail text-text-muted">On time over the last {ON_TIME_DAYS} days</span>}>
+      <Panel title="Targets for every campus and section" right={<span className="text-detail text-text-muted">On time over the last {ON_TIME_DAYS} days</span>}>
         <FigureTable label="Priorities" columns={columns} tall rows={loading ? null : [...priorities].sort((a, b) => b.rank - a.rank)}
           rowKey={(p) => p.id} onOpen={(p) => open(p.id)} current={typeof editing === 'number' ? editing : null}
           empty={{ title: 'No priorities', body: 'The seed sets four.' }} />

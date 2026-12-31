@@ -171,7 +171,7 @@ test('the issue field knows everyday words, and offers to describe what it does 
   await expect(page.getByRole('option').filter({ hasText: 'Blocked' })).toHaveCount(0);
 
   await box.fill('choo');
-  await expect(page.getByRole('group', { name: 'No match. Describe it instead' }).getByRole('option')).toHaveText([/Other plumbing/, /Other/, /Other/, /Other/, /Other/]);
+  await expect(page.getByRole('group', { name: 'No match. Describe it instead' }).getByRole('option').filter({ hasNotText: 'E2E' })).toHaveText([/Other plumbing/, /Other/, /Other/, /Other/, /Other/]);
   // What was typed is kept as the description.
   await box.press('Enter');
   await expect(plumbing.getByRole('textbox', { name: 'Description for row 1' })).toHaveValue('choo');

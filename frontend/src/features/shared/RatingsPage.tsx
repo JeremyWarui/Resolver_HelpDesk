@@ -16,15 +16,7 @@ import { sectionHref } from '@/constants/roleNav';
 import { RATINGS_PAGE } from '@/constants/analytics';
 import { ago, duration } from '@/utils/date';
 import { formatRating, plural, roundPct } from '@/utils/format';
-import type { FeedbackWindow, TechnicianRating, TicketFeedbackRow } from '@/lib/api/tickets';
-
-const DAY = 86_400_000;
-
-/** The last `days` days up to now, fixed when the page opens so its queries agree. */
-const lastDays = (days: number): FeedbackWindow => {
-  const to = Date.now();
-  return { date_from: new Date(to - days * DAY).toISOString(), date_to: new Date(to).toISOString() };
-};
+import type { TechnicianRating, TicketFeedbackRow } from '@/lib/api/tickets';
 
 /** How many comments the side card shows. */
 const LATEST = 5;
@@ -39,13 +31,11 @@ export default function RatingsPage() {
 function TeamRatings() {
   const role = useRole() ?? 'hos';
   const navigate = useNavigate();
-  const [quarter] = useState(() => lastDays(90));
-  const [month] = useState(() => lastDays(30));
   const [low, setLow] = useState(false);
 
-  const { summary, loading } = useFeedbackSummary(quarter);
-  const recent = useFeedbackSummary(month).summary;
-  const latest = useLatestRatings(quarter, low ? [1, 2] : null);
+  const { summary, loading } = useFeedbackSummary(90);
+  const recent = useFeedbackSummary(30).summary;
+  const latest = useLatestRatings(90, low ? [1, 2] : null);
 
   const lowCount = recent ? recent.stars.filter((s) => s.stars <= 2).reduce((sum, s) => sum + s.count, 0) : null;
   const waiting = summary?.waiting;
@@ -106,13 +96,12 @@ function TeamRatings() {
 const OWN_CHIPS = { all: {}, commented: { commented: true }, low: { stars: [1, 2, 3] } } as const;
 type OwnChip = keyof typeof OWN_CHIPS;
 
-/** A technician's own ratings this month, against their trade's average. */
+/** A technician's own ratings over the last 30 days, against their trade's average. */
 function OwnRatings() {
-  const [month] = useState(() => lastDays(30));
   const [chip, setChip] = useState<OwnChip>('all');
-  const { summary, loading } = useFeedbackSummary(month);
+  const { summary, loading } = useFeedbackSummary(30);
   const filter: { commented?: boolean; stars?: readonly number[] } = OWN_CHIPS[chip];
-  const list = useLatestRatings(month, filter.stars ? [...filter.stars] : null, !!filter.commented);
+  const list = useLatestRatings(30, filter.stars ? [...filter.stars] : null, !!filter.commented);
   const count = (stars: number) => summary?.stars.find((s) => s.stars === stars)?.count ?? 0;
   const most = Math.max(1, ...(summary?.stars.map((s) => s.count) ?? []));
   const low = count(1) + count(2) + count(3);
@@ -128,7 +117,7 @@ function OwnRatings() {
               {summary?.average != null && <Stars value={Math.round(summary.average)} />}
             </div>
             <span className="text-detail text-text-muted">
-              From {plural(summary?.count ?? 0, 'rating')} this month{against ? ` · ${against}` : ''}
+              From {plural(summary?.count ?? 0, 'rating')} in the last 30 days{against ? ` · ${against}` : ''}
             </span>
             <div className="flex flex-col gap-2" aria-label="Ratings by stars">
               {[5, 4, 3, 2, 1].map((stars) => (
@@ -156,7 +145,7 @@ function OwnRatings() {
           <SkeletonRows label="Loading ratings…" className="border-t border-divider" />
         ) : list.ratings.length === 0 ? (
           <div className="border-t border-divider">
-            <EmptyState kind="empty" title="Nothing here this month" body="Ratings of the jobs you resolve show here once requesters give them." />
+            <EmptyState kind="empty" title="Nothing in the last 30 days" body="Ratings of the jobs you resolve show here once requesters give them." />
           </div>
         ) : (
           <ul>
@@ -211,7 +200,7 @@ function TechnicianTable({ rows, loading }: { rows?: TechnicianRating[]; loading
         );
       },
     },
-    { header: 'Low', track: '80px', cell: (t) => <span className={cn('font-semibold tabular-nums', t.low ? 'text-tone-red' : 'text-text-quiet')}>{t.low}</span> },
+    { header: 'Low', track: '80px', cell: (t) => <span className={cn('font-semibold tabular-nums', t.low ? 'text-tone-red' : 'text-text-muted')}>{t.low}</span> },
   ];
   return (
     <div className="overflow-hidden rounded-lg border border-card-border bg-card">

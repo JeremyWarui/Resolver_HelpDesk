@@ -10,7 +10,7 @@ async function dashboard(page: Page): Promise<DashboardEnvelope> {
 }
 
 const bar = (c: DashboardEnvelope['open_work'][number]) =>
-  `${c.label}: ${c.waiting} waiting, ${c.with_technician} with a technician, ${c.on_hold} on hold`;
+  `${c.label}: ${c.waiting} unassigned, ${c.with_technician} with a technician, ${c.on_hold} on hold`;
 
 for (const who of ['manager', 'admin'] as const) test(`the ${who}'s dashboard shows the server’s figures, by campus, and no ticket list`, async ({ page }) => {
   await login(page, USERS[who]);
@@ -18,9 +18,12 @@ for (const who of ['manager', 'admin'] as const) test(`the ${who}'s dashboard sh
   const data = await dashboard(page);
 
   const card = (title: string) => page.getByRole('group', { name: title, exact: true });
-  await expect(card('Raised')).toContainText(`${data.this_week.total}${data.last_week.total} last week`);
-  await expect(card('Resolved')).toContainText(`${data.this_week.settled}${data.last_week.settled} last week`);
+  await expect(card('Raised')).toContainText(`${data.this_week.total}${data.last_week.total} the week before`);
+  await expect(card('Resolved')).toContainText(`${data.this_week.settled}${data.last_week.settled} the week before`);
   await expect(card('Overdue now')).toContainText(`${data.live.overdue}${data.live.at_hod} with the HOD`);
+
+  const unassigned = data.open_work.reduce((sum, row) => sum + row.waiting, 0);
+  await expect(card('Unassigned')).toContainText(String(unassigned));
 
   const open = page.getByRole('region', { name: 'Open work by campus' });
   for (const c of data.open_work) await expect(open.getByRole('img', { name: bar(c) })).toBeVisible();
@@ -35,6 +38,11 @@ for (const who of ['manager', 'admin'] as const) test(`the ${who}'s dashboard sh
 
   // An overview: no ticket table.
   await expect(page.getByRole('table', { name: 'Tickets' })).toHaveCount(0);
+
+  // What waits to be acted on opens its own list.
+  await card('Unassigned').click();
+  await expect(page.locator('header h1')).toHaveText('Tickets');
+  await expect(page.getByRole('button', { name: `Unassigned ${unassigned}`, exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('the chart reads its own period, and the cards stay on the week', async ({ page }) => {
@@ -43,7 +51,7 @@ test('the chart reads its own period, and the cards stay on the week', async ({ 
   await expect(page.getByText('Raised and resolved, day by day')).toBeVisible();
 
   await page.getByRole('combobox', { name: 'Raised and resolved period' }).click();
-  await page.getByRole('option', { name: 'This quarter' }).click();
+  await page.getByRole('option', { name: 'Last 90 days' }).click();
   await expect(page.getByText('Raised and resolved, week by week')).toBeVisible();
   await expect(page.getByRole('group', { name: 'Raised', exact: true })).toContainText(String(before.this_week.total));
 });

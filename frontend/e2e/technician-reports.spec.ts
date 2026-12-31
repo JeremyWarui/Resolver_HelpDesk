@@ -11,10 +11,16 @@ test('My Reports covers the technician’s own jobs', async ({ page }) => {
     (r) => r.url().includes('/api/v1/analytics/') && !r.url().includes('group_by') && r.ok(),
   );
   await page.getByRole('link', { name: 'My Reports' }).click();
-  const { totals, previous, trend: weeks } = await (await report).json();
+  const { totals, previous, trend: weeks, period_label, previous_label } = await (await report).json();
 
   await expect(page.locator('header h1')).toHaveText('My Reports');
-  await expect(page.getByText(/This quarter, against the quarter before/)).toBeVisible();
+  // The picker names the period, and the line under the title its dates.
+  await expect(page.getByRole('button', { name: 'Last 90 days' })).toBeVisible();
+  const dates = page.getByText(`${period_label}, against ${previous_label}`);
+  await expect(dates.filter({ visible: true })).toHaveCount(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(dates.last()).toBeInViewport();
+  await page.setViewportSize({ width: 1440, height: 900 });
   // Figures about their own work, each against the period before.
   for (const card of ['Resolved', 'On time', 'Time to resolve', 'Rating']) {
     await expect(page.getByText(card, { exact: true }).first()).toBeVisible();
@@ -36,7 +42,7 @@ test('My Reports covers the technician’s own jobs', async ({ page }) => {
 
   // Each card shows the figure it names, not a neighbour's: its label, its figure, then the period before.
   const card = (title: string) => page.getByRole('group', { name: title, exact: true });
-  await expect(card('Resolved')).toHaveText(`Resolved${totals.settled}${previous.settled} the quarter before`);
+  await expect(card('Resolved')).toHaveText(`Resolved${totals.settled}${previous.settled} the period before`);
 
   // On a wide screen the trend and the jobs by issue share a row.
   const charts = page.getByTestId('report-charts').locator(':scope > *');
@@ -72,7 +78,7 @@ test('My Feedback lists only ratings on jobs assigned to the technician', async 
 
   await page.getByRole('link', { name: 'My Feedback' }).click();
   await expect(page.locator('header h1')).toHaveText('My Feedback');
-  await expect(page.getByText('What requesters said about your work · this month')).toBeVisible();
+  await expect(page.getByText('What requesters said about your work · last 30 days')).toBeVisible();
   // The figures are theirs, set against their trade's, so there is no row per technician.
   await expect(page.getByRole('region', { name: 'Your rating' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Ratings and comments' })).toBeVisible();

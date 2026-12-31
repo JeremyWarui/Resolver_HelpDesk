@@ -12,12 +12,9 @@ const cardQuery = (cardNo: string, mine = false) => ({
   staleTime: 30_000,
 });
 
-/** The number after a card's slash, so /10 sorts after /9. */
-const jobIndex = (t: Ticket) => Number(t.ticket_no.slice(t.ticket_no.lastIndexOf('/') + 1));
-
-/** One card's jobs, in the card's own order. The search may also match another card, so those are dropped. */
+/** One card's jobs, in the server's order: as numbered. The search may also match another card, so those are dropped. */
 const jobsOnCard = (cardNo: string | null | undefined, page: Page<Ticket> | undefined) =>
-  (page?.results ?? []).filter((t) => t.job_card_no === cardNo).sort((a, b) => jobIndex(a) - jobIndex(b));
+  (page?.results ?? []).filter((t) => t.job_card_no === cardNo);
 
 /** Every job on one card the caller can see, or with `mine` the ones they raised. */
 export function useCardJobs(cardNo: string | null | undefined, mine = false) {

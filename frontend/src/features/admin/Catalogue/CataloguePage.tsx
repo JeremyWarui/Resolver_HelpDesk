@@ -46,12 +46,12 @@ function catalogueRows(trades: Trade[]): Row[] {
   });
 }
 
-/** "5 kinds of work · 63 items · 205 problems requesters can pick": what the request sheet offers now. */
+/** "5 sections · 63 items · 205 problems requesters can pick": what the request sheet offers now. */
 export function CatalogueLine() {
   const { trades } = useTrades();
   const problems = trades.flatMap((t) => (t.items ?? []).filter((i) => i.is_active && i.item_id != null));
   const items = new Set(problems.map((p) => p.item_id)).size;
-  return <>{plural(trades.length, 'kind')} of work · {plural(items, 'item')} · {plural(problems.length, 'problem')} requesters can pick</>;
+  return <>{plural(trades.length, 'section')} · {plural(items, 'item')} · {plural(problems.length, 'problem')} requesters can pick</>;
 }
 
 /**
@@ -75,7 +75,7 @@ export default function CataloguePage() {
     { header: 'Default priority', track: '130px', cell: (r) => <Pill priority={opensAt(r.problem, priorities)} /> },
     {
       header: 'Active', track: '70px',
-      cell: (r) => (r.problem.is_active ? <span className="font-semibold text-tone-green">On</span> : <span className="text-text-muted">Off</span>),
+      cell: (r) => (r.problem.is_active ? <span className="font-semibold text-green-ink">On</span> : <span className="text-text-muted">Off</span>),
     },
   ];
 
@@ -183,7 +183,7 @@ function ProblemForm({ row, trades, priorities, onSaved, onClose }: {
   };
 
   async function save() {
-    if (!name.trim() || !trade || !item) return toast.error('A problem needs a kind of work, an item and a name');
+    if (!name.trim() || !trade || !item) return toast.error('A problem needs a section, an item and a name');
     if (!shownIn.length) return toast.error('Pick at least one place the item is shown in');
     setSaving(true);
     try {
@@ -212,15 +212,15 @@ function ProblemForm({ row, trades, priorities, onSaved, onClose }: {
     >
       <SideField label="Item" htmlFor="problem-item">
         <Select value={itemId} onValueChange={pickItem}>
-          <SelectTrigger id="problem-item" disabled={!trade} className={cn(FIELD, 'w-full')}><SelectValue placeholder={trade ? 'Pick an item' : 'Pick the kind of work first'} /></SelectTrigger>
+          <SelectTrigger id="problem-item" disabled={!trade} className={cn(FIELD, 'w-full')}><SelectValue placeholder={trade ? 'Pick an item' : 'Pick the section first'} /></SelectTrigger>
           <SelectContent>{items.map((i) => <SelectItem key={i.id} value={String(i.id)}>{i.name}</SelectItem>)}</SelectContent>
         </Select>
         {item && name.trim() && <span className="text-xs leading-tight text-text-muted">Requesters see the item after the problem: {name.trim()} · {item.name}</span>}
       </SideField>
       <SideField label="Problem" htmlFor="problem-name"><Input id="problem-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Tap dripping" className={FIELD} /></SideField>
-      <SideField label="Kind of work" htmlFor="problem-trade">
+      <SideField label="Section" htmlFor="problem-trade">
         <Select value={tradeId} onValueChange={(v) => { setTradeId(v); pickItem(''); }}>
-          <SelectTrigger id="problem-trade" className={cn(FIELD, 'w-full')}><SelectValue placeholder="Pick a kind of work" /></SelectTrigger>
+          <SelectTrigger id="problem-trade" className={cn(FIELD, 'w-full')}><SelectValue placeholder="Pick a section" /></SelectTrigger>
           <SelectContent>{trades.map((t) => <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>)}</SelectContent>
         </Select>
       </SideField>

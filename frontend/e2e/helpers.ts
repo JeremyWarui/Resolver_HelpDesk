@@ -360,3 +360,14 @@ export async function assignJob(
   if (messages) await new Promise((done) => setTimeout(done, UNDO_MS + 500));
   return result;
 }
+
+/** Jobs on one card, one a room, worked by the plumbing technician and waiting for `sender` to rate them. */
+export async function resolvedCard(request: APIRequestContext, rooms: string[], sender: string = USERS.requester) {
+  const card = await assignedCard(request, rooms, { start: true, sender });
+  const headers = await authHeaders(request, USERS.technician);
+  for (const job of card.jobs) {
+    const moved = await request.post(`${API}/tickets/${job.id}/status/`, { headers, data: { status: 'resolved', reason: 'Replaced the washer.' } });
+    expect(moved.ok(), 'the job is resolved').toBeTruthy();
+  }
+  return card;
+}

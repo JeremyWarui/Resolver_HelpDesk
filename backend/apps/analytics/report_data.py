@@ -118,11 +118,13 @@ def period_words(window, now):
     if "period" in window:
         return _financial_period_words(window["period"], now)
     start, end = local(window["from"]), local(window["to"])
+    # Today alone is one date.
+    days = [start] if start.date() == end.date() else [start, end]
     return {
         "kind": "range",
-        "title": f"{long_date(start)} to {long_date(end)}",
-        "short": f"{short_date(start)} to {short_date(end)}",
-        "slug": f"{start:%Y-%m-%d}-to-{end:%Y-%m-%d}",
+        "title": " to ".join(long_date(d) for d in days),
+        "short": " to ".join(short_date(d) for d in days),
+        "slug": "-to-".join(f"{d:%Y-%m-%d}" for d in days),
         "running": False,
     }
 

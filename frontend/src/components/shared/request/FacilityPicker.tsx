@@ -49,7 +49,7 @@ export function FacilityPicker({ facilities, value, onPick }: {
         </>
       )}
       onPick={onPick}
-      footer={() => <span className="flex-1">Type to search all {facilities.length} facilities · ↑↓ to move · Enter to pick</span>}
+      footer={() => <span className="flex-1">Type to search all {facilities.length} facilities<span className="max-sm:hidden"> · ↑↓ to move · Enter to pick</span></span>}
     />
   );
 }

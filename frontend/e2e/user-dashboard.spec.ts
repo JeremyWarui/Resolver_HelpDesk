@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { login, PLUMBING, USERS } from './helpers';
+import { apiGet, login, PLUMBING, USERS } from './helpers';
 
 // The requester's dashboard (U1) is what needs them now: report by kind of
 // work, follow each request by job card, rate what was fixed. The full list,
@@ -27,11 +27,15 @@ test('the dashboard reports by kind of work, follows requests by job card, and l
   await expect(page.locator('main [role="table"]')).toHaveCount(0);
 
   // Each request is a job card, or a ticket raised alone, with how far it has got; one opens.
-  const requests = page.getByRole('region', { name: 'Your requests' }).getByRole('group', { name: /^(JC|TKT)-/ });
+  const requests = page.getByRole('region', { name: 'Your requests' }).getByRole('group', { name: /(JC|TKT)-/ });
   if (await requests.count()) {
     await expect(requests.first()).toContainText(/\d+ of \d+ done/);
-    const no = (await requests.first().getAttribute('aria-label'))!;
-    await requests.first().click();
+    const no = (await requests.first().getAttribute('aria-label'))!.split(', ').at(-1)!;
+    // It opens with what is broken, before any number.
+    const { results } = await apiGet<{ results: { service_item: string }[] }>(page, `/tickets/?mine=1&search=${no}`);
+    const said = await requests.first().innerText();
+    expect(results.some((t) => said.startsWith(t.service_item)), said).toBe(true);
+    await requests.first().getByRole('button').first().press('Enter');
     if (no.startsWith('JC-')) await expect(page.locator('header h1')).toHaveText(no);
     else await expect(page.getByRole('dialog').getByText(no).first()).toBeVisible();
     await page.goBack();
@@ -46,7 +50,7 @@ test('the dashboard reports by kind of work, follows requests by job card, and l
     await expect(stars.getByRole('radio', { checked: true })).toHaveCount(0);
   }
 
-  await page.getByRole('button', { name: 'All my requests' }).click();
+  await page.getByRole('button', { name: 'My Tickets' }).click();
   await expect(page.locator('header h1')).toHaveText('My Tickets');
   await expect(page.getByRole('table', { name: 'Tickets' })).toBeVisible();
   // The requester wrote the description; their own table leaves it out.
@@ -70,12 +74,12 @@ test('the rating stars answer the arrow keys', async ({ page }) => {
 
 test('a rating needs its stars before it sends, and Cancel sends nothing', async ({ page }) => {
   await login(page, USERS.requester);
-  // A fix waiting for a rating, on its card's page, where the section rates its resolved jobs together.
+  // A fix waiting for a rating, on its card's page, where its resolved jobs are rated together.
   const fix = page.getByRole('region', { name: 'Rate your fixes' }).getByText(/^JC-[A-Z]+-\d+\/\d+$/).first();
   await expect(fix).toBeVisible({ timeout: 20_000 });
   const cardNo = (await fix.innerText()).split('/')[0];
   await page.goto(`/user/cards/${cardNo}`);
-  const rateButton = page.getByRole('button', { name: /^Rate \d+ resolved$/ }).first();
+  const rateButton = page.getByRole('button', { name: /^Rate (this fix|\d+ fixes)$/ }).first();
 
   let sent = 0;
   page.on('request', (r) => { if (r.url().includes('/feedback/') && r.method() === 'POST') sent += 1; });

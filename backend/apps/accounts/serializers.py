@@ -81,7 +81,7 @@ class RoleAssignmentWriteSerializer(serializers.Serializer):
         if role != "technician":
             if trade_ids:
                 raise serializers.ValidationError(
-                    {"trade_ids": "Only technician assignments carry trades."}
+                    {"trade_ids": "Only technician assignments carry sections."}
                 )
             return []
 
@@ -89,7 +89,7 @@ class RoleAssignmentWriteSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 {
                     "trade_ids": "A technician assignment requires at least one "
-                    "trade, or they would see no tickets."
+                    "section, or they would see no tickets."
                 }
             )
         found = list(Trade.objects.filter(pk__in=trade_ids))
@@ -116,7 +116,7 @@ class RoleAssignmentWriteSerializer(serializers.Serializer):
 # wrong, what it does to them). The Users page lists these.
 PROBLEMS = {
     "no_home_campus": ("No home campus", "A ticket they raise has no campus to route to."),
-    "technician_without_trade": ("Technician with no trade", "They match no tickets, so their queue stays empty."),
+    "technician_without_trade": ("Technician with no section", "They match no tickets, so their queue stays empty."),
 }
 
 

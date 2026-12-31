@@ -10,7 +10,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { toast } from 'sonner';
 import { login } from '@/lib/api/auth';
 import { withParam } from '@/utils/address';
-import { handleDRFError } from '@/utils/handleDRFError';
+import { drfMessages } from '@/utils/handleDRFError';
 import { ROLE_BASE } from '@/constants/roles';
 import { AuthShell } from './AuthShell';
 import { AUTH_BUTTON, AUTH_FIELD, AUTH_LABEL } from './styles';
@@ -40,7 +40,7 @@ export function LoginForm() {
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' }
   });
-  const sending = loginForm.formState.isSubmitting;
+  const { isSubmitting: sending, errors } = loginForm.formState;
 
   const handleLogin = async (values: z.infer<typeof loginSchema>) => {
     try {
@@ -48,7 +48,7 @@ export function LoginForm() {
       // A full page load, so nothing cached for the last person is left.
       window.location.assign(ROLE_BASE[user.role]);
     } catch (error) {
-      handleDRFError(error, 'Sign in failed. Check your connection and try again.');
+      loginForm.setError('root', { message: drfMessages(error).join(' ') || 'Sign in failed. Check your connection and try again.' });
     }
   };
 
@@ -85,6 +85,7 @@ export function LoginForm() {
               </FormItem>
             )}
           />
+          {errors.root && <p role="alert" className="text-sm text-destructive">{errors.root.message}</p>}
           <Button type="submit" className={AUTH_BUTTON} disabled={sending}>{sending ? 'Signing in…' : 'Sign in'}</Button>
         </form>
       </Form>

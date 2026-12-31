@@ -6,9 +6,9 @@ import { cn } from '@/lib/utils';
 type Kind = 'empty' | 'done' | 'no-match' | 'error';
 
 const KIND: Record<Kind, { icon: LucideIcon; tile: string }> = {
-  empty:      { icon: Inbox,  tile: 'bg-subtle text-text-muted' },
+  empty:      { icon: Inbox,  tile: 'bg-chip-border text-text-muted' },
   done:       { icon: Check,  tile: 'bg-pill-resolved-bg text-tone-green' },
-  'no-match': { icon: Search, tile: 'bg-subtle text-text-muted' },
+  'no-match': { icon: Search, tile: 'bg-chip-border text-text-muted' },
   error:      { icon: Info,   tile: 'bg-pill-overdue-bg text-tone-red' },
 };
 
@@ -41,9 +41,9 @@ export function SkeletonRows({ label, className }: { label: string; className?: 
     <div role="status" className={cn('flex flex-col gap-3.5 p-4.5', className)}>
       {Array.from({ length: 5 }, (_, i) => (
         <div key={i} className="flex animate-pulse items-center gap-3" aria-hidden>
-          <span className="h-3 w-27.5 rounded-md bg-divider" />
-          <span className="h-3 flex-1 rounded-md bg-subtle" />
-          <span className="h-5 w-17.5 rounded-full bg-divider" />
+          <span className="h-3 w-27.5 rounded-md bg-chip-border" />
+          <span className="h-3 flex-1 rounded-md bg-chip-border" />
+          <span className="h-5 w-17.5 rounded-full bg-chip-border" />
         </div>
       ))}
       <span className="text-center text-xs leading-natural text-text-muted">{label}</span>

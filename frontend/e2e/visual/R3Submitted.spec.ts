@@ -35,7 +35,7 @@ test('R3: a sent request says which section takes which jobs', async ({ page }) 
   await page.getByRole('dialog').getByRole('button', { name: /^Send \d+ jobs?$/ }).click();
 
   const sent = page.getByRole('dialog', { name: 'Request sent' });
-  await expect(sent).toContainText('Job card JC-NRB-00042 has 12 jobs.');
+  await expect(sent).toContainText('Job card JC-NRB-00042 has 12 jobs, due by 28 Nov.');
   await expect(sent.getByRole('list', { name: 'Sections' }).getByRole('listitem')).toHaveCount(5);
   await rest(page);
 

@@ -9,7 +9,7 @@ from apps.org.models import Facility, ServiceItem
 
 from . import metrics
 from .overview import REPEAT_AT
-from .words import period_label
+from .words import period_labels
 
 # What a building's repeated fault suggests, by trade code. A trade the admin
 # adds later falls back to a plain "inspect" line.
@@ -79,7 +79,7 @@ def build(qs, window: dict) -> dict:
         qs.filter(facility_id__in=[r["key"] for r in shown]), window["to"], TREND_MONTHS, "facility"
     )
     return {
-        "period_label": period_label(window),
+        "period_label": period_labels(window)["period_label"],
         "cards": {
             "facilities_with_repeats": len(found["by_facility"]),
             "facilities_with_jobs": len(busiest),

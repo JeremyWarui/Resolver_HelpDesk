@@ -52,7 +52,7 @@ export function UserForm({ user, technician = false, preset, onClose }: {
     if (!email.trim()) return toast.error('An email address is required');
     if (!user && !password.trim()) return toast.error('A password is required for a new account');
     if (!campus) return toast.error("Pick the person's campus");
-    if (role === 'technician' && tradeIds.length === 0) return toast.error('Pick at least one trade: a technician with none sees no tickets');
+    if (role === 'technician' && tradeIds.length === 0) return toast.error('Pick at least one section: a technician with none sees no tickets');
 
     setSaving(true);
     try {
@@ -109,10 +109,10 @@ export function UserForm({ user, technician = false, preset, onClose }: {
 
           {role === 'technician' && (
             <div className="flex flex-col gap-2">
-              <span className="text-detail font-semibold">Trades</span>
-              <ChipToggles label="Trades" options={trades.map((t) => ({ value: t.id, label: t.name }))} chosen={tradeIds} onChange={setTradeIds} />
+              <span className="text-detail font-semibold">Sections</span>
+              <ChipToggles label="Sections" options={trades.map((t) => ({ value: t.id, label: t.name }))} chosen={tradeIds} onChange={setTradeIds} />
               <span className="text-xs text-text-muted">
-                {tradeNames.length && campusName && first ? `${first} gets ${tradeNames.join(', ')} jobs at ${campusName}.` : 'At least one: a technician sees a job only where the campus and the trade both line up.'}
+                {tradeNames.length && campusName && first ? `${first} gets ${tradeNames.join(', ')} jobs at ${campusName}.` : 'At least one: a technician sees a job only where the campus and the section both line up.'}
               </span>
             </div>
           )}

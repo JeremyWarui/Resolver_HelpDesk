@@ -83,7 +83,7 @@ def test_a_technician_workbook_is_their_own_jobs_without_colleagues(
 
     wb = _workbook(api, nrb_electrician)
     assert wb.sheetnames == TECHNICIAN_SHEETS
-    assert _sheet(wb, "2 Areas of work") == [{"Trade": "Electrical", "Campus": "Nairobi"}]
+    assert _sheet(wb, "2 Areas of work") == [{"Section": "Electrical", "Campus": "Nairobi"}]
     assert {t["Assigned to"] for t in _sheet(wb, "Tickets")} == {display_name(nrb_electrician)}
 
 

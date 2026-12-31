@@ -1,30 +1,55 @@
 import { test, expect } from '@playwright/test';
 import type { DashboardEnvelope, OverviewEnvelope } from '../src/types';
-import { login, USERS, API, PLUMBING, apiGet, assignJob, authHeaders, raiseCard, uniqueSuffix } from './helpers';
+import { login, USERS, API, PLUMBING, apiGet, assignJob, authHeaders, jobRows, raiseCard, uniqueSuffix } from './helpers';
 
 // The HOS and the HOD share one dashboard and one Reports page, built from the
 // manager's pieces. The server decides the scope: their campus, and open work
 // and figures by trade.
 
+test('a list that will not load is said to have failed, never counted as none', async ({ page }) => {
+  await login(page, USERS.hos);
+  await expect(page.locator('header h1')).toHaveText('Dashboard');
+  await page.route(/\/api\/v1\/(tickets|notifications)\/\?/, (route) => route.fulfill({ status: 500, json: { detail: 'Down.' } }));
+
+  await page.goto('/hos/tickets');
+  await expect(page.getByText('Could not load jobs')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Unassigned', exact: true })).toContainText('Could not load');
+
+  await page.goto('/hos/notifications');
+  await expect(page.getByText('Could not load notifications')).toBeVisible();
+});
+
 for (const role of ['hos', 'hod'] as const) {
-  test(`${role}: the dashboard cuts open work by trade, not by campus`, async ({ page }) => {
+  test(`${role}: the dashboard cuts open work by section, not by campus, and the badge counts what waits for them`, async ({ page }) => {
     await login(page, USERS[role]);
     await expect(page.locator('header h1')).toHaveText('Dashboard');
     const data = await apiGet<DashboardEnvelope>(page, '/analytics/dashboard/');
-    expect(data.open_by).toBe('trade');
 
-    const bars = page.getByRole('region', { name: 'Open work by trade' });
+    const bars = page.getByRole('region', { name: 'Open work by section' });
     for (const t of data.open_work) {
       // A trade with nothing open has a bar of no width: present, named, not drawn.
       await expect(bars.getByRole('img', {
-        name: `${t.label}: ${t.waiting} waiting, ${t.with_technician} with a technician, ${t.on_hold} on hold`,
+        name: `${t.label}: ${t.waiting} unassigned, ${t.with_technician} with a technician, ${t.on_hold} on hold`,
       })).toHaveCount(1);
     }
 
-    // A row per trade, not per campus.
-    await expect(page.getByRole('table', { name: 'Trades' })).toBeVisible();
+    // A row per section, not per campus.
+    await expect(page.getByRole('table', { name: 'Sections' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Open work by campus' })).toHaveCount(0);
     await expect(page.getByRole('table', { name: 'Campuses' })).toHaveCount(0);
+
+    const { count } = await apiGet<{ count: number }>(page, '/tickets/?waiting=1&page_size=1');
+    if (role === 'hos') expect(count, 'the seed leaves the HOS something to assign').toBeGreaterThan(0);
+    const badge = page.getByRole('link', { name: /^Tickets/ }).getByLabel(/ waiting for you$/);
+    // With nothing waiting there is no badge at all.
+    if (count) await expect(badge).toHaveText(String(count));
+    else await expect(badge).toHaveCount(0);
+
+    // The badge has a list of its own.
+    await page.getByRole('link', { name: /^Tickets/ }).click();
+    await page.getByRole('button', { name: `For you ${count}`, exact: true }).click();
+    if (count) await expect(jobRows(page)).toHaveCount(Math.min(count, 100));
+    else await expect(page.getByText('No jobs match')).toBeVisible();
   });
 }
 

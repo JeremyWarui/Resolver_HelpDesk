@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { TONE } from '@/constants/colors';
 import { NOTIFICATION_FILTERS, notificationLook } from '@/constants/notifications';
 import { ago, dayHeading } from '@/utils/date';
-import { plural } from '@/utils/format';
+import { rateLabel } from '@/constants/tickets';
 import type { AppNotification } from '@/types';
 
 /** About one screenful of cards per page, so Load more sits near the fold:
@@ -28,7 +28,7 @@ export default function NotificationsPage({ onTicketSelect, onCardOpen }: {
   const [pageSize] = useState(screenfulPageSize);
   const { unreadCount, markRead, markAllRead, markingAll } = useNotifications();
   const chosen = NOTIFICATION_FILTERS.find((f) => f.key === filter)!;
-  const { notifications, loading, hasMore, loadingMore, loadMore } = useNotificationHistory({ unread: chosen.unread, eventTypes: chosen.eventTypes, limit: pageSize });
+  const { notifications, loading, failed, retry, hasMore, loadingMore, loadMore } = useNotificationHistory({ unread: chosen.unread, eventTypes: chosen.eventTypes, limit: pageSize });
 
   const byDay = useMemo(() => {
     const days: { day: string; items: AppNotification[] }[] = [];
@@ -54,6 +54,8 @@ export default function NotificationsPage({ onTicketSelect, onCardOpen }: {
 
       {loading ? (
         <SkeletonRows label="Loading notifications…" />
+      ) : failed ? (
+        <EmptyState kind="error" title="Could not load notifications" body="Check your connection." action={<Button onClick={retry}>Try again</Button>} />
       ) : notifications.length === 0 ? (
         <EmptyState
           kind="empty"
@@ -64,7 +66,7 @@ export default function NotificationsPage({ onTicketSelect, onCardOpen }: {
       ) : (
         byDay.map(({ day, items }) => (
           <section key={day} aria-label={day} className="flex flex-col gap-2.5 pt-1">
-            <h2 className="text-xs font-bold uppercase tracking-[0.06em] text-text-quiet">{day}</h2>
+            <h2 className="text-xs font-bold uppercase tracking-[0.06em] text-text-muted">{day}</h2>
             <ul className="flex flex-col gap-2.5">
               {items.map((n) => <Message key={n.id} n={n} onRead={markRead} onTicketSelect={onTicketSelect} onCardOpen={onCardOpen} />)}
             </ul>
@@ -127,11 +129,11 @@ function Message({ n, onRead, onTicketSelect, onCardOpen }: {
           <div className="mt-2 flex gap-2" onClick={(e) => e.stopPropagation()}>
             {n.card_no ? (
               <>
-                <Button size="sm" className="h-7.5" onClick={openCard}>Rate {plural(n.to_rate, 'job')}</Button>
+                <Button size="sm" className="h-7.5" onClick={openCard}>{rateLabel(n.to_rate)}</Button>
                 <Button size="sm" variant="outline" className="h-7.5" onClick={openCard}>Open job card</Button>
               </>
             ) : opens && (
-              <Button size="sm" variant="outline" className="h-7.5" onClick={openJob}>Rate</Button>
+              <Button size="sm" variant="outline" className="h-7.5" onClick={openJob}>{rateLabel(1)}</Button>
             )}
           </div>
         )}

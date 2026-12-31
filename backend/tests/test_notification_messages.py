@@ -258,7 +258,7 @@ def test_changing_the_hold_reason_is_one_message_and_never_says_work_resumed(
     for person in (requester, nrb_hos):
         [message] = _inbox(person)
         assert "changed the hold reason" in message.title
-        assert "Requestor was not available" in message.body
+        assert "Requester was not available" in message.body
         assert message.note == "Office locked"
 
 

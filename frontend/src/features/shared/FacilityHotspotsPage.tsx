@@ -20,7 +20,7 @@ import type { HotspotsEnvelope } from '@/types';
 type FacilityRow = HotspotsEnvelope['facilities'][number];
 
 /** A grid cell's shade, deeper with its share of the busiest cell: the action blue from a tenth to four fifths. */
-const SHADES = ['bg-action/10', 'bg-action/20', 'bg-action/30', 'bg-action/40', 'bg-action/50', 'bg-action/60 text-white', 'bg-action/70 text-white', 'bg-action/80 text-white'] as const;
+const SHADES = ['bg-action/10', 'bg-action/20', 'bg-action/30', 'bg-action/40', 'bg-action/50', 'bg-action/60', 'bg-action/70', 'bg-action/80'] as const;
 const shade = (n: number, most: number) => SHADES[Math.min(SHADES.length - 1, Math.max(0, Math.round((0.12 + 0.7 * (n / most)) * 10) - 1))];
 
 /** The admin's and manager's Facilities and recurring issues report: where work keeps coming from. */
@@ -56,7 +56,7 @@ export default function FacilityHotspotsPage() {
               onOpen={setOpen} current={open?.id ?? null}
               empty={{ title: 'No jobs in the period', body: 'Facilities show here once jobs are raised at them.' }} />
           </Panel>
-          <Panel title="Jobs by kind of work and facility type">
+          <Panel title="Jobs by section and facility type">
             {!data ? <SkeletonRows label="Loading…" /> : <Grid grid={data.grid} codeOf={codeOf} />}
           </Panel>
         </div>
@@ -106,15 +106,15 @@ function Cases({ cases, total }: { cases: HotspotsEnvelope['cases']; total: numb
   );
 }
 
-/** Jobs by kind of work and facility type, each cell shaded by its share of the busiest. */
+/** Jobs by section and facility type, each cell shaded by its share of the busiest. */
 function Grid({ grid, codeOf }: { grid: HotspotsEnvelope['grid']; codeOf: (name: string) => string | undefined }) {
   if (grid.rows.length === 0) return <div className="border-t border-divider"><EmptyState kind="empty" title="No jobs in the period" body="The grid fills in as jobs are raised." /></div>;
   const most = Math.max(1, ...grid.rows.flatMap((r) => Object.values(r.jobs)));
   const template = { gridTemplateColumns: `120px repeat(${grid.types.length}, minmax(0,1fr))` };
   return (
-    <div role="table" aria-label="Jobs by kind of work and facility type" className="flex flex-col gap-1.5 px-4 pb-3.5">
+    <div role="table" aria-label="Jobs by section and facility type" className="flex flex-col gap-1.5 px-4 pb-3.5">
       <div role="row" style={template} className="grid gap-1.5 text-xs font-medium text-text-muted">
-        <span role="columnheader"><span className="sr-only">Kind of work</span></span>
+        <span role="columnheader"><span className="sr-only">Section</span></span>
         {grid.types.map((t) => <span key={t} role="columnheader" className="text-center">{t}</span>)}
       </div>
       {grid.rows.map((r) => (
@@ -166,7 +166,7 @@ function History({ facility, onClose }: { facility: FacilityRow; onClose: () => 
 function cards(data: HotspotsEnvelope | null): StatCardItem[] {
   const c = data?.cards;
   return [
-    { id: 'repeats', label: 'Facilities with repeats', value: c?.facilities_with_repeats ?? 0, detail: `of ${c?.facilities_with_jobs ?? 0} with any job`, icon: MapPin, tone: 'red' },
+    { id: 'repeats', label: 'Facilities with repeats', value: c?.facilities_with_repeats ?? 0, detail: `of ${c?.facilities_with_jobs ?? 0} with any job`, icon: MapPin, tone: 'slate' },
     { id: 'share', label: 'Repeat jobs', value: formatPct(c?.repeat_pct), warn: !!c?.repeat_pct, detail: 'same issue, same place, within 90 days', icon: Info, tone: 'amber' },
     { id: 'busiest', label: 'Busiest facility', value: c?.busiest ? plural(c.busiest.jobs, 'job') : '—', detail: c?.busiest ? `${c.busiest.name}, ${c.busiest.campus}` : undefined, icon: Building, tone: 'blue' },
     {

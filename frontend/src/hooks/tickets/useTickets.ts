@@ -6,7 +6,6 @@ import {
   getTickets,
   getFeedback,
   getFeedbackSummary,
-  type FeedbackWindow,
   getTicketFilterOptions,
   type TicketFeedbackRow,
   type TicketFilterOption,
@@ -48,21 +47,21 @@ export const useTickets = (params?: TicketsParams, enabled = true): UseTicketsRe
   };
 };
 
-/** The window's newest ratings, one page of them; `stars` narrows to those stars, `commented` to those with a comment. Scope comes from the server. */
-export const useLatestRatings = (window: FeedbackWindow, stars: number[] | null, commented = false) => {
+/** The newest ratings of the last `days` days, one page of them; `stars` narrows to those stars, `commented` to those with a comment. Scope comes from the server. */
+export const useLatestRatings = (days: number, stars: number[] | null, commented = false) => {
   const { data, isLoading } = useQuery({
-    queryKey: ['tickets', 'feedback', window.date_from, window.date_to, stars?.join(',') ?? '', commented],
-    queryFn: () => getFeedback(window, stars, commented),
+    queryKey: ['tickets', 'feedback', days, stars?.join(',') ?? '', commented],
+    queryFn: () => getFeedback(days, stars, commented),
     staleTime: 60 * 1000,
   });
   return { ratings: (data?.results ?? []) as TicketFeedbackRow[], loading: isLoading };
 };
 
-/** The window's figures, over every rating in it. */
-export const useFeedbackSummary = (window: FeedbackWindow) => {
+/** The last `days` days' figures, over every rating in them. */
+export const useFeedbackSummary = (days: number) => {
   const { data, isLoading } = useQuery({
-    queryKey: ['tickets', 'feedback', 'summary', window.date_from, window.date_to],
-    queryFn: () => getFeedbackSummary(window),
+    queryKey: ['tickets', 'feedback', 'summary', days],
+    queryFn: () => getFeedbackSummary(days),
     staleTime: 60 * 1000,
   });
   return { summary: data ?? null, loading: isLoading };

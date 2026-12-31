@@ -53,7 +53,7 @@ def _staffing_gap(gaps):
         return None
     gap, others = gaps[0], len(gaps) - 1
     trade = gap["trade"].lower()
-    more = f" Also {plural(others, 'other trade-and-campus pair')} with nobody to send." if others else ""
+    more = f" Also {plural(others, 'other section-and-campus pair')} with nobody to send." if others else ""
     return _insight("staffing", f"{gap['campus']} has no {trade} technician and "
                                 f"{plural(gap['open'], f'open {trade} job')}.{more}")
 
@@ -74,7 +74,7 @@ def _most_escalated_campus(campuses):
 
 
 def _weakest_trade(trades, cells, one_campus):
-    trade, lowest = _lowest(trades, "trades")
+    trade, lowest = _lowest(trades, "sections")
     if trade is None:
         return None
     # With one campus, the trade-at-campus line has already named it.

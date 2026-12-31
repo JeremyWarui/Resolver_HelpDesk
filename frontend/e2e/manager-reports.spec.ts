@@ -57,7 +57,7 @@ test('a campus and a trade narrow every figure, stay in the address, and the cam
 
   await page.getByRole('combobox', { name: 'Campus' }).click();
   await page.getByRole('option', { name: campus.label }).click();
-  await page.getByRole('combobox', { name: 'Trade' }).click();
+  await page.getByRole('combobox', { name: 'Section' }).click();
   await page.getByRole('option', { name: trade.label }).click();
   await expect(page).toHaveURL(new RegExp(`campus=${campus.key}.*trade=${trade.key}|trade=${trade.key}.*campus=${campus.key}`));
 
@@ -71,8 +71,8 @@ test('a campus and a trade narrow every figure, stay in the address, and the cam
   await page.getByRole('button', { name: 'Download PDF report' }).click();
   expect((await pending).suggestedFilename()).toMatch(new RegExp(`^maintenance-snapshot-${slug(campus.label)}-campus-.*\\.pdf$`));
 
-  await page.getByRole('combobox', { name: 'Trade' }).click();
-  await page.getByRole('option', { name: 'All trades' }).click();
+  await page.getByRole('combobox', { name: 'Section' }).click();
+  await page.getByRole('option', { name: 'All sections' }).click();
   await expect(page).not.toHaveURL(/trade=/);
 });
 
@@ -120,6 +120,6 @@ test('the overview tab gives the period at a glance, every trade, held jobs coun
   await expect(page.getByRole('table', { name: 'By section' }).getByRole('row')).toHaveCount(data.trades.length + 1);
   await expect(page.getByRole('region', { name: 'Needs your attention' })).toBeVisible();
   // The overview covers every trade, so the header offers none to pick.
-  await expect(page.getByRole('combobox', { name: 'Trade' })).toHaveCount(0);
-  await expect(page.getByText('Every campus, against the period before')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Section' })).toHaveCount(0);
+  await expect(page.getByText(`Every campus · ${data.period_label}, against ${data.previous_label}`)).toBeVisible();
 });

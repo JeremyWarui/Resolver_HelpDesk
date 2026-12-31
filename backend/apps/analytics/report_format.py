@@ -50,7 +50,7 @@ ISSUE_COLUMNS = [
     ("resolution_seconds_avg", "Time to resolve", "duration"), ("escalated", "Escalated", "count"),
     ("rating_avg", "Rating", "number"),
 ]
-HOLD_HEADINGS = ["Reason", "On hold now", "By trade", "Oldest hold since"]
+HOLD_HEADINGS = ["Reason", "On hold now", "By section", "Oldest hold since"]
 JOB_HEADINGS = ["Raised", "Ticket", "Service", "Where", "Status", "Outcome"]
 
 

@@ -162,6 +162,63 @@ def test_tied_rows_keep_one_order_across_pages(api, nrb_hos, many_nrb_tickets):
     assert len(set(seen)) == 25
 
 
+@pytest.mark.parametrize("ordering", ["status", "-status", "trade__name", "-trade__name"])
+def test_a_cards_jobs_stay_in_its_order_when_they_tie(api, nrb_hos, requester, electrical, nrb, priorities, ordering):
+    card = factories.make_ticket(requester, nrb, electrical).job_card
+    for n in (2, 3):
+        factories.make_ticket(requester, nrb, electrical, job_card=card, ticket_no=f"{card.card_no}/{n}")
+
+    rows = _page(api, nrb_hos, ordering=ordering)["results"]
+    assert [r["ticket_no"] for r in rows] == [f"{card.card_no}/{n}" for n in (1, 2, 3)]
+
+
+@pytest.fixture
+def two_cards(requester, nrb, electrical, priorities):
+    """Card A of twelve jobs, card B two hours later, and a job added to A an hour after that."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.tickets.models import Ticket
+
+    now = timezone.now()
+
+    def job(card, n, hours_ago):
+        ticket = factories.make_ticket(requester, nrb, electrical, job_card=card, ticket_no=f"{card.card_no}/{n}")
+        when = now - timedelta(hours=hours_ago)
+        Ticket.objects.filter(pk=ticket.pk).update(created_at=when, updated_at=when)
+        return ticket.ticket_no
+
+    a, b = (factories.make_ticket(requester, nrb, electrical).job_card for _ in range(2))
+    Ticket.objects.all().delete()
+    return [job(a, n, 3) for n in range(1, 13)], [job(b, n, 1) for n in (1, 2)], job(a, 13, 0)
+
+
+def _every_page(api, user, **params):
+    first, second = (_page(api, user, page=p, page_size=10, **params)["results"] for p in (1, 2))
+    return [r["ticket_no"] for r in first + second]
+
+
+def test_sorting_by_raised_goes_by_when_each_job_was_sent(api, nrb_hos, two_cards):
+    a, b, added = two_cards
+
+    assert _every_page(api, nrb_hos, ordering="-created_at") == [added, *b, *a]
+    assert _every_page(api, nrb_hos, ordering="created_at") == [*a, *b, added]
+
+
+def test_the_latest_card_comes_first_with_its_jobs_together_across_pages(api, nrb_hos, two_cards):
+    a, b, added = two_cards
+
+    assert _every_page(api, nrb_hos) == [*a, added, *b]
+
+
+def test_sorting_by_number_puts_job_10_after_job_9(api, nrb_hos, two_cards):
+    a, b, added = two_cards
+
+    assert _every_page(api, nrb_hos, ordering="ticket_no") == [*a, added, *b]
+    assert _every_page(api, nrb_hos, ordering="-ticket_no") == [*b, *a, added]
+
+
 @pytest.mark.parametrize("field", ["raised_by__password", "contact_phone", "nonsense"])
 def test_an_ordering_outside_the_allowed_columns_is_ignored(
     api, nrb_hos, many_nrb_tickets, field

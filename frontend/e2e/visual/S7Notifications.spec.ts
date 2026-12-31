@@ -6,7 +6,7 @@ test('S7: the requester reads one message per card per update, by day', async ({
   await open(page, '/user/notifications');
 
   await expect(page.getByRole('region', { name: 'Today' }).getByRole('listitem').filter({ has: page.locator('button') })).toHaveCount(4);
-  await expect(page.getByRole('button', { name: 'Rate 3 jobs' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Rate 3 fixes' })).toBeVisible();
   await page.mouse.move(0, 899);
 
   await still(page);

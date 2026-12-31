@@ -65,7 +65,7 @@ type Section = ReactNode | OwnHeader;
 const hasOwnHeader = (s: Section): s is OwnHeader => typeof s === 'object' && s !== null && 'page' in s;
 
 /** The dashboard of the admin, the manager, the HOD and the HOS, saying what it covers. */
-const dashboardPage = (covers: string): OwnHeader => ({ page: <Dashboard />, subtitle: `${covers} · last seven days against the seven before` });
+const dashboardPage = (covers: string): OwnHeader => ({ page: <Dashboard />, subtitle: `${covers} · last seven days against the seven before, up to the same time` });
 
 /** The Reports page of the admin, manager, HOD and HOS, its period and downloads in the header. */
 const reportsPage = (covers: string): OwnHeader => ({ page: <ReportsPage />, subtitle: <ReportsLine where={covers} />, actions: <ReportsActions /> });
@@ -88,7 +88,7 @@ function myRequests({ onTicketSelect, onNavigate, onCardOpen }: SectionCtx): Own
           empty={{ title: 'No requests yet', body: 'When you report something, you can follow every job here.', action: <NewRequestButton onClick={raise} /> }} />
       </div>
     ),
-    subtitle: 'Every request you have raised, newest first',
+    subtitle: 'Every request you have raised, latest update first',
     actions: <NewRequestButton onClick={raise} />,
   };
 }
@@ -150,13 +150,13 @@ const SECTIONS: Record<UserRole, (ctx: SectionCtx) => Record<string, Section>> =
       page: (
         <div className="px-5 py-4">
           <DataTable view="section" onOpen={(t) => ctx.onTicketSelect(t.id)}
-            empty={{ title: 'Nothing in your trades', body: 'Jobs in your trades at your campus show up here, whoever has them.' }} />
+            empty={{ title: 'Nothing in your section', body: 'Jobs in your section at your campus show up here, whoever has them.' }} />
         </div>
       ),
-      subtitle: 'Everything in your trades at your campus, whoever has it',
+      subtitle: 'Everything in your section at your campus, whoever has it',
     },
     reports: { page: <TechnicianReportsPage />, subtitle: <TechnicianReportsLine />, actions: <TechnicianReportsActions /> },
-    feedback: { page: <RatingsPage />, subtitle: 'What requesters said about your work · this month' },
+    feedback: { page: <RatingsPage />, subtitle: 'What requesters said about your work · last 30 days' },
     notifications: notificationsPage(ctx),
     myRequests: myRequests(ctx),
     card: cardPage(ctx, 'My Requests'),
@@ -207,7 +207,7 @@ export function RoleSections({ role }: { role: UserRole }) {
   const userId = user?.id;
   // "Nairobi campus · every trade" for a campus role, "Every campus · every trade" above it.
   const where = EVERY_CAMPUS_ROLES.includes(role) || !user?.home_campus_name ? 'Every campus' : `${user.home_campus_name} campus`;
-  const scope = `${where} · every trade`;
+  const scope = `${where} · every section`;
   const [params, setParams] = useSearchParams();
   const openJob = Number(params.get('job')) || null;
   const [initialAction, setInitialAction] = useState<UpdateAction | undefined>(undefined);

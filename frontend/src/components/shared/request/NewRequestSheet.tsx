@@ -35,6 +35,7 @@ interface Props {
 interface Sent {
   cardNo: string;
   jobs: number;
+  dueBy: string;
   lines: SectionLine[];
 }
 
@@ -109,7 +110,7 @@ function RequestSheet({ open, start, onOpenChange }: Props) {
             adding={!!start?.cardNo} busy={busy} onBack={() => setStep('build')} onSend={submit} />
         )}
         {step === 'sent' && sent && (
-          <RequestSent cardNo={sent.cardNo} jobs={sent.jobs} added={!!start?.cardNo} lines={sent.lines} onAnother={startAnother}
+          <RequestSent cardNo={sent.cardNo} jobs={sent.jobs} dueBy={sent.dueBy} added={!!start?.cardNo} lines={sent.lines} onAnother={startAnother}
             onOpenCard={() => { onOpenChange(false); navigate(cardHref(user?.role ?? 'user', sent.cardNo)); }} />
         )}
       </DialogContent>

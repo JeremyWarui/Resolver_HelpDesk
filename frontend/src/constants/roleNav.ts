@@ -22,7 +22,10 @@ import {
 } from 'lucide-react';
 
 /** A live count drawn as a badge beside a nav item. */
-export type SidebarCount = 'escalated' | 'notifications' | 'systemFeedback';
+export type SidebarCount = 'waiting' | 'notifications' | 'systemFeedback';
+
+/** What each count counts, said after its number: "4 waiting for you". */
+export const COUNT_SAYS: Record<SidebarCount, string> = { waiting: 'waiting for you', notifications: 'unread', systemFeedback: 'new' };
 
 interface NavItem {
   /** The section's key, the same one `RoleSections` uses. */
@@ -65,7 +68,7 @@ const card = (parent: string): NavItem => ({ id: 'card', path: 'cards', label: '
 /** The HOS and the HOD have the same sections. The server decides what each one covers. */
 const SUPERVISOR_ITEMS: NavItem[] = [
   { id: 'dashboard',   path: '',            label: 'Dashboard',    icon: LayoutDashboard },
-  { id: 'tickets',     path: 'tickets',     label: 'Tickets',      icon: ClipboardList, count: 'escalated' },
+  { id: 'tickets',     path: 'tickets',     label: 'Tickets',      icon: ClipboardList, count: 'waiting' },
   TECHNICIANS,
   FACILITIES,
   REPORTS,

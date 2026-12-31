@@ -11,7 +11,7 @@ from datetime import timedelta
 from apps.org.models import Campus, Trade
 
 from . import metrics, sections
-from .words import compared, is_are, names as joined, period_label, plural
+from .words import is_are, names as joined, period_label, period_labels, plural
 
 # A section, a month or a period is judged on this many resolved jobs, so one
 # late job in a quiet trade or month is not news.
@@ -189,7 +189,7 @@ def _lowest_rated(sums) -> str:
     under = f"under the {sections.BELOW} line"
     if len(low) == 1:
         (name, ratings), = low
-        which = "" if len(enough) == 1 else f", the lowest of any trade at a campus with {sections.ENOUGH} or more"
+        which = "" if len(enough) == 1 else f", the lowest of any section at a campus with {sections.ENOUGH} or more"
         return f" {name} averages {lowest:.1f} from {plural(ratings, 'rating')}{which}, {under}."
     which = "" if len(low) == len(enough) else ", the lowest"
     return f" {joined([name for name, _ in low])} each average {lowest:.1f}{which}, {under}."
@@ -208,7 +208,7 @@ def _unrated(rated: int, resolved: int) -> dict | None:
 def build(qs, window: dict) -> dict:
     """Every figure on the Service quality tab, over `qs` (scoped, and narrowed to a campus or trade)."""
     previous = metrics.previous_window(window)
-    label, previous_label = compared(window, previous)
+    labels = period_labels(window)
     current, before = metrics.totals(qs, window), metrics.totals(qs, previous)
     by_month = months(qs, window)
     # Like every figure on the page, ratings are of the jobs raised in the window.
@@ -217,15 +217,14 @@ def build(qs, window: dict) -> dict:
     average = metrics.tenths(sum(stars for stars, _ in sums.values()), ratings)
     trades = _rows(qs, window, "trade", sums)
     findings = [
-        _direction(current, before, by_month, previous_label, current["overdue_raised"], before["overdue_raised"]),
+        _direction(current, before, by_month, labels["previous_label"], current["overdue_raised"], before["overdue_raised"]),
         _below_target(trades, metrics.group(qs, window, ["trade", "campus"])),
         _satisfaction(average, ratings, sums),
         # Of the jobs the Requests card calls resolved, so its count and the share rated speak of the same jobs.
         _unrated(current["settled_rated"], current["settled"]),
     ]
     return {
-        "period_label": label,
-        "previous_label": previous_label,
+        **labels,
         "target_pct": metrics.SLA_TARGET_PCT,
         "cards": {
             **_cards(current, before),

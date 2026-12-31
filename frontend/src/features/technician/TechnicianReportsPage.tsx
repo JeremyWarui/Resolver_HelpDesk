@@ -7,7 +7,7 @@ import ReportDownloads from '@/components/shared/data/ReportDownloads';
 import { useAnalytics } from '@/hooks/useAnalytics';
 import { useReportFilters } from '@/hooks/useReportFilters';
 import { useTechnicianLine } from '@/hooks/useTechnicianLine';
-import { periodBefore, periodLabel, periodParams } from '@/constants/analytics';
+import { periodBefore, periodParams } from '@/constants/analytics';
 import { bucketLabel, duration } from '@/utils/date';
 import { formatRating, roundPct } from '@/utils/format';
 import type { BreakdownRow } from '@/types';
@@ -15,13 +15,13 @@ import type { BreakdownRow } from '@/types';
 /** The by-issue table; an on-time share under `target` reads red, as on every report. */
 const byIssueColumns = (target: number | undefined): FigureColumn<BreakdownRow>[] => [
   { header: 'Issue', track: 'minmax(0,1.5fr)', cell: (r) => <span className="font-medium">{r.label}</span> },
-  { header: 'Resolved', track: '90px', right: true, cell: (r) => r.settled },
+  { header: 'Resolved', track: '70px', right: true, cell: (r) => r.settled },
   {
-    header: 'On time', track: '100px', right: true,
+    header: 'On time', track: '70px', right: true,
     cell: (r) => <OnTime row={r} target={target} format={roundPct} />,
   },
-  { header: 'Time to resolve', track: '120px', right: true, cell: (r) => duration(r.resolution_seconds_avg) },
-  { header: 'Rating', track: '90px', right: true, cell: (r) => formatRating(r.rating_avg, false) },
+  { header: 'Time to resolve', track: '120px', right: true, desktopOnly: true, cell: (r) => duration(r.resolution_seconds_avg) },
+  { header: 'Rating', track: '70px', right: true, desktopOnly: true, cell: (r) => formatRating(r.rating_avg, false) },
 ];
 
 /** Points with work below which a trend says nothing: four days or weeks, or two months. */
@@ -40,6 +40,8 @@ export default function TechnicianReportsPage() {
 
   return (
     <div className="flex flex-col gap-3.5 px-5 py-4">
+      {/* The page's header is hidden on a phone, and the dates with it. */}
+      <p className="text-detail text-text-muted sm:hidden"><TechnicianReportsLine /></p>
       <StatCardRow cards={stats} loading={loading} />
       <div data-testid="report-charts" className="grid items-start gap-3.5 lg:grid-cols-2">
         <Panel title={params.bucket === 'day' ? 'Assigned and resolved, day by day' : params.bucket === 'month' ? 'Assigned and resolved, month by month' : 'Assigned and resolved, week by week'}>
@@ -61,10 +63,11 @@ export default function TechnicianReportsPage() {
   );
 }
 
-/** My Reports' line under its title: "Plumbing · Nairobi · This month, against the month before". */
+/** My Reports' line under its title: "Plumbing · Nairobi · 1 to 30 November, against 1 to 31 October". */
 export function TechnicianReportsLine() {
   const { period } = useReportFilters();
-  const line = useTechnicianLine(`${periodLabel(period)}, against ${periodBefore(period)}`);
+  const { data } = useAnalytics(periodParams(period));
+  const line = useTechnicianLine(data && `${data.period_label}, against ${data.previous_label}`);
   return <>{line}</>;
 }
 

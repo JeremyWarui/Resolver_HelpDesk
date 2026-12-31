@@ -8,7 +8,7 @@ interface Props {
   onChange: (period: ReportPeriod) => void;
 }
 
-/** Picks the window a report is read over: a rolling one, or a financial year or one of its quarters. */
+/** Picks the window a report is read over: so many days up to now, or a financial year or one of its quarters. */
 export default function RangeSelector({ value, onChange }: Props) {
   const item = (period: ReportPeriod, label = periodLabel(period)) => (
     <DropdownMenuItem key={periodLabel(period)} onClick={() => onChange(period)} className="justify-between gap-4">
@@ -25,7 +25,6 @@ export default function RangeSelector({ value, onChange }: Props) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-[70vh] overflow-y-auto">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">Rolling</DropdownMenuLabel>
         {RANGE_KEYS.map((key) => item({ kind: 'range', key }))}
         {fiscalPeriods().map((year) => {
           const [whole, ...quarters] = year;

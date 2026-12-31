@@ -71,9 +71,8 @@ def test_a_bad_period_falls_back_to_the_default_rather_than_failing(
     _rated(requester, nrb, electrical, 3)
     api.force_authenticate(manager)
 
-    for params in ({"days": "lots"}, {"date_from": "yesterday", "date_to": "2026-13-40"}):
-        assert api.get(reverse(LIST), params).status_code == 200
-        assert api.get(reverse(SUMMARY), params).json()["count"] == 1
+    assert api.get(reverse(LIST), {"days": "lots"}).status_code == 200
+    assert api.get(reverse(SUMMARY), {"days": "lots"}).json()["count"] == 1
 
 
 def test_a_technician_reads_the_ratings_on_jobs_assigned_to_them_not_their_trade_mates(
@@ -111,19 +110,17 @@ def test_the_figures_over_no_ratings_are_empty_not_zero(db):
     assert [s["count"] for s in summary["stars"]] == [0, 0, 0, 0, 0]
 
 
-def test_pages_over_a_fixed_window_are_disjoint_and_cover_it_all(
+def test_pages_are_disjoint_and_cover_the_period(
     api, manager, requester, nrb, electrical, priorities
 ):
     rated = [_rated(requester, nrb, electrical, 4, days_ago=n % 5) for n in range(45)]
-    now = timezone.now()
-    window = {"date_from": (now - timedelta(days=30)).isoformat(), "date_to": now.isoformat()}
+    _rated(requester, nrb, electrical, 1, days_ago=31)
+    window = {"days": 30}
     api.force_authenticate(manager)
 
     seen = []
     for page in (1, 2, 3):
         seen += [r["id"] for r in api.get(reverse(LIST), {**window, "page": page}).json()["results"]]
-    # A rating given after the window was fixed stays out of every page.
-    _rated(requester, nrb, electrical, 1)
 
     assert len(seen) == len(set(seen)) == 45
     assert set(seen) == {t.pk for t in rated}
@@ -259,7 +256,7 @@ def test_the_period_is_named_by_its_months(db):
 
     tz = metrics.REPORT_TZ
     start, end = datetime(2026, 7, 1, tzinfo=tz), datetime(2026, 9, 30, 23, tzinfo=tz)
-    assert period_label({"from": start, "to": end, "period": {"from": start, "to": end}}) == "July to September"
+    assert period_label({"from": start, "to": end, "period": {"from": start, "to": end}}) == "July to September 2026"
     # A rolling window is named by its dates, as months would overlap the one before.
     assert period_label({"from": start, "to": end}) == "1 July to 30 September"
     assert period_label({"from": start, "to": datetime(2026, 7, 20, tzinfo=tz)}) == "1 to 20 July"

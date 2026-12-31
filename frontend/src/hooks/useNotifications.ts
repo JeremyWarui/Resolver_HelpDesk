@@ -88,6 +88,9 @@ export function useNotificationHistory(query: Omit<NotificationQuery, 'before'>)
   return {
     notifications: result.data?.pages.flatMap((p) => p.results) ?? [],
     loading: result.isLoading,
+    /** The load failed and there is nothing older to show. */
+    failed: result.isError && !result.data,
+    retry: () => result.refetch(),
     hasMore: result.hasNextPage,
     loadingMore: result.isFetchingNextPage,
     loadMore: () => result.fetchNextPage(),

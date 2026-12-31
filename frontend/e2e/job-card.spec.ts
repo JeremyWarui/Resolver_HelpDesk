@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { API, authHeaders, login, USERS, PLUMBING, CARPENTRY, NRB_HOSTEL, NRB_OFFICE_BLOCK, startRequest, fillFacility, sendRequest, openSearched, raiseCard, jobRows, uniqueSuffix } from './helpers';
+import { API, resolvedCard, authHeaders, login, USERS, PLUMBING, CARPENTRY, NRB_HOSTEL, NRB_OFFICE_BLOCK, startRequest, fillFacility, sendRequest, openSearched, raiseCard, jobRows, uniqueSuffix } from './helpers';
 
 // One job card, three jobs: a leaking tap named in two rooms of one hostel,
 // which is two jobs, and a door in a third. Each job is a ticket numbered under
@@ -26,6 +26,7 @@ test('a requester raises several jobs on one job card, follows them, cancels one
 
   const sent = page.getByRole('dialog', { name: 'Request sent' });
   await expect(sent.getByRole('listitem')).toHaveText([/Plumbing · 2 jobs/, /Carpentry · 1 job/]);
+  await expect(sent).toContainText(/has 3 jobs, due by \d+ \w+/);
 
   // The card page: every job on it, each its own row under its kind of work.
   await sent.getByRole('button', { name: 'Open job card' }).click();
@@ -54,6 +55,33 @@ test('a requester raises several jobs on one job card, follows them, cancels one
   const added = await sendRequest(page);
   expect(added.card_no).toBe(card.card_no);
   expect(added.jobs.map((j) => j.ticket_no)).toEqual([`${card.card_no}/4`]);
+});
+
+test('a card’s jobs are in the order they were written wherever they are listed', async ({ page, request }) => {
+  const card = await resolvedCard(request, ['Room 12', 'Room 14', 'Room 16']);
+  const numbers = card.jobs.map((j) => j.ticket_no);
+
+  await login(page, USERS.requester);
+  const waiting = page.getByRole('region', { name: 'Rate your fixes' }).getByText(new RegExp(`^${card.card_no}/`));
+  await expect(waiting).toHaveText(numbers);
+
+  // A table with no card headings keeps them in order too.
+  await login(page, USERS.hos);
+  await page.goto(`/hos/tickets?search=${card.card_no}`);
+  await page.getByRole('button', { name: /^Group:/ }).click();
+  await page.getByRole('menuitemradio', { name: 'None' }).click();
+  await expect(jobRows(page)).toContainText(numbers);
+  // Every job on it ties on these columns, so sorting by one changes nothing, up or down.
+  for (const column of ['Section', 'Raised']) {
+    for (const sort of ['ascending', 'descending']) {
+      const heading = page.getByRole('columnheader', { name: column });
+      const sorted = page.waitForResponse((r) => r.url().includes('ordering=') && r.url().includes('page_size=20'));
+      await heading.getByRole('button').click();
+      await sorted;
+      await expect(heading).toHaveAttribute('aria-sort', sort);
+      await expect(jobRows(page)).toContainText(numbers);
+    }
+  }
 });
 
 test('My Tickets lists a card’s jobs under the card, without naming the requester to themselves', async ({ page, request }) => {

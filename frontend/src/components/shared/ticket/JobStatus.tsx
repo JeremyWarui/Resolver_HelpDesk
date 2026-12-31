@@ -9,7 +9,7 @@ export function JobStatus({ ticket, late = true }: { ticket: Ticket; late?: bool
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
       <Pill tone={ticket.status} />
-      {due?.late && <span className="text-xs leading-natural font-semibold text-tone-red">{due.text}</span>}
+      {due?.late && <span className="text-xs leading-natural font-semibold text-pill-overdue">{due.text}</span>}
     </span>
   );
 }

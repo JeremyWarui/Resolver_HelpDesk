@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
+import { useIsPhone } from '@/hooks/useIsPhone';
 import { cn } from '@/lib/utils';
 import { openable } from '@/components/shared/data/openable';
 import { belowTarget, formatPct } from '@/utils/format';
@@ -12,6 +13,8 @@ export interface FigureColumn<T> {
   cell: (row: T) => ReactNode;
   /** Figures line up on the right. */
   right?: true;
+  /** Left out on a phone. */
+  desktopOnly?: true;
 }
 
 /** A row's share resolved on time, red when it falls short of the target. */
@@ -38,7 +41,7 @@ export interface FigureGroups<T> {
  * A table of figures: a row per campus, trade, section or technician, its
  * columns given by the page. Rows arrive whole; the server computes them.
  */
-export function FigureTable<T>({ label, columns, rows, rowKey, empty, tall = false, onOpen, current, groups }: {
+export function FigureTable<T>({ label, columns: all, rows, rowKey, empty, tall = false, onOpen, current, groups }: {
   /** Names the table for screen readers. */
   label: string;
   columns: FigureColumn<T>[];
@@ -53,6 +56,8 @@ export function FigureTable<T>({ label, columns, rows, rowKey, empty, tall = fal
   current?: string | number | null;
   groups?: FigureGroups<T>;
 }) {
+  const phone = useIsPhone();
+  const columns = all.filter((c) => !(phone && c.desktopOnly));
   const grid = { gridTemplateColumns: columns.map((c) => c.track).join(' ') };
   const cell = (c: FigureColumn<T>) => cn('min-w-0', c.right && 'text-right tabular-nums');
   const line = (row: T) => {

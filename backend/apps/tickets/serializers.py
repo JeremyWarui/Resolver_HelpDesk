@@ -144,8 +144,8 @@ class LocationInputSerializer(serializers.Serializer):
     detail = serializers.CharField(max_length=200, trim_whitespace=True)
 
 
-def raise_ticket(user, job, *, contact_phone, job_card, ticket_no):
-    """Write one ticket and its `created` trail row. The caller holds the transaction.
+def raise_ticket(user, job, *, contact_phone, job_card, ticket_no, now):
+    """Write one ticket, raised at `now`, and its `created` trail row. The caller holds the transaction.
 
     `job` is validated input: `service_item`, `location` and `description`. The campus is the
     requester's, the trade the item's, and the priority the item's default or else the lowest.
@@ -154,7 +154,6 @@ def raise_ticket(user, job, *, contact_phone, job_card, ticket_no):
     location = job["location"]
 
     # The clock starts at creation: time spent unassigned is what the SLA measures.
-    now = timezone.now()
     response_due_at, resolution_due_at = priority.due_dates(now)
 
     ticket = Ticket.objects.create(
@@ -169,6 +168,7 @@ def raise_ticket(user, job, *, contact_phone, job_card, ticket_no):
         location_detail=location["detail"],
         description=job.get("description", ""),
         contact_phone=contact_phone,
+        created_at=now,
         clock_started_at=now,
         response_due_at=response_due_at,
         resolution_due_at=resolution_due_at,
@@ -284,7 +284,7 @@ def raise_jobs(card, user, jobs):
     The caller holds the transaction, and the card's row lock when the card
     already existed, so two additions cannot take the same number.
     """
-    start = card.jobs.count() + 1
+    start, now = card.jobs.count() + 1, timezone.now()
     return [
         raise_ticket(
             user,
@@ -292,6 +292,7 @@ def raise_jobs(card, user, jobs):
             contact_phone=card.contact_phone,
             job_card=card,
             ticket_no=f"{card.card_no}/{n}",
+            now=now,
         )
         for n, job in enumerate(jobs, start=start)
     ]

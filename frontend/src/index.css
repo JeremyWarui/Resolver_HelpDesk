@@ -10,7 +10,6 @@
   --card-border: #e7e7e9;
   --divider: #f0f0f1;
   --subtle: #f4f4f5;
-  --search: #f6f6f7;
   --control-border: #d4d4d8;
   --chip-border: #e4e4e7;
 
@@ -23,10 +22,11 @@
   /* Decoration only (a separator, a dash for nothing): too light for text that means something */
   --text-faint: #c4c4c8;
 
-  --action: #2b7fff;
-  --link: #1d5fd6;
+  /* White on it is 5.7:1 */
+  --action: #1d5fd6;
+  --link: var(--action);
 
-  /* The job panel: a step not reached, the target line's words, a resolution note, a photo's tag */
+  /* An arrow or a plus beside words; then the job panel: the target line's words, a resolution note, a photo's tag */
   --text-quiet: #a1a1aa;
   --green-ink: #15803d;
   --amber-ink: #b45309;
@@ -34,8 +34,8 @@
   --note-done-border: #dcfce7;
   --photo-tag: rgb(0 0 0 / 0.45);
 
-  /* The new request sheet's ground, behind its white cards */
-  --sheet: #f7f7f8;
+  /* The faint ground behind the white cards, on every page and the new request sheet */
+  --sheet: #f5f5f7;
 
   /* Table rows: a group's header, a ticked row, and a row just after a bulk action */
   --row-group: #fafafa;
@@ -43,7 +43,7 @@
   --row-done: #f7fdf9;
   --row-failed: #fef2f2;
   --row-with-hos: #fff8e6;
-  --row-with-hod: #fdeeee;
+  --row-with-hod: #fef2f2;
 
   /* A chosen filter chip */
   --dark: #18181b;
@@ -153,7 +153,6 @@
   --color-card-border: var(--card-border);
   --color-divider: var(--divider);
   --color-subtle: var(--subtle);
-  --color-search: var(--search);
   --color-control-border: var(--control-border);
   --color-chip-border: var(--chip-border);
 

@@ -64,6 +64,17 @@ test('Undo puts every job on the card back as it was', async ({ page, request })
   await expect(panel.getByRole('list', { name: 'Activity' }).getByText(/undid the assignment to Esther Wairimu$/)).toBeVisible();
 });
 
+test('ticking jobs from two sections says to pick from one', async ({ page, request }) => {
+  const cards = [await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`]), await raiseCard(request, CARPENTRY, [`Room ${uniqueSuffix()}`])];
+  await login(page, USERS.hos);
+  await page.goto('/hos/tickets?show=open');
+  for (const card of cards) await page.getByRole('checkbox', { name: `Select ${card.jobs[0].ticket_no}` }).click();
+
+  const bar = page.getByRole('toolbar', { name: 'Bulk actions' });
+  await expect(bar.getByRole('combobox', { name: 'Assign to' })).toHaveText('Pick jobs from one section at a time');
+  await expect(bar.getByRole('button', { name: 'Assign 2 jobs' })).toBeDisabled();
+});
+
 test('a job someone else took since the list loaded is left alone, and can be assigned anyway', async ({ page, request }) => {
   const suffix = uniqueSuffix();
   const card = await raiseCard(request, CARPENTRY, [`Room ${suffix}-1`, `Room ${suffix}-2`]);

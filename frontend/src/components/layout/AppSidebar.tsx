@@ -8,7 +8,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useRole } from '@/lib/auth/permissions';
 import { useUIStore } from '@/stores/uiStore';
 import { logout } from '@/lib/api/auth';
-import { ROLE_NAV, sectionFromPath, sectionHref, sidebarSection, type SidebarCount } from '@/constants/roleNav';
+import { COUNT_SAYS, ROLE_NAV, sectionFromPath, sectionHref, sidebarSection, type SidebarCount } from '@/constants/roleNav';
 import { useNavCounts } from '@/hooks/tickets/useNavCounts';
 import { useNotifications } from '@/hooks/useNotifications';
 import { useNewSystemFeedbackCount } from '@/hooks/useSystemFeedback';
@@ -18,12 +18,14 @@ import { ROLE_BASE } from '@/constants/roles';
 const RAIL = 'bg-linear-to-b from-sidebar-from to-sidebar-to shadow-sidebar';
 
 /** One row of the rail: a nav link, My Profile, Send feedback or Logout. */
-function RailRow({ icon: Icon, label, active = false, expanded, count }: {
+function RailRow({ icon: Icon, label, active = false, expanded, count, says }: {
   icon: ElementType;
   label: string;
   active?: boolean;
   expanded: boolean;
   count?: number;
+  /** What the count counts. */
+  says?: string;
 }) {
   return (
     <>
@@ -39,7 +41,8 @@ function RailRow({ icon: Icon, label, active = false, expanded, count }: {
       {expanded && !!count && (
         <span
           className="ml-auto inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-full bg-tone-red px-1.25 text-micro font-semibold tabular-nums text-white"
-          aria-label={`${count} ${label}`}
+          aria-label={`${count} ${says}`}
+          title={`${count} ${says}`}
         >
           {count > 99 ? '99+' : count}
         </span>
@@ -83,7 +86,7 @@ function RailContent({ expanded, onToggle, onNavigate, phone = false }: RailProp
   const base = ROLE_BASE[role];
 
   // The queue counts are fetched only for a sidebar that shows a queue.
-  const wantsQueueCounts = config.items.some((item) => item.count === 'escalated');
+  const wantsQueueCounts = config.items.some((item) => item.count === 'waiting');
   const queueCounts = useNavCounts(wantsQueueCounts);
   const { unreadCount } = useNotifications();
   const newFeedback = useNewSystemFeedbackCount(role === 'admin');
@@ -95,6 +98,7 @@ function RailContent({ expanded, onToggle, onNavigate, phone = false }: RailProp
   const link = ({ id, label, icon, count }: (typeof listed)[number]) => {
     const active = current === id;
     const n = count ? counts[count] : 0;
+    const says = count && COUNT_SAYS[count];
     return (
       <Link
         key={id}
@@ -102,9 +106,9 @@ function RailContent({ expanded, onToggle, onNavigate, phone = false }: RailProp
         onClick={onNavigate}
         className={rowClass(active, expanded)}
         aria-current={active ? 'page' : undefined}
-        title={expanded ? undefined : n > 0 ? `${label}, ${n}` : label}
+        title={expanded ? undefined : n > 0 ? `${label}, ${n} ${says}` : label}
       >
-        <RailRow icon={icon} label={label} active={active} expanded={expanded} count={n} />
+        <RailRow icon={icon} label={label} active={active} expanded={expanded} count={n} says={says} />
       </Link>
     );
   };
@@ -187,7 +191,7 @@ export function MobileNav() {
     <>
       <button
         type="button"
-        className="-mx-2 inline-flex size-9 shrink-0 items-center justify-center rounded-md text-text-body hover:bg-subtle sm:hidden"
+        className="-mx-2 inline-flex size-9 shrink-0 items-center justify-center rounded-md text-text-body hover:bg-text/5 sm:hidden"
         onClick={() => setOpen(true)}
         aria-label="Open menu"
       >

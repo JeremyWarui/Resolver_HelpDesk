@@ -28,7 +28,7 @@ export function AppShell({ title, subtitle, actions, children }: { title?: strin
   const back = shown && parent && parent !== section ? backTo(shown, parent) : null;
 
   return (
-    <div className="flex h-dvh bg-page">
+    <div className="flex h-dvh bg-sheet">
       <TopProgress />
       <AppSidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -55,7 +55,7 @@ function backTo(role: UserRole, parent: string) {
 function BackLink({ to, label }: { to: string; label: string }) {
   return (
     <Link to={to} aria-label={`Back to ${label}`}
-      className="-ml-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-text-body hover:bg-subtle">
+      className="-ml-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-text-body hover:bg-card">
       <ChevronLeft className="size-5" />
     </Link>
   );
@@ -66,7 +66,7 @@ function TopBar({ crumb, title, name, back }: { crumb: string; title: string; na
   const role = useRole() ?? 'user';
   const { unreadCount } = useNotifications();
   return (
-    <header className="flex h-13 shrink-0 items-center gap-3 border-b border-divider px-4 sm:h-15 sm:gap-4 sm:px-5">
+    <header className="flex h-13 shrink-0 items-center gap-3 border-b border-card-border px-4 sm:h-15 sm:gap-4 sm:px-5">
       <MobileNav />
       <span className="truncate text-sm font-semibold text-text-muted max-sm:hidden">
         Resolver<span className="mx-1.5 text-text-faint">/</span>
@@ -78,14 +78,14 @@ function TopBar({ crumb, title, name, back }: { crumb: string; title: string; na
       <span className="flex-1 max-sm:hidden" />
       <Link
         to={sectionHref(role, 'notifications')}
-        className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-full text-text-body hover:bg-subtle"
+        className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-full text-text-body hover:bg-card"
         aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
       >
         <Bell className="size-5" />
-        {unreadCount > 0 && <span aria-hidden className="absolute right-2.25 top-2 size-2 rounded-full border-2 border-page bg-tone-red" />}
+        {unreadCount > 0 && <span aria-hidden className="absolute right-2.25 top-2 size-2 rounded-full border-2 border-sheet bg-tone-red" />}
       </Link>
       {name && (
-        <span className="inline-flex shrink-0 items-center gap-2.5 rounded-full bg-subtle py-1 pl-1 pr-3.5 max-sm:hidden">
+        <span className="inline-flex shrink-0 items-center gap-2.5 rounded-full border border-card-border bg-card py-0.75 pl-0.75 pr-3.5 max-sm:hidden">
           <Initials name={name} className={cn(AVATAR.you, 'font-extrabold')} />
           <span data-testid="signed-in-as" className="hidden max-w-48 truncate text-ui font-bold sm:inline">{name}</span>
         </span>
@@ -128,7 +128,7 @@ function TicketSearch() {
         onChange={(e) => setText(e.target.value)}
         aria-label="Search"
         placeholder="Search jobs and job cards"
-        className="h-9 w-full rounded-full border border-transparent bg-search pl-9 pr-16 text-ui text-text outline-none placeholder:text-text-muted focus:border-control-border focus:bg-page"
+        className="h-9 w-full rounded-full border border-card-border bg-card pl-9 pr-16 text-ui text-text outline-none placeholder:text-text-muted focus:border-ring focus:ring-3 focus:ring-ring/50"
       />
       <kbd className="pointer-events-none absolute right-2.5 top-2 rounded-md border border-chip-border bg-page px-1.5 py-px font-sans text-micro font-semibold text-text-muted">Ctrl K</kbd>
     </form>

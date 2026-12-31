@@ -92,15 +92,6 @@ DIMENSIONS = {
 # ─── The window ─────────────────────────────────────────────────────────────
 
 
-def _aware(value):
-    """A datetime from whatever the caller sent, or None if it was not one."""
-    try:
-        dt = value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
-    except (TypeError, ValueError):
-        return None
-    return dt if timezone.is_aware(dt) else timezone.make_aware(dt)
-
-
 def _days(value) -> int:
     try:
         return min(max(int(value), 1), MAX_DAYS)
@@ -147,22 +138,25 @@ def _fiscal_period(params, now):
     return {"fy": fy, "quarter": quarter, "from": start, "to": end}
 
 
+def last_days(days: int, now=None) -> dict:
+    """The last `days` Kenyan days, today included, up to now."""
+    now = now or timezone.now()
+    midnight = timezone.localtime(now, REPORT_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
+    return {"from": midnight - timedelta(days=days - 1), "to": now}
+
+
 def resolve_window(params) -> dict:
     """The period being reported on, and how finely a trend over it is cut.
 
-    `fy` (with `quarter`) wins, then `date_from` with `date_to`, then `days`; a bad value falls back to
-    the default. A financial period still running counts up to now, and `window["period"]` keeps it whole.
+    `fy` (with `quarter`) wins over `days`; a bad value falls back to the default. A financial
+    period still running counts up to now, and `window["period"]` keeps it whole.
     """
     now = timezone.now()
     period = _fiscal_period(params, now)
-    date_from = _aware(params.get("date_from"))
-    date_to = _aware(params.get("date_to"))
     if period:
         window = {"from": period["from"], "to": min(period["to"], now), "period": period}
-    elif date_from and date_to and date_from <= date_to and date_from.year >= FIRST_FY and (date_to - date_from).days <= MAX_DAYS:
-        window = {"from": date_from, "to": date_to}
     else:
-        window = {"from": now - timedelta(days=_days(params.get("days"))), "to": now}
+        window = last_days(_days(params.get("days")), now)
 
     bucket = params.get("bucket")
     window["bucket"] = bucket if bucket in BUCKETS else "day"
@@ -171,9 +165,8 @@ def resolve_window(params) -> dict:
 
 def previous_window(window: dict) -> dict:
     """The window a report sets beside this one: the whole financial period before, or as much of it
-    as this one has run, or else the same length of time just before.
+    as this one has run, or else as many days just before, to the same hour of the last.
     """
-    span = window["to"] - window["from"]
     period = window.get("period")
     if period:
         fy, quarter = period["fy"], period["quarter"]
@@ -185,13 +178,10 @@ def previous_window(window: dict) -> dict:
             quarter -= 1
         start, end = fy_bounds(fy, quarter)
         if window["to"] < period["to"]:
-            return {"from": start, "to": min(start + span, end), "bucket": window["bucket"]}
+            return {"from": start, "to": min(start + (window["to"] - window["from"]), end), "bucket": window["bucket"]}
         return {"from": start, "to": end, "bucket": window["bucket"], "whole_months": True}
-    return {
-        "from": window["from"] - span,
-        "to": window["from"] - timedelta(microseconds=1),
-        "bucket": window["bucket"],
-    }
+    days = timedelta(days=(window["to"] - window["from"]).days + 1)
+    return {"from": window["from"] - days, "to": window["to"] - days, "bucket": window["bucket"]}
 
 
 def before(qs, window) -> dict:

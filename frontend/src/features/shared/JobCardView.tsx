@@ -24,7 +24,8 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import type { Ticket } from '@/types';
 
-const ROW = 'grid grid-cols-[70px_minmax(0,1.3fr)_minmax(0,1.3fr)_110px_140px_150px] items-center gap-3 px-3.5';
+/** One line on a computer; on a phone, the issue and status, then the place, then the technician and what to do. */
+const ROW = 'grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3.5 py-3 sm:h-11.25 sm:grid-cols-[70px_minmax(0,1.3fr)_minmax(0,1.3fr)_110px_140px_150px] sm:py-0';
 
 /** Withdrawn by its requester only while nobody has it. */
 const cancellable = (t: Ticket) => t.status === 'open' && !t.assigned_to;
@@ -64,18 +65,15 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
 
   return (
     <div className="flex flex-col gap-3.5 px-5 py-4">
-      <div className="flex items-center gap-6 rounded-lg border border-card-border bg-card px-4 py-3.5">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-card-border bg-card px-4 py-3.5">
         <div>
-          <div className="flex items-center gap-2.5">
-            <span className="text-xl font-semibold">{cardNo}</span>
-            <Pill tone={cardStatus(jobs)} />
-          </div>
-          <p className="text-ui text-text-muted">
+          <Pill tone={cardStatus(jobs)} />
+          <p className="mt-1.5 text-ui text-text-muted">
             Raised {formatDateTime(firstRaised(jobs))} · {plural(jobs.length, 'job')} · {plural(places, 'facility', 'facilities')} · {plural(sections.length, 'section')}
           </p>
         </div>
-        <span className="flex-1" />
-        <div className="flex w-65 flex-col gap-1.5" aria-label={`${finished} of ${live} done`}>
+        <span className="flex-1 max-sm:hidden" />
+        <div className="flex w-full flex-col gap-1.5 sm:w-65" aria-label={`${finished} of ${live} done`}>
           <div className="flex justify-between text-ui">
             <span className="font-semibold">{finished} of {live} done</span>
             {rateable.length > 0 && <span className="text-text-muted">{rateable.length} to rate</span>}
@@ -83,7 +81,7 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
           <CardProgress done={finished} of={live} working={working} className="h-1.5" />
         </div>
         <Button variant="outline" onClick={onAddJobs}><Plus />Add jobs</Button>
-        {rateable.length > 0 && <RateJobs jobs={rateable} primary label={`Rate all ${rateable.length} resolved`} />}
+        {rateable.length > 0 && <RateJobs jobs={rateable} primary />}
       </div>
 
       {shown.map(({ trade, jobs: list }) => {
@@ -96,7 +94,8 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
               <button type="button" className="text-sm font-semibold" onClick={() => setOpened({ ...opened, [trade.name]: false })}>{trade.name}</button>
               <span className="text-xs text-text-muted">{resolved} of {kept(list).length} resolved</span>
               <span className="flex-1" />
-              {waiting.length > 0 && <RateJobs jobs={waiting} label={`Rate ${waiting.length} resolved`} />}
+              {/* One job has its stars in the row, and all of them the button above. */}
+              {waiting.length > 1 && waiting.length < rateable.length && <RateJobs jobs={waiting} />}
             </div>
             <div role="table" aria-label={`${trade.name} jobs`}>
               {list.map((t) => <JobRow key={t.id} job={t} others={jobs.length - 1} onOpen={() => onTicketSelect(t.id)} />)}
@@ -106,7 +105,7 @@ export default function JobCardView({ cardNo, onTicketSelect, onAddJobs }: {
       })}
 
       {folded.length > 0 && (
-        <div className="grid grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           {folded.map(({ trade, jobs: list }) => (
             <button key={trade.name} type="button" onClick={() => setOpened({ ...opened, [trade.name]: true })}
               className="flex items-center gap-2.5 rounded-lg border border-card-border bg-card px-3.5 py-3 text-left hover:bg-row-group">
@@ -136,13 +135,13 @@ function JobRow({ job, others, onOpen }: { job: Ticket; others: number; onOpen: 
   const open = openable(onOpen);
 
   return (
-    <div role="row" {...open} className={cn(ROW, 'h-11.25 border-t border-divider text-ui', open.className)}>
+    <div role="row" {...open} className={cn(ROW, 'border-t border-divider text-ui', open.className)}>
       <span role="cell" className="font-mono text-xs text-text-body">{n}</span>
-      <span role="cell" className="truncate font-medium">{job.service_item}</span>
-      <span role="cell" className="truncate text-text-body">{placeOf(job)}</span>
-      <span role="cell"><Pill tone={job.status} /></span>
-      <span role="cell" className="truncate text-text-muted">{job.assigned_to?.full_name ?? 'Not assigned yet'}</span>
-      <span role="cell" className="justify-self-end" onClick={(e) => e.stopPropagation()}>{right}</span>
+      <span role="cell" className="font-medium sm:truncate">{job.service_item}</span>
+      <span role="cell" className="min-w-0 wrap-break-word text-text-body max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2 sm:truncate">{placeOf(job)}</span>
+      <span role="cell" className="max-sm:col-start-3 max-sm:row-start-1 max-sm:justify-self-end"><Pill tone={job.status} /></span>
+      <span role="cell" className="truncate text-text-muted max-sm:col-start-2 max-sm:row-start-3">{job.assigned_to?.full_name ?? 'Not assigned yet'}</span>
+      <span role="cell" className="justify-self-end max-sm:col-start-3 max-sm:row-start-3" onClick={(e) => e.stopPropagation()}>{right}</span>
     </div>
   );
 }
@@ -189,7 +188,7 @@ function RowMenu({ job, n, others }: { job: Ticket; n: string; others: number })
         <div className="flex flex-col gap-2 rounded-lg bg-row-failed px-2.5 pt-2.5 pb-2">
           <span className="inline-flex items-center gap-2 text-ui font-bold text-pill-critical"><Trash2 className="size-3.75" aria-hidden />Cancel this job</span>
           <span className="text-detail leading-[1.45] text-text-label">
-            It is not assigned yet, so you can cancel it.{others > 0 && ` The other ${plural(others, 'job')} carry on.`}
+            It is not assigned yet, so you can cancel it.{others > 0 && (others === 1 ? ' The other job carries on.' : ` The other ${others} jobs carry on.`)}
           </span>
           <Input aria-label="Reason" placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)}
             className="h-9 rounded-lg border-control-border bg-card text-ui shadow-none md:text-ui" />

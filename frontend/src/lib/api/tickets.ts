@@ -218,20 +218,14 @@ export interface TicketFeedbackRow {
   created_at: string;
 }
 
-/** A fixed span of rating dates, as ISO strings. Fixed so pages cannot drift. */
-export interface FeedbackWindow {
-  date_from: string;
-  date_to: string;
-}
-
-/** One page of the window's ratings, newest first; `stars` narrows to those stars. */
+/** One page of the last `days` days' ratings, newest first; `stars` narrows to those stars. */
 export async function getFeedback(
-  window: FeedbackWindow,
+  days: number,
   stars: number[] | null,
   commented = false,
 ): Promise<Page<TicketFeedbackRow>> {
   const { data } = await apiClient.get<Page<TicketFeedbackRow>>('/tickets/feedback/', {
-    params: { ...window, ...(stars?.length ? { rating: stars.join(',') } : {}), ...(commented ? { commented: 1 } : {}) },
+    params: { days, ...(stars?.length ? { rating: stars.join(',') } : {}), ...(commented ? { commented: 1 } : {}) },
   });
   return data;
 }
@@ -266,9 +260,9 @@ export interface FeedbackSummary {
   trades?: { trade: string; average: number; count: number }[];
 }
 
-export async function getFeedbackSummary(window: FeedbackWindow): Promise<FeedbackSummary> {
+export async function getFeedbackSummary(days: number): Promise<FeedbackSummary> {
   const { data } = await apiClient.get<FeedbackSummary>('/tickets/feedback/summary/', {
-    params: window,
+    params: { days },
   });
   return data;
 }

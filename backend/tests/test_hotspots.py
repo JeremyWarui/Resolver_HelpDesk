@@ -1,12 +1,12 @@
 """Facilities and recurring issues for management: repeats, the busiest facilities, cases, and the grid."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.analytics import metrics
+from apps.analytics import hotspots, metrics
 from apps.tickets.models import Ticket
 
 from . import factories
@@ -192,3 +192,10 @@ def test_the_trend_is_named_by_its_months(api, manager, requester, nrb, plumbing
 
     now = timezone.localtime(timezone.now(), metrics.REPORT_TZ)
     assert len(page["trend_months"]) == 4 and page["trend_months"][-1] == f"{now:%B}"
+
+
+def test_the_period_is_named_as_on_the_other_tabs_when_the_comparison_is_last_year():
+    midnight = datetime(2027, 1, 1, tzinfo=metrics.REPORT_TZ)
+    today = {"from": midnight, "to": midnight + timedelta(hours=9), "bucket": "day"}
+
+    assert hotspots.build(Ticket.objects.none(), today)["period_label"] == "1 January 2027"

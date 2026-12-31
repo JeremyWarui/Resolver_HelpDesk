@@ -107,7 +107,7 @@ export interface CreateJobCardPayload {
 /** POST /job-cards/ answers with the card's number and each job's, in order. */
 export interface CreatedJobCard {
   card_no: string;
-  jobs: { id: number; ticket_no: string }[];
+  jobs: { id: number; ticket_no: string; resolution_due_at: string }[];
 }
 
 // The filters `/tickets/` takes. They narrow what the server lets the viewer see.
@@ -126,6 +126,8 @@ export interface TicketsParams {
   escalated?: '1';
   /** '1' returns live work past its resolution target (tickets/sla.py); paused and settled tickets are never overdue. */
   overdue?: '1';
+  /** '1' returns what waits for the supervisor asking: the HOS's unassigned and escalated jobs, the HOD's escalated ones. */
+  waiting?: '1';
   assigned_to?: number;  // technician (assignee) user id
   /** One facility's jobs: its history, beside the facility register. */
   facility?: number;

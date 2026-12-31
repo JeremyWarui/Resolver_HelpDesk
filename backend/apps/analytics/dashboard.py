@@ -1,4 +1,4 @@
-"""The dashboard for the admin, the manager, the HOD and the HOS: live work now, and this week.
+"""The dashboard for the admin, the manager, the HOD and the HOS: live work now, and the last seven days.
 
 It has a row per campus for the admin and manager, per trade for an HOS or HOD. Every number comes
 from `metrics` or `overview`.
@@ -19,7 +19,7 @@ PERIODS = {7: "day", 30: "day", 90: "week"}
 
 _LIVE = ("overdue", "at_hod")
 _STAGES = ("open_now", "waiting", "with_technician", "on_hold")
-_WEEK = ("total", "settled", "resolution_sla_pct", "resolution_seconds_avg", "rating_avg", "rating_count")
+_WEEK = ("total", "settled", "resolution_sla_pct", "rating_avg", "rating_count")
 
 
 def period(value) -> int | None:
@@ -31,11 +31,9 @@ def period(value) -> int | None:
     return days if days in PERIODS else None
 
 
-def week(now=None, days: int = DAYS) -> dict:
-    """The last `days` Kenyan days, today included, up to now."""
-    now = now or timezone.now()
-    midnight = now.astimezone(metrics.REPORT_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
-    return {"from": midnight - timedelta(days=days - 1), "to": now, "bucket": "day"}
+def recent(days: int, now=None) -> dict:
+    """The last `days` days, cut by day."""
+    return {**metrics.last_days(days, now), "bucket": "day"}
 
 
 def build(qs, trend_days: int, role: str) -> dict:
@@ -44,7 +42,7 @@ def build(qs, trend_days: int, role: str) -> dict:
     `trend_days` is the raised-and-resolved chart's period.
     """
     every_campus = role in EVERY_CAMPUS_ROLES
-    window = week()
+    window = recent(DAYS)
     current = metrics.totals(qs, window)
     live = metrics.live(qs)
     stage_by = "campus" if every_campus else "trade"
@@ -58,8 +56,7 @@ def build(qs, trend_days: int, role: str) -> dict:
         "live": {k: live[k] for k in _LIVE},
         "this_week": {k: current[k] for k in _WEEK},
         "last_week": metrics.before(qs, window),
-        "trend": {"bucket": PERIODS[trend_days], "rows": _trend(qs, week(days=trend_days), trend_days)},
-        "open_by": stage_by,
+        "trend": {"bucket": PERIODS[trend_days], "rows": _trend(qs, recent(trend_days), trend_days)},
         "open_work": [
             {"key": r.pk, "label": r.name, **{k: by_stage.get(r.pk, {}).get(k, 0) for k in _STAGES}}
             for r in stage_rows

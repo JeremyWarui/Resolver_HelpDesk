@@ -340,7 +340,7 @@ function CommentBox({ ticket, onSent }: { ticket: Ticket; onSent: () => void }) 
         disabled={busy}
         onChange={(e) => setBody(e.target.value)}
         onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') send(); }}
-        className="flex-1 rounded-full border-transparent bg-search"
+        className="flex-1 rounded-full border-transparent bg-sheet"
       />
       <Button variant="ghost" size="icon" className="size-8" aria-label="Attach photo" onClick={() => fileInput.current?.click()}><Camera /></Button>
       <input ref={fileInput} type="file" accept="image/*" multiple hidden

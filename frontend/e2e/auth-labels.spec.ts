@@ -13,7 +13,7 @@ test('each sign-in label names its field, and clicking it focuses the field', as
   await expect(page.getByLabel('Password', { exact: true })).toBeFocused();
 });
 
-test('a refused sign-in shows the server\'s reason at once, and the page stays on Sign in', async ({ page }) => {
+test('a refused sign-in shows the server\'s reason in the form, and the page stays on Sign in', async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('Email').fill('nobody.here@ksg.ac.ke');
   await page.getByLabel('Password', { exact: true }).fill('not-the-password');
@@ -21,7 +21,7 @@ test('a refused sign-in shows the server\'s reason at once, and the page stays o
   page.on('request', (r) => { if (r.url().includes('/auth/refresh/')) refreshes.push(r.url()); });
   await page.getByRole('button', { name: 'Sign in' }).click();
 
-  await expect(page.getByText('That email and password do not match an account.')).toBeVisible();
+  await expect(page.locator('form').getByRole('alert')).toHaveText('That email and password do not match an account.');
   // A refused sign-in is an answer, not an expired session: nothing tries to refresh one.
   expect(refreshes).toEqual([]);
   await expect(page).toHaveURL(/\/login$/);
