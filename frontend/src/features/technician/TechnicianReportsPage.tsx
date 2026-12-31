@@ -19,7 +19,7 @@ const byIssueColumns = (target: number | undefined): FigureColumn<BreakdownRow>[
   { header: 'Resolved', track: '90px', right: true, cell: (r) => r.settled },
   {
     header: 'On time', track: '100px', right: true,
-    cell: (r) => <span className={cn('font-semibold', belowTarget(r.resolution_sla_pct, target) && 'text-tone-red')}>{pct(r.resolution_sla_pct)}</span>,
+    cell: (r) => <span className={cn('font-semibold', belowTarget(r.resolution_sla_pct, target, r.settled) && 'text-tone-red')}>{pct(r.resolution_sla_pct)}</span>,
   },
   { header: 'Time to resolve', track: '120px', right: true, cell: (r) => duration(r.resolution_seconds_avg) },
   { header: 'Rating', track: '90px', right: true, cell: (r) => formatRating(r.rating_avg, false) },

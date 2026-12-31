@@ -32,7 +32,9 @@ test('a requester raises several jobs on one job card, follows them, cancels one
   await expect(page).toHaveURL(new RegExp(`/user/cards/${card.card_no}$`));
   await expect(page.locator('header h1')).toHaveText(card.card_no);
   await expect(page.getByText('0 of 3 done')).toBeVisible();
-  await expect(page.getByRole('table', { name: `${PLUMBING.trade} jobs` }).getByRole('row')).toHaveCount(2);
+  const taps = page.getByRole('table', { name: `${PLUMBING.trade} jobs` }).getByRole('row');
+  // The bare numbers typed in a hostel are rooms to everyone who reads the job.
+  await expect(taps).toContainText([`Room ${room}`, `Room ${room + 1}`]);
   const door = page.getByRole('table', { name: `${CARPENTRY.trade} jobs` }).getByRole('row');
   await expect(door).toHaveCount(1);
 

@@ -81,3 +81,54 @@ test('an HOS who holds a job works it in the technician panel', async ({ page, r
   await expect(panel.getByText('Requester', { exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: /^(Re)?assign$/ })).toHaveCount(0);
 });
+
+test('the HOS assigns from the panel with a priority and a note, which the technician reads over the moves', async ({ page, request }) => {
+  const [job] = (await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`])).jobs;
+  await login(page, USERS.hos);
+  await page.goto(`/hos/tickets?job=${job.id}`);
+  const panel = page.getByRole('dialog').first();
+  const step = panel.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]');
+
+  const assign = async () => {
+    await panel.getByRole('button', { name: 'Assign', exact: true }).click();
+    const form = page.getByRole('dialog', { name: `Assign ${job.ticket_no}` });
+    await form.getByRole('combobox', { name: 'Assign to' }).click();
+    await page.getByRole('option', { name: /Esther Wairimu/ }).click();
+    await form.getByRole('combobox', { name: 'Priority' }).click();
+    await page.getByRole('option', { name: 'High', exact: true }).click();
+    await form.getByRole('textbox', { name: 'Handover note' }).fill('Shut the riser valve first.');
+    await form.getByRole('button', { name: 'Assign 1 job' }).click();
+    // The panel itself moves on, not only the table behind it.
+    await expect(step).toContainText('Assigned');
+    await expect(panel.getByText('High', { exact: true })).toBeVisible();
+  };
+
+  await assign();
+  const toast = page.getByText(`${job.ticket_no} assigned to Esther Wairimu.`);
+  const said = (await toast.boundingBox())!;
+  expect(said.x + said.width, 'the message leaves the panel clear').toBeLessThan((await panel.boundingBox())!.x);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(step).toContainText('Raised');
+  await expect(panel.getByText('Unassigned')).toBeVisible();
+  await assign();
+
+  await login(page, USERS.technician);
+  await page.goto(`/tech?job=${job.id}`);
+  const update = page.getByRole('dialog').first().getByRole('tabpanel');
+  await expect(update.getByText('Peter said when assigning it')).toBeVisible();
+  await expect(update.getByText('Shut the riser valve first.')).toBeVisible();
+});
+
+test('an assignment the server never answers says so, and keeps what was filled in', async ({ page, request }) => {
+  const [job] = (await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`])).jobs;
+  await page.route('**/tickets/bulk-assign/', (route) => route.abort());
+  await login(page, USERS.hos);
+  await page.goto(`/hos/tickets?job=${job.id}`);
+  await page.getByRole('dialog').first().getByRole('button', { name: 'Assign', exact: true }).click();
+  const form = page.getByRole('dialog', { name: `Assign ${job.ticket_no}` });
+  await form.getByRole('combobox', { name: 'Assign to' }).click();
+  await page.getByRole('option', { name: /Esther Wairimu/ }).click();
+  await form.getByRole('button', { name: 'Assign 1 job' }).click();
+  await expect(page.getByText('No answer from the server. Check the job before trying again.')).toBeVisible();
+  await expect(form.getByRole('combobox', { name: 'Assign to' })).toContainText('Esther Wairimu');
+});

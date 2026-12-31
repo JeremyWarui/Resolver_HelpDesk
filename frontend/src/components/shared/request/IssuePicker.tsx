@@ -12,7 +12,25 @@ import type { CatalogItem } from '@/lib/api/catalogue';
 export type Problem = CatalogItem & { tradeId: number; tradeName: string; tradeCode: string };
 
 const shownAt = (p: Problem, type: FacilityTypeValue | null) => !type || !p.shown_in || p.shown_in.includes(type);
-const matches = (p: Problem, q: string) => q.split(/\s+/).every((w) => `${p.name} ${p.item ?? ''}`.toLowerCase().includes(w));
+
+/** Words people use for the same thing, by how each starts. */
+const SAME = [['leak', 'drip', 'burst'], ['block', 'clog'], ['blown', 'burn'], ['bulb', 'light', 'tube'], ['overflow', 'flood'],
+  ['power', 'electric', 'outage'], ['sink', 'basin'], ['socket', 'plug'], ['wifi', 'internet'], ['paint', 'repaint']];
+/** Words that do not say what the thing is. */
+const FILLER = new Set('a an the my our is are in on of has there it and not wont cant cannot out working broken faulty dead'.split(' '));
+
+const wordsOf = (text: string) => text.toLowerCase().replace(/['’-]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
+
+/** Whether a word of the problem or its item starts with each word typed, less its ending, or with one that means the same. */
+function matches(p: Problem, q: string): boolean {
+  const text = wordsOf(`${p.name} ${p.item ?? ''}`);
+  const typed = wordsOf(q);
+  const telling = typed.filter((w) => !FILLER.has(w));
+  return (telling.length ? telling : typed).every((w) => {
+    const starts = SAME.find((group) => group.some((s) => w.startsWith(s))) ?? [w.replace(/(?<=.{3})(ing|es|ed|s)$/, '')];
+    return text.some((t) => starts.some((s) => t.startsWith(s)));
+  });
+}
 
 export const IssuePicker = forwardRef<HTMLButtonElement, {
   /** Every active problem, of every kind of work. */
@@ -26,12 +44,14 @@ export const IssuePicker = forwardRef<HTMLButtonElement, {
   value: number | null;
   label: string;
   invalid?: boolean;
-  /** `next` when Enter picked it: the sheet opens the next row. */
-  onPick: (problem: Problem, next: boolean) => void;
+  /** `said` is what was typed when the problem picked does not match it, or empty. */
+  onPick: (problem: Problem, said: string) => void;
 }>(function IssuePicker({ problems, tradeId, facilityName, facilityType, counts, value, label, invalid, onPick }, ref) {
   const [byItem, setByItem] = useState(false);
   const chosen = problems.find((p) => p.id === value);
   const here = (p: Problem) => counts?.[String(p.id)] ?? 0;
+
+  const oursFirst = (a: Problem, b: Problem) => Number(b.tradeId === tradeId) - Number(a.tradeId === tradeId);
 
   const groups = (query: string) => {
     const offered = problems.filter((p) => shownAt(p, facilityType));
@@ -41,9 +61,10 @@ export const IssuePicker = forwardRef<HTMLButtonElement, {
       return items.map((item) => ({ heading: item, items: ours.filter((p) => (p.item ?? 'Other issues') === item) }));
     }
     const hits = offered.filter((p) => (query ? matches(p, query) : p.tradeId === tradeId));
+    if (!hits.length) return [{ heading: 'No match. Describe it instead', items: offered.filter((p) => p.asks_description).sort(oursFirst) }];
     const reported = hits.filter((p) => here(p) > 0 && p.tradeId === tradeId).sort((a, b) => here(b) - here(a) || a.name.localeCompare(b.name));
     const rest = hits.filter((p) => !reported.includes(p))
-      .sort((a, b) => Number(b.tradeId === tradeId) - Number(a.tradeId === tradeId) || a.name.localeCompare(b.name));
+      .sort((a, b) => oursFirst(a, b) || a.name.localeCompare(b.name));
     return [
       { heading: facilityName ? `Most reported at ${facilityName}` : 'Most reported here', items: reported },
       { heading: query ? 'Other matches' : 'Every problem', items: rest },
@@ -72,11 +93,11 @@ export const IssuePicker = forwardRef<HTMLButtonElement, {
           {here(p) ? <span className="shrink-0 text-xs text-text-muted tabular-nums">{here(p)} here</span> : null}
         </>
       )}
-      onPick={onPick}
+      onPick={(p, typed) => onPick(p, matches(p, typed) ? '' : typed)}
       onSearch={() => setByItem(false)}
       footer={(restart) => (
         <>
-          <span className="flex-1">↑↓ to move · Enter picks it and opens the next row</span>
+          <span className="flex-1">↑↓ to move · Enter to pick</span>
           <button type="button" className="font-semibold text-link hover:underline" onMouseDown={(e) => { e.preventDefault(); restart(); setByItem(true); }}>
             Browse by item
           </button>

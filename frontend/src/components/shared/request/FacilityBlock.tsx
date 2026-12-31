@@ -1,7 +1,7 @@
 // One facility in a kind of work, and the issues in it: the facility picked
 // from one searchable field, then a row per issue.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { MapPin, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -33,8 +33,6 @@ export function FacilityBlock({ block, facilities, problems, tradeId, first, sta
   onRemove: () => void;
 }) {
   const counts = useCatalogCounts(block.facilityId);
-  // The row Enter opened, whose issue field takes the focus.
-  const [focusKey, setFocusKey] = useState<number | null>(null);
   const chosen = facilities.find((f) => f.id === block.facilityId);
   const picker = useRef<HTMLSpanElement>(null);
   const noFacility = gap?.field === 'facility' && gap.key === block.key ? gap : null;
@@ -90,18 +88,14 @@ export function FacilityBlock({ block, facilities, problems, tradeId, first, sta
           tradeId={tradeId}
           facilityName={chosen?.name ?? null}
           counts={counts}
-          focus={focusKey === issue.key}
           type={block.typeCode}
           gap={gap?.field !== 'facility' && gap?.key === issue.key ? gap : null}
           onChange={(next) => setIssues(block.issues.map((x) => (x.key === issue.key ? next : x)))}
-          onPick={(problem, next) => {
-            if (problem.tradeId !== tradeId) return onMove({ ...issue, itemId: problem.id }, problem.tradeId);
-            const picked = block.issues.map((x) => (x.key === issue.key ? { ...x, itemId: problem.id } : x));
-            if (!next) return setIssues(picked);
-            // Enter opens the next row with the place carried over.
-            const after = fresh({ where: issue.where });
-            setIssues([...picked.slice(0, i + 1), after, ...picked.slice(i + 1)]);
-            setFocusKey(after.key);
+          onPick={(problem, said) => {
+            // Words no problem matched become the description.
+            const picked = { ...issue, itemId: problem.id, description: issue.description || said };
+            if (problem.tradeId !== tradeId) return onMove(picked, problem.tradeId);
+            setIssues(block.issues.map((x) => (x.key === issue.key ? picked : x)));
           }}
           onCopy={() => setIssues([...block.issues.slice(0, i + 1), fresh({ itemId: issue.itemId, description: issue.description }), ...block.issues.slice(i + 1)])}
           onRemove={() => (block.issues.length > 1 ? setIssues(block.issues.filter((x) => x.key !== issue.key)) : onRemove())}

@@ -2,7 +2,7 @@ import { Check, Clock, Inbox, Star, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { TONE, type Tone } from '@/constants/colors';
 import { duration } from '@/utils/date';
-import { formatPct, formatRating, plural } from '@/utils/format';
+import { formatPct, formatRating, plural, tooFew } from '@/utils/format';
 import type { PeriodBefore, Totals } from '@/types';
 
 interface StatCardProps {
@@ -69,11 +69,11 @@ export function periodFigures(now: Partial<Totals> | undefined, before: Partial<
   return {
     raised: { id: 'raised', label: 'Raised', value: now?.total ?? 0, detail: `${before?.total ?? 0} ${when}`, icon: Inbox, tone: 'blue' },
     resolved: { id: 'resolved', label: 'Resolved', value: now?.settled ?? 0, detail: `${before?.settled ?? 0} ${when}`, icon: Check, tone: 'green' },
-    onTime: { id: 'on-time', label: 'On time', value: formatPct(now?.resolution_sla_pct), detail: `${formatPct(before?.resolution_sla_pct)} ${when}`, icon: Check, tone: 'green' },
+    onTime: { id: 'on-time', label: 'On time', value: formatPct(now?.resolution_sla_pct), detail: tooFew(now?.settled, 'job') ?? `${formatPct(before?.resolution_sla_pct)} ${when}`, icon: Check, tone: 'green' },
     time: {
       id: 'time', label: 'Time to resolve', value: duration(now?.resolution_seconds_avg), icon: Clock, tone: 'violet',
       detail: `${duration(before?.resolution_seconds_avg)} ${when}`,
     },
-    rating: { id: 'rating', label: 'Rating', value: formatRating(now?.rating_avg), detail: plural(now?.rating_count ?? 0, 'rating'), icon: Star, tone: 'gold' },
+    rating: { id: 'rating', label: 'Rating', value: formatRating(now?.rating_avg), detail: tooFew(now?.rating_count, 'rating') ?? plural(now?.rating_count ?? 0, 'rating'), icon: Star, tone: 'gold' },
   };
 }

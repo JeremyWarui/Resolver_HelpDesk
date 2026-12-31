@@ -2,12 +2,10 @@
 
 import { ChevronLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { FIELD } from '@/components/shared/forms/field';
+import { ContactField } from '@/components/shared/request/ContactField';
 import { ReviewJobs } from '@/components/shared/request/ReviewJobs';
 import { tally } from '@/components/shared/request/draft';
 import type { RequestDraft } from '@/hooks/tickets/useRequestDraft';
-import { cn } from '@/lib/utils';
 import type { Facility } from '@/types';
 import { plural } from '@/utils/format';
 
@@ -35,10 +33,7 @@ export function ReviewStep({ draft, facilities, campus, contact, onContact, addi
           <span className="text-ui"><b className="font-bold">{plural(jobs, 'job')}</b> <span className="text-text-muted">· {plural(draft.trades.length, 'section')} · {plural(places, 'facility', 'facilities')}</span></span>
           <span className="text-xs text-text-muted">You get one update per job card when work moves.</span>
         </div>
-        <label className="relative w-full sm:w-55">
-          <span className="pointer-events-none absolute top-2.25 left-2.75 text-xs font-semibold text-text-quiet">Contact</span>
-          <Input aria-label="Contact number" value={contact} onChange={(e) => onContact(e.target.value)} className={cn(FIELD, 'pl-17.5')} />
-        </label>
+        <ContactField value={contact} onChange={onContact} className="w-full" />
         <Button variant="outline" onClick={onBack} disabled={busy}><ChevronLeft />Back</Button>
         <Button onClick={onSend} disabled={busy}>{busy ? 'Sending…' : sendLabel}</Button>
       </footer>

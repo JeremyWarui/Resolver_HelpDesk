@@ -34,17 +34,25 @@ export const newIssue = (from: Partial<IssueDraft> = {}): IssueDraft =>
 export const newFacility = (): FacilityDraft => ({ key: key(), typeCode: null, facilityId: null, issues: [newIssue()] });
 export const newTrade = (tradeId: number): TradeDraft => ({ tradeId, open: true, facilities: [newFacility()] });
 
+/** "12", "14B" or "3-07": a number with no word saying what it numbers. "2nd" is a word. */
+const BARE_NUMBER = /^\d+(-\d+)*-?[A-Za-z]?$/;
+
 /** The rooms in "Room 12, 14": Room 12 and Room 14. A bare number borrows the first room's words. */
 function splitRooms(text: string): string[] {
   const parts = text.split(',').map((p) => p.trim()).filter(Boolean);
   const prefix = parts[0]?.match(/^(.*\s)[^\s]*\d[^\s]*$/)?.[1] ?? '';
-  return parts.map((p, i) => (i > 0 && prefix && /^\d[\w-]*$/.test(p) ? prefix + p : p));
+  return parts.map((p, i) => (i > 0 && prefix && BARE_NUMBER.test(p) ? prefix + p : p));
 }
 
-/** The places an issue names: each room in a hostel, the one place anywhere else. */
+/**
+ * The places an issue names: each room in a hostel, the one place anywhere else. A bare number takes the word its
+ * facility's places go by, so "12" in a hostel is Room 12 to everyone who reads the job. A tenant is a name, left as written.
+ */
 export function placesIn(issue: IssueDraft, type: FacilityTypeValue | null): string[] {
-  if (type && FACILITY_TILES[type].splits) return splitRooms(issue.where);
-  return issue.where.trim() ? [issue.where.trim()] : [];
+  const tile = type ? FACILITY_TILES[type] : null;
+  const places = tile?.splits ? splitRooms(issue.where) : [issue.where.trim()].filter(Boolean);
+  if (!tile || type === 'residential') return places;
+  return places.map((p) => (BARE_NUMBER.test(p) ? `${tile.where} ${p}` : p));
 }
 
 /** How many jobs an issue makes: none until its issue is chosen, then one per place, and one while none is named. */

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { login, raiseTicket, settled, USERS, PLUMBING, apiGet, jobRows } from './helpers';
+import { API, login, raiseCard, raiseTicket, assignJob, authHeaders, settled, uniqueSuffix, USERS, PLUMBING, apiGet, jobRows } from './helpers';
 
 // On a phone the menu opens what each role acts on out and about, and no page
 // is wider than the screen. The registers a requester or technician reads at a
@@ -126,6 +126,31 @@ for (const role of ['hos', 'hod', 'manager', 'admin'] as const) {
     await expect(page.getByRole('note').filter({ hasText: NOTICE })).toBeVisible();
   });
 }
+
+test('the job panel keeps the whole place and its buttons on a phone when the next job is on another card', async ({ page, request }) => {
+  const technician = await authHeaders(request, USERS.technician);
+  const hos = await authHeaders(request, USERS.hos);
+  const me = await (await request.get(`${API}/auth/me/`, { headers: technician })).json();
+  const room = `Second floor washroom ${uniqueSuffix()}`;
+  const jobs = [];
+  for (let i = 0; i < 2; i += 1) {
+    const [job] = (await raiseCard(request, PLUMBING, [room])).jobs;
+    expect((await assignJob(request, hos, job, me.id)).ok).toBeTruthy();
+    jobs.push(job);
+  }
+  expect((await request.post(`${API}/tickets/${jobs[0].id}/status/`, { headers: technician, data: { status: 'in_progress' } })).ok()).toBeTruthy();
+
+  await login(page, USERS.technician);
+  await page.goto(`/tech?job=${jobs[0].id}`);
+  const panel = page.getByRole('dialog').first();
+  const next = panel.getByRole('button', { name: /^Resolve & next/ });
+  await expect(next).toBeVisible();
+  const box = (await next.boundingBox())!;
+  expect(box.x + box.width, 'the button ends inside the screen').toBeLessThanOrEqual(390);
+  const where = panel.getByRole('definition').first();
+  await expect(where).toContainText(room);
+  expect(await where.evaluate((el) => el.scrollWidth - el.clientWidth), 'the place wraps, never cut').toBeLessThanOrEqual(0);
+});
 
 test('the note stays dismissed for that account only', async ({ page }) => {
   await signIn(page, 'hos');

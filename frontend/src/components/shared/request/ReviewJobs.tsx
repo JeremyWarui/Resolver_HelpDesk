@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Panel } from '@/components/shared/data/Panel';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import { placesIn, type TradeDraft } from '@/components/shared/request/draft';
-import { FACILITY_TILES } from '@/constants/catalogue';
 import type { CatalogTrade } from '@/lib/api/catalogue';
 import type { Facility } from '@/types';
 import { plural } from '@/utils/format';
@@ -32,9 +31,7 @@ export function ReviewJobs({ trades, catalog, facilities, campus, onEdit }: {
     const rows: ReviewRow[] = t.facilities.flatMap((f) => {
       const facility = facilities.find((x) => x.id === f.facilityId)?.name ?? '';
       return f.issues.flatMap((issue) => {
-        const label = f.typeCode ? FACILITY_TILES[f.typeCode].where : '';
-        // A bare number is named by what the facility's places are called: "12" in a hostel is Room 12.
-        const places = placesIn(issue, f.typeCode).map((p) => (label && /^\d/.test(p) ? `${label} ${p}` : p));
+        const places = placesIn(issue, f.typeCode);
         if (places.length > 1) splits.push(`${list(places)} became ${count(places.length)} jobs, so each room is tracked on its own.`);
         const found = trade?.items.find((i) => i.id === issue.itemId);
         const item = found ? problemLabel(found) : '';

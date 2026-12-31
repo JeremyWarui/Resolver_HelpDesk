@@ -55,7 +55,8 @@ const App = () => {
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
-      <Toaster richColors position="top-right" />
+      {/* Left of centre, clear of the side panel on a computer. */}
+      <Toaster richColors position="top-center" className="sm:-ml-20!" />
     </Router>
   );
 };

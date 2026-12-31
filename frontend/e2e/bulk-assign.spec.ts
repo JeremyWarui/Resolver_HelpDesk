@@ -42,6 +42,11 @@ test('Undo puts every job on the card back as it was', async ({ page, request })
   await page.getByRole('checkbox', { name: `Select all on ${card.card_no}` }).click();
   expect(await assignTicked(page, /Esther Wairimu/)).toEqual([true, true]);
 
+  // An undo that does not get through says so, and can be tried again while its window lasts.
+  await page.route('**/tickets/bulk-assign/undo/', (route) => route.abort(), { times: 1 });
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText('Could not undo it.')).toBeVisible();
+
   const undone = page.waitForResponse((r) => r.url().endsWith('/tickets/bulk-assign/undo/'));
   await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
   expect((await undone).status()).toBe(204);

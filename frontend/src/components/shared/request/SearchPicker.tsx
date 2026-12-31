@@ -37,8 +37,8 @@ export function SearchPicker<T extends { id: number }>({
   groups: (query: string) => PickerGroup<T>[];
   empty: (query: string) => string;
   renderOption: (item: T, query: string, group: PickerGroup<T>) => ReactNode;
-  /** `byKey` when Enter picked it. */
-  onPick: (item: T, byKey: boolean) => void;
+  /** The option picked, and what was typed to find it. */
+  onPick: (item: T, typed: string) => void;
   /** Called when the field opens or closes and when the search changes. */
   onSearch?: () => void;
   /** The line under the list; `restart` empties the search and goes back to the top. */
@@ -55,7 +55,7 @@ export function SearchPicker<T extends { id: number }>({
 
   const restart = () => { setQ(''); setActive(0); };
   const show = (next: boolean) => { setOpen(next); restart(); onSearch?.(); };
-  const pick = (item: T, byKey: boolean) => { onPick(item, byKey); show(false); };
+  const pick = (item: T) => { onPick(item, q.trim()); show(false); };
 
   return (
     <Popover open={open} onOpenChange={show}>
@@ -76,7 +76,7 @@ export function SearchPicker<T extends { id: number }>({
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => Math.min(i + 1, options.length - 1)); }
                   else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
-                  else if (e.key === 'Enter') { e.preventDefault(); if (options[active]) pick(options[active], true); }
+                  else if (e.key === 'Enter') { e.preventDefault(); if (options[active]) pick(options[active]); }
                 }}
                 placeholder={placeholder}
                 className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-muted"
@@ -105,7 +105,7 @@ export function SearchPicker<T extends { id: number }>({
                 const i = options.indexOf(item);
                 return (
                   <div key={item.id} id={optionId(item)} role="option" aria-selected={i === active}
-                    onMouseEnter={() => setActive(i)} onMouseDown={(e) => { e.preventDefault(); pick(item, false); }}
+                    onMouseEnter={() => setActive(i)} onMouseDown={(e) => { e.preventDefault(); pick(item); }}
                     className={cn('mx-1 flex cursor-pointer items-center rounded-lg px-3 text-ui', optionClassName, i === active && 'bg-row-selected')}>
                     {renderOption(item, query, g)}
                   </div>

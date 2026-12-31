@@ -9,11 +9,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { TabBar } from '@/components/shared/data/TabBar';
 import { EmptyState } from '@/components/shared/feedback/EmptyState';
-import { ConfirmDialog } from '@/components/shared/feedback/ConfirmDialog';
 import { SidePanel } from '@/components/layout/SidePanel';
 import { Pill } from '@/components/shared/ticket/Pill';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
@@ -24,15 +24,17 @@ import { CommentList } from '@/components/shared/ticket/CommentList';
 import { Photo } from '@/components/shared/ticket/Photo';
 import { UpdateTab } from '@/components/shared/ticket/UpdateTab';
 import { RateJobs } from '@/components/shared/ticket/RateJobs';
+import { ReopenDialog } from '@/components/shared/ticket/ReopenDialog';
+import { AssignForm } from '@/components/shared/ticket/AssignForm';
+import { GUTTER } from '@/components/shared/ticket/gutter';
 import {
   useTicketAttachments, useTicketComments, useTicketDetail, useTicketInvalidate, useTicketTimeline,
 } from '@/hooks/tickets/useTicketDetail';
 import { useNextJobs } from '@/hooks/tickets/useNextJobs';
 import { canClaim, useClaim } from '@/hooks/tickets/useClaim';
 import { useBulkAssign } from '@/hooks/tickets/useBulkAssign';
-import { useFitTechnicians } from '@/hooks/useTechnicians';
 import { useCanAssign, useRole } from '@/lib/auth/permissions';
-import { addComment, isPhoto, reopenTicket, type TicketAttachmentRow } from '@/lib/api/tickets';
+import { addComment, isPhoto, type TicketAttachmentRow } from '@/lib/api/tickets';
 import { placeOf, toRate } from '@/components/shared/data/groups';
 import { useAddPhotos } from '@/hooks/tickets/useAddPhotos';
 import { useAuthStore } from '@/stores/authStore';
@@ -40,7 +42,8 @@ import { ROLE_BASE } from '@/constants/roles';
 import { cardHref } from '@/constants/roleNav';
 import { HELD_STATUSES, PANEL, isDone, REQUESTER_COMMENT_STATUSES, type PanelTab, type PanelViewer, type UpdateAction } from '@/constants/tickets';
 import { formatPhoneLocal } from '@/utils/phone';
-import type { Ticket } from '@/types';
+import { cn } from '@/lib/utils';
+import type { BulkResult, Ticket } from '@/types';
 
 const TAB_LABEL: Record<PanelTab, string> = { update: 'Update', activity: 'Activity', comments: 'Comments', photos: 'Photos' };
 
@@ -58,7 +61,7 @@ export function JobPanel({ ticketId, initial, onOpen, onClose }: {
   return (
     <SidePanel labelledBy={titleId} width="job" onClose={onClose} closeOnOutsideClick>
       {loading ? (
-        <div className="flex flex-col gap-3 p-4.5" aria-busy>
+        <div className={cn('flex flex-col gap-4 py-5', GUTTER)} aria-busy>
           <span id={titleId} className="sr-only">Loading job</span>
           <Skeleton className="h-4 w-40" /><Skeleton className="h-6 w-64" /><Skeleton className="h-16 w-full" /><Skeleton className="h-40 w-full" />
         </div>
@@ -117,24 +120,26 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
 
   return (
     <>
-      <header className="flex flex-col gap-2.5 px-4.5 py-3.5">
-        <div className="flex items-center gap-1.5">
-          <span className="font-mono text-xs text-text-body">{ticket.ticket_no}</span>
-          {jobs.position && (
-            <span className="text-xs text-text-muted">· job {jobs.position.number} of {jobs.position.of}{isWorker ? ' for you' : ''}</span>
-          )}
-          <span className="flex-1" />
-          {PANEL[viewer].acts && (
-            <>
-              <HeaderActions ticket={ticket} viewer={viewer} canAssign={canAssign && (ticket.status === 'open' || live)} canReopen={canReopen} />
-              <span aria-hidden className="mx-0.5 h-4.5 w-px bg-chip-border" />
-            </>
-          )}
-          <Button variant="ghost" size="icon" className="size-8" aria-label="Previous job" disabled={!jobs.previous} onClick={() => jobs.previous && onOpen(jobs.previous.id)}><ChevronLeft /></Button>
-          <Button variant="ghost" size="icon" className="size-8" aria-label="Next job" disabled={!jobs.next} onClick={() => jobs.next && onOpen(jobs.next.id)}><ChevronRight /></Button>
-          <Button variant="ghost" size="icon" className="size-8" aria-label="Close" onClick={onClose}><X /></Button>
-        </div>
-        <div className="flex flex-col gap-2">
+      <div className={cn('flex shrink-0 items-center gap-1.5 pt-4 pb-2', GUTTER)}>
+        <span className="shrink-0 font-mono text-xs text-text-body">{ticket.ticket_no}</span>
+        {jobs.position && (
+          <span className="truncate text-xs text-text-muted">· job {jobs.position.number} of {jobs.position.of}{isWorker ? ' for you' : ''}</span>
+        )}
+        <span className="flex-1" />
+        {PANEL[viewer].acts && (
+          <>
+            <HeaderActions ticket={ticket} viewer={viewer} canAssign={canAssign && (ticket.status === 'open' || live)} canReopen={canReopen} />
+            <span aria-hidden className="mx-0.5 h-4.5 w-px bg-chip-border" />
+          </>
+        )}
+        <Button variant="ghost" size="icon" className="size-8" aria-label="Previous job" disabled={!jobs.previous} onClick={() => jobs.previous && onOpen(jobs.previous.id)}><ChevronLeft /></Button>
+        <Button variant="ghost" size="icon" className="size-8" aria-label="Next job" disabled={!jobs.next} onClick={() => jobs.next && onOpen(jobs.next.id)}><ChevronRight /></Button>
+        <Button variant="ghost" size="icon" className="size-8" aria-label="Close" onClick={onClose}><X /></Button>
+      </div>
+
+      {/* Everything under the toolbar scrolls as one, the tabs and the buttons staying in reach, so a short screen keeps its room for the work. */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto *:shrink-0">
+        <header className={cn('flex flex-col gap-3 pt-2 pb-6', GUTTER)}>
           <h2 id={titleId} className="text-xl leading-natural font-extrabold tracking-[-0.02em]">
             {ticket.service_item}
           </h2>
@@ -144,60 +149,64 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
             <TradeBadge code={ticket.trade?.code} name={ticket.trade?.name} />
             <Pill level={ticket.current_level} />
           </div>
-        </div>
-      </header>
+        </header>
 
-      {viewer === 'requester' && toRate(ticket) && (
-        <section aria-label="Rate this fix" className="mx-4.5 mb-3 flex items-center gap-3 rounded-lg border border-divider bg-row-group px-3.5 py-3">
-          <div className="flex flex-1 flex-col gap-0.5">
-            <span className="text-ui font-semibold">Rate this fix</span>
-            <span className="text-detail text-text-muted">Rating it closes the job. A comment is optional.</span>
-          </div>
-          <RateJobs jobs={[ticket]} stars="lg" />
-        </section>
-      )}
-
-      <div className="flex flex-col gap-3 px-4.5 pt-1.5">
-        <ProgressSteps ticket={ticket} events={events} />
-        <TargetLine ticket={ticket} />
-      </div>
-
-      <dl className="mx-4.5 mt-4 mb-1 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-divider pt-3.5">
-        <Fact label="Where" value={placeOf(ticket) || ticket.requester_campus?.name || '—'} />
-        {PANEL[viewer].fact === 'requester' ? (
-          <Fact label="Requester" value={<>
-            {ticket.raised_by?.full_name}
-            {ticket.contact_phone && <> · <a href={`tel:${ticket.contact_phone}`} className="text-link" title={formatPhoneLocal(ticket.contact_phone)}>Call</a></>}
-          </>} />
-        ) : (
-          <Fact label="Technician" value={ticket.assigned_to?.full_name ?? <span className="text-text-muted">Unassigned</span>} />
-        )}
-      </dl>
-
-      <TabBar
-        className="mt-3.5"
-        label="Job"
-        panelId="job-panel-tab"
-        active={tab}
-        onSelect={setTab}
-        tabs={tabs.map((key) => ({ key, label: TAB_LABEL[key], count: counts[key] }))}
-      />
-
-      <div id="job-panel-tab" role="tabpanel" aria-labelledby={`job-panel-tab-tab-${tab}`} className="flex min-h-0 flex-1 flex-col">
-        {tab === 'update' ? (
-          <UpdateTab ticket={ticket} me={me?.id} photos={attachments} next={jobs.toFinish} initial={initial} onNext={onOpen} />
-        ) : (
-          <>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4.5 pt-4.5">
-              {tab === 'activity' && (
-                <ActivityList ticket={ticket} events={events} photos={attachments} me={me?.id} cardSize={jobs.cardSize} loading={eventsLoading} />
-              )}
-              {tab === 'comments' && <CommentList ticket={ticket} comments={comments} me={me?.id} loading={commentsLoading} />}
-              {tab === 'photos' && <Photos attachments={attachments} />}
+        {viewer === 'requester' && toRate(ticket) && (
+          <section aria-label="Rate this fix" className={cn('pb-6', GUTTER)}>
+            <div className="flex items-center gap-3 rounded-lg border border-divider bg-row-group p-4">
+              <div className="flex flex-1 flex-col gap-1">
+                <span className="text-ui font-semibold">Rate this fix</span>
+                <span className="text-detail text-text-muted">Rating it closes the job. A comment is optional.</span>
+              </div>
+              <RateJobs jobs={[ticket]} stars="lg" />
             </div>
-            {canComment && <CommentBox ticket={ticket} onSent={() => { invalidate(ticket.id); setTab('comments'); }} />}
-          </>
+          </section>
         )}
+
+        <div className={cn('flex flex-col gap-4', GUTTER)}>
+          <ProgressSteps ticket={ticket} events={events} />
+          <TargetLine ticket={ticket} />
+        </div>
+
+        <div className={cn('pt-5', GUTTER)}>
+          <dl className="grid grid-cols-2 gap-x-4 border-t border-divider pt-5">
+            <Fact label="Where" value={placeOf(ticket) || ticket.requester_campus?.name || '—'} />
+            {PANEL[viewer].fact === 'requester' ? (
+              <Fact label="Requester" value={<>
+                {ticket.raised_by?.full_name}
+                {ticket.contact_phone && <> · <a href={`tel:${ticket.contact_phone}`} className="text-link" title={formatPhoneLocal(ticket.contact_phone)}>Call</a></>}
+              </>} />
+            ) : (
+              <Fact label="Technician" value={ticket.assigned_to?.full_name ?? <span className="text-text-muted">Unassigned</span>} />
+            )}
+          </dl>
+        </div>
+
+        <TabBar
+          className={cn('sticky top-0 z-20 mt-6 bg-card', GUTTER)}
+          label="Job"
+          panelId="job-panel-tab"
+          active={tab}
+          onSelect={setTab}
+          tabs={tabs.map((key) => ({ key, label: TAB_LABEL[key], count: counts[key] }))}
+        />
+
+        <div id="job-panel-tab" role="tabpanel" aria-labelledby={`job-panel-tab-tab-${tab}`} className="flex flex-1 flex-col">
+          {tab === 'update' ? (
+            <UpdateTab ticket={ticket} events={events} me={me?.id} photos={attachments} next={jobs.toFinish} initial={initial} onNext={onOpen} />
+          ) : (
+            <>
+              <div className={cn('flex-1 pt-5', GUTTER)}>
+                {tab === 'activity' && (
+                  <ActivityList ticket={ticket} events={events} photos={attachments} me={me?.id} cardSize={jobs.cardSize} loading={eventsLoading} />
+                )}
+                {tab === 'comments' && <CommentList ticket={ticket} comments={comments} me={me?.id} loading={commentsLoading} />}
+                {tab === 'photos' && <Photos attachments={attachments} />}
+              </div>
+              {canComment && <CommentBox ticket={ticket} onSent={() => { invalidate(ticket.id); setTab('comments'); }} />}
+            </>
+          )}
+        </div>
       </div>
     </>
   );
@@ -205,9 +214,9 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
 
 function Fact({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
+    <div className="flex min-w-0 flex-col gap-1">
       <dt className="text-xs text-text-muted">{label}</dt>
-      <dd className="truncate text-ui font-medium">{value}</dd>
+      <dd className="text-ui leading-normal font-medium break-words">{value}</dd>
     </div>
   );
 }
@@ -223,24 +232,8 @@ function HeaderActions({ ticket, viewer, canAssign, canReopen }: {
   const navigate = useNavigate();
   const jobs = useClaim();
   const [reopening, setReopening] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const invalidate = useTicketInvalidate();
 
   const claim = viewer === 'technician' && canClaim(ticket);
-
-  async function reopen() {
-    setBusy(true);
-    try {
-      await reopenTicket(ticket.id);
-      toast.info(`${ticket.ticket_no} reopened.`);
-      setReopening(false);
-    } catch {
-      toast.error('Could not reopen it. Please try again.');
-    } finally {
-      invalidate(ticket.id);
-      setBusy(false);
-    }
-  }
 
   function copyLink() {
     const link = `${window.location.origin}${ROLE_BASE[role ?? 'user']}/jobs/${ticket.id}`;
@@ -249,7 +242,7 @@ function HeaderActions({ ticket, viewer, canAssign, canReopen }: {
 
   return (
     <>
-      {canAssign && viewer === 'supervisor' && <AssignMenu ticket={ticket} />}
+      {canAssign && viewer === 'supervisor' && <AssignButton ticket={ticket} />}
       {claim && (
         <Button size="sm" className="h-7.5 text-detail" disabled={jobs.busy.has(ticket.id)} onClick={() => jobs.claim(ticket)}>
           {jobs.busy.has(ticket.id) ? 'Claiming…' : 'Claim'}
@@ -268,49 +261,33 @@ function HeaderActions({ ticket, viewer, canAssign, canReopen }: {
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <ConfirmDialog
-        open={reopening}
-        onOpenChange={(open) => !open && setReopening(false)}
-        title="Reopen this job"
-        description="It goes back to the queue, unassigned, with a fresh clock."
-        confirmLabel="Reopen"
-        onConfirm={reopen}
-        loading={busy}
-      />
+      {reopening && <ReopenDialog job={ticket} onClose={() => setReopening(false)} />}
     </>
   );
 }
 
-/** Assign or reassign this one job to a technician who covers its trade at its campus. */
-function AssignMenu({ ticket }: { ticket: Ticket }) {
+/** Assigns or reassigns this one job, with its priority and a note, and offers to undo it. */
+function AssignButton({ ticket }: { ticket: Ticket }) {
   const [open, setOpen] = useState(false);
-  const fit = useFitTechnicians(open ? [ticket] : []);
-  const { assign, busy } = useBulkAssign();
+  const { undo } = useBulkAssign();
 
-  async function pick(tech: { id: number; full_name: string }) {
-    const result = await assign({ jobs: [ticket], assignee: tech });
-    const job = result.jobs[0];
-    if (job.ok) toast.success(`${ticket.ticket_no} assigned to ${tech.full_name}.`);
-    else toast.error(`${ticket.ticket_no} was not assigned. ${job.reason ?? ''}`.trim());
+  function done({ jobs: [job], assignee, undo_token: token, undo_seconds: seconds }: BulkResult) {
+    setOpen(false);
+    if (!job.ok) return toast.error(`${ticket.ticket_no} was not assigned. ${job.reason ?? ''}`.trim());
+    toast.success(`${ticket.ticket_no} assigned to ${assignee.full_name}.`,
+      token ? { duration: (seconds ?? 0) * 1000, action: { label: 'Undo', onClick: () => undo(token) } } : undefined);
   }
 
+  const label = ticket.assigned_to ? 'Reassign' : 'Assign';
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="h-7.5 text-detail" disabled={busy}>
-          {ticket.assigned_to ? 'Reassign' : 'Assign'}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuLabel>Assign to</DropdownMenuLabel>
-        {fit.length === 0 && <DropdownMenuItem disabled>Nobody covers this trade here</DropdownMenuItem>}
-        {fit.filter((t) => t.id !== ticket.assigned_to?.id).map((t) => (
-          <DropdownMenuItem key={t.id} onSelect={() => pick(t)}>
-            {t.full_name}<span className="text-text-muted"> · {t.active} active</span>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant={ticket.assigned_to ? 'outline' : 'default'} size="sm" className="h-7.5 text-detail">{label}</Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" aria-label={`${label} ${ticket.ticket_no}`} className="w-80 p-4">
+        <AssignForm jobs={[ticket]} stacked onResult={done} />
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -354,7 +331,7 @@ function CommentBox({ ticket, onSent }: { ticket: Ticket; onSent: () => void }) 
   }
 
   return (
-    <div className="flex items-center gap-2 border-t border-divider px-3.5 py-2.5">
+    <div className={cn('sticky bottom-0 z-10 flex items-center gap-2 border-t border-divider bg-card py-3.5', GUTTER)}>
       <Avatar name={me?.full_name ?? ''} tone="you" className="size-7.5" />
       <Input
         aria-label="Comment"

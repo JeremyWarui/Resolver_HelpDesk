@@ -22,6 +22,10 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   variant?: 'default' | 'destructive';
   loading?: boolean;
+  /** Holds the confirm button back, e.g. until `children` is filled in. */
+  disabled?: boolean;
+  /** A field to fill in before confirming. */
+  children?: ReactNode;
   onConfirm: () => void | Promise<void>;
 }
 
@@ -34,6 +38,8 @@ export function ConfirmDialog({
   cancelLabel = 'Cancel',
   variant = 'default',
   loading = false,
+  disabled = false,
+  children,
   onConfirm,
 }: ConfirmDialogProps) {
   const handleConfirm = async (e: React.MouseEvent) => {
@@ -43,18 +49,25 @@ export function ConfirmDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent
+        // A field to fill in takes the focus; without one it goes to Cancel.
+        onOpenAutoFocus={(e) => {
+          const field = (e.currentTarget as HTMLElement).querySelector('textarea');
+          if (field) { e.preventDefault(); field.focus(); }
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {description && (
             <AlertDialogDescription>{description}</AlertDialogDescription>
           )}
         </AlertDialogHeader>
+        {children}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={loading}>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction
             onClick={handleConfirm}
-            disabled={loading}
+            disabled={loading || disabled}
             className={cn(
               variant === 'destructive' && 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
             )}

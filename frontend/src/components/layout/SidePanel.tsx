@@ -27,7 +27,8 @@ export function SidePanel({ labelledBy, width, onClose, closeOnOutsideClick = fa
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      // A dialog over the panel that Escape just closed has already taken the key.
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
       const over = (document.activeElement as HTMLElement | null)?.closest('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]');
       if (!over || over === panel.current) onClose();
     };

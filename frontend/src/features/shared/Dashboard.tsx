@@ -67,7 +67,7 @@ function columns(first: string, rows: FigureRow[] | null, target: number | undef
     { header: 'Raised', track: 'minmax(0,1fr)', right: true, cell: (r) => r.total },
     { header: 'Open', track: 'minmax(0,1fr)', right: true, cell: (r) => r.open_now },
     { header: 'Overdue', track: 'minmax(0,1fr)', right: true, cell: (r) => <span className={cn(worst > 0 && r.overdue === worst && 'text-tone-red')}>{r.overdue}</span> },
-    { header: 'On time', track: 'minmax(0,1fr)', right: true, cell: (r) => <span className={cn('font-semibold', belowTarget(r.resolution_sla_pct, target) && 'text-tone-red')}>{pct(r.resolution_sla_pct)}</span> },
+    { header: 'On time', track: 'minmax(0,1fr)', right: true, cell: (r) => <span className={cn('font-semibold', belowTarget(r.resolution_sla_pct, target, r.settled) && 'text-tone-red')}>{pct(r.resolution_sla_pct)}</span> },
     { header: 'Time to resolve', track: 'minmax(0,1fr)', right: true, cell: (r) => duration(r.resolution_seconds_avg) },
     { header: 'Rating', track: '90px', right: true, cell: (r) => formatRating(r.rating_avg, false) },
   ];

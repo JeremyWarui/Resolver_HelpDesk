@@ -41,8 +41,8 @@ export function TicketRow({ row, grid, onOpen, current, tint, ticked, onTick, fl
       {...open}
       style={grid}
       className={cn(
-        // The line sits above the row's 44px.
-        'box-content grid h-11 items-center gap-3 border-t border-divider px-3.5 text-ui',
+        // 44px and the line above it.
+        'grid h-11.25 items-center gap-3 border-t border-divider px-3.5 text-ui',
         open.className,
         level && ESCALATED_ROW[level],
         ticked && 'bg-row-selected hover:bg-row-selected',

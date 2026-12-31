@@ -84,7 +84,7 @@ function describe(e: TicketTimelineEvent, ticket: Ticket, me: number | undefined
     case 'closed':
       return line(icon('closed'), <>{first} closed it</>);
     case 'reopened':
-      return line(icon('reopened'), <>{first} reopened it</>);
+      return line(icon('reopened'), <>{first} reopened it</>, e.note && <Note>{e.note}</Note>);
     case 'rated': {
       const stars = Number(to) || 0;
       return line(icon('rated'), <>{first} rated it <span aria-label={`${stars} of 5 stars`} className="text-tone-gold">{'★'.repeat(stars)}<span className="text-control-border">{'★'.repeat(5 - stars)}</span></span></>);

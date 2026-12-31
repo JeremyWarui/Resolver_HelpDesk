@@ -386,7 +386,8 @@ class TicketListView(generics.ListAPIView):
     permission_classes = [IsAuthenticated]
     filter_backends = [SearchFilter, TicketOrdering]
     # `issue` is the label the Title column shows ("Loose · Door handle"), annotated in get_queryset.
-    search_fields = ["ticket_no", "issue", "description", "facility__name", "location_detail"]
+    search_fields = ["ticket_no", "issue", "description", "facility__name", "location_detail",
+                     "raised_by__first_name", "raised_by__last_name", "assigned_to__first_name", "assigned_to__last_name"]
     ordering_fields = ["ticket_no", "trade__name", "status", "created_at", "resolution_due_at"]
     ordering = ["-updated_at"]
     serializer_class = TicketReadSerializer
@@ -522,15 +523,17 @@ class TicketDetailView(generics.RetrieveAPIView):
         return get_ticket_for_request_or_403(
             self.request,
             self.kwargs["pk"],
-            qs=ticket_base_qs(),
+            qs=with_handover_note(ticket_base_qs()),
             read=True,
         )
 
     def retrieve(self, request, *args, **kwargs):
-        """The ticket, plus whether this caller sees it only as its requester."""
+        """The ticket, plus whether this caller sees it only as its requester, who reads no handover."""
         ticket = self.get_object()
         data = self.get_serializer(ticket).data
         data["viewer_is_requester"] = views_as_requester(request, ticket)
+        if data["viewer_is_requester"]:
+            data["handover_note"] = ""
         return Response(data)
 
 

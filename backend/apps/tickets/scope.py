@@ -4,7 +4,7 @@ Scope derives server-side from the JWT role claim, never from client
 params, and fails closed: a role with no rule sees nothing.
 """
 
-from django.db.models import Exists, OuterRef, Subquery, TextField, Value
+from django.db.models import Exists, F, OuterRef, Subquery, TextField, Value
 from django.db.models.functions import Coalesce
 
 from apps.accounts.models import TechnicianTrade
@@ -32,17 +32,30 @@ def ticket_base_qs():
 
 
 def with_handover_note(qs):
-    """Annotate each ticket with what was written when it was last assigned since its clock started.
+    """Annotate each ticket with what its holder was told when it was handed to them.
 
-    A reopen restarts the clock, so a reopened ticket carries no old handover.
+    A reopen restarts the clock, so a reopened ticket carries no old handover. An assignment that was
+    undone hands nothing over, and neither does assigning it again to its holder with nothing to say.
     """
     from apps.tickets.models import TicketLog
 
-    last = TicketLog.objects.filter(
-        ticket=OuterRef("pk"),
-        event_type__in=("assigned", "reassigned"),
-        created_at__gte=OuterRef("clock_started_at"),
-    ).order_by("-created_at", "-id")
+    assigned = TicketLog.objects.filter(event_type__in=("assigned", "reassigned"))
+    # An undo takes back the assignment just before it.
+    undone_at = TicketLog.objects.filter(
+        ticket=OuterRef("ticket"), event_type="unassigned", id__gt=OuterRef("id")
+    ).order_by("id")
+    last = (
+        assigned.filter(ticket=OuterRef("pk"), created_at__gte=OuterRef("clock_started_at"))
+        .exclude(reason="", from_value=F("to_value"))
+        .annotate(undone_by=Subquery(undone_at.values("id")[:1]))
+        .exclude(
+            ~Exists(
+                assigned.filter(ticket=OuterRef("ticket"), id__gt=OuterRef("id"), id__lt=OuterRef("undone_by"))
+            ),
+            undone_by__isnull=False,
+        )
+        .order_by("-created_at", "-id")
+    )
     return qs.annotate(
         handover_note=Coalesce(Subquery(last.values("reason")[:1]), Value(""), output_field=TextField())
     )

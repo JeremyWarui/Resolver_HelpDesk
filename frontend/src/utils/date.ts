@@ -70,7 +70,7 @@ export function dueWhen(iso: string, now: number = Date.now()): string {
   return `${nearDay(iso, now)?.toLowerCase() ?? formatDate(iso)}, ${formatTime(iso)}`;
 }
 
-/** A job's target in a table cell: "Done 10:20", "Today 17:00", "28 Nov", or "Overdue 2d 4h", which is `late`. */
+/** A job's target in a table cell: "Done 10:20", "Today 17:00", "28 Nov", or "Overdue 2d", which is `late`. */
 export function dueLabel(t: Pick<Ticket, 'status' | 'resolved_at' | 'paused_at' | 'resolution_due_at' | 'is_breaching'>): { text: string; late: boolean } {
   if (isDone(t)) return { text: t.resolved_at ? `Done ${clockTime(t.resolved_at)}` : 'Done', late: false };
   if (t.paused_at) return { text: 'On hold', late: false };
@@ -81,7 +81,7 @@ export function dueLabel(t: Pick<Ticket, 'status' | 'resolved_at' | 'paused_at' 
   if (t.is_breaching) {
     // At least a minute, in case this computer's clock is behind the server's.
     const seconds = Math.max(60, (now - new Date(due).getTime()) / 1000);
-    return { text: `Overdue ${duration(seconds)}`, late: true };
+    return { text: `Overdue ${duration(seconds).split(' ')[0]}`, late: true };
   }
   const day = nearDay(due, now);
   return { text: day ? `${day} ${formatTime(due)}` : formatDate(due), late: false };

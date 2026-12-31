@@ -63,14 +63,14 @@ export function useTicketComments(ticketId: number | null) {
   return { comments: data ?? [], loading: isLoading };
 }
 
+/** Refetches what shows a job after it changed: the one named, or every open one when several may have. */
 export function useTicketInvalidate() {
   const queryClient = useQueryClient();
   return (ticketId?: number) => {
-    if (ticketId) {
-      // A prefix: the ticket, its timeline and its attachments.
-      queryClient.invalidateQueries({ queryKey: ['ticket', ticketId] });
-      queryClient.invalidateQueries({ queryKey: ['ticket-comments', ticketId] });
-    }
+    const which = ticketId ? [ticketId] : [];
+    // A prefix: the ticket, its timeline and its attachments.
+    queryClient.invalidateQueries({ queryKey: ['ticket', ...which] });
+    queryClient.invalidateQueries({ queryKey: ['ticket-comments', ...which] });
     // Every list, the sidebar counts with them, and the figures.
     queryClient.invalidateQueries({ queryKey: ['tickets'] });
     queryClient.invalidateQueries({ queryKey: ['analytics'] });

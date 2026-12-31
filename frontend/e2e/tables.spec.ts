@@ -170,7 +170,7 @@ test('the short ticket columns fit what they hold, and a cut Issue or Default Ar
       range.selectNodeContents(cell);
       const over = range.getBoundingClientRect().right - cell.getBoundingClientRect().right > 1;
       const clipped = [...cell.querySelectorAll<HTMLElement>('.truncate')].find((e) => e.scrollWidth > e.clientWidth);
-      if (['Job', 'Section', 'Priority', 'Raised'].includes(heads[i]) && (over || clipped)) cut.push(`${heads[i]}: ${cell.textContent}`);
+      if (['Job', 'Section', 'Priority', 'Status', 'Technician', 'Raised'].includes(heads[i]) && (over || clipped)) cut.push(`${heads[i]}: ${cell.textContent}`);
       if (['Issue', 'Default Area'].includes(heads[i]) && clipped && clipped.title !== clipped.textContent) untitled.push(`${heads[i]}: ${cell.textContent}`);
     });
     return { rows: rows.length, cut, untitled, cutHeads };
@@ -179,6 +179,19 @@ test('the short ticket columns fit what they hold, and a cut Issue or Default Ar
   expect(report.cutHeads, 'every header shows its whole name').toEqual([]);
   expect(report.cut, 'a short column cuts what it holds').toEqual([]);
   expect(report.untitled, 'a cut cell keeps its full text on hover').toEqual([]);
+});
+
+for (const [role, base] of [['hos', '/hos'], ['manager', '/director']] as const) test(`on a small laptop the ${role}’s ticket cells sit under their headings and the last column is whole`, async ({ page }) => {
+  // A 1280px screen, less a scrollbar.
+  await page.setViewportSize({ width: 1263, height: 720 });
+  await login(page, USERS[role]);
+  await page.goto(`${base}/tickets`);
+  await expect(jobRows(page).first()).toBeVisible({ timeout: 20_000 });
+  const lefts = (cells: Element[]) => cells.map((c) => Math.round(c.getBoundingClientRect().left));
+  const heads = await page.getByRole('columnheader').evaluateAll(lefts);
+  expect(await jobRows(page).first().getByRole('cell').evaluateAll(lefts)).toEqual(heads);
+  const table = page.getByRole('table', { name: 'Tickets' });
+  expect(await table.evaluate((t) => t.parentElement!.scrollWidth <= t.parentElement!.clientWidth), 'nothing runs past the edge').toBe(true);
 });
 
 test('the Escalated chip lists the live escalated jobs, each row coloured by the level it reached', async ({ page }) => {

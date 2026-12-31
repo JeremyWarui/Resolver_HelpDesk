@@ -2,10 +2,9 @@
 
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { FilterPills } from '@/components/shared/data/FilterPills';
-import { FIELD } from '@/components/shared/forms/field';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
+import { ContactField } from '@/components/shared/request/ContactField';
 import { TradeSection } from '@/components/shared/request/TradeSection';
 import { tally } from '@/components/shared/request/draft';
 import type { RequestDraft } from '@/hooks/tickets/useRequestDraft';
@@ -85,8 +84,7 @@ export function BuildStep({ draft, facilities, tenant, contact, onContact, onCan
             </>
           )}
         </span>
-        <Input aria-label="Contact number" placeholder="Contact number (optional)" value={contact} onChange={(e) => onContact(e.target.value)}
-          className={cn(FIELD, 'hidden w-55 px-2.5 sm:block')} />
+        <ContactField value={contact} onChange={onContact} className="hidden sm:block" />
         <Button variant="ghost" className="hidden sm:inline-flex" onClick={onCancel}>Cancel</Button>
         <Button className="h-11 px-5.5 sm:h-9 sm:px-3" disabled={jobs === 0} onClick={onReview}>
           <span className="sm:hidden">Review</span><span className="hidden sm:inline">Review and submit</span>

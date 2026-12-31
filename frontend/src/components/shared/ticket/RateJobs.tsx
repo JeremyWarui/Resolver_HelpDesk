@@ -5,6 +5,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { AREA } from '@/components/shared/forms/field';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { ReopenDialog } from '@/components/shared/ticket/ReopenDialog';
 import { Stars } from '@/components/shared/ticket/Stars';
 import { useRating } from '@/hooks/tickets/useRating';
 import { cn } from '@/lib/utils';
@@ -12,7 +13,7 @@ import type { Ticket } from '@/types';
 
 /**
  * Rates one or more resolved jobs with stars and an optional comment, which closes them.
- * It opens from the stars (`stars`) or from a button (`label`).
+ * One job that is not fixed can be reopened instead. It opens from the stars (`stars`) or from a button (`label`).
  */
 export function RateJobs({ jobs, stars, label, primary = false }: {
   jobs: Pick<Ticket, 'id' | 'ticket_no'>[];
@@ -23,6 +24,7 @@ export function RateJobs({ jobs, stars, label, primary = false }: {
   primary?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [reopening, setReopening] = useState(false);
   const [chosen, setChosen] = useState(0);
   const [comment, setComment] = useState('');
   const { rate, busy } = useRating();
@@ -61,11 +63,18 @@ export function RateJobs({ jobs, stars, label, primary = false }: {
           <Textarea id={commentId} rows={3} value={comment} onChange={(e) => setComment(e.target.value)}
             placeholder="What went well, or what could be better" className={AREA} />
         </div>
+        {jobs.length === 1 && (
+          <button type="button" className="self-start text-detail font-semibold text-link hover:underline"
+            onClick={() => { setOpen(false); setReopening(true); }}>
+            Not fixed? Reopen it
+          </button>
+        )}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" className="h-8" onClick={() => setOpen(false)}>Cancel</Button>
           <Button className="h-8" disabled={busy || chosen === 0} onClick={send}>{busy ? 'Sending…' : 'Rate and close'}</Button>
         </div>
       </PopoverContent>
+      {reopening && <ReopenDialog job={jobs[0]} said={comment} onClose={() => setReopening(false)} />}
     </Popover>
   );
 }

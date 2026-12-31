@@ -1,10 +1,9 @@
 """The plain sentences that point at what needs attention: one function per rule, None when a rule has nothing to say."""
 
 from . import metrics
+from .quality import JUDGED_FROM
 from .words import plural
 
-# A trade-by-campus cell, or a technician, needs this many tickets before its on-time share is news.
-CELL_MIN_TICKETS = 10
 INSIGHT_ROWS = 5
 
 
@@ -29,11 +28,11 @@ def _weakest_campus(campuses, qs, window):
     worst = min(judged, key=on_time)
     if not _below_target(worst):
         return None
-    before = {row["key"]: on_time(row) for row in metrics.group(qs, metrics.previous_window(window), ["campus"])}
+    before = {row["key"]: on_time(row) for row in _judged(metrics.group(qs, metrics.previous_window(window), ["campus"]))}
     was = before.get(worst["key"])
     change = f", down from {was:g}%" if was is not None and was > on_time(worst) else ""
     return _insight("campus", f"{worst['label']} resolved {on_time(worst):g}% on time, "
-                              f"the lowest of {len(judged)} campuses{change}.")
+                              f"the lowest of {len(judged)} campuses with {JUDGED_FROM} or more resolved jobs{change}.")
 
 
 def _weakest_cell(cells):
@@ -46,14 +45,14 @@ def _weakest_cell(cells):
 
 
 def _weakest_technician(technicians):
-    judged = _busy(_judged(technicians))
+    judged = _judged(technicians)
     if len(judged) < 2:
         return None
     person = min(judged, key=lambda t: (on_time(t), t["label"]))
     if not _below_target(person):
         return None
     return _insight("technician", f"{person['label']}: {person['total']} jobs, {on_time(person):g}% on time, "
-                                  f"the lowest of {len(judged)} technicians with {CELL_MIN_TICKETS} or more jobs.")
+                                  f"the lowest of {len(judged)} technicians with {JUDGED_FROM} or more resolved jobs.")
 
 
 def _staffing_gap(gaps):
@@ -91,7 +90,8 @@ def _weakest_trade(trades, cells, one_campus):
     named = one_campus and trade["label"] in {cell["label_2"] for cell in weak_cells(cells)}
     if named or not _below_target(trade):
         return None
-    return _insight("trade", f"{trade['label']} resolved {on_time(trade):g}% on time, the lowest trade.")
+    return _insight("trade", f"{trade['label']} resolved {on_time(trade):g}% on time, "
+                             f"the lowest of {len(judged)} trades with {JUDGED_FROM} or more resolved jobs.")
 
 
 def _insight(kind, text):
@@ -108,14 +108,10 @@ def _below_target(row):
 
 
 def _judged(rows):
-    """The rows with settled work to judge."""
-    return [row for row in rows if on_time(row) is not None]
-
-
-def _busy(rows):
-    return [row for row in rows if row["total"] >= CELL_MIN_TICKETS]
+    """The rows with enough resolved jobs to judge."""
+    return [row for row in rows if on_time(row) is not None and row["settled"] >= JUDGED_FROM]
 
 
 def weak_cells(cells):
-    """The trade-by-campus cells under target, on enough tickets to say so."""
-    return [cell for cell in _busy(_judged(cells)) if _below_target(cell)]
+    """The trade-by-campus cells under target, on enough resolved jobs to say so."""
+    return [cell for cell in _judged(cells) if _below_target(cell)]

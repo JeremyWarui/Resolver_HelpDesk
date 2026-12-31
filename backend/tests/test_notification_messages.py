@@ -139,7 +139,7 @@ def test_a_reopen_tells_the_hos_and_the_technician_who_had_it(
     factories.move(api, nrb_electrician, working, "resolved", reason="Done")
     Notification.objects.all().delete()
 
-    factories.move(api, requester, working, "open")
+    factories.move(api, requester, working, "open", reason="It still leaks.")
 
     for person in (nrb_hos, nrb_electrician):
         [message] = _inbox(person)
@@ -284,7 +284,7 @@ def test_a_reopen_from_closed_reaches_the_hos_and_the_last_technician(
     assert working.status == "closed"
     Notification.objects.all().delete()
 
-    factories.move(api, requester, working, "open")
+    factories.move(api, requester, working, "open", reason="It still leaks.")
 
     assert len(_inbox(nrb_hos)) == 1
     assert len(_inbox(nrb_electrician)) == 1

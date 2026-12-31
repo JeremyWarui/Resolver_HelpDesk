@@ -48,6 +48,7 @@ def figure_table(qs, window: dict, dimension: str) -> list:
             "key": key,
             "label": label,
             "total": row.get("total", 0),
+            "settled": row.get("settled", 0),
             "open_now": now.get("open_now", 0),
             "overdue": now.get("overdue", 0),
             "at_hod": now.get("at_hod", 0),

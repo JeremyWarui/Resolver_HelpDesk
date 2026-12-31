@@ -67,7 +67,7 @@ class TicketReadSerializer(serializers.ModelSerializer):
     # The sheet it was raised on, so a row can say which jobs came together.
     job_card_no = serializers.CharField(source="job_card.card_no", read_only=True)
     is_breaching = serializers.SerializerMethodField()
-    # Annotated by `scope.with_handover_note` on a staff list; empty anywhere else.
+    # Annotated by `scope.with_handover_note` for staff; empty to its requester.
     handover_note = serializers.CharField(read_only=True, default="")
     # The label, not the code: a cell renders words, and filtering is server-side.
     pending_reason_display = serializers.CharField(
@@ -308,6 +308,11 @@ class TicketStatusUpdateSerializer(serializers.Serializer):
         allow_blank=True,
         default="",
     )
+
+    def validate(self, data):
+        if data["status"] == "open" and not data["reason"]:
+            raise serializers.ValidationError({"reason": "Say what is still wrong."})
+        return data
 
 
 class SeenJobSerializer(serializers.Serializer):

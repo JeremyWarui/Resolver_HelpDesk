@@ -20,12 +20,13 @@ export function useTechnicians(
 export function useFitTechnicians(jobs: Pick<Ticket, 'requester_campus' | 'trade'>[]) {
   const campuses = [...new Set(jobs.map((t) => t.requester_campus.id))];
   const trades = [...new Set(jobs.map((t) => t.trade.id))];
-  const { technicians } = useTechnicians(
+  const { technicians, loading } = useTechnicians(
     {
       campus: campuses.length === 1 ? campuses[0] : undefined,
       trade: trades.length === 1 ? trades[0] : undefined,
     },
     { enabled: jobs.length > 0 },
   );
-  return technicians.filter((t) => trades.every((id) => t.trade_ids.includes(id)) && campuses.every((id) => t.campus_ids.includes(id)));
+  const fit = technicians.filter((t) => trades.every((id) => t.trade_ids.includes(id)) && campuses.every((id) => t.campus_ids.includes(id)));
+  return { fit, loading };
 }

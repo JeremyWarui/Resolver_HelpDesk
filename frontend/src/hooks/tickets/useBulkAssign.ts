@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { bulkAssign } from '@/lib/api/tickets';
+import { bulkAssign, undoBulkAssign } from '@/lib/api/tickets';
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
+import { handleDRFError } from '@/utils/handleDRFError';
 import type { BulkResult, Ticket } from '@/types';
 
 /** What bulk assign needs of a job: which one, and who held it when it was shown. */
@@ -17,12 +18,12 @@ interface BulkAssignRequest {
   force?: boolean;
 }
 
-/** Assigns several jobs to one technician in one request; the server says what became of each. */
+/** Assigns jobs to one technician in one request, and undoes it. The server says what became of each job; null when it did not answer. */
 export function useBulkAssign() {
   const invalidate = useTicketInvalidate();
   const [busy, setBusy] = useState(false);
 
-  async function assign(req: BulkAssignRequest): Promise<BulkResult> {
+  async function assign(req: BulkAssignRequest): Promise<BulkResult | null> {
     setBusy(true);
     try {
       return await bulkAssign({
@@ -32,11 +33,29 @@ export function useBulkAssign() {
         ...(req.note?.trim() ? { note: req.note.trim() } : {}),
         ...(req.force ? { force: true } : {}),
       });
+    } catch (error) {
+      handleDRFError(error, 'No answer from the server. Check the job before trying again.');
+      return null;
     } finally {
       invalidate();
       setBusy(false);
     }
   }
 
-  return { assign, busy };
+  /** Whether it was undone; when not, a toast says why. */
+  async function undo(token: string): Promise<boolean> {
+    setBusy(true);
+    try {
+      await undoBulkAssign(token);
+      return true;
+    } catch (error) {
+      handleDRFError(error, 'Could not undo it.');
+      return false;
+    } finally {
+      invalidate();
+      setBusy(false);
+    }
+  }
+
+  return { assign, undo, busy };
 }

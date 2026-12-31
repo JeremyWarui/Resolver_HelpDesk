@@ -172,9 +172,47 @@ test('an HOS reopens a job they raised, and is not offered it on one they did no
   await expect(panel.getByText(own.ticket_no, { exact: true })).toBeVisible();
   await panel.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('menuitem', { name: 'Reopen' }).click();
+  // The question has the focus, and Escape closes it without closing the job.
+  const wrong = page.getByRole('textbox', { name: 'What is still wrong?' });
+  await expect(wrong).toBeFocused();
+  await wrong.press('Escape');
+  await expect(wrong).toBeHidden();
+  await expect(panel).toBeVisible();
+  await panel.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Reopen' }).click();
+  await wrong.fill('It drips again.');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Reopen' }).click();
   await expect(page.getByText(`${own.ticket_no} reopened.`)).toBeVisible();
   await expect(panel.locator('header').getByText('Open', { exact: true })).toBeVisible();
+});
+
+test('a requester whose job is not fixed reopens it from the rating', async ({ page, request }) => {
+  const job = await resolvedJob(request, USERS.requester);
+  await login(page, USERS.requester);
+  await page.goto(`/user/cards/${job.ticket_no.split('/')[0]}`);
+  await page.getByRole('radio', { name: '1 star', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Comment' }).fill('The tap still drips at night.');
+  await page.getByRole('button', { name: 'Not fixed? Reopen it' }).click();
+  // The comment carries over, and reopening needs to say what is wrong.
+  const wrong = page.getByRole('textbox', { name: 'What is still wrong?' });
+  await expect(wrong).toHaveValue('The tap still drips at night.');
+  await wrong.clear();
+  await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Reopen' })).toBeDisabled();
+  await wrong.fill('The tap still drips at night.');
+  // By keyboard, inside a row that opens the job on Enter.
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Reopen' }).press('Enter');
+  await expect(page.getByText(`${job.ticket_no} reopened.`)).toBeVisible();
+  await expect(page.getByRole('row').getByText('Open', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/cards\/[^/?]+$/);
+
+  // The next technician reads why it came back.
+  const technician = await (await request.get(`${API}/auth/me/`, { headers: await authHeaders(request, USERS.technician) })).json();
+  expect((await assignJob(request, await authHeaders(request, USERS.hos), job, technician.id)).ok).toBeTruthy();
+  await login(page, USERS.technician);
+  await page.goto(`/tech/jobs/${job.id}`);
+  const panel = page.getByRole('dialog', { name: PLUMBING.item });
+  await expect(panel.getByText('said when reopening it')).toBeVisible();
+  await expect(panel.getByText('The tap still drips at night.')).toBeVisible();
 });
 
 test('a resolved job opens on a Rate this fix row, and rating it there closes it', async ({ page, request }) => {
@@ -196,4 +234,54 @@ test('a resolved job opens on a Rate this fix row, and rating it there closes it
 
   await expect(panel.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Closed');
   await expect(row).toHaveCount(0);
+});
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+test('a photo that will not upload leaves the job resolved, and says only the photo failed', async ({ page, request }) => {
+  const [job] = (await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`])).jobs;
+  const technician = await authHeaders(request, USERS.technician);
+  const me = await (await request.get(`${API}/auth/me/`, { headers: technician })).json();
+  expect((await assignJob(request, await authHeaders(request, USERS.hos), job, me.id)).ok).toBeTruthy();
+
+  let down = true;
+  await page.route(`**/tickets/${job.id}/attachments/`, (route) => (down && route.request().method() === 'POST' ? route.abort() : route.continue()));
+  await login(page, USERS.technician);
+  await page.goto(`/tech?job=${job.id}`);
+  const panel = page.getByRole('dialog').first();
+  await panel.getByRole('button', { name: 'Start work' }).click();
+  await panel.getByLabel('What was done').fill('Replaced the washer.');
+  await panel.getByLabel('After photo', { exact: true }).setInputFiles({ name: 'after.png', mimeType: 'image/png', buffer: PNG });
+  await panel.getByRole('button', { name: /^Resolve( only)?$/ }).click();
+
+  await expect(page.getByText(`The photos on ${job.ticket_no} did not upload.`)).toBeVisible();
+  await expect(page.getByText(`Could not resolve ${job.ticket_no}`)).toHaveCount(0);
+  await expect(panel.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Resolved');
+
+  // Trying again sends the same photo, still as the proof of the fix.
+  down = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(panel.getByRole('list', { name: 'Activity' }).getByText('After', { exact: true })).toBeVisible();
+
+  // Starting work carries no note of its own, so the requester's message says it once.
+  const logs = await (await request.get(`${API}/tickets/${job.id}/logs/`, { headers: technician })).json();
+  expect(logs.results.find((l: { to_value: string }) => l.to_value === 'in_progress').reason).toBe('');
+});
+
+test('on a short screen the panel scrolls under its tabs, which stay in reach with the buttons', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1366, height: 600 });
+  const [job] = (await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`])).jobs;
+  const technician = await authHeaders(request, USERS.technician);
+  const me = await (await request.get(`${API}/auth/me/`, { headers: technician })).json();
+  expect((await assignJob(request, await authHeaders(request, USERS.hos), job, me.id, { note: 'Ask for the key.' })).ok).toBeTruthy();
+  expect((await request.post(`${API}/tickets/${job.id}/status/`, { headers: technician, data: { status: 'in_progress' } })).ok()).toBeTruthy();
+
+  await login(page, USERS.technician);
+  await page.goto(`/tech?job=${job.id}`);
+  const panel = page.getByRole('dialog').first();
+  await panel.getByRole('button', { name: 'After photo' }).scrollIntoViewIfNeeded();
+  for (const reach of [
+    panel.getByRole('button', { name: 'After photo' }), panel.getByRole('tab', { name: 'Update' }),
+    panel.getByRole('button', { name: 'Close' }), panel.getByRole('button', { name: /^Resolve/ }).last(),
+  ]) await expect(reach).toBeInViewport({ ratio: 0.95 });
 });

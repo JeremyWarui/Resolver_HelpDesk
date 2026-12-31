@@ -114,6 +114,56 @@ def test_the_requester_never_reads_the_handover(api, nrb_hos, nrb_electrician, r
     assert _row(api, requester, mine="1")["handover_note"] == ""
 
 
+def _detail_handover(api, user, ticket):
+    api.force_authenticate(user)
+    return api.get(reverse("ticket-detail", args=[ticket.pk])).json()["handover_note"]
+
+
+def test_the_detail_carries_the_handover_to_staff_and_not_to_the_requester(
+    api, nrb_hos, nrb_electrician, requester, nrb_electrical_ticket
+):
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, "Bring the long ladder.")
+
+    assert _detail_handover(api, nrb_electrician, nrb_electrical_ticket) == "Bring the long ladder."
+    assert _detail_handover(api, requester, nrb_electrical_ticket) == ""
+
+
+def test_an_undone_reassignment_leaves_the_holder_their_own_handover(
+    api, nrb_hos, nrb_electrician, nrb, electrical, nrb_electrical_ticket
+):
+    second = factories.make_technician("second.sparky", nrb, [electrical])
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, "Bring the long ladder.")
+    api.force_authenticate(nrb_hos)
+    answer = api.post(
+        reverse("ticket-bulk-assign"),
+        {
+            "jobs": [{"id": nrb_electrical_ticket.pk, "holder": nrb_electrician.pk}],
+            "assigned_to": second.pk,
+            "note": "Use the spare key.",
+        },
+        format="json",
+    ).json()
+    assert _detail_handover(api, second, nrb_electrical_ticket) == "Use the spare key."
+
+    api.force_authenticate(nrb_hos)
+    assert api.post(reverse("ticket-bulk-undo"), {"token": answer["undo_token"]}, format="json").status_code == 204
+    assert _detail_handover(api, nrb_electrician, nrb_electrical_ticket) == "Bring the long ladder."
+    assert _row(api, nrb_hos)["handover_note"] == "Bring the long ladder."
+
+
+def test_assigning_a_job_again_to_its_holder_without_a_note_keeps_the_handover(
+    api, nrb_hos, nrb_electrician, nrb, electrical, nrb_electrical_ticket
+):
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, "Bring the long ladder.")
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, "")
+    assert _row(api, nrb_hos)["handover_note"] == "Bring the long ladder."
+
+    # Someone else taking it over with nothing said was told nothing.
+    second = factories.make_technician("second.sparky", nrb, [electrical])
+    factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, second, "")
+    assert _row(api, nrb_hos)["handover_note"] == ""
+
+
 def test_a_reopened_ticket_carries_no_old_handover(api, nrb_hos, nrb_electrician, nrb_electrical_ticket):
     factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, "Bring the long ladder.")
     ticket = Ticket.objects.get(pk=nrb_electrical_ticket.pk)

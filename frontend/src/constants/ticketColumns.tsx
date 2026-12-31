@@ -37,18 +37,18 @@ const muted = (text: string) => <span className="text-text-muted">{text}</span>;
 /** Each column: its grid track, and the `?ordering=` field it sorts by when it sorts. */
 export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string; track: string }> = {
   job: {
-    id: 'job', header: 'Job', sortField: 'ticket_no', track: '120px',
+    id: 'job', header: 'Job', sortField: 'ticket_no', track: '110px',
     cell: ({ row }) => <span className="font-mono text-xs text-text-body">{row.original.ticket_no}</span>,
   },
   issue: {
-    id: 'issue', header: 'Issue', track: 'minmax(0,1fr)',
+    id: 'issue', header: 'Issue', track: 'minmax(90px,1fr)',
     cell: ({ row }) => {
       const text = row.original.service_item;
       return <span className="block truncate font-medium" title={text}>{text}</span>;
     },
   },
   trade: {
-    id: 'trade', header: 'Section', sortField: 'trade__name', track: '96px',
+    id: 'trade', header: 'Section', sortField: 'trade__name', track: '88px',
     cell: ({ row }) => <TradeBadge code={row.original.trade?.code} name={row.original.trade?.name} />,
   },
   campus: {
@@ -56,32 +56,32 @@ export const COLUMNS: Record<ColumnId, ColumnDef<Ticket> & { sortField?: string;
     cell: ({ row }) => <span className="block truncate">{row.original.requester_campus?.name}</span>,
   },
   where: {
-    id: 'where', header: 'Default Area', track: 'minmax(0,1fr)',
+    id: 'where', header: 'Default Area', track: 'minmax(90px,1fr)',
     cell: ({ row }) => {
       const text = placeOf(row.original);
       return text ? <span className="block truncate text-text-body" title={text}>{text}</span> : muted('—');
     },
   },
   priority: {
-    id: 'priority', header: 'Priority', track: '72px',
+    id: 'priority', header: 'Priority', track: '68px',
     cell: ({ row }) => <Pill priority={row.original.priority} />,
   },
   status: {
-    id: 'status', header: 'Status', sortField: 'status', track: '200px',
+    id: 'status', header: 'Status', sortField: 'status', track: '168px',
     // A view with a Due column says the lateness there.
     cell: ({ row, table }) => <JobStatus ticket={row.original} late={!table.getAllLeafColumns().some((c) => c.id === 'due')} />,
   },
   technician: {
-    id: 'technician', header: 'Technician', track: '150px',
+    id: 'technician', header: 'Technician', track: 'minmax(120px,150px)',
     cell: ({ row, table }) => {
       const who = row.original.assigned_to?.full_name;
       // A job a bulk action could not change names who holds it instead, in red.
       const lost = table.options.meta?.flash.get(row.original.id) === false;
-      return who ? <span className={`block truncate ${lost ? 'font-semibold text-pill-critical' : ''}`}>{who}</span> : muted('Unassigned');
+      return who ? <span title={who} className={`block truncate ${lost ? 'font-semibold text-pill-critical' : ''}`}>{who}</span> : muted('Unassigned');
     },
   },
   age: {
-    id: 'age', header: 'Raised', sortField: '-created_at', track: '100px',
+    id: 'age', header: 'Raised', sortField: '-created_at', track: '86px',
     cell: ({ row }) => <span className="block truncate tabular-nums text-text-muted" title={formatDateTime(row.original.created_at)}>{formatDate(row.original.created_at, true)}</span>,
   },
   due: {

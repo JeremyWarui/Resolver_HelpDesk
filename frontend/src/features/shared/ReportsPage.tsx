@@ -69,7 +69,7 @@ function OverviewReport({ inTab = false }: { inTab?: boolean }) {
     { header: 'Section', track: 'minmax(0,1.2fr)', cell: (r) => <TradeBadge code={codeOf(r.label)} name={r.label} /> },
     { header: 'Raised', track: 'minmax(0,1fr)', right: true, cell: (r) => r.total },
     { header: 'Resolved', track: 'minmax(0,1fr)', right: true, cell: (r) => r.settled },
-    { header: 'On time', track: 'minmax(0,1fr)', right: true, cell: (r) => <span className={cn('font-semibold', belowTarget(r.resolution_sla_pct, data?.target_pct) && 'text-tone-red')}>{pct(r.resolution_sla_pct)}</span> },
+    { header: 'On time', track: 'minmax(0,1fr)', right: true, cell: (r) => <span className={cn('font-semibold', belowTarget(r.resolution_sla_pct, data?.target_pct, r.settled) && 'text-tone-red')}>{pct(r.resolution_sla_pct)}</span> },
     { header: 'Rating', track: 'minmax(0,1fr)', right: true, cell: (r) => formatRating(r.rating_avg, false) },
   ];
 

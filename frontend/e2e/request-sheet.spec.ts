@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { apiGet, login, USERS, PLUMBING, NRB_HOSTEL, NRB_OFFICE_BLOCK, startRequest, fillFacility, raiseCard, uniqueSuffix } from './helpers';
+import { apiGet, login, USERS, PLUMBING, NRB_HOSTEL, NRB_OFFICE_BLOCK, startRequest, fillFacility, raiseCard, sendRequest, uniqueSuffix } from './helpers';
 
 // The request sheet on a short laptop screen: however much is written on it,
 // its body scrolls and its footer stays in reach. And the location field,
@@ -57,6 +57,17 @@ test('the location field follows the facility type: hostel rooms split, a tenant
   await expect(plumbing.getByRole('textbox', { name: 'Tenant for row 3' })).toHaveValue(me.full_name);
 });
 
+test('a bare number is sent as the place it numbers, and anything already named is sent as written', async ({ page }) => {
+  await login(page, USERS.requester);
+  const plumbing = await startRequest(page, PLUMBING.trade);
+  await fillFacility(page, plumbing, 0, NRB_HOSTEL, [[1, PLUMBING.item, '12, 14B'], [2, PLUMBING.item, 'Room 20']]);
+  await plumbing.getByRole('button', { name: 'Add facility' }).click();
+  await fillFacility(page, plumbing, 1, NRB_OFFICE_BLOCK, [[3, PLUMBING.item, '2nd floor, Office 12'], [4, PLUMBING.item, '2nd']]);
+
+  const card = await sendRequest(page);
+  const places = await Promise.all(card.jobs.map(async (j) => (await apiGet<{ location_detail: string }>(page, `/tickets/${j.id}/`)).location_detail));
+  expect(places).toEqual(['Room 12', 'Room 14B', 'Room 20', '2nd floor, Office 12', '2nd']);
+});
 
 test('a new request starts with the profile phone as its contact, and says to pick the kind of work first', async ({ page }) => {
   await login(page, USERS.requester);
@@ -103,7 +114,7 @@ test('closing a request asks before throwing its jobs away; an empty one closes 
   await expect(sheet).toBeHidden();
 });
 
-test('the issue field searches problem and item, offers the most reported first, and Enter opens the next row', async ({ page, request }) => {
+test('the issue field searches problem and item, offers the most reported first, and Enter moves on to the place', async ({ page, request }) => {
   // Two jobs on the same problem at the office block make it the most reported there.
   await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}-a`, `Room ${uniqueSuffix()}-b`]);
   await login(page, USERS.requester);
@@ -111,8 +122,6 @@ test('the issue field searches problem and item, offers the most reported first,
   await plumbing.getByRole('button', { name: 'Facility', exact: true }).click();
   await page.getByRole('combobox', { name: 'Facility' }).fill(NRB_OFFICE_BLOCK);
   await page.getByRole('option').filter({ has: page.getByText(NRB_OFFICE_BLOCK, { exact: true }) }).click();
-  await plumbing.getByRole('textbox', { name: /^Office for row 1$/ }).fill('Office 7');
-
   await plumbing.getByRole('button', { name: 'Issue for row 1', exact: true }).click();
   const reported = page.getByRole('group', { name: `Most reported at ${NRB_OFFICE_BLOCK}` });
   await expect(reported.getByRole('option').filter({ hasText: `${PLUMBING.item} · ${PLUMBING.of}` })).toContainText(/\d+ here/);
@@ -123,10 +132,51 @@ test('the issue field searches problem and item, offers the most reported first,
   await page.getByRole('combobox', { name: 'Issue for row 1' }).fill(PLUMBING.item);
   await page.keyboard.press('Enter');
 
-  // Enter picks it and opens the next row, its place carried over and its issue field open.
+  // Enter picks it and moves to the place, with no row added.
   await expect(plumbing.getByRole('button', { name: 'Issue for row 1', exact: true })).toContainText(PLUMBING.item);
-  await expect(page.getByRole('combobox', { name: 'Issue for row 2' })).toBeFocused();
-  await expect(plumbing.getByRole('textbox', { name: /^Office for row 2$/ })).toHaveValue('Office 7');
+  await expect(plumbing.getByRole('textbox', { name: 'Office for row 1' })).toBeFocused();
+  await expect(plumbing.getByRole('button', { name: /^Issue for row/ })).toHaveCount(1);
+});
+
+test('the issue field knows everyday words, and offers to describe what it does not', async ({ page }) => {
+  await login(page, USERS.requester);
+  const plumbing = await startRequest(page, PLUMBING.trade);
+  await plumbing.getByRole('button', { name: 'Facility', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Facility' }).fill('Wamalwa');
+  await page.getByRole('option').first().click();
+  await plumbing.getByRole('button', { name: 'Issue for row 1', exact: true }).click();
+  const box = page.getByRole('combobox', { name: 'Issue for row 1' });
+
+  for (const [typed, found] of [
+    ['leaking tap', 'Tap dripping · Hand wash basin'],
+    ['burst pipe', 'Waste pipe leaking · Pipes & drains'],
+    ['clogged toilet', 'Blocked · Toilet'],
+    ['sink blocked', 'Blocked · Hand wash basin'],
+    ['shower not working', 'Low water pressure · Shower'],
+    ['lights not working', 'Blown · Main room light'],
+    ['bulb burnt', 'Blown · Main room light'],
+    ['no electricity', 'No power in room · Power'],
+    ['door not closing', 'Binding or hard to close · Door'],
+    ['broken door', 'Door damaged · Door'],
+    ['my door won\'t open', 'Key not opening · Door lock'],
+    ['a leaking pipe', 'Waste pipe leaking · Pipes & drains'],
+    ['switches', 'Broken · Switch'],
+    ['wall paint', 'Needs repainting · Wall'],
+  ]) {
+    await box.fill(typed);
+    await expect(page.getByRole('option').filter({ hasText: found }).first(), typed).toBeVisible();
+  }
+
+  // A word matches from its start: "lock" is not in "Blocked".
+  await box.fill('lock');
+  await expect(page.getByRole('option').filter({ hasText: 'Door lock' }).first()).toBeVisible();
+  await expect(page.getByRole('option').filter({ hasText: 'Blocked' })).toHaveCount(0);
+
+  await box.fill('choo');
+  await expect(page.getByRole('group', { name: 'No match. Describe it instead' }).getByRole('option')).toHaveText([/Other plumbing/, /Other/, /Other/, /Other/, /Other/]);
+  // What was typed is kept as the description.
+  await box.press('Enter');
+  await expect(plumbing.getByRole('textbox', { name: 'Description for row 1' })).toHaveValue('choo');
 });
 
 test('a problem from another kind of work moves the row there, and an Other problem needs a description', async ({ page }) => {

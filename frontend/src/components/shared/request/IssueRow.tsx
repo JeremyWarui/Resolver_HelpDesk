@@ -15,7 +15,7 @@ import { FIELD } from '@/components/shared/forms/field';
 export const ISSUE_GRID = 'sm:grid sm:grid-cols-[24px_minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1.5fr)_100px] sm:gap-x-2.5';
 
 
-export function IssueRow({ n, issue, problems, tradeId, facilityName, counts, focus, type, gap, onChange, onPick, onCopy, onRemove }: {
+export function IssueRow({ n, issue, problems, tradeId, facilityName, counts, type, gap, onChange, onPick, onCopy, onRemove }: {
   /** Its number in the section. */
   n: number;
   issue: IssueDraft;
@@ -25,14 +25,12 @@ export function IssueRow({ n, issue, problems, tradeId, facilityName, counts, fo
   facilityName: string | null;
   /** Jobs raised at the facility on each problem. */
   counts: Record<string, number> | undefined;
-  /** Opened by Enter on the row before: its issue field takes the focus. */
-  focus: boolean;
   /** The facility's type, which names the location field. */
   type: FacilityTypeValue | null;
   /** What this row still needs before the request can go; outlined and focused. */
   gap: Gap | null;
   onChange: (issue: IssueDraft) => void;
-  onPick: (problem: Problem, next: boolean) => void;
+  onPick: (problem: Problem, said: string) => void;
   onCopy: () => void;
   onRemove: () => void;
 }) {
@@ -41,7 +39,6 @@ export function IssueRow({ n, issue, problems, tradeId, facilityName, counts, fo
   const place = useRef<HTMLInputElement>(null);
   const said = useRef<HTMLInputElement>(null);
   useEffect(() => { if (gap) ({ issue: picker, where: place, description: said, facility: picker }[gap.field]).current?.focus(); }, [gap]);
-  useEffect(() => { if (focus) picker.current?.click(); }, [focus]);
   const describe = problems.find((p) => p.id === issue.itemId)?.asks_description ?? false;
   const jobs = jobsIn(issue, type);
   const tile = type ? FACILITY_TILES[type] : null;
@@ -56,7 +53,8 @@ export function IssueRow({ n, issue, problems, tradeId, facilityName, counts, fo
       <div className="flex items-center gap-2 sm:contents">
         <span className="w-4 shrink-0 text-xs tabular-nums text-text-muted sm:w-auto sm:text-center">{n}</span>
         <IssuePicker ref={picker} problems={problems} tradeId={tradeId} facilityName={facilityName} facilityType={type} counts={counts}
-          value={issue.itemId} label={`Issue for row ${n}`} invalid={gap?.field === 'issue'} onPick={onPick} />
+          value={issue.itemId} label={`Issue for row ${n}`} invalid={gap?.field === 'issue'}
+          onPick={(problem, said) => { onPick(problem, said); place.current?.focus(); }} />
       </div>
 
       <div className="flex gap-2 pl-6 sm:contents">

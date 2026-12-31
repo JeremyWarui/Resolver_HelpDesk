@@ -14,20 +14,25 @@ import { Avatar } from '@/components/shared/ticket/ActivityList';
 import { relation } from '@/utils/identity';
 import { Photo } from '@/components/shared/ticket/Photo';
 import { Note } from '@/components/shared/ticket/Note';
+import { GUTTER } from '@/components/shared/ticket/gutter';
+import { cn } from '@/lib/utils';
+import { handleDRFError } from '@/utils/handleDRFError';
 import { isPhoto, moveJob, uploadAttachments, type TicketAttachmentRow } from '@/lib/api/tickets';
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
 import { useTicketFilterOptions } from '@/hooks/tickets/useTickets';
 import { ESCALATION_LEVEL } from '@/constants/roles';
 import { MOVED, NEXT_LEVEL, UPDATE_LABEL, defaultUpdateAction, updateActions, type UpdateAction } from '@/constants/tickets';
-import type { Ticket } from '@/types';
+import type { AssignedUser, Ticket, TicketTimelineEvent } from '@/types';
 
 /** The job Resolve & next goes to, and its room: after the slash on the same card, the full number off it. */
 const jobLabel = (t: Ticket, from: Ticket) =>
   [t.job_card_no && t.job_card_no === from.job_card_no ? t.ticket_no.slice(t.job_card_no.length) : t.ticket_no, t.location_detail]
     .filter(Boolean).join(' · ');
 
-export function UpdateTab({ ticket, me, photos, next, initial, onNext }: {
+export function UpdateTab({ ticket, events, me, photos, next, initial, onNext }: {
   ticket: Ticket;
+  /** The job's trail, newest first. */
+  events: TicketTimelineEvent[];
   me: number | undefined;
   photos: TicketAttachmentRow[];
   /** The viewer's next job still to finish, which Resolve & next opens. */
@@ -55,39 +60,53 @@ export function UpdateTab({ ticket, me, photos, next, initial, onNext }: {
 
   const pick = (a: UpdateAction) => { setChosen(a); setText(''); setReason(''); };
 
+  /** The job is resolved whether or not its photos go up, so a failed upload says only that, and offers another go. */
+  async function sendPhotos(files: File[]) {
+    try {
+      await uploadAttachments(ticket.id, files, 'after');
+    } catch {
+      toast.warning(`The photos on ${ticket.ticket_no} did not upload.`, { duration: 30_000, action: { label: 'Try again', onClick: () => sendPhotos(files) } });
+    } finally {
+      invalidate(ticket.id);
+    }
+  }
+
   async function submit(goNext: boolean) {
     if (!ready || busy) return;
     setBusy(true);
     try {
       await moveJob(ticket.id, action, { words, reason });
-      if (action === 'resolve' && after.length) await uploadAttachments(ticket.id, after.map((a) => a.file), 'after');
       toast.success(MOVED[action](ticket.ticket_no));
+      if (action === 'resolve' && after.length) await sendPhotos(after.map((a) => a.file));
       setText(''); setReason(''); setAfter([]);
       if (goNext && next) onNext(next.id);
-    } catch {
-      toast.error(`Could not ${UPDATE_LABEL[action].toLowerCase()} ${ticket.ticket_no}. Please try again.`);
+    } catch (error) {
+      handleDRFError(error, `Could not ${UPDATE_LABEL[action].toLowerCase()} ${ticket.ticket_no}. Please try again.`);
     } finally {
       invalidate(ticket.id);
       setBusy(false);
     }
   }
 
-  const requester = ticket.raised_by;
+  // The server says what the holder was told; the trail, who told them.
+  const handedBy = events.find((e) => (e.event_type === 'assigned' || e.event_type === 'reassigned') && e.note === ticket.handover_note)?.actor;
+  // The trail is newest first, so this is the latest.
+  const reopened = events.find((e) => e.event_type === 'reopened');
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4.5 py-4">
+      <div className={cn('flex flex-1 flex-col gap-4 py-5', GUTTER)}>
         {ticket.description && (
-          <div className="flex items-start gap-2.5">
-            <Avatar name={requester.full_name} tone={relation(requester, ticket, me)} />
-            <div className="flex flex-1 flex-col gap-1">
-              <span className="text-detail"><b className="font-semibold">{requester.full_name.split(' ')[0]}</b> <span className="text-text-muted">wrote when raising it</span></span>
-              <Note>{ticket.description}</Note>
-            </div>
-          </div>
+          <Said by={ticket.raised_by} when="wrote when raising it" ticket={ticket} me={me}>{ticket.description}</Said>
+        )}
+        {reopened?.note && reopened.actor && (
+          <Said by={reopened.actor} when="said when reopening it" ticket={ticket} me={me}>{reopened.note}</Said>
+        )}
+        {ticket.handover_note && handedBy && (
+          <Said by={handedBy} when="said when assigning it" ticket={ticket} me={me}>{ticket.handover_note}</Said>
         )}
 
         {actions.length > 1 && (
-          <Segmented label="What to do" className="mt-1" options={actions.map((a) => ({ value: a, label: UPDATE_LABEL[a] }))} value={action} onChange={pick} />
+          <Segmented label="What to do" options={actions.map((a) => ({ value: a, label: UPDATE_LABEL[a] }))} value={action} onChange={pick} />
         )}
 
         {(action === 'hold' || action === 'reason') && (
@@ -107,7 +126,7 @@ export function UpdateTab({ ticket, me, photos, next, initial, onNext }: {
         {action !== 'start' && (
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="update-text" className="text-detail font-semibold">{PROMPT[action](level ? ESCALATION_LEVEL[level].full : '')}</Label>
-            <Textarea id="update-text" rows={4} value={text} onChange={(e) => setText(e.target.value)} className={AREA} />
+            <Textarea id="update-text" rows={4} value={text} placeholder={HINT[action]} onChange={(e) => setText(e.target.value)} className={AREA} />
           </div>
         )}
 
@@ -129,13 +148,13 @@ export function UpdateTab({ ticket, me, photos, next, initial, onNext }: {
         )}
       </div>
 
-      <div className="flex gap-2 border-t border-divider px-4.5 py-3">
+      <div className={cn('sticky bottom-0 z-10 flex gap-2 border-t border-divider bg-card py-3.5', GUTTER)}>
         {action === 'resolve' && next ? (
           <>
             <Button variant="outline" className="h-10" disabled={!ready || busy} onClick={() => submit(false)}>Resolve only</Button>
-            <Button className="h-10 flex-1 justify-between" disabled={!ready || busy} onClick={() => submit(true)}>
+            <Button className="h-10 min-w-0 flex-1 justify-between" disabled={!ready || busy} onClick={() => submit(true)}>
               <span>Resolve &amp; next</span>
-              <span className="inline-flex items-center gap-1 font-medium opacity-85">{jobLabel(next, ticket)}<ChevronRight className="size-3.5" aria-hidden /></span>
+              <span className="inline-flex min-w-0 items-center gap-1 font-medium opacity-85"><span className="truncate">{jobLabel(next, ticket)}</span><ChevronRight className="size-3.5" aria-hidden /></span>
             </Button>
           </>
         ) : (
@@ -148,13 +167,33 @@ export function UpdateTab({ ticket, me, photos, next, initial, onNext }: {
   );
 }
 
+/** What someone wrote for whoever does the job, over the moves it bears on. */
+function Said({ by, when, ticket, me, children }: { by: AssignedUser; when: string; ticket: Ticket; me: number | undefined; children: string }) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <Avatar name={by.full_name} tone={relation(by, ticket, me)} />
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <span className="text-detail"><b className="font-semibold">{by.full_name.split(' ')[0]}</b> <span className="text-text-muted">{when}</span></span>
+        <Note>{children}</Note>
+      </div>
+    </div>
+  );
+}
+
 const PROMPT: Record<UpdateAction, (level: string) => string> = {
   start: () => '',
-  hold: () => 'Details',
-  reason: () => 'Details',
-  resume: () => 'What changed',
-  resolve: () => 'What was done',
-  escalate: (level) => `Why it needs ${level}`,
+  hold: () => 'Details (optional)',
+  reason: () => 'Details (optional)',
+  resume: () => 'What changed (needed)',
+  resolve: () => 'What was done (needed)',
+  escalate: (level) => `Why it needs ${level} (needed)`,
+};
+
+/** What to write, where the move waits for words. */
+const HINT: Partial<Record<UpdateAction, string>> = {
+  resume: 'A few words on what lets the work go on',
+  resolve: 'A few words. The requester reads this before rating.',
+  escalate: 'A few words on what they should decide or provide',
 };
 
 const SUBMIT: Record<UpdateAction, (level: string) => string> = {

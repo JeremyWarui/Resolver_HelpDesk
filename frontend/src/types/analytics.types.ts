@@ -156,6 +156,7 @@ export interface FigureRow {
   key: number;
   label: string;
   total: number;
+  settled: number;
   open_now: number;
   overdue: number;
   at_hod: number;

@@ -64,6 +64,19 @@ def test_search_matches_where_the_job_is(api, nrb_hos, requester, nrb, electrica
     assert {r["id"] for r in _page(api, nrb_hos, search="room 12")["results"]} == {in_hostel.id}
 
 
+def test_search_finds_a_person_on_the_job_and_never_past_scope(
+    api, nrb_hos, requester, msa_requester, nrb, msa, electrical, priorities, nrb_electrician
+):
+    for person, first, last in ((requester, "Caroline", "Wafula"), (msa_requester, "Caroline", "Otieno"), (nrb_electrician, "Kevin", "Barasa")):
+        person.first_name, person.last_name = first, last
+        person.save()
+    ours = factories.make_ticket(requester, nrb, electrical, assigned_to=nrb_electrician, status="assigned")
+    factories.make_ticket(msa_requester, msa, electrical)
+
+    for name in ("caroline", "Caroline Wafula", "barasa"):
+        assert [r["id"] for r in _page(api, nrb_hos, search=name)["results"]] == [ours.id]
+
+
 def test_search_cannot_reach_a_ticket_outside_scope(
     api, nrb_hos, nrb_electrical_ticket, msa_electrical_ticket
 ):

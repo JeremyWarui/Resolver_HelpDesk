@@ -10,6 +10,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.notifications.models import Notification
 from apps.tickets.models import Ticket, TicketLog
 from tests import factories
 from apps.tickets.lifecycle import (
@@ -344,13 +345,19 @@ def test_requester_may_close_their_own_resolved_ticket(
 
 def test_requester_may_reopen_their_own_ticket(
     api,
+    nrb_hos,
     assigned_ticket,
     nrb_electrician,
     requester,
 ):
     advance(assigned_ticket, "in_progress", "resolved", actor=nrb_electrician)
     api.force_authenticate(requester)
-    assert _post_status(api, assigned_ticket, "open").status_code == 204
+    assert _post_status(api, assigned_ticket, "open", reason=" ").status_code == 400
+    assert _post_status(api, assigned_ticket, "open", reason="It still sparks.").status_code == 204
+
+    # The trail keeps why, and the HOS is told it.
+    assert assigned_ticket.logs.get(event_type="reopened").reason == "It still sparks."
+    assert Notification.objects.get(user=nrb_hos, to_status="open").note == "It still sparks."
 
 
 # ─── Claiming ───────────────────────────────────────────────────────────────

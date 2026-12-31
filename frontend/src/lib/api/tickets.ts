@@ -112,7 +112,7 @@ async function setStatus(id: number, status: Ticket['status'], reason: string, p
 export async function moveJob(id: number, move: JobMove, { words = '', reason = '' }: { words?: string; reason?: string } = {}): Promise<void> {
   switch (move) {
     case 'claim': await apiClient.post(`/tickets/${id}/claim/`); return;
-    case 'start': return setStatus(id, 'in_progress', 'Started work');
+    case 'start': return setStatus(id, 'in_progress', '');
     case 'hold':
     case 'reason': return setStatus(id, 'pending', words, reason);
     case 'resume': return setStatus(id, 'in_progress', words);
@@ -121,9 +121,9 @@ export async function moveJob(id: number, move: JobMove, { words = '', reason = 
   }
 }
 
-/** Reopening restarts the job at 'open': unassigned, on a fresh clock. */
-export function reopenTicket(id: number): Promise<void> {
-  return setStatus(id, 'open', '');
+/** Reopening restarts the job at 'open': unassigned, on a fresh clock. The note says what is still wrong. */
+export function reopenTicket(id: number, note: string): Promise<void> {
+  return setStatus(id, 'open', note);
 }
 
 /** The requester withdraws a job nobody has been assigned yet, saying why if they like. */

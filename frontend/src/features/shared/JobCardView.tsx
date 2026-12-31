@@ -12,6 +12,7 @@ import { Stars } from '@/components/shared/ticket/Stars';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
 import { RateJobs } from '@/components/shared/ticket/RateJobs';
 import { cardStatus, firstRaised, kept, placeOf, toRate, tradesOn } from '@/components/shared/data/groups';
+import { openable } from '@/components/shared/data/openable';
 import { CardProgress } from '@/components/shared/data/CardProgress';
 import { isDone as done } from '@/constants/tickets';
 import { useCardJobs } from '@/hooks/tickets/useCardTotals';
@@ -132,9 +133,10 @@ function JobRow({ job, others, onOpen }: { job: Ticket; others: number; onOpen: 
   else if (cancellable(job)) right = <RowMenu job={job} n={n} others={others} />;
   else right = <span className="text-text-muted">—</span>;
 
+  const open = openable(onOpen);
+
   return (
-    <div role="row" tabIndex={0} onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}
-      className={cn(ROW, 'box-content h-11 cursor-pointer border-t border-divider text-ui hover:bg-row-group focus-visible:bg-row-group focus-visible:outline-none')}>
+    <div role="row" {...open} className={cn(ROW, 'h-11.25 border-t border-divider text-ui', open.className)}>
       <span role="cell" className="font-mono text-xs text-text-body">{n}</span>
       <span role="cell" className="truncate font-medium">{job.service_item}</span>
       <span role="cell" className="truncate text-text-body">{placeOf(job)}</span>

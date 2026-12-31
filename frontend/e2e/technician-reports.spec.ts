@@ -19,6 +19,11 @@ test('My Reports covers the technician’s own jobs', async ({ page }) => {
   for (const card of ['Resolved', 'On time', 'Time to resolve', 'Rating']) {
     await expect(page.getByText(card, { exact: true }).first()).toBeVisible();
   }
+  // A share or an average from too little says so.
+  const under = (name: string) => page.getByRole('group', { name, exact: true });
+  const says = (n: number, enough: number) => (n > 0 && n < enough ? 1 : 0);
+  await expect(under('On time').getByText(/\d+ jobs?, too few to judge/)).toHaveCount(says(totals.settled, 10));
+  await expect(under('Rating').getByText(/\d+ ratings?, too few to judge/)).toHaveCount(says(totals.rating_count, 5));
   // Not about assigning work, which is the HOS's, and no comparison of colleagues.
   for (const absent of ['Avg Response', 'Response SLA', 'Awaiting assignment', 'Technician Performance']) {
     await expect(page.getByText(absent)).toHaveCount(0);

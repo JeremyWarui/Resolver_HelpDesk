@@ -1,5 +1,5 @@
 import { Check, Clock, Inbox, PauseCircle, Wrench } from 'lucide-react';
-import { plural } from '@/utils/format';
+import { plural, tooFew } from '@/utils/format';
 import { useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { useAnalytics } from '@/hooks/useAnalytics';
@@ -40,7 +40,8 @@ export function useTicketFigures(): { cards: StatCardItem[]; loading: boolean } 
   const technicians = new Set(rows(working).map((t) => t.assigned_to?.id).filter(Boolean)).size;
   const stalled = rows(held).filter((t) => t.paused_at && now - new Date(t.paused_at).getTime() >= WEEK_MS).length;
   const atHod = rows(overdue).filter((t) => t.current_level === 'hod').length;
-  const pct = week.data?.totals.resolution_sla_pct;
+  const totals = week.data?.totals;
+  const pct = totals?.resolution_sla_pct;
   return {
     loading: queues.some((q) => q.isLoading) || week.loading,
     cards: [
@@ -53,7 +54,7 @@ export function useTicketFigures(): { cards: StatCardItem[]; loading: boolean } 
       { id: 'overdue', icon: Clock, tone: 'red', label: 'Overdue', value: overdue?.count ?? 0,
         detail: `${atHod} with the HOD`, alert: (overdue?.count ?? 0) > 0 },
       { id: 'on-time', icon: Check, tone: 'green', label: 'Resolved on time', value: pct == null ? '—' : `${pct}%`,
-        detail: 'last 7 days' },
+        detail: tooFew(totals?.settled, 'job') ?? 'last 7 days' },
     ],
   };
 }

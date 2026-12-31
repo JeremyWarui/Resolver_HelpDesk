@@ -13,7 +13,7 @@ import { useTradeCodes } from '@/hooks/useCatalogue';
 import { useReportFilters } from '@/hooks/useReportFilters';
 import { cn } from '@/lib/utils';
 import { duration } from '@/utils/date';
-import { formatRating, plural, roundPct as round } from '@/utils/format';
+import { belowTarget, formatRating, judged, plural, roundPct as round, tooFew } from '@/utils/format';
 import type { QualityEnvelope, QualityFinding, QualityRow } from '@/types';
 
 /** Each kind of finding, by the words and colours of its pill. */
@@ -45,7 +45,7 @@ export default function ServiceQualityPage() {
       : { header: 'Campus', track: 'minmax(0,1.3fr)', cell: (r) => <span className="font-medium">{r.label}</span> },
     { header: 'Requests', track: '60px', right: true, cell: (r) => r.requests },
     { header: 'Resolved', track: '60px', right: true, cell: (r) => r.resolved },
-    { header: 'Within target', track: '96px', right: true, cell: (r) => <Share pct={r.within_pct} /> },
+    { header: 'Within target', track: '96px', right: true, cell: (r) => <Share pct={r.within_pct} resolved={r.resolved} /> },
     { header: 'Open late', track: '60px', right: true, cell: (r) => <span className={cn('font-semibold', r.open_late ? 'text-tone-red' : 'text-text-muted')}>{r.open_late}</span> },
     {
       header: 'Rating', track: '80px', right: true, cell: (r) => (r.rating_avg == null ? '—' : (
@@ -81,10 +81,10 @@ export default function ServiceQualityPage() {
   );
 }
 
-/** A share on time: a bar in its tone and the percentage. */
-function Share({ pct }: { pct: number | null }) {
+/** A share on time: a bar in its tone, grey on too few resolved jobs to judge, and the percentage. */
+function Share({ pct, resolved }: { pct: number | null; resolved: number }) {
   if (pct == null) return <span className="text-text-muted">—</span>;
-  const tone = shareTone(pct);
+  const tone = judged(resolved) ? shareTone(pct) : { bar: 'bg-text-muted', text: 'text-text-body' };
   return (
     <span className="inline-flex items-center gap-2">
       <span className="h-1.5 w-12 overflow-hidden rounded-full bg-chip-border" aria-hidden><span className={cn('block h-full', tone.bar)} style={{ width: `${pct}%` }} /></span>
@@ -116,8 +116,8 @@ function cards(data: QualityEnvelope | null): StatCardItem[] {
   return [
     { id: 'requests', label: 'Requests', value: c?.requests ?? 0, detail: `${c?.resolved ?? 0} resolved · ${c?.open ?? 0} still open`, icon: Inbox, tone: 'blue' },
     {
-      id: 'within', label: 'Resolved within target', value: round(c?.within_pct), detail: `${c?.met ?? 0} of ${c?.measurable ?? 0}${before}`, icon: Check, tone: 'green',
-      alert: c?.within_pct != null && c.within_pct < data!.target_pct,
+      id: 'within', label: 'Resolved within target', value: round(c?.within_pct), detail: tooFew(c?.measurable, 'job') ?? `${c?.met ?? 0} of ${c?.measurable ?? 0}${before}`, icon: Check, tone: 'green',
+      alert: belowTarget(c?.within_pct, data?.target_pct, c?.measurable ?? 0),
     },
     {
       id: 'late', label: 'Resolved late', value: c?.late ?? 0, alert: !!c?.late, icon: Clock, tone: 'red',
@@ -129,7 +129,7 @@ function cards(data: QualityEnvelope | null): StatCardItem[] {
     },
     {
       id: 'satisfaction', label: 'Satisfaction', value: formatRating(c?.rating_avg), icon: Star, tone: 'gold',
-      detail: `from ${plural(c?.rating_count ?? 0, 'rating')}${c?.rated_pct == null ? '' : ` · ${round(c.rated_pct)} of resolved`}`,
+      detail: tooFew(c?.rating_count, 'rating') ?? `from ${plural(c?.rating_count ?? 0, 'rating')}${c?.rated_pct == null ? '' : ` · ${round(c.rated_pct)} of resolved`}`,
     },
   ];
 }

@@ -7,7 +7,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.identity import display_name
-from apps.analytics import insights, overview
+from apps.analytics import overview
+from apps.analytics.quality import JUDGED_FROM
 from apps.tickets.models import Ticket
 
 from . import factories
@@ -86,15 +87,15 @@ def test_a_repeat_counted_from_before_the_period_is_said_over_its_own_span_not_t
 def test_the_insights_name_the_weakest_campus_and_a_trade_nobody_covers(
     api, manager, requester, msa_requester, nrb, msa, electrical, plumbing, priorities, nrb_electrician
 ):
-    for late in (False, False):
+    for late in [False] * JUDGED_FROM:
         _settle(factories.make_ticket(requester, nrb, electrical), late=late, days_ago=3)
-    for late in (True, True, False):
+    for late in [True] * 6 + [False] * 4:
         _settle(factories.make_ticket(msa_requester, msa, electrical), late=late, days_ago=3)
     factories.make_ticket(requester, nrb, plumbing)  # live, and Nairobi has no plumber
 
     texts = [i["text"] for i in _get(api, manager, days=30)["insights"]]
 
-    assert "Mombasa resolved 33.3% on time, the lowest of 2 campuses." in texts
+    assert "Mombasa resolved 40% on time, the lowest of 2 campuses with 10 or more resolved jobs." in texts
     assert "Nairobi has no plumbing technician and 1 open plumbing job." in texts
 
 
@@ -149,16 +150,40 @@ def test_a_ticket_on_the_seam_counts_in_one_period_only(manager, requester, nrb,
     assert metrics.totals(qs, metrics.previous_window(window))["total"] == 0
 
 
-def test_down_from_is_said_only_when_the_campus_fell(
+def test_down_from_is_said_only_when_the_campus_fell_from_enough_jobs(
     api, manager, requester, msa_requester, nrb, msa, electrical, priorities
 ):
-    _settle(factories.make_ticket(requester, nrb, electrical), days_ago=2)
-    _settle(factories.make_ticket(msa_requester, msa, electrical), late=True, days_ago=2)
-    _settle(factories.make_ticket(msa_requester, msa, electrical), late=True, days_ago=40)
+    for _ in range(JUDGED_FROM):
+        _settle(factories.make_ticket(requester, nrb, electrical), days_ago=2)
+        _settle(factories.make_ticket(msa_requester, msa, electrical), late=True, days_ago=2)
+    _settle(factories.make_ticket(msa_requester, msa, electrical), days_ago=40)
 
-    text = next(i["text"] for i in _get(api, manager, days=30)["insights"] if i["kind"] == "campus")
+    def text():
+        return next(i["text"] for i in _get(api, manager, days=30)["insights"] if i["kind"] == "campus")
 
-    assert text == "Mombasa resolved 0% on time, the lowest of 2 campuses."
+    said = "Mombasa resolved 0% on time, the lowest of 2 campuses with 10 or more resolved jobs"
+    assert text() == f"{said}."
+    for _ in range(JUDGED_FROM - 1):
+        _settle(factories.make_ticket(msa_requester, msa, electrical), days_ago=40)
+    assert text() == f"{said}, down from 100%."
+
+
+def test_a_trade_is_named_only_on_enough_resolved_jobs(
+    api, nrb_hos, requester, nrb, electrical, plumbing, priorities
+):
+    for _ in range(JUDGED_FROM):
+        _settle(factories.make_ticket(requester, nrb, plumbing), days_ago=2)
+    for _ in range(JUDGED_FROM - 1):
+        _settle(factories.make_ticket(requester, nrb, electrical), late=True, days_ago=2)
+    # Raised but not resolved, so it says nothing about lateness.
+    factories.make_ticket(requester, nrb, electrical)
+
+    def slow():
+        return [i["text"] for i in _get(api, nrb_hos, days=30)["insights"] if i["kind"] == "trade"]
+
+    assert slow() == []
+    _settle(factories.make_ticket(requester, nrb, electrical), late=True, days_ago=2)
+    assert len(slow()) == 1
 
 
 def test_one_trade_measured_is_never_the_lowest_trade(
@@ -168,7 +193,7 @@ def test_one_trade_measured_is_never_the_lowest_trade(
 
     texts = [i["text"] for i in _get(api, manager, days=30)["insights"]]
 
-    assert not any("the lowest trade" in t for t in texts)
+    assert not any("trades with" in t for t in texts)
 
 
 def test_a_campus_narrows_every_figure_and_insight(
@@ -217,7 +242,7 @@ def test_the_insights_name_the_weakest_technician_for_a_supervisor(
     api, nrb_hos, manager, requester, nrb, electrical, priorities, nrb_electrician
 ):
     steady = factories.make_technician("steady", nrb, [electrical])
-    for n in range(insights.CELL_MIN_TICKETS):
+    for n in range(JUDGED_FROM):
         _settled_by(nrb_electrician, requester, nrb, electrical, late=n < 6)
         _settled_by(steady, requester, nrb, electrical, late=False)
 
@@ -225,7 +250,7 @@ def test_the_insights_name_the_weakest_technician_for_a_supervisor(
         return [i["text"] for i in _get(api, user, days=30)["insights"] if i["kind"] == "technician"]
 
     assert named(nrb_hos) == [
-        f"{display_name(nrb_electrician)}: 10 jobs, 40% on time, the lowest of 2 technicians with 10 or more jobs."]
+        f"{display_name(nrb_electrician)}: 10 jobs, 40% on time, the lowest of 2 technicians with 10 or more resolved jobs."]
     assert named(manager) == []
 
 
@@ -233,7 +258,7 @@ def test_no_technician_is_named_when_everyone_meets_the_target(
     api, nrb_hos, requester, nrb, electrical, priorities, nrb_electrician
 ):
     steady = factories.make_technician("steady", nrb, [electrical])
-    for _ in range(insights.CELL_MIN_TICKETS):
+    for _ in range(JUDGED_FROM):
         _settled_by(nrb_electrician, requester, nrb, electrical, late=False)
         _settled_by(steady, requester, nrb, electrical, late=False)
 
@@ -242,9 +267,9 @@ def test_no_technician_is_named_when_everyone_meets_the_target(
 
 def test_a_technician_with_few_jobs_is_not_named(api, nrb_hos, requester, nrb, electrical, priorities, nrb_electrician):
     steady = factories.make_technician("steady", nrb, [electrical])
-    for n in range(insights.CELL_MIN_TICKETS - 1):
+    for n in range(JUDGED_FROM - 1):
         _settled_by(nrb_electrician, requester, nrb, electrical, late=True)
-    for _ in range(insights.CELL_MIN_TICKETS):
+    for _ in range(JUDGED_FROM):
         _settled_by(steady, requester, nrb, electrical, late=False)
 
     assert not [i for i in _get(api, nrb_hos, days=30)["insights"] if i["kind"] == "technician"]
@@ -253,7 +278,7 @@ def test_a_technician_with_few_jobs_is_not_named(api, nrb_hos, requester, nrb, e
 def test_a_lone_technician_is_never_called_the_lowest(api, nrb_hos, requester, nrb, electrical, priorities, nrb_electrician):
     # A colleague with no jobs is in the table but measures nothing, so is no comparison.
     factories.make_technician("idle_one", nrb, [electrical])
-    for _ in range(insights.CELL_MIN_TICKETS):
+    for _ in range(JUDGED_FROM):
         _settled_by(nrb_electrician, requester, nrb, electrical, late=True)
 
     assert not [i for i in _get(api, nrb_hos, days=30)["insights"] if i["kind"] == "technician"]

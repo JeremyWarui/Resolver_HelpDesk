@@ -2,24 +2,19 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { AREA, FIELD } from '@/components/shared/forms/field';
-import { useFitTechnicians } from '@/hooks/useTechnicians';
+import { AREA } from '@/components/shared/forms/field';
+import { AssignForm } from '@/components/shared/ticket/AssignForm';
 import { useTicketFilterOptions } from '@/hooks/tickets/useTickets';
-import { usePriorities } from '@/hooks/usePriorities';
-import { useBulkAssign } from '@/hooks/tickets/useBulkAssign';
 import { useBulkMove } from '@/hooks/tickets/useBulkMove';
 import { useUIStore } from '@/stores/uiStore';
 import { floatingBarClass } from '@/components/shared/data/floatingBar';
 import { cn } from '@/lib/utils';
 import type { BulkResult, Ticket } from '@/types';
 import { plural } from '@/utils/format';
-
-const KEEP = 'keep';
 
 /**
  * Acts on every ticked job at once: the HOS assigns them, the technician starts, holds or resolves them.
@@ -40,64 +35,11 @@ function AssignBar({ jobs, onClear, onResult }: {
   onResult: (result: BulkResult) => void;
 }) {
   const sidebarOpen = useUIStore((s) => s.sidebarOpen);
-  const fit = useFitTechnicians(jobs);
-  const { priorities } = usePriorities();
-  const { assign, busy } = useBulkAssign();
-
-  const [techId, setTechId] = useState('');
-  const [priority, setPriority] = useState(KEEP);
-  const [note, setNote] = useState('');
-  const tech = fit.find((t) => String(t.id) === techId);
-  const n = jobs.length;
-
-  const submit = async () => {
-    if (!tech) return;
-    onResult(await assign({
-      jobs,
-      assignee: { id: tech.id, full_name: tech.full_name },
-      priorityId: priority === KEEP ? undefined : Number(priority),
-      note,
-    }));
-  };
-
-  const picker = 'h-9 w-auto gap-1.5 px-3 font-semibold [&_svg]:size-3.5';
   return (
     <div role="toolbar" aria-label="Bulk actions" className={cn(floatingBarClass(sidebarOpen), 'flex items-center gap-2.5 whitespace-nowrap py-2 pl-4 pr-2')}>
-      <span className="font-semibold">{n} selected</span>
+      <span className="font-semibold">{jobs.length} selected</span>
       <span aria-hidden className="h-5 w-px bg-control-border" />
-      <span className="text-text-muted">Assign to</span>
-      <Select value={techId} onValueChange={setTechId}>
-        <SelectTrigger aria-label="Assign to" className={picker} disabled={fit.length === 0}>
-          <SelectValue placeholder={fit.length ? 'Pick a technician' : 'Nobody covers every job picked'} />
-        </SelectTrigger>
-        <SelectContent>
-          {fit.map((t) => (
-            <SelectItem key={t.id} value={String(t.id)}>
-              {t.full_name} · {t.active} active
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <span className="text-text-muted">Priority</span>
-      <Select value={priority} onValueChange={setPriority}>
-        <SelectTrigger aria-label="Priority" className={picker}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={KEEP}>Keep each</SelectItem>
-          {[...priorities].sort((a, b) => b.rank - a.rank).map((p) => (
-            <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Input
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        aria-label="Handover note"
-        placeholder="Handover note (optional)"
-        className={cn(FIELD, 'w-57.5 px-2.5')}
-      />
-      <Button onClick={submit} disabled={!tech || busy}>{busy ? 'Assigning…' : `Assign ${plural(n, 'job')}`}</Button>
+      <AssignForm jobs={jobs} onResult={onResult} />
       <ClearButton onClick={onClear} />
     </div>
   );
@@ -165,7 +107,7 @@ function AskButton({ move, label, count, busy, onSend }: {
           </div>
         )}
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="bulk-text" className="text-detail font-semibold">{move === 'hold' ? 'Details' : 'What was done'}</Label>
+          <Label htmlFor="bulk-text" className="text-detail font-semibold">{move === 'hold' ? 'Details (optional)' : 'What was done (needed)'}</Label>
           <Textarea id="bulk-text" rows={3} value={words} onChange={(e) => setWords(e.target.value)} className={AREA} />
         </div>
         {count === 0 ? (

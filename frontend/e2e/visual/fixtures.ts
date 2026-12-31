@@ -179,7 +179,7 @@ const log = (id: number, event_type: string, time: string, actor: User, extra: R
 });
 const S2_LOGS = [
   log(4, 'resolved', '11:25', ESTHER, { from_value: 'in_progress', to_value: 'resolved', reason: 'Replaced the washer and tested. No more dripping.' }),
-  log(3, 'status_changed', '10:40', ESTHER, { from_value: 'assigned', to_value: 'in_progress', reason: 'Started work' }),
+  log(3, 'status_changed', '10:40', ESTHER, { from_value: 'assigned', to_value: 'in_progress' }),
   log(2, 'assigned', '09:05', PETER, { to_value: 'Esther Wairimu', reason: 'Start with the kitchen, it is flooding' }),
   log(1, 'created', '08:45', CAROLINE),
 ];
@@ -448,7 +448,7 @@ export const R1: Handler[] = [shell(PETER, 3), (path, q) => {
 const WANJIKU = person(5, 'Wanjiku', 'Kamau', 'manager');
 const hm = (h: number, m: number) => (h * 60 + m) * 60;
 const campusRow = (key: number, label: string, total: number, open_now: number, overdue: number, sla: number, secs: number, rating: number | null) =>
-  ({ key, label, total, open_now, overdue, at_hod: 0, resolution_sla_pct: sla, resolution_seconds_avg: secs, rating_avg: rating });
+  ({ key, label, total, settled: Math.max(0, total - open_now), open_now, overdue, at_hod: 0, resolution_sla_pct: sla, resolution_seconds_avg: secs, rating_avg: rating });
 const A1_DASHBOARD = {
   live: { overdue: 18, at_hod: 17 },
   this_week: { total: 128, settled: 85, resolution_sla_pct: 70.6, resolution_seconds_avg: hm(28, 4), rating_avg: 4.1, rating_count: 41 },

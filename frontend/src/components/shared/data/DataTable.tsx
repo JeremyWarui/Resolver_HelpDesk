@@ -69,8 +69,8 @@ function startHidden(config: ViewConfig, role: UserRole | null, params?: Partial
 function gridOf(columns: ColumnId[], selects: boolean) {
   const tracks = columns.map((id) => COLUMNS[id].track);
   if (selects) tracks.unshift(SELECT_TRACK);
-  // The narrowest the table can be before it scrolls: fixed tracks as they are, 100px for each that stretches.
-  const widths = tracks.map((track) => (track.endsWith('px') ? parseInt(track, 10) : 100));
+  // The narrowest the table can be before it scrolls: every track at its least.
+  const widths = tracks.map((track) => parseInt(track.replace('minmax(', ''), 10));
   const minWidth = widths.reduce((sum, width) => sum + width, ROW_PADDING + (tracks.length - 1) * COLUMN_GAP);
   return { gridTemplateColumns: tracks.join(' '), minWidth };
 }
