@@ -25,6 +25,7 @@ from apps.notifications.notify import (
     emit_comment_added,
     emit_ticket_assigned,
     emit_ticket_created,
+    emit_ticket_rated,
     emit_ticket_resolved,
     emit_ticket_status_changed,
 )
@@ -182,6 +183,9 @@ class DemoHistory:
             rating = rng.choices([2, 3, 4, 5], weights=[1, 2, 4, 5])[0]
             comment = rng.choice(RATING_COMMENTS[rating]) if rng.random() < 0.55 else ""
             self._update(rating=rating, rating_comment=comment, rated_at=at)
+            ticket.rating, ticket.rating_comment = rating, comment
+            with self._dated(at):
+                emit_ticket_rated(ticket, ticket.raised_by)
             # `rate_ticket` logs the rating just before the close it causes.
             self._log(at - timedelta(seconds=1), "rated", ticket.raised_by, to_value=str(rating))
 

@@ -17,8 +17,8 @@ from django.db import transaction
 from django.db.models import Max, Q
 from django.utils import timezone
 
-from apps.accounts.identity import display_name
 from apps.common import mail
+from apps.notifications import emails
 from apps.notifications.models import Notification
 
 logger = logging.getLogger(__name__)
@@ -124,12 +124,12 @@ def send_due(ids, held_margin=timedelta(0)) -> None:
     now = timezone.now()
     outgoing, done = [], []
     # Only rows still under this claim: one a job joined since is the merge's to send.
-    for row in Notification.objects.filter(pk__in=_claim(ids, now, held_margin), emailed_at=now).select_related("user", "actor"):
+    for row in Notification.objects.filter(pk__in=_claim(ids, now, held_margin), emailed_at=now).select_related(*emails.READS):
         if not _worth_an_email(row):
             done.append(row.pk)
             continue
         try:
-            outgoing.append((row.pk, _compose(row)))
+            outgoing.append((row.pk, emails.compose(row)))
         except Exception:
             logger.exception("Building the email for notification %s failed", row.pk)
             done.append(row.pk)
@@ -162,15 +162,3 @@ def send_unsent() -> None:
     since = timezone.now() - RETRY_FOR
     send_due(list(Notification.objects.filter(emailed=False, created_at__gte=since).values_list("pk", flat=True)),
              held_margin=HELD_MARGIN)
-
-
-def _compose(row):
-    jobs = row.jobs if len(row.jobs) > 1 else []
-    note = row.note or (row.jobs[0]["note"] if len(row.jobs) == 1 else "")
-    return mail.compose(
-        "notification", row.user.email, row.title,
-        name=row.user.first_name or display_name(row.user),
-        title=row.title, body=row.body, note=note,
-        note_by=display_name(row.actor) if note and row.actor_id else "",
-        jobs=jobs, button_url=mail.app_url("/"), button_label="Open Resolver",
-    )

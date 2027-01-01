@@ -121,6 +121,17 @@ def test_some_settled_demo_jobs_were_held_once_with_their_clock_moved_out_by_the
         assert not ticket.comments.filter(created_at__gte=hold.created_at, created_at__lt=out.created_at).exists()
 
 
+def test_a_demo_escalation_message_is_dated_as_its_step_on_the_trail(seeded):
+    from apps.notifications.models import Notification
+    from apps.tickets.models import TicketLog
+
+    steps = TicketLog.objects.filter(event_type="escalated")
+    assert steps.exists()
+    for step in steps:
+        told = Notification.objects.filter(ticket=step.ticket, event_type="ticket_escalated", user=step.level_user)
+        assert [n.created_at for n in told] == [step.created_at], step.ticket.ticket_no
+
+
 def test_demo_comments_are_on_their_thread_and_not_the_trail(seeded):
     from apps.tickets.models import TicketComment, TicketLog
 

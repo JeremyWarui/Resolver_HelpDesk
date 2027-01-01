@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { ROLE_BASE } from '@/constants/roles';
+import { signInAddress } from '@/utils/address';
 import type { UserRole } from '@/types';
 
 /** Lets a signed-in person through; with `requiredRoles`, only those roles. */
@@ -9,7 +10,7 @@ export function ProtectedRoute({ children, requiredRoles }: { children: ReactNod
   const isAuthenticated = useAuthStore((s) => !!s.token);
   const user = useAuthStore((s) => s.user);
 
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!isAuthenticated) return <Navigate to={signInAddress()} replace />;
   if (!requiredRoles || !user || requiredRoles.includes(user.role)) return <>{children}</>;
 
   return (

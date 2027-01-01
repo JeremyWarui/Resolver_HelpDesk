@@ -67,7 +67,7 @@ def test_a_rating_names_the_issue_with_the_item(api, two_leaks, requester, nrb_h
 
 def test_a_new_request_message_names_the_issue_with_the_item(two_leaks, nrb_hos):
     emit_ticket_created(two_leaks[1])
-    assert Notification.objects.get(user=nrb_hos).title == "New request: Leaking · Toilet"
+    assert Notification.objects.get(user=nrb_hos).body.startswith("Leaking · Toilet, ")
 
 
 def test_the_report_downloads_name_the_issue_with_the_item(two_leaks):

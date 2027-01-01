@@ -19,6 +19,7 @@ from apps.notifications.notify import (
     discard_held,
     emit_ticket_assigned,
     emit_ticket_cancelled,
+    emit_ticket_rated,
     emit_ticket_resolved,
     emit_ticket_status_changed,
     held,
@@ -228,6 +229,7 @@ def rate_ticket(ticket, actor, rating, comment=""):
     TicketLog.objects.create(
         ticket=ticket, actor=actor, event_type="rated", to_value=str(rating)
     )
+    emit_ticket_rated(ticket, actor)
 
     if ticket.status == "resolved":
         transition_status(ticket, "closed", actor)

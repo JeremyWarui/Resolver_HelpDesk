@@ -396,17 +396,17 @@ const note = (id: number, minutes: number, event_type: string, title: string, bo
   id, event_type, title, body, ticket_id: 4201, note: '', read: true, created_at: ago(minutes), to_status: null, card_no: null, jobs: [], to_rate: 0, ...extra,
 });
 const S7_FEED = [
-  note(5, 5, 'ticket_resolved', '3 jobs on JC-NRB-00042 are resolved', 'Ready for you to rate. Rating a job closes it.', {
+  note(5, 5, 'ticket_resolved', 'JC-NRB-00042 3 jobs have been resolved', 'Mekatilili, Administration Block', {
     read: false, card_no: 'JC-NRB-00042', to_rate: 3, jobs: [
       { no: '/1', item: 'Leaking tap', where: 'Room 12', note: 'Replaced the washer and tested.' },
       { no: '/5', item: 'Lighting fault', where: 'Room 14', note: 'Replaced the bulb holder.' },
       { no: '/6', item: 'Power outage', where: 'Office 3', note: 'Socket rewired.' },
     ],
   }),
-  note(4, 40, 'ticket_status_changed', '1 job on hold', 'JC-NRB-00042/2 · Leaking tap, Room 14 · Waiting for parts, expected Friday.', { read: false, to_status: 'pending', card_no: 'JC-NRB-00042' }),
-  note(3, 60, 'ticket_status_changed', 'Work started on 7 jobs', 'Esther Wairimu on your 4 plumbing jobs; Kevin Barasa on 3 electrical.', { to_status: 'in_progress', card_no: 'JC-NRB-00042' }),
-  note(2, 120, 'ticket_assigned', 'All 12 jobs have a technician', 'Assigned across 5 sections by Peter Kimani.', { card_no: 'JC-NRB-00042' }),
-  note(1, 60 * 24, 'ticket_resolved', 'TKT-NRB-00611 is resolved', 'Water heater fault · Wamalwa, Room 9.', { ticket_id: 611, to_rate: 1 }),
+  note(4, 40, 'ticket_status_changed', 'JC-NRB-00042/2 has been put on hold', 'Material not in store · Leaking tap, Mekatilili, Room 14', { note: 'Expected on Friday.', read: false, to_status: 'pending', card_no: 'JC-NRB-00042' }),
+  note(3, 60, 'ticket_status_changed', 'JC-NRB-00042 7 jobs are being worked on', 'Mekatilili, Administration Block', { to_status: 'in_progress', card_no: 'JC-NRB-00042' }),
+  note(2, 120, 'ticket_assigned', 'JC-NRB-00042 12 jobs have been assigned', 'Mekatilili, Administration Block, Main Kitchen, Wamalwa', { card_no: 'JC-NRB-00042' }),
+  note(1, 60 * 24, 'ticket_resolved', 'JC-NRB-00036/1 has been resolved', 'Water heater fault, Wamalwa, Room 9', { ticket_id: 611, to_rate: 1 }),
 ];
 export const S7: Handler[] = [shell(CAROLINE, 4, S7_FEED)];
 
@@ -681,9 +681,9 @@ const U1_SINGLE = job('TKT-NRB-00187', 'Socket sparks', 'Lower Staff Estate', 'H
   trade: ELECTRICAL, status: 'assigned', assigned_to: KEVIN, created_at: new Date('2026-11-22T10:00:00+03:00').toISOString(),
 });
 const U1_FEED = [
-  note(13, 0, 'ticket_resolved', '2 plumbing jobs resolved on JC-NRB-00042', '', { created_at: at('11:25'), read: false }),
-  note(12, 0, 'ticket_status_changed', 'Kevin Barasa started 1 electrical job', '', { created_at: at('10:52'), to_status: 'in_progress' }),
-  note(11, 0, 'ticket_assigned', 'Technicians assigned to 5 jobs on JC-NRB-00042', '', { created_at: at('09:05') }),
+  note(13, 0, 'ticket_resolved', 'JC-NRB-00042 2 jobs have been resolved', '', { created_at: at('11:25'), read: false }),
+  note(12, 0, 'ticket_status_changed', 'JC-NRB-00042/5 Work has started', '', { created_at: at('10:52'), to_status: 'in_progress' }),
+  note(11, 0, 'ticket_assigned', 'JC-NRB-00042 5 jobs have been assigned', '', { created_at: at('09:05') }),
 ];
 export const U1: Handler[] = [shell(CAROLINE, 4, U1_FEED), requesterShell, (path, q) => {
   if (path !== '/tickets/') return undefined;

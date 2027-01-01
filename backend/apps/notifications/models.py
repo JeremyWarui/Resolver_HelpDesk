@@ -11,6 +11,7 @@ class Notification(models.Model):
         ("ticket_status_changed", "Ticket Status Changed"),
         ("ticket_escalated", "Ticket Escalated"),
         ("ticket_resolved", "Ticket Resolved"),
+        ("ticket_rated", "Ticket Rated"),
         ("comment_added", "Comment Added"),
         ("feedback_replied", "Feedback Replied"),
     ]
@@ -31,7 +32,7 @@ class Notification(models.Model):
         related_name="+",
     )
     # Who did the thing this is about, and what they wrote, when they wrote
-    # something: a handover, a progress note, a hold, a resolution, a comment.
+    # something: a handover, a progress note, a hold, a resolution, a comment, a rating.
     actor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,

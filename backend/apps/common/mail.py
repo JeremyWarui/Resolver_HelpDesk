@@ -58,7 +58,7 @@ def plain_text(html: str) -> str:
 
 
 class _PlainText(HTMLParser):
-    BREAKS = {"p", "div", "tr", "td", "table", "br"}
+    BREAKS = {"p", "h1", "div", "tr", "td", "table", "br"}
 
     def __init__(self):
         super().__init__(convert_charrefs=True)

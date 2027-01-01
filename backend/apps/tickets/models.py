@@ -197,6 +197,11 @@ class Ticket(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
 
+    @property
+    def place(self):
+        """Where the job is, as a message says it: "Administration Block, Room 14"."""
+        return ", ".join(filter(None, [self.facility.name, self.location_detail]))
+
     class Meta:
         app_label = "tickets"
         ordering = ["-updated_at"]

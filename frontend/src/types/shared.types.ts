@@ -45,6 +45,7 @@ export type NotificationEventType =
   | 'comment_added'
   | 'feedback_replied'
   | 'ticket_resolved'
+  | 'ticket_rated'
   | 'ticket_escalated';
 
 export interface AppNotification {

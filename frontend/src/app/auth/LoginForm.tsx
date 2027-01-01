@@ -9,7 +9,7 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { toast } from 'sonner';
 import { login } from '@/lib/api/auth';
-import { withParam } from '@/utils/address';
+import { afterSignIn, withParam } from '@/utils/address';
 import { drfMessages } from '@/utils/handleDRFError';
 import { ROLE_BASE } from '@/constants/roles';
 import { AuthShell } from './AuthShell';
@@ -46,7 +46,7 @@ export function LoginForm() {
     try {
       const user = await login({ email: values.email.trim(), password: values.password });
       // A full page load, so nothing cached for the last person is left.
-      window.location.assign(ROLE_BASE[user.role]);
+      window.location.assign(afterSignIn(searchParams.get('next'), ROLE_BASE[user.role]));
     } catch (error) {
       loginForm.setError('root', { message: drfMessages(error).join(' ') || 'Sign in failed. Check your connection and try again.' });
     }

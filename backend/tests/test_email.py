@@ -14,6 +14,7 @@ from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.accounts.identity import display_name
 from apps.notifications import mailing
 from apps.notifications.models import Notification
 from apps.notifications.notify import emit_ticket_created
@@ -111,23 +112,23 @@ def test_the_plain_text_says_what_the_html_says_with_each_links_address():
     from apps.common.mail import compose
 
     message = compose(
-        "notification", "brian.ochieng@ksg.ac.ke", "Job assigned",
-        name="Brian", title="Job assigned", body="One job for you.", note="Bring a ladder\nand tape & gloves",
-        note_by="Mary Wanjiru, HOS", jobs=[{"no": "JC-NRB-00001/1", "item": "Leaking tap", "where": "Room 12"}],
+        "notification", "brian.ochieng@ksg.ac.ke", "Job assigned", preview="Leaking tap",
+        name="Brian", heading="A job for you", note="Bring a ladder\nand tape & gloves", note_title="Note",
+        jobs=[{"no": "/1", "item": "Leaking tap", "place": "Hostel, Room 12"}], facts=[("Priority", "High")],
         button_url="https://resolver.ksg.ac.ke/technician/jobs/1", button_label="Open the job",
     )
 
     text = message.body
     assert "<" not in text and "&amp;" not in text
-    assert "Hello Brian," in text and "JC-NRB-00001/1 Leaking tap, Room 12" in text
-    # A note keeps its own lines, and says who wrote it.
-    assert "Bring a ladder\nand tape & gloves\nFrom Mary Wanjiru, HOS" in text
-    # The button is its words and its address, once; the HTML's fallback line is left out.
+    assert "Hello Brian,\n\nA job for you" in text
+    assert "/1\nLeaking tap, Hostel, Room 12" in text and "Priority\nHigh" in text
+    # A note keeps its own lines, under what it is.
+    assert "Note\n\nBring a ladder\nand tape & gloves" in text
+    # The button is its words and its address, once.
     assert "Open the job (https://resolver.ksg.ac.ke/technician/jobs/1)" in text
     assert text.count("https://resolver.ksg.ac.ke/technician/jobs/1") == 1
-    assert "Or open this link" not in text
-    # The page's title is not part of the message.
-    assert not text.startswith("Job assigned")
+    # The page's title, the inbox preview and the mark are not part of the message.
+    assert text.startswith("Resolver\n")
 
 
 def test_a_link_in_the_prose_keeps_its_address_in_the_plain_text():
@@ -167,19 +168,24 @@ def card_jobs(nrb, plumbing, facility_types):
             for room in ("Room 12", "Room 14", "Room 16")]
 
 
-def test_a_new_card_is_one_email_to_each_supervisor_listing_every_job(
+def test_a_new_card_is_one_email_to_its_requester_and_one_to_the_hos_listing_every_job(
     api, requester, nrb_hos, nrb_hod, card_jobs, priorities, commits
 ):
     api.force_authenticate(requester)
     response = commits(api.post, reverse("job-card-create"), {"jobs": card_jobs}, format="json")
     assert response.status_code == 201, response.json()
 
-    for supervisor in (nrb_hos, nrb_hod):
-        [email] = _to(supervisor)
-        assert email.subject == f"3 new jobs on {response.json()['card_no']}"
+    card_no = response.json()["card_no"]
+    for person, words, path in (
+        (requester, "Your ticket has been received", f"/user/cards/{card_no}"),
+        (nrb_hos, "A new job card has been raised", f"/hos/tickets?search={card_no}"),
+    ):
+        [email] = _to(person)
+        assert email.subject == f"{card_no} {words}"
+        assert path in email.body
         for room in ("Room 12", "Room 14", "Room 16"):
             assert room in email.body
-    assert _to(requester) == [], "nobody is emailed about their own action"
+    assert _to(nrb_hod) == [], "the HOD hears of what is escalated to them"
 
 
 def test_the_technician_gets_the_handover_and_the_requester_does_not(
@@ -191,6 +197,157 @@ def test_the_technician_gets_the_handover_and_the_requester_does_not(
     [to_requester] = _to(requester)
     assert "Bring a ladder" in to_tech.body and "Bring a ladder" in _html(to_tech)
     assert "Bring a ladder" not in to_requester.body
+    no, pk = nrb_electrical_ticket.ticket_no, nrb_electrical_ticket.pk
+    assert to_tech.subject == f"{no} has been assigned to you"
+    assert f"/tech/jobs/{pk}" in to_tech.body and "Finish by" in to_tech.body
+    assert to_requester.subject == f"{no} has been assigned to a technician"
+    assert "Your ticket has been assigned to a technician" in to_requester.body
+    assert f"/user/jobs/{pk}" in to_requester.body and "Finish by" not in to_requester.body
+    for person in (nrb_electrician, nrb_hos):
+        assert display_name(person) not in to_requester.body + _html(to_requester)
+
+
+def test_a_held_job_says_its_reason_and_names_its_technician_to_the_hos_only(
+    api, nrb_hos, nrb_electrician, requester, nrb_electrical_ticket, commits
+):
+    factories.hand_to(nrb_electrical_ticket, nrb_electrician, "in_progress")
+
+    commits(factories.move, api, nrb_electrician, nrb_electrical_ticket, "pending",
+            pending_reason="material_not_in_store", reason="Expected Tuesday")
+
+    [to_requester], [to_hos] = _to(requester), _to(nrb_hos)
+    technician = f"Technician\n{display_name(nrb_electrician)}"
+    assert technician in to_hos.body and "Technician" not in to_requester.body
+    for email in (to_requester, to_hos):
+        assert "Reason\nMaterial not in store" in email.body
+
+
+def test_a_rating_emails_the_technician_and_the_hos_the_stars_and_the_comment(
+    api, nrb_hos, nrb_electrician, requester, nrb_electrical_ticket, commits
+):
+    factories.hand_to(nrb_electrical_ticket, nrb_electrician, "resolved")
+    api.force_authenticate(requester)
+
+    commits(api.post, reverse("ticket-feedback", args=[nrb_electrical_ticket.pk]),
+            {"rating": 4, "comment": "Quick and tidy."}, format="json")
+
+    [to_tech], [to_hos] = _to(nrb_electrician), _to(nrb_hos)
+    for email in (to_tech, to_hos):
+        assert "★★★★☆ 4 out of 5" in email.body and "Comment\n\nQuick and tidy." in email.body
+    assert "/tech/feedback" in to_tech.body
+    assert f"/hos/jobs/{nrb_electrical_ticket.pk}" in to_hos.body
+    assert _to(requester) == []
+
+
+def test_an_escalation_emails_the_hod_a_link_to_the_ticket(
+    nrb_hod, nrb_electrician, nrb_electrical_ticket, commits
+):
+    from apps.notifications.notify import emit_ticket_escalated
+
+    factories.hand_to(nrb_electrical_ticket, nrb_electrician, "in_progress")
+    nrb_electrical_ticket.current_level = "hod"
+    nrb_electrical_ticket.save(update_fields=["current_level"])
+    commits(emit_ticket_escalated, nrb_electrical_ticket, nrb_hod)
+
+    assert "Now with\nThe HOD" in _to(nrb_electrician)[0].body
+    [email] = _to(nrb_hod)
+    assert email.subject == f"{nrb_electrical_ticket.ticket_no} has been escalated to you"
+    assert "It has been open longer than its priority allows." in email.body
+    assert f"/hod/jobs/{nrb_electrical_ticket.pk}" in email.body
+
+
+def test_staff_follow_their_own_request_under_their_own_address(nrb_hos, nrb_electrician, nrb, electrical, priorities, commits):
+    from apps.notifications.notify import emit_ticket_resolved
+
+    own = factories.make_ticket(nrb_hos, nrb, electrical)
+    factories.hand_to(own, nrb_electrician, "resolved")
+    commits(emit_ticket_resolved, own, nrb_electrician)
+
+    [email] = _to(nrb_hos)
+    assert "Your ticket has been resolved" in email.body and "Rate the work" in email.body
+    assert f"/hos/jobs/{own.pk}" in email.body
+
+
+@pytest.fixture
+def technicians_own_card(nrb, electrical, nrb_electrician, priorities):
+    """Two jobs on one card, raised by the technician who works them."""
+    first = factories.make_ticket(nrb_electrician, nrb, electrical)
+    second = factories.make_ticket(nrb_electrician, nrb, electrical, job_card=first.job_card,
+                                   ticket_no=f"{first.job_card.card_no}/2")
+    return first, second
+
+
+def test_a_technician_who_raised_the_card_is_emailed_as_its_technician(
+    api, nrb_hos, nrb_electrician, technicians_own_card, commits
+):
+    def both():
+        for job in technicians_own_card:
+            factories.assign_ok(api, nrb_hos, job, nrb_electrician)
+    commits(both)
+
+    email = _to(nrb_electrician)[-1]
+    assert "assigned to you" in email.subject
+    assert "You do not need to do anything" not in email.body and "/tech/cards/" not in email.body
+
+
+@pytest.mark.parametrize("theirs_first", [True, False])
+def test_the_job_given_to_its_requester_and_the_one_given_to_another_are_two_messages(
+    api, nrb, electrical, nrb_hos, nrb_electrician, technicians_own_card, theirs_first
+):
+    from apps.notifications.notify import emit_ticket_assigned
+
+    another = factories.make_technician("nrb_electrician_two", nrb, [electrical])
+    theirs, others = technicians_own_card
+    theirs.assigned_to, others.assigned_to = nrb_electrician, another
+    for job in (theirs, others) if theirs_first else (others, theirs):
+        emit_ticket_assigned(job, nrb_hos)
+
+    titles = set(Notification.objects.filter(user=nrb_electrician).values_list("title", flat=True))
+    assert titles == {f"{theirs.ticket_no} has been assigned to you",
+                      f"{others.ticket_no} has been assigned to a technician"}
+
+
+def test_the_hos_is_told_how_many_jobs_still_wait_not_how_many_the_message_lists(
+    api, requester, nrb_hos, nrb_electrician, card_jobs, priorities, commits
+):
+    api.force_authenticate(requester)
+    card_no = commits(api.post, reverse("job-card-create"), {"jobs": card_jobs[:2]}, format="json").json()["card_no"]
+    Ticket.objects.filter(job_card__card_no=card_no).update(status="assigned", assigned_to=nrb_electrician)
+    commits(api.post, reverse("job-card-jobs", args=[card_no]), {"jobs": card_jobs[2:]}, format="json")
+
+    assert f"{card_no} has 1 job waiting to be assigned." in _to(nrb_hos)[-1].body
+
+
+def test_an_email_keeps_what_its_message_said_when_the_job_has_moved_on(
+    api, nrb_hos, nrb_electrician, requester, nrb_electrical_ticket
+):
+    factories.hand_to(nrb_electrical_ticket, nrb_electrician, "in_progress")
+    factories.move(api, nrb_electrician, nrb_electrical_ticket, "pending",
+                   pending_reason="material_not_in_store", reason="Tuesday")
+    factories.move(api, nrb_electrician, nrb_electrical_ticket, "resolved", reason="Done")
+    api.force_authenticate(requester)
+    api.post(reverse("ticket-feedback", args=[nrb_electrical_ticket.pk]), {"rating": 2}, format="json")
+    factories.move(api, requester, nrb_electrical_ticket, "open", reason="Still broken")
+
+    mailing.send_due(list(Notification.objects.filter(user=nrb_hos).values_list("pk", flat=True)))
+
+    [held] = [m for m in _to(nrb_hos) if "put on hold" in m.subject]
+    [rated] = [m for m in _to(nrb_hos) if "rated" in m.subject]
+    assert "Reason\nMaterial not in store" in held.body
+    assert "★★☆☆☆ 2 out of 5" in rated.body
+
+
+def test_a_feedback_reply_is_emailed_with_what_was_said(admin_user, requester, commits):
+    from apps.notifications.models import SystemFeedback
+    from apps.notifications.notify import emit_feedback_replied
+
+    said = SystemFeedback.objects.create(author=requester, author_role="user", category="idea",
+                                         message="Add a map", reply="Good idea.")
+    commits(emit_feedback_replied, said, admin_user)
+
+    [email] = _to(requester)
+    assert "Add a map" in email.body and "Reply\n\nGood idea." in email.body
+    assert "/user/notifications" in email.body
 
 
 def test_a_hold_emails_the_requester_and_the_hos_its_reason(
@@ -272,8 +429,20 @@ def test_a_job_added_to_a_card_emails_the_card_as_it_now_stands(
     commits(api.post, reverse("job-card-jobs", args=[card_no]), {"jobs": card_jobs[2:]}, format="json")
 
     first, second = _to(nrb_hos)
-    assert first.subject.startswith("2 new jobs") and second.subject.startswith("3 new jobs")
+    assert "has 2 jobs waiting" in first.body and "has 3 jobs waiting" in second.body
     assert "Room 16" in second.body
+    assert first.subject == second.subject == f"{card_no} A new job card has been raised"
+
+
+def test_jobs_added_after_the_hos_read_of_the_card_are_not_called_a_new_card(
+    api, requester, nrb_hos, card_jobs, priorities, commits
+):
+    api.force_authenticate(requester)
+    card_no = commits(api.post, reverse("job-card-create"), {"jobs": card_jobs[:1]}, format="json").json()["card_no"]
+    Notification.objects.filter(user=nrb_hos).update(read=True)
+    commits(api.post, reverse("job-card-jobs", args=[card_no]), {"jobs": card_jobs[1:]}, format="json")
+
+    assert _to(nrb_hos)[-1].subject == f"{card_no} 2 jobs have been added"
 
 
 def test_a_deactivated_account_is_not_emailed(requester, nrb_hos, nrb_electrical_ticket, commits):
@@ -331,7 +500,7 @@ def test_a_broken_template_never_fails_a_password_or_account_request(
     assert mail.outbox == []
 
 
-def test_one_email_that_cannot_be_sent_stops_no_other(requester, nrb_hos, nrb_hod, nrb_electrical_ticket, commits,
+def test_one_email_that_cannot_be_sent_stops_no_other(requester, nrb_hos, nrb_electrical_ticket, commits,
                                                        monkeypatch):
     from django.core.mail.backends.locmem import EmailBackend
 
@@ -345,9 +514,9 @@ def test_one_email_that_cannot_be_sent_stops_no_other(requester, nrb_hos, nrb_ho
     monkeypatch.setattr(EmailBackend, "send_messages", refuses_the_hos)
     commits(emit_ticket_created, nrb_electrical_ticket)
 
-    assert [m.to for m in mail.outbox] == [[nrb_hod.email]]
+    assert [m.to for m in mail.outbox] == [[requester.email]]
     assert Notification.objects.get(user=nrb_hos).emailed is False, "left for the retry"
-    assert Notification.objects.get(user=nrb_hod).emailed is True
+    assert Notification.objects.get(user=requester).emailed is True
 
 
 def _send_fails(monkeypatch):
@@ -572,13 +741,13 @@ def test_a_job_joining_a_message_while_it_is_emailed_leaves_that_version_to_its_
         commits(emit_ticket_created, nrb_electrical_ticket)
     row = Notification.objects.get(user=nrb_hos)
     Notification.objects.filter(pk=row.pk).update(emailed=False)
-    built = mailing._compose
+    built = mailing.emails.compose
 
     def merged_meanwhile(message_row):
         Notification.objects.filter(pk=message_row.pk).update(emailed_at=None)
         return built(message_row)
 
-    monkeypatch.setattr(mailing, "_compose", merged_meanwhile)
+    monkeypatch.setattr(mailing.emails, "compose", merged_meanwhile)
     mailing.send_due([row.pk])
 
     row.refresh_from_db()
@@ -610,7 +779,7 @@ def test_jobs_on_a_card_resolved_one_request_after_another_reach_the_requester_a
 
 @pytest.mark.parametrize("refusal", ["greylisted", "daily limit", "sender refused"])
 def test_a_refusal_that_may_pass_later_leaves_the_email_for_the_retry(
-    requester, nrb_hos, nrb_hod, nrb_electrical_ticket, commits, monkeypatch, refusal
+    requester, nrb_hos, nrb_electrical_ticket, commits, monkeypatch, refusal
 ):
     from smtplib import SMTPDataError, SMTPRecipientsRefused, SMTPSenderRefused
 
@@ -627,7 +796,9 @@ def test_a_refusal_that_may_pass_later_leaves_the_email_for_the_retry(
         raise SMTPSenderRefused(553, b"not allowed to send as this address", "resolver@example.test")
 
     monkeypatch.setattr(EmailBackend, "send_messages", refuses)
-    commits(emit_ticket_created, nrb_electrical_ticket)
+    with mailing.together():
+        emit_ticket_created(nrb_electrical_ticket)
+    mailing.send_due(list(Notification.objects.values_list("pk", flat=True)))
 
     assert not Notification.objects.filter(emailed=True).exists()
     if refusal != "greylisted":

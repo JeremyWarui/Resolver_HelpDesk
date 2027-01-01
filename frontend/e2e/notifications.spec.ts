@@ -1,5 +1,5 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
-import { login, USERS, API, PLUMBING, apiGet, assignJob, authHeaders, raiseCard, uniqueSuffix } from './helpers';
+import { login, seedPassword, USERS, API, PLUMBING, apiGet, assignJob, authHeaders, raiseCard, uniqueSuffix } from './helpers';
 
 /** The Notifications page's messages, one card each, under their day. */
 const messages = (page: Page) => page.getByRole('main').locator('section > ul > li');
@@ -90,6 +90,28 @@ test('the page shows about a screenful, and Load more adds the next one', async 
   expect(await rows.count()).toBeGreaterThan(pageSize);
 });
 
+test('a ticket link opened signed out, as from an email, asks for a sign-in and then opens the ticket', async ({ page, request }) => {
+  const { plumbing } = await plumbingTicketToAssign(request);
+
+  await page.goto(`/hos/jobs/${plumbing.id}`);
+  await page.getByLabel('Email').fill(USERS.hos);
+  await page.getByLabel('Password', { exact: true }).fill(seedPassword());
+  await page.getByRole('button', { name: 'Sign in' }).click();
+
+  await expect(page.getByRole('dialog').getByText(plumbing.ticket_no).first()).toBeVisible();
+});
+
+test('signing in never leaves for an address outside the role\'s own pages', async ({ page }) => {
+  for (const next of ['//example.org/user', 'https://example.org', '/hos/tickets']) {
+    await page.goto(`/login?next=${encodeURIComponent(next)}`);
+    await page.getByLabel('Email').fill(USERS.requester);
+    await page.getByLabel('Password', { exact: true }).fill(seedPassword());
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page).toHaveURL(/^http:\/\/[^/]+\/user$/);
+    await page.evaluate(() => localStorage.clear());
+  }
+});
+
 test('the HOS handover note reaches the technician as a message', async ({ page, request }) => {
   const { hosAuth, plumbing, technician } = await plumbingTicketToAssign(request);
 
@@ -101,7 +123,7 @@ test('the HOS handover note reaches the technician as a message', async ({ page,
   await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /Notifications/ }).click();
   const message = page.getByRole('main').getByText(handover);
   await expect(message).toBeVisible();
-  // It sits on the row that says who assigned it.
+  // It sits on the row that says the job is theirs.
   await expect(messages(page).filter({ hasText: handover }))
-    .toContainText(/assigned you/);
+    .toContainText(`${plumbing.ticket_no} has been assigned to you`);
 });

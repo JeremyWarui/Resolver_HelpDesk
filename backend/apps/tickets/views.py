@@ -443,7 +443,7 @@ class TicketListView(generics.ListAPIView):
 
 
 def _announce_jobs(card, tickets):
-    """Tell the supervisors of each new job, and answer with the card, and each new job's number and target."""
+    """Tell the requester and the HOS of each new job, and answer with the card, and each new job's number and target."""
     with mailing.together():
         for ticket in tickets:
             emit_ticket_created(ticket)

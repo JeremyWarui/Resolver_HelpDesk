@@ -150,10 +150,10 @@ def test_a_tally_commits_with_its_move_or_not_at_all(monkeypatch, two_due):
 def test_a_failing_notification_never_stops_the_run(monkeypatch, two_due):
     from apps.notifications import notify
 
-    def broken(ticket):
+    def broken(*args):
         raise RuntimeError("template missing")
 
-    monkeypatch.setattr(notify, "_service", broken)
+    monkeypatch.setattr(notify, "_job_line", broken)
 
     run = escalation.record_run()
 

@@ -15,6 +15,7 @@ from django.contrib.auth.hashers import make_password
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.identity import local_part
@@ -144,7 +145,7 @@ class Command(BaseCommand):
 
         The engine stamps what it does with the moment it runs, which for
         inherited demo work would put every escalation at the seed's own time.
-        Its messages name the level, which is how they are matched to the step.
+        Each step tells whoever holds the level, and the technician where it went.
         """
         from apps.tickets.escalation import thresholds
 
@@ -161,8 +162,8 @@ class Command(BaseCommand):
             )
             TicketLog.objects.filter(pk=log.pk).update(created_at=when)
             Notification.objects.filter(
+                Q(user=log.level_user) | Q(body__startswith=f"Now with the {log.to_value.upper()}"),
                 ticket=ticket, event_type="ticket_escalated",
-                body__icontains=log.to_value,
             ).update(created_at=when)
 
     def _stamp_updated_at(self):

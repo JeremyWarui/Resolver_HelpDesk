@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { useAuthStore } from '@/stores/authStore';
 import type { UserRole } from '@/types';
+import { signInAddress } from '@/utils/address';
 
 // Allow _retry flag on axios request configs without casting everywhere
 declare module 'axios' {
@@ -51,11 +52,10 @@ function processQueue(error: unknown, token: string | null): void {
 }
 
 function clearSessionAndRedirect(reason?: 'role-changed'): void {
+  // Read before the session is cleared: clearing it already moves the page to sign in.
+  const signIn = reason ? `/login?reason=${reason}` : signInAddress();
   useAuthStore.getState().clearUser();
-  if (!window.location.pathname.includes('/login')) {
-    const suffix = reason ? `?reason=${reason}` : '';
-    window.location.href = `/login${suffix}`;
-  }
+  if (!window.location.pathname.includes('/login')) window.location.href = signIn;
 }
 
 /** End the session when the server's role differs from the stored user's (a roleless requester reads as user). Returns whether it was cleared. */

@@ -48,7 +48,7 @@ export const NRB_OFFICE_BLOCK = 'Administration Block';
 /** A Nairobi hostel: rooms there split, so "12, 14" is two jobs. */
 export const NRB_HOSTEL = 'Wamalwa';
 
-function seedPassword(): string {
+export function seedPassword(): string {
   const password = process.env.E2E_PASSWORD;
   if (!password) {
     throw new Error(

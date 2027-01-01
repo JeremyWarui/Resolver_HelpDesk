@@ -1,4 +1,4 @@
-"""Notifications as messages: who acted, what they did, and what they wrote.
+"""Notifications as messages: the job, what happened to it, and what was written.
 
 Each typed note reaches the people it was written for: the HOS's handover
 note the technician, a progress note the requester, a hold's reason and note
@@ -39,7 +39,8 @@ def test_the_handover_note_reaches_the_technician_and_not_the_requester(
     assert to_tech.actor == nrb_hos
     [to_requester] = _inbox(requester)
     assert to_requester.note == ""
-    assert "will handle your request" in to_requester.title
+    assert to_requester.title == f"{nrb_electrical_ticket.ticket_no} has been assigned to a technician"
+    assert to_tech.title == f"{nrb_electrical_ticket.ticket_no} has been assigned to you"
     assert _inbox(nrb_hos) == []
 
 
@@ -52,7 +53,7 @@ def test_a_progress_note_reaches_the_requester(
     factories.move(api, nrb_electrician, nrb_electrical_ticket, "in_progress", reason="Replacing the socket")
 
     [message] = _inbox(requester)
-    assert "started work" in message.title
+    assert "Work has started" in message.title
     assert message.note == "Replacing the socket"
     # Starting work is the requester's news, not the HOS's.
     assert _inbox(nrb_hos) == []
@@ -70,7 +71,7 @@ def test_a_hold_reaches_the_requester_and_the_hos_with_its_reason_and_note(
 
     for person in (requester, nrb_hos):
         [message] = _inbox(person)
-        assert "on hold" in message.title
+        assert message.title == f"{working.ticket_no} has been put on hold"
         assert "Material not in store" in message.body
         assert message.note == "Socket out of stock; requisition raised."
     assert _inbox(nrb_electrician) == []
@@ -87,7 +88,7 @@ def test_resuming_tells_the_requester_and_the_hos(
 
     for person in (requester, nrb_hos):
         [message] = _inbox(person)
-        assert "resumed work" in message.title
+        assert "Work has resumed" in message.title
         assert message.note == "Parts arrived"
 
 
@@ -99,10 +100,8 @@ def test_a_resolution_note_reaches_the_requester_and_the_hos(
     [to_requester] = _inbox(requester)
     assert to_requester.event_type == "ticket_resolved"
     assert to_requester.note == "New socket fitted and tested"
-    assert "Rate the fix" in to_requester.body
     [to_hos] = _inbox(nrb_hos)
     assert to_hos.note == "New socket fitted and tested"
-    assert "Rate" not in to_hos.body
     assert _inbox(nrb_electrician) == []
 
 
@@ -113,24 +112,32 @@ def test_a_claim_is_one_message_to_the_requester(
     assert api.post(reverse("ticket-claim", args=[nrb_electrical_ticket.pk])).status_code == 204
 
     [message] = _inbox(requester)
-    assert "has started on your request" in message.title
+    assert "has been assigned to a technician" in message.title
+    assert message.body.startswith("Work has started · ")
     assert _inbox(nrb_electrician) == []
     assert Notification.objects.count() == 1
 
 
-def test_rating_closes_the_ticket_and_tells_nobody(
-    api, working, nrb_electrician, requester
+def test_a_rating_reaches_the_technician_and_the_hos_in_one_message_each(
+    api, working, nrb_electrician, nrb_hos, nrb_hod, requester
 ):
     factories.move(api, nrb_electrician, working, "resolved", reason="Done")
     Notification.objects.all().delete()
 
     api.force_authenticate(requester)
     response = api.post(
-        reverse("ticket-feedback", args=[working.pk]), {"rating": 5}, format="json"
+        reverse("ticket-feedback", args=[working.pk]), {"rating": 4, "comment": "Quick and tidy."}, format="json"
     )
 
     assert response.status_code == 204, response.json()
-    assert Notification.objects.count() == 0
+    [to_tech] = _inbox(nrb_electrician)
+    [to_hos] = _inbox(nrb_hos)
+    assert to_tech.title == f"{working.ticket_no} Your work has been rated"
+    assert to_hos.title == f"{working.ticket_no} has been rated"
+    for message in (to_tech, to_hos):
+        assert message.event_type == "ticket_rated"
+        assert message.body.startswith("4 out of 5 · ") and message.note == "Quick and tidy."
+    assert _inbox(requester) == [] and _inbox(nrb_hod) == []
 
 
 def test_a_reopen_tells_the_hos_and_the_technician_who_had_it(
@@ -164,7 +171,7 @@ def test_a_comment_arrives_as_the_whole_message(
     assert message.actor == nrb_hos
 
 
-def test_the_feed_carries_the_sender_and_their_words(
+def test_the_feed_carries_the_handover_in_full_and_no_name(
     api, nrb_hos, nrb_electrician, nrb_electrical_ticket
 ):
     factories.assign_ok(api, nrb_hos, nrb_electrical_ticket, nrb_electrician, note="Bring a ladder")
@@ -173,7 +180,7 @@ def test_the_feed_carries_the_sender_and_their_words(
     [row] = api.get(reverse("notifications-list")).json()["results"]
 
     assert row["note"] == "Bring a ladder"
-    assert display_name(nrb_hos) in row["title"]
+    assert display_name(nrb_hos) not in row["title"] + row["body"]
 
 
 def test_on_reassignment_the_note_goes_to_the_new_technician_only(
@@ -188,9 +195,9 @@ def test_on_reassignment_the_note_goes_to_the_new_technician_only(
     [to_new] = _inbox(second)
     assert to_new.note == "Take over, the meter is upstairs"
     [to_old] = _inbox(nrb_electrician)
-    assert "was reassigned" in to_old.title and to_old.note == ""
+    assert "is no longer assigned to you" in to_old.title and to_old.note == ""
     [to_requester] = _inbox(requester)
-    assert "now handling" in to_requester.title and to_requester.note == ""
+    assert "assigned to another technician" in to_requester.title and to_requester.note == ""
 
 
 def test_handing_the_job_to_the_technician_who_has_it_sends_only_a_note(
@@ -257,7 +264,7 @@ def test_changing_the_hold_reason_is_one_message_and_never_says_work_resumed(
     assert working.pending_reason == "requester_unavailable"
     for person in (requester, nrb_hos):
         [message] = _inbox(person)
-        assert "changed the hold reason" in message.title
+        assert "has a new hold reason" in message.title
         assert "Requester was not available" in message.body
         assert message.note == "Office locked"
 
@@ -304,16 +311,74 @@ def test_the_requesters_log_hides_the_handover_note_and_staff_see_it(
     assert assigned_reasons(nrb_electrician) == ["Requester is difficult"]
 
 
+def test_a_new_card_is_received_by_its_requester_and_waits_with_the_hos_alone(
+    nrb_electrical_ticket, requester, nrb_hos, nrb_hod
+):
+    """The HOD hears of what is escalated to them, not of every new card."""
+    from apps.notifications.notify import emit_ticket_created
+
+    emit_ticket_created(nrb_electrical_ticket)
+
+    card_no = nrb_electrical_ticket.job_card.card_no
+    assert [n.title for n in _inbox(requester)] == [f"{card_no} Your ticket has been received"]
+    assert [n.title for n in _inbox(nrb_hos)] == [f"{card_no} A new job card has been raised"]
+    assert _inbox(nrb_hod) == []
+
+
+def test_a_job_held_again_while_its_message_is_unread_is_still_one_job_with_its_note(
+    api, working, nrb_electrician, requester
+):
+    for note in ("Out of stock", "Wrong size came"):
+        factories.move(api, nrb_electrician, working, "pending", reason=note, pending_reason="material_not_in_store")
+        factories.move(api, nrb_electrician, working, "in_progress", reason="back")
+
+    message = Notification.objects.get(user=requester, to_status="pending")
+    assert message.title == f"{working.ticket_no} has been put on hold"
+    assert message.note == "Wrong size came"
+
+
+def test_a_technician_hears_of_a_comment_on_the_job_they_raised_and_work(
+    api, nrb, electrical, nrb_hos, nrb_electrician, priorities
+):
+    own = factories.make_ticket(nrb_electrician, nrb, electrical)
+    factories.hand_to(own, nrb_electrician, "in_progress")
+    api.force_authenticate(nrb_hos)
+    assert api.post(reverse("ticket-comments", args=[own.pk]), {"body": "Any news?"}, format="json").status_code == 201
+
+    assert [n.event_type for n in _inbox(nrb_electrician)] == ["comment_added"]
+
+
+def test_no_message_to_a_requester_names_anyone(working, nrb_hos, nrb_electrician, requester):
+    from apps.notifications import notify
+    from apps.tickets.models import TicketComment
+
+    working.refresh_from_db()
+    notify.emit_ticket_created(working)
+    notify.emit_ticket_assigned(working, nrb_hos)
+    notify.emit_ticket_status_changed(working, nrb_electrician, "in_progress", "pending", hold_reason="Waiting")
+    notify.emit_ticket_resolved(working, nrb_electrician)
+    working.status = "resolved"
+    notify.emit_comment_added(working, TicketComment.objects.create(ticket=working, author=nrb_hos, body="Hello"))
+
+    texts = [f"{n.title} {n.body}" for n in _inbox(requester)]
+    assert len(texts) == 5
+    for person in (nrb_hos, nrb_electrician):
+        assert not [text for text in texts if display_name(person) in text]
+
+
 def test_every_message_writes_the_job_number_plainly(working, nrb_hos, nrb_electrician, requester):
     from apps.notifications import notify
 
+    working.refresh_from_db()
     notify.emit_ticket_created(working)
     notify.emit_ticket_assigned(working, nrb_hos, note="Bring a ladder")
     notify.emit_ticket_status_changed(working, nrb_electrician, "in_progress", "pending", hold_reason="Waiting")
     notify.emit_ticket_resolved(working, nrb_electrician)
     notify.emit_ticket_cancelled(working, requester)
     notify.emit_ticket_escalated(working, holder=nrb_hos)
+    working.rating = 4
+    notify.emit_ticket_rated(working, requester)
 
     texts = [f"{n.title} {n.body}" for n in Notification.objects.all()]
-    assert any(working.ticket_no in text for text in texts)
+    assert all(working.job_card.card_no in text for text in texts)
     assert not [text for text in texts if "#" in text]

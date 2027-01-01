@@ -384,7 +384,7 @@ def test_jobs_resolved_on_one_card_arrive_as_one_message(api, requester, nrb_ele
     (message,) = [n for n in _feed(api, requester) if n["event_type"] == "ticket_resolved"]
 
     assert message["card_no"] == card_no
-    assert message["title"] == f"2 jobs on {card_no} are resolved"
+    assert message["title"] == f"{card_no} 2 jobs have been resolved"
     assert message["jobs"] == [
         {"no": "/1", "item": "Lighting fault", "where": "Room 1", "note": "Replaced the bulb holder."},
         {"no": "/3", "item": "Lighting fault", "where": "Room 3", "note": "Socket rewired."},

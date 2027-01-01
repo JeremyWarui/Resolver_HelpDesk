@@ -115,15 +115,14 @@ def test_each_job_reaches_only_its_own_trade(
     assert listed == electrical_nos
 
 
-def test_supervisors_hear_of_every_job_in_one_message_for_the_card(api, requester, three_jobs, nrb_hos, nrb_hod, priorities):
-    """One message per card, listing each job. The requester filed it, so is not told."""
+def test_a_card_is_one_message_listing_every_job_to_its_requester_and_to_the_hos(api, requester, three_jobs, nrb_hos, nrb_hod, priorities):
     api.force_authenticate(requester)
     body = _raise(api, three_jobs).json()
-    for supervisor in (nrb_hos, nrb_hod):
-        (message,) = Notification.objects.filter(user=supervisor, event_type="ticket_created")
+    for person, words in ((requester, "Your ticket has been received"), (nrb_hos, "A new job card has been raised")):
+        (message,) = Notification.objects.filter(user=person)
         assert [j["id"] for j in message.jobs] == [j["id"] for j in body["jobs"]]
-        assert message.title == f"3 new jobs on {body['card_no']}"
-    assert not Notification.objects.filter(user=requester).exists()
+        assert message.title == f"{body['card_no']} {words}"
+    assert not Notification.objects.filter(user=nrb_hod).exists()
 
 
 def test_one_bad_job_raises_nothing(api, requester, three_jobs, tap, msa, facility_types, priorities):
