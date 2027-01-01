@@ -55,7 +55,7 @@ function describe(e: TicketTimelineEvent, ticket: Ticket, me: number | undefined
 
   switch (e.event_type) {
     case 'created':
-      return line(icon('created'), <>{first} raised it{ticket.job_card_no && <> on <span className="font-mono text-xs">{ticket.job_card_no}</span>{cardSize > 1 && <span className="text-text-muted"> · {cardSize} jobs</span>}</>}</>,
+      return line(icon('created'), <>{first} raised it{ticket.job_card_no && <> on <span className="text-xs">{ticket.job_card_no}</span>{cardSize > 1 && <span className="text-text-muted"> · {cardSize} jobs</span>}</>}</>,
         ticket.description && <Note>{ticket.description}</Note>);
     case 'assigned':
     case 'reassigned':

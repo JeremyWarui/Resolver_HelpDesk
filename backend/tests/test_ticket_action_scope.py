@@ -41,6 +41,7 @@ def _act(api, name, ticket, method, **kwargs):
         ("ticket-feedback", "post", {"rating": 5}),
         ("ticket-cancel", "post", {}),
         ("ticket-escalate", "post", {"note": "Needs the HOS"}),
+        ("ticket-priority", "post", {"priority": 1}),
     ],
 )
 def test_out_of_scope_actions_are_forbidden(

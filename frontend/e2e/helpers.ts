@@ -155,54 +155,53 @@ export async function authHeaders(request: APIRequestContext, email: string): Pr
   return { Authorization: `Bearer ${(await sessionFor(request, email, false)).accessToken}` };
 }
 
-/** An issue as the request sheet takes it: its row number, the fault, the room or rooms, and a word on it. */
-type IssueLine = [n: number, issue: string, rooms: string, description?: string];
+/** One row of the New Ticket form, as a person fills it: the building and the issue found by typing. */
+interface RowFill { building?: string; issue?: string; /** The thing the issue is on, when its name alone is not enough. */ of?: string; where?: string; description?: string }
 
-/**
- * Fills facility block `nth` of a kind of work on the request sheet, as a
- * person would: the facility picked from the one search field, then each
- * issue. The location field is labelled by the facility's type.
- */
-export async function fillFacility(page: Page, section: Locator, nth: number, facility: string, issues: IssueLine[]) {
-  await section.getByRole('button', { name: 'Facility', exact: true }).nth(nth).click();
-  await page.getByRole('combobox', { name: 'Facility' }).fill(facility);
-  await page.getByRole('option').filter({ has: page.getByText(facility, { exact: true }) }).click();
-  for (const [i, [n, issue, where, description]] of issues.entries()) {
-    if (i > 0) await section.getByRole('button', { name: 'Add issue' }).nth(nth).click();
-    await pickIssue(page, section, n, issue);
-    await section.getByRole('textbox', { name: new RegExp(`^(Room|Office|Area|Tenant|Item|Spot) for row ${n}$`) }).fill(where);
-    if (description) await section.getByRole('textbox', { name: `Description for row ${n}` }).fill(description);
+/** The cells of row `n`. The place is labelled by the building's type. */
+export const rowCells = (page: Page, n: number) => ({
+  building: page.getByRole('combobox', { name: `Building, row ${n}`, exact: true }),
+  issue: page.getByRole('combobox', { name: `Issue, row ${n}`, exact: true }),
+  section: page.getByRole('combobox', { name: `Section, row ${n}`, exact: true }),
+  where: page.getByRole('textbox', { name: new RegExp(`^(Room|Office|Area|Tenant|Item|Spot|Room/Area), row ${n}$`) }),
+  description: page.getByRole('textbox', { name: `Description, row ${n}`, exact: true }),
+});
+
+/** Fills row `n`, adding it first when the form does not have it yet. Hostel rooms named together become rows once the cell is left. */
+export async function fillRow(page: Page, n: number, { building, issue, of, where, description }: RowFill) {
+  const cells = rowCells(page, n);
+  const add = page.getByRole('button', { name: 'Add row' });
+  await expect(add).toBeVisible();
+  if (await cells.building.count() === 0) await add.click();
+  if (building) {
+    // A click lists every building, so the one already there can be picked again.
+    await cells.building.click();
+    await cells.building.fill(building);
+    await page.getByRole('option').filter({ has: page.getByText(building, { exact: true }) }).first().click();
   }
+  if (issue) {
+    await cells.issue.fill(issue);
+    // An option reads "Problem · Item"; an issue from before the catalogue has no item.
+    await page.getByRole('option').filter({ hasText: of ? `${issue} · ${of}` : issue }).first().click();
+  }
+  if (description) await cells.description.fill(description);
+  if (where) await cells.where.fill(where);
 }
 
-/** Picks `problem` for row `n` as a person would: opens the issue field, types it, and takes its option, under `item` when given. */
-export async function pickIssue(page: Page, section: Locator, n: number, problem: string, item?: string) {
-  await section.getByRole('button', { name: `Issue for row ${n}`, exact: true }).click();
-  await page.getByRole('combobox', { name: `Issue for row ${n}` }).fill(problem);
-  // An option reads "Problem · Item"; an issue from before the catalogue has no item.
-  const options = page.getByRole('option').filter({ hasText: item ? `${problem} · ${item}` : problem });
-  await options.first().click();
-}
-
-/** Opens the request sheet and adds a kind of work to it; returns its section. */
-export async function startRequest(page: Page, trade: string): Promise<Locator> {
+/** Opens the New Ticket page from the page's own button. */
+export async function startRequest(page: Page) {
   await page.getByRole('button', { name: 'New Ticket' }).first().click();
-  const sheet = page.getByRole('dialog', { name: 'New Ticket' });
-  const phone = (page.viewportSize()?.width ?? 1440) < 640;
-  await sheet.getByRole('button', { name: phone ? trade : `Add ${trade}`, exact: true }).click();
-  return sheet.getByRole('region', { name: trade });
+  await expect(page.locator('header h1')).toHaveText('New Ticket');
 }
 
-/** Reviews and sends what the sheet holds, a new card or jobs added to one; returns what the server answered. */
+/** Sends what the form holds, a new card or jobs added to one; returns what the server answered, with the confirmation still open. */
 export async function sendRequest(page: Page): Promise<{ card_no: string; jobs: { id: number; ticket_no: string }[] }> {
-  const phone = (page.viewportSize()?.width ?? 1440) < 640;
-  await page.getByRole('dialog').getByRole('button', { name: phone ? 'Review' : 'Review and submit', exact: true }).click();
   const created = page.waitForResponse(
     (r) => /\/job-cards\/([^/]+\/jobs\/)?$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST' && r.ok(),
   );
-  await page.getByRole('dialog').getByRole('button', { name: /^(Send \d+ jobs?|Add \d+ jobs? to the card)$/ }).click();
+  await page.getByRole('button', { name: /^Send (ticket|\d+ tickets)$/ }).click();
   const body = await (await created).json();
-  await expect(page.getByRole('dialog', { name: 'Request sent' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: /sent$/ })).toContainText(body.card_no);
   return body;
 }
 
@@ -210,18 +209,18 @@ export async function sendRequest(page: Page): Promise<{ card_no: string; jobs: 
  *  Nairobi. Returns what the server answered for the job: its number and id. */
 export async function raiseTicket(
   page: Page,
-  { trade, item, description, where, beforeReview }: {
-    trade: string; item: string; description: string; where: string;
-    /** Runs with the job written, before it is reviewed. */
-    beforeReview?: (sheet: Locator) => Promise<void>;
+  { item, of, description, where, beforeSend }: {
+    item: string; of: string; description: string; where: string;
+    /** Runs with the job written, before it is sent. */
+    beforeSend?: () => Promise<void>;
   },
 ): Promise<{ ticket_no: string; id: number }> {
-  const section = await startRequest(page, trade);
-  await fillFacility(page, section, 0, NRB_OFFICE_BLOCK, [[1, item, where, description]]);
-  await beforeReview?.(page.getByRole('dialog'));
+  await startRequest(page);
+  await fillRow(page, 1, { building: NRB_OFFICE_BLOCK, issue: item, of, where, description });
+  await beforeSend?.();
   const card = await sendRequest(page);
   expect(card.jobs?.[0]?.ticket_no, 'the backend must allocate a ticket number').toBeTruthy();
-  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Done' }).click();
   return card.jobs[0];
 }
 
@@ -270,34 +269,64 @@ export async function openSearched(page: Page, path: string, q: string): Promise
   await expect(jobRows(page).filter({ hasText: q }).first()).toBeVisible({ timeout: 20_000 });
 }
 
-/** The technician's My Jobs on one of its chips, searched for `q` when given, with that job's row shown. */
-export async function myJobs(page: Page, chip: 'Active' | 'Available' | 'On hold' | 'Escalated' | 'All my jobs', q?: string): Promise<void> {
+/** A tab above a ticket table, by the words before its count. */
+export const ticketTab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name}( \\(\\d+\\))?$`) });
+
+/** What a tab says it holds, once it has counted. */
+export async function tabCount(page: Page, name: string): Promise<number> {
+  await expect(ticketTab(page, name)).toHaveText(/\(\d+\)$/, { timeout: 20_000 });
+  return Number((await ticketTab(page, name).innerText()).match(/\((\d+)\)$/)![1]);
+}
+
+/** Gathers the ticket table's rows under what the Group by menu offers. */
+export async function groupBy(page: Page, by: 'Nothing' | 'Job card' | 'Building' | 'Section'): Promise<void> {
+  await page.getByRole('button', { name: /^Group by:/ }).click();
+  await page.getByRole('menuitemradio', { name: by }).click();
+  await expect(page.getByRole('button', { name: `Group by: ${by}` })).toBeVisible();
+}
+
+/** The technician's My Jobs on one of its tabs, searched for `q` when given, with that job's row shown. */
+export async function myJobs(page: Page, tab: 'My work' | 'Available' | 'On hold' | 'Escalated' | 'Done' | 'All', q?: string): Promise<void> {
   await page.goto(q ? `/tech?search=${encodeURIComponent(q)}` : '/tech');
-  await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: new RegExp(`^${chip}`) }).click();
+  await ticketTab(page, tab).click();
   if (q) await expect(jobRows(page).filter({ hasText: q }).first()).toBeVisible({ timeout: 20_000 });
 }
 
-/** Ticks a job in the table; the bulk bar appears with it. */
+/** Ticks a job in the table; the strip of actions appears with it. */
 export async function tickJob(page: Page, ticketNo: string): Promise<Locator> {
   await page.getByRole('checkbox', { name: `Select ${ticketNo}` }).click();
   return page.getByRole('toolbar', { name: 'Bulk actions' });
 }
 
-/** Assigns the ticked jobs from the bulk bar; returns whether each was assigned, in order, as the server answered. */
-export async function assignTicked(page: Page, technician: RegExp, priority?: string): Promise<boolean[]> {
-  const bar = page.getByRole('toolbar', { name: 'Bulk actions' });
-  await bar.getByRole('combobox', { name: 'Assign to' }).click();
+/** Opens the assign dialog for the ticked jobs. */
+export async function openAssign(page: Page): Promise<Locator> {
+  await page.getByRole('toolbar', { name: 'Bulk actions' }).getByRole('button', { name: /^Assign \d+ tickets?$/ }).click();
+  return page.getByRole('dialog', { name: /^Assign \d+ tickets?$/ });
+}
+
+/** Assigns the ticked jobs, all of one section, to one technician; returns whether each was assigned, in order, as the server answered. */
+export async function assignTicked(page: Page, technician: RegExp): Promise<boolean[]> {
+  const dialog = await openAssign(page);
+  // One job has only its own row; several have a line that gives them all to one person.
+  const everyone = dialog.getByRole('combobox', { name: /^Assign every / });
+  await dialog.getByRole('combobox').first().waitFor();
+  await ((await everyone.count()) ? everyone : dialog.getByRole('combobox')).click();
   await page.getByRole('option', { name: technician }).click();
-  if (priority) {
-    await bar.getByRole('combobox', { name: 'Priority' }).click();
-    await page.getByRole('option', { name: priority, exact: true }).click();
-  }
   const answered = page.waitForResponse((r) => r.url().endsWith('/tickets/bulk-assign/') && r.request().method() === 'POST');
-  await bar.getByRole('button', { name: /^Assign \d+ jobs?$/ }).click();
+  await dialog.getByRole('button', { name: /^Assign \d+ tickets?$/ }).click();
   const response = await answered;
   expect(response.status(), 'the bulk assign must be answered').toBe(200);
   await expect(page.getByRole('status').filter({ hasText: / assigned to / })).toBeVisible({ timeout: 20_000 });
   return ((await response.json()).jobs as { ok: boolean }[]).map((j) => j.ok);
+}
+
+/** Sets a job's priority from its own row. */
+export async function setPriority(page: Page, ticketNo: string, priority: string): Promise<void> {
+  await page.getByRole('combobox', { name: `Priority of ${ticketNo}` }).click();
+  const saved = page.waitForResponse((r) => r.url().endsWith('/priority/') && r.request().method() === 'POST');
+  await page.getByRole('option', { name: priority, exact: true }).click();
+  expect((await saved).status(), 'the priority must be saved').toBe(204);
+  await expect(page.getByRole('combobox', { name: `Priority of ${ticketNo}` })).toHaveText(priority);
 }
 
 /** A row's job number cell, wherever the row's tick box puts it. */
@@ -353,7 +382,7 @@ export async function assignJob(
 ): Promise<{ ok: boolean; reason?: string }> {
   const res = await request.post(`${API}/tickets/bulk-assign/`, {
     headers: hos,
-    data: { jobs: [{ id: job.id, holder: null }], assigned_to: technician, ...(note ? { note } : {}) },
+    data: { jobs: [{ id: job.id, holder: null, assigned_to: technician }], ...(note ? { note } : {}) },
   });
   expect(res.ok(), 'the bulk assign must answer').toBeTruthy();
   const [result] = (await res.json()).jobs;

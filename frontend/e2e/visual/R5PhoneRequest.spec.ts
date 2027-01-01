@@ -1,22 +1,15 @@
 import { test, expect } from '@playwright/test';
-import { fillFacility } from '../helpers';
+import { fillRow } from '../helpers';
 import { S5, open, rest, serve, still } from './fixtures';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
-test('R5: the same sheet on a phone, one kind of work at a time', async ({ page }) => {
+test('R5: the same form on a phone, each problem a card of its own', async ({ page }) => {
   await serve(page, S5);
   await open(page, '/user/new');
-
-  const sheet = page.getByRole('dialog', { name: 'New Ticket' });
-  await sheet.getByRole('button', { name: 'Plumbing' }).click();
-  const plumbing = sheet.getByRole('region', { name: 'Plumbing' });
-  await fillFacility(page, plumbing, 0, 'Mekatilili', [[1, 'Leaking tap or pipe', 'Room 12, 14', 'Drips all night']]);
-  await plumbing.getByRole('button', { name: 'Add facility' }).click();
-  await fillFacility(page, plumbing, 1, 'Administration Block', [[2, 'Blocked toilet, sink or drain', 'Ground floor washroom']]);
-
-  await expect(sheet.getByRole('button', { name: 'Plumbing · 3' })).toBeVisible();
-  await expect(sheet.locator('footer')).toContainText('3 jobs · 2 facilities');
+  await fillRow(page, 1, { building: 'Mekatilili', issue: 'Leaking tap or pipe', where: '12', description: 'Drips all night' });
+  await fillRow(page, 2, { building: 'Administration Block', issue: 'Lighting fault', where: 'Office 12' });
+  await expect(page.getByRole('button', { name: 'Send 2 tickets' })).toBeVisible();
   await rest(page);
 
   await still(page);

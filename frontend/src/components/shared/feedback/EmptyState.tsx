@@ -13,18 +13,17 @@ const KIND: Record<Kind, { icon: LucideIcon; tile: string }> = {
 };
 
 /** What a list shows when it has no rows: why, and the one thing to do about it. */
-export function EmptyState({ kind, icon, title, body, action, className }: {
+export function EmptyState({ kind, icon, title, body, action }: {
   kind: Kind;
   /** Replaces the kind's own icon. */
   icon?: LucideIcon;
   title: string;
   body: string;
   action?: ReactNode;
-  className?: string;
 }) {
   const Icon = icon ?? KIND[kind].icon;
   return (
-    <div role={kind === 'error' ? 'alert' : undefined} className={cn('flex flex-col items-center gap-3 px-7 py-10 text-center', className)}>
+    <div role={kind === 'error' ? 'alert' : undefined} className="flex flex-col items-center gap-3 px-7 py-10 text-center">
       <span className={cn('inline-flex size-14 items-center justify-center rounded-2xl', KIND[kind].tile)}>
         <Icon className="size-6.5" aria-hidden />
       </span>

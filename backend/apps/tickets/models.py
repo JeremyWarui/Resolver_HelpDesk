@@ -352,17 +352,13 @@ class BulkAssignment(models.Model):
     """One bulk assign, kept while it can be undone: who did it, and each job as it was before.
 
     `before` is a list of {ticket, assigned_to, status, priority,
-    response_due_at, resolution_due_at}, one per job the action changed. The
+    response_due_at, resolution_due_at}, one per job the action changed, with
+    the `assignee` and `left_priority` the action left it with. The
     token is the undo's key and the batch of the messages it held back.
     """
 
     token = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     actor = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="+",
-    )
-    assignee = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="+",

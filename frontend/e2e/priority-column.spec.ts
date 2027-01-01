@@ -23,10 +23,15 @@ test('the HOS sees Priority by default — they are the one who set it', async (
   ).toHaveCount(1);
 });
 
-test('the technician sees Priority by default — they work by it', async ({ page }) => {
+test('the technician gets Priority hidden, and can turn it on', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await login(page, USERS.technician);
 
+  await expect(headers(page)).not.toHaveCount(0);
+  await expect(headers(page).filter({ hasText: PRIORITY })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Columns' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Priority' }).click();
+  await page.keyboard.press('Escape');
   await expect(headers(page).filter({ hasText: PRIORITY })).toHaveCount(1);
 });
 

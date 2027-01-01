@@ -312,10 +312,11 @@ class TicketStatusUpdateSerializer(serializers.Serializer):
 
 
 class SeenJobSerializer(serializers.Serializer):
-    """A job as the table showed it: which one, and who held it then."""
+    """A job as the table showed it: which one, who held it then, and who it goes to."""
 
     id = serializers.IntegerField()
     holder = serializers.IntegerField(required=False, allow_null=True, default=None)
+    assigned_to = serializers.IntegerField()
 
 
 # One page of the table, and then some.
@@ -323,10 +324,9 @@ MAX_BULK_JOBS = 100
 
 
 class BulkAssignSerializer(serializers.Serializer):
-    """Several jobs to one technician. `lifecycle.bulk_assign` decides whether each may go."""
+    """Several jobs, each to the technician it names. `lifecycle.bulk_assign` decides whether each may go."""
 
     jobs = SeenJobSerializer(many=True)
-    assigned_to = serializers.PrimaryKeyRelatedField(queryset=User.objects.filter(is_active=True))
     priority = serializers.PrimaryKeyRelatedField(queryset=Priority.objects.all(), required=False)
     note = serializers.CharField(required=False, allow_blank=True, default="", trim_whitespace=True)
     # Assign even a job someone else took since it was shown.
@@ -337,7 +337,16 @@ class BulkAssignSerializer(serializers.Serializer):
             raise serializers.ValidationError(f"From 1 to {MAX_BULK_JOBS} jobs at a time.")
         if len({j["id"] for j in jobs}) != len(jobs):
             raise serializers.ValidationError("A job is named twice.")
-        return jobs
+        people = User.objects.filter(is_active=True).in_bulk({j["assigned_to"] for j in jobs})
+        if any(j["assigned_to"] not in people for j in jobs):
+            raise serializers.ValidationError("That account is not one a job can go to.")
+        return [{**j, "assigned_to": people[j["assigned_to"]]} for j in jobs]
+
+
+class PrioritySerializer(serializers.Serializer):
+    """The priority a supervisor gives a ticket."""
+
+    priority = serializers.PrimaryKeyRelatedField(queryset=Priority.objects.all())
 
 
 class TicketCommentSerializer(serializers.ModelSerializer):

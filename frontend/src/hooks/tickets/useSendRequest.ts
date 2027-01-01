@@ -1,27 +1,28 @@
-import { useState } from 'react';
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 import { toast } from 'sonner';
-import { toJobs, type TradeDraft } from '@/components/shared/request/draft';
+import { toJobs, type RequestRow } from '@/components/shared/request/draft';
 import { useTicketInvalidate } from '@/hooks/tickets/useTicketDetail';
 import { addJobsToCard, createJobCard, uploadAttachments } from '@/lib/api/tickets';
 import { handleDRFError } from '@/utils/handleDRFError';
 
-/** Sends a request as a new job card, or onto `cardNo`. Gives the card's number, how many jobs went and when the last is due, or null if it failed. */
+interface Request { rows: RequestRow[]; contact: string; onCreated: () => void }
+
+/** Sends a request as a new job card, or onto `cardNo`. Gives the card's number, or null if it failed. `busy` holds on every page until it is done, wherever it was sent from. */
 export function useSendRequest(cardNo?: string) {
   const invalidate = useTicketInvalidate();
-  const [busy, setBusy] = useState(false);
+  const queryClient = useQueryClient();
+  const mutationKey = ['send-request', cardNo ?? ''];
 
-  async function send(trades: TradeDraft[], contact: string) {
-    const planned = toJobs(trades);
-    const payload = {
-      jobs: planned.map((p) => p.job),
-      ...(contact.trim() ? { contact_phone: contact.trim() } : {}),
-    };
-    setBusy(true);
-    try {
-      const card = cardNo ? await addJobsToCard(cardNo, payload) : await createJobCard(payload);
-      // Photos go up once the jobs exist, to every job their issue made.
+  const { mutateAsync } = useMutation({
+    mutationKey,
+    mutationFn: async ({ rows, contact, onCreated }: Request) => {
+      const jobs = toJobs(rows);
+      const card = cardNo ? await addJobsToCard(cardNo, { jobs }) : await createJobCard({ jobs, contact_phone: contact.trim() });
+      onCreated();
+      // Photos go up once the jobs exist.
       const failed: string[] = [];
-      for (const [i, { files }] of planned.entries()) {
+      for (const [i, { files }] of rows.entries()) {
         const job = card.jobs[i];
         if (!job || files.length === 0) continue;
         try {
@@ -31,15 +32,23 @@ export function useSendRequest(cardNo?: string) {
         }
       }
       if (failed.length) toast.warning(`${card.card_no} is sent, but the photos on ${failed.join(', ')} did not upload. Add them from each job.`);
-      return { cardNo: card.card_no, jobs: planned.length, dueBy: card.jobs.map((j) => j.resolution_due_at).sort().reverse()[0] };
+      return card.card_no;
+    },
+    onSettled: () => invalidate(),
+  });
+
+  /** `onCreated` runs once the card exists, before its photos go up. */
+  async function send(rows: RequestRow[], contact: string, onCreated: () => void): Promise<string | null> {
+    if (queryClient.isMutating({ mutationKey })) return null;
+    try {
+      return await mutateAsync({ rows, contact, onCreated });
     } catch (error) {
-      handleDRFError(error, 'The request did not send. Please try again.');
+      // With no answer the card may exist all the same.
+      if (isAxiosError(error) && !error.response) toast.error('No answer from the server. Look in your tickets before you send again: it may have gone through.');
+      else handleDRFError(error, 'The request did not send. Please try again.');
       return null;
-    } finally {
-      invalidate();
-      setBusy(false);
     }
   }
 
-  return { send, busy };
+  return { send, busy: useIsMutating({ mutationKey }) > 0 };
 }

@@ -1,42 +1,15 @@
-import { test, expect, type Locator } from '@playwright/test';
-import { fillFacility } from '../helpers';
+import { test, expect } from '@playwright/test';
+import { fillRow } from '../helpers';
 import { S5, open, rest, serve, still } from './fixtures';
 
-test('R3: a sent request says which section takes which jobs', async ({ page }) => {
+test('R3: what was sent, and the job card it is on', async ({ page }) => {
   await serve(page, S5);
   await open(page, '/user/new');
+  await fillRow(page, 1, { building: 'Mekatilili', issue: 'Leaking tap or pipe', where: '12, 14' });
+  await page.getByRole('button', { name: 'Send 2 tickets' }).click();
 
-  const sheet = page.getByRole('dialog', { name: 'New Ticket' });
-  const kind = async (name: string) => {
-    await sheet.getByRole('button', { name: `Add ${name}` }).click();
-    return sheet.getByRole('region', { name });
-  };
-  const addFacility = (section: Locator) => section.getByRole('button', { name: 'Add facility' }).click();
-
-  const plumbing = await kind('Plumbing');
-  await fillFacility(page, plumbing, 0, 'Mekatilili', [[1, 'Leaking tap or pipe', 'Room 12, 14']]);
-  await addFacility(plumbing);
-  await fillFacility(page, plumbing, 1, 'Administration Block', [[2, 'Blocked toilet, sink or drain', 'Ground floor washroom']]);
-  await addFacility(plumbing);
-  await fillFacility(page, plumbing, 2, 'Main Kitchen', [[3, 'Burst pipe', 'Under the sink']]);
-
-  const electrical = await kind('Electrical');
-  await fillFacility(page, electrical, 0, 'Mekatilili', [[1, 'Lighting fault', 'Room 14']]);
-  await addFacility(electrical);
-  await fillFacility(page, electrical, 1, 'Administration Block', [[2, 'Power outage in room', 'Office 3']]);
-  await addFacility(electrical);
-  await fillFacility(page, electrical, 2, 'Main Kitchen', [[3, 'Faulty appliance', 'Cooking area']]);
-
-  await fillFacility(page, await kind('Carpentry'), 0, 'Wamalwa', [[1, 'Broken door handle', 'Room 4'], [2, 'Loose window hinge', 'Room 6']]);
-  await fillFacility(page, await kind('Masonry'), 0, 'Main Kitchen', [[1, 'Plaster repair', 'Store'], [2, 'Cracked floor tile', 'Store']]);
-  await fillFacility(page, await kind('Painting'), 0, 'Administration Block', [[1, 'Peeling paint', 'Office 3']]);
-
-  await sheet.getByRole('button', { name: 'Review and submit' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: /^Send \d+ jobs?$/ }).click();
-
-  const sent = page.getByRole('dialog', { name: 'Request sent' });
-  await expect(sent).toContainText('Job card JC-NRB-00042 has 12 jobs, due by 28 Nov.');
-  await expect(sent.getByRole('list', { name: 'Sections' }).getByRole('listitem')).toHaveCount(5);
+  const sent = page.getByRole('dialog', { name: '2 tickets sent' });
+  await expect(sent).toContainText('Your job card is JC-NRB-00042.');
   await rest(page);
 
   await still(page);

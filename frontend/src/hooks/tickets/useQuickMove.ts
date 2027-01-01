@@ -4,23 +4,25 @@ import { moveJob } from '@/lib/api/tickets';
 import { MOVED } from '@/constants/tickets';
 import { useTicketInvalidate } from './useTicketDetail';
 import type { Ticket } from '@/types';
+import { drfMessages } from '@/utils/handleDRFError';
 import { flip } from '@/utils/set';
 
 /** Open work nobody holds, which a technician takes in one tap. */
 export const canClaim = (ticket: Ticket) => ticket.status === 'open' && ticket.assigned_to == null;
 
-/** Claims a job for the signed-in technician. `busy` holds the ids being claimed, so their buttons can switch off. */
-export function useClaim() {
+/** The moves that need no words, made in one tap: claiming a job, and starting one. `busy` holds the ids being moved, so their buttons can switch off. */
+export function useQuickMove() {
   const invalidate = useTicketInvalidate();
   const [busy, setBusy] = useState<ReadonlySet<number>>(new Set());
 
-  async function claim(ticket: Ticket) {
+  async function quickMove(ticket: Ticket, move: 'claim' | 'start') {
     setBusy((ids) => flip(ids, ticket.id));
     try {
-      await moveJob(ticket.id, 'claim');
-      toast.success(MOVED.claim(ticket.ticket_no));
-    } catch {
-      toast.error('Could not claim it. Someone may have taken it first.');
+      await moveJob(ticket.id, move);
+      toast.success(MOVED[move](ticket.ticket_no));
+    } catch (error) {
+      toast.error(move === 'claim' ? 'Could not claim it. Someone may have taken it first.'
+        : `Could not start it. ${drfMessages(error).join(' ')}`.trim());
     } finally {
       setBusy((ids) => flip(ids, ticket.id));
       // Either way the ticket may have moved: refetch what shows it.
@@ -28,5 +30,5 @@ export function useClaim() {
     }
   }
 
-  return { claim, busy };
+  return { quickMove, busy };
 }

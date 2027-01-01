@@ -1,69 +1,53 @@
-import { useState } from 'react';
-import { useCatalog } from '@/hooks/useCatalogue';
-import { missing, moveIssue, newTrade, type Gap, type IssueDraft, type TradeDraft } from '@/components/shared/request/draft';
-import type { Problem } from '@/components/shared/request/IssuePicker';
+import { useState, useSyncExternalStore } from 'react';
+import { isBlank, newRow, type RequestRow } from '@/components/shared/request/draft';
+import { useAuthStore } from '@/stores/authStore';
+import { formatPhoneLocal } from '@/utils/phone';
 
-/** The request being written: its kinds of work, and what still stops it going. `startCode` is the kind of work it opens on. */
-export function useRequestDraft(startCode?: string) {
-  const catalog = useCatalog().data ?? [];
-  const [trades, setTrades] = useState<TradeDraft[]>([]);
-  const [picked, setPicked] = useState<number | null>(null);
-  const [gap, setGap] = useState<Gap | null>(null);
-
-  // The kind of work it opens on is added once the catalogue has it.
-  const [waitingFor, setWaitingFor] = useState(startCode ?? null);
-  const startTrade = waitingFor ? catalog.find((t) => t.code === waitingFor) : undefined;
-  if (startTrade) {
-    setWaitingFor(null);
-    setTrades([newTrade(startTrade.id)]);
-    setPicked(startTrade.id);
-  }
-
-  /** Every problem, of every kind of work: the issue search reaches across them. */
-  const problems: Problem[] = catalog.flatMap((t) =>
-    t.items.map((item) => ({ ...item, tradeId: t.id, tradeName: t.name, tradeCode: t.code })));
-
-  /** Any change clears the gap; the next check looks again. */
-  const change = (next: TradeDraft[]) => {
-    setTrades(next);
-    setGap(null);
-  };
-
-  const add = (tradeId: number) => {
-    change(trades.some((t) => t.tradeId === tradeId) ? trades : [...trades, newTrade(tradeId)]);
-    setPicked(tradeId);
-  };
-  const update = (draft: TradeDraft) => change(trades.map((t) => (t.tradeId === draft.tradeId ? draft : t)));
-  const remove = (tradeId: number) => {
-    change(trades.filter((t) => t.tradeId !== tradeId));
-    if (picked === tradeId) setPicked(null);
-  };
-  /** Moves an issue to the kind of work its problem belongs to. */
-  const move = (from: number, blockKey: number, issue: IssueDraft, to: number) => {
-    change(moveIssue(trades, from, blockKey, issue, to));
-    setPicked(to);
-  };
-  const clear = () => {
-    change([]);
-    setPicked(null);
-  };
-
-  /** Whether the request can go. If not, the section with the first gap is opened and shown. */
-  const check = (): boolean => {
-    const found = missing(trades, (itemId) => problems.find((p) => p.id === itemId)?.asks_description ?? false);
-    setGap(found);
-    if (!found) return true;
-    setPicked(found.tradeId);
-    setTrades(trades.map((t) => (t.tradeId === found.tradeId ? { ...t, open: true } : t)));
-    return false;
-  };
-
-  return {
-    catalog, problems, trades, gap,
-    /** The kind of work a phone shows; a computer shows them all. */
-    shown: picked ?? trades[0]?.tradeId ?? null,
-    add, update, remove, move, clear, check,
-  };
+interface Kept {
+  rows: RequestRow[];
+  /** The number to ring as typed here; null while it is the one on the profile. */
+  contact: string | null;
 }
 
-export type RequestDraft = ReturnType<typeof useRequestDraft>;
+/** What is being written, per account and card, kept while the person looks at another page. Reloading the app drops it. */
+const kept = new Map<string, Kept>();
+const readers = new Set<() => void>();
+const subscribe = (reader: () => void) => {
+  readers.add(reader);
+  return () => { readers.delete(reader); };
+};
+const put = (id: string, draft: Kept) => {
+  kept.set(id, draft);
+  readers.forEach((read) => read());
+};
+
+/** What a page opens on: the draft kept, with a row for `tradeCode` when it asks for one. */
+function opening(was: Kept = { rows: [], contact: null }, tradeCode = ''): Kept {
+  if (was.rows.length && !tradeCode) return was;
+  const last = was.rows[was.rows.length - 1] as RequestRow | undefined;
+  const row = newRow({ ...(last && { facilityId: last.facilityId, where: last.where }), tradeCode });
+  return { ...was, rows: [...(last && isBlank(last) ? was.rows.slice(0, -1) : was.rows), row] };
+}
+
+/** The rows being written and the number to ring. `tradeCode` is the section a new row opens on. */
+export function useRequestDraft(cardNo?: string, tradeCode?: string) {
+  const user = useAuthStore((s) => s.user);
+  const id = `${user?.id}/${cardNo ?? ''}`;
+  useState(() => { kept.set(id, opening(kept.get(id), tradeCode)); });
+  const draft = useSyncExternalStore(subscribe, () => kept.get(id)!);
+
+  return {
+    rows: draft.rows,
+    contact: draft.contact ?? formatPhoneLocal(user?.phone),
+    setRows: (next: RequestRow[] | ((was: RequestRow[]) => RequestRow[])) => {
+      const was = kept.get(id)!;
+      put(id, { ...was, rows: typeof next === 'function' ? next(was.rows) : next });
+    },
+    setContact: (contact: string) => put(id, { ...kept.get(id)!, contact }),
+    /** Takes everything off the page; what it gives back puts it there again. */
+    take: () => {
+      put(id, opening());
+      return () => put(id, draft);
+    },
+  };
+}

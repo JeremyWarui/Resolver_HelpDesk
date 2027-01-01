@@ -8,18 +8,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { PROMPT } from '@/constants/tickets';
 import { AREA } from '@/components/shared/forms/field';
-import { AssignForm } from '@/components/shared/ticket/AssignForm';
+import { AssignDialog } from '@/components/shared/ticket/AssignDialog';
+import { PriorityOptions } from '@/components/shared/ticket/AssignOptions';
 import { useTicketFilterOptions } from '@/hooks/tickets/useTickets';
 import { useBulkMove } from '@/hooks/tickets/useBulkMove';
-import { useUIStore } from '@/stores/uiStore';
-import { floatingBarClass } from '@/components/shared/data/floatingBar';
-import { cn } from '@/lib/utils';
+import { useSetPriority } from '@/hooks/tickets/useSetPriority';
+import { usePriorities } from '@/hooks/usePriorities';
 import type { BulkResult, Ticket } from '@/types';
 import { plural } from '@/utils/format';
 
 /**
- * Acts on every ticked job at once: the HOS assigns them, the technician starts, holds or resolves them.
- * The HOS is offered only technicians who cover every ticked job.
+ * The strip that takes the filters' place while rows are ticked: a supervisor assigns them or sets their
+ * priority, the technician starts, holds or resolves them. On a phone it floats at the foot of the screen.
  */
 export function BulkBar({ mode, jobs, onClear, onResult }: {
   mode: 'assign' | 'work';
@@ -27,28 +27,42 @@ export function BulkBar({ mode, jobs, onClear, onResult }: {
   onClear: () => void;
   onResult: (result: BulkResult) => void;
 }) {
-  return mode === 'work' ? <WorkBar jobs={jobs} onClear={onClear} /> : <AssignBar jobs={jobs} onClear={onClear} onResult={onResult} />;
-}
-
-function AssignBar({ jobs, onClear, onResult }: {
-  jobs: Ticket[];
-  onClear: () => void;
-  onResult: (result: BulkResult) => void;
-}) {
-  const sidebarOpen = useUIStore((s) => s.sidebarOpen);
   return (
-    <div role="toolbar" aria-label="Bulk actions" className={cn(floatingBarClass(sidebarOpen), 'flex items-center gap-2.5 whitespace-nowrap py-2 pl-4 pr-2')}>
-      <span className="font-semibold">{jobs.length} selected</span>
-      <span aria-hidden className="h-5 w-px bg-control-border" />
-      <AssignForm jobs={jobs} onResult={onResult} />
-      <ClearButton onClick={onClear} />
+    <div role="toolbar" aria-label="Bulk actions"
+      className="sticky top-11 z-10 flex min-h-12 items-center gap-2 rounded-sm bg-row-strip py-1.5 pr-1.5 pl-3.5 whitespace-nowrap max-sm:fixed max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-4 max-sm:z-40 max-sm:shadow-float">
+      <span className="flex-1 text-sm font-semibold">{jobs.length} selected</span>
+      {mode === 'work' ? <WorkActions jobs={jobs} onClear={onClear} /> : <AssignActions jobs={jobs} onClear={onClear} onResult={onResult} />}
+      <Button variant="ghost" size="icon" onClick={onClear} aria-label="Clear selection" className="size-8 text-text-muted"><X /></Button>
     </div>
   );
 }
 
-/** The technician's bar. Start acts at once; Hold asks the reason and Resolve asks what was done. */
-function WorkBar({ jobs, onClear }: { jobs: Ticket[]; onClear: () => void }) {
-  const sidebarOpen = useUIStore((s) => s.sidebarOpen);
+function AssignActions({ jobs, onClear, onResult }: { jobs: Ticket[]; onClear: () => void; onResult: (result: BulkResult) => void }) {
+  const [assigning, setAssigning] = useState(false);
+  const { priorities } = usePriorities();
+  const { set, busy } = useSetPriority();
+
+  const prioritise = async (id: string) => {
+    const priority = priorities.find((p) => String(p.id) === id);
+    if (!priority) return;
+    await set(jobs, priority);
+    onClear();
+  };
+
+  return (
+    <>
+      <Select value="" onValueChange={prioritise} disabled={busy}>
+        <SelectTrigger aria-label="Set priority" className="w-36 text-ui"><SelectValue placeholder="Set priority" /></SelectTrigger>
+        <SelectContent><PriorityOptions priorities={priorities} /></SelectContent>
+      </Select>
+      <Button onClick={() => setAssigning(true)}>Assign {plural(jobs.length, 'ticket')}</Button>
+      {assigning && <AssignDialog tickets={jobs} onClose={() => setAssigning(false)} onResult={onResult} />}
+    </>
+  );
+}
+
+/** The technician's moves. Start acts at once; Hold asks the reason and Resolve asks what was done. */
+function WorkActions({ jobs, onClear }: { jobs: Ticket[]; onClear: () => void }) {
   const { jobsFor, run, busy } = useBulkMove(jobs);
 
   const start = async () => {
@@ -65,14 +79,11 @@ function WorkBar({ jobs, onClear }: { jobs: Ticket[]; onClear: () => void }) {
   };
 
   return (
-    <div role="toolbar" aria-label="Bulk actions" className={cn(floatingBarClass(sidebarOpen),
-      'flex items-center gap-2 whitespace-nowrap py-2 pl-3.5 pr-2 max-sm:inset-x-3 max-sm:bottom-4 max-sm:translate-x-0 max-sm:rounded-[14px]')}>
-      <span className="flex-1 text-sm font-semibold sm:mr-2">{jobs.length} selected</span>
+    <>
       <AskButton move="hold" label="Hold" count={jobsFor('hold').length} busy={busy} onSend={send} />
       <AskButton move="resolve" label="Resolve" count={jobsFor('resolve').length} busy={busy} onSend={send} />
-      <Button className="h-10" disabled={busy} onClick={start}>Start</Button>
-      <ClearButton onClick={onClear} className="max-sm:hidden" />
-    </div>
+      <Button disabled={busy} onClick={start}>Start</Button>
+    </>
   );
 }
 
@@ -93,9 +104,9 @@ function AskButton({ move, label, count, busy, onSend }: {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" disabled={busy} className="h-10">{label}</Button>
+        <Button variant="outline" disabled={busy}>{label}</Button>
       </PopoverTrigger>
-      <PopoverContent side="top" align="end" className="flex w-80 flex-col gap-2.5 p-3.5">
+      <PopoverContent align="end" className="flex w-80 flex-col gap-2.5 p-3.5">
         {move === 'hold' && (
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="bulk-reason" className="text-detail font-semibold">Waiting for</Label>
@@ -118,13 +129,5 @@ function AskButton({ move, label, count, busy, onSend }: {
         )}
       </PopoverContent>
     </Popover>
-  );
-}
-
-function ClearButton({ onClick, className }: { onClick: () => void; className?: string }) {
-  return (
-    <Button variant="ghost" size="icon" onClick={onClick} aria-label="Clear selection" className={cn('size-8 text-text-muted', className)}>
-      <X />
-    </Button>
   );
 }

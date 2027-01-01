@@ -1,63 +1,67 @@
 import { useEffect, useState } from 'react';
 import { Check, Info, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { floatingBarClass } from '@/components/shared/data/floatingBar';
 import { useBulkAssign } from '@/hooks/tickets/useBulkAssign';
+import type { ShownResult } from '@/hooks/tickets/useBulkResult';
 import { useUIStore } from '@/stores/uiStore';
 import { cn } from '@/lib/utils';
-import type { BulkResult } from '@/types';
+import type { BulkJobResult, BulkResult } from '@/types';
 import { plural } from '@/utils/format';
 
-const SHOWN_SECONDS = 8;
-
-/** What a bulk action did: how many jobs changed, Undo while it lasts, and why any job was left alone. */
-export function ResultToast({ result, onResult, onDone }: {
-  result: BulkResult;
-  /** A retry's result, which replaces this one. */
-  onResult: (result: BulkResult) => void;
+/** What a bulk assign did: how many tickets changed, Undo while it lasts, and why any was left alone. */
+export function ResultToast({ result: { jobs, until }, onRetried, onUndone, onDone }: {
+  result: ShownResult;
+  /** A job left alone was assigned after all. */
+  onRetried: (result: BulkResult) => void;
+  onUndone: (token: string) => void;
   onDone: () => void;
 }) {
   const sidebarOpen = useUIStore((s) => s.sidebarOpen);
   const { assign, undo, busy } = useBulkAssign();
-  const [left, setLeft] = useState(result.undo_seconds ?? SHOWN_SECONDS);
-  const [shownFor, setShownFor] = useState(result);
-  if (shownFor !== result) {
-    setShownFor(result);
-    setLeft(result.undo_seconds ?? SHOWN_SECONDS);
-  }
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    if (left <= 0) {
-      onDone();
-      return;
+    const timer = setInterval(() => {
+      if (Date.now() >= until) onDone();
+      else setNow(Date.now());
+    }, 250);
+    return () => clearInterval(timer);
+  }, [until, onDone]);
+
+  const done = jobs.filter((j) => j.ok).length;
+  const failed = jobs.filter((j) => !j.ok);
+  const technicians = new Map(jobs.map((j) => [j.assignee.id, j.assignee.full_name]));
+  const name = technicians.size === 1 ? [...technicians.values()][0] : plural(technicians.size, 'technician');
+  const tokens = [...new Set(jobs.flatMap((j) => j.token ?? []))];
+
+  const undoAll = async () => {
+    for (const token of tokens) {
+      if (!(await undo(token))) return;
+      onUndone(token);
     }
-    const timer = setTimeout(() => setLeft((s) => s - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [left, onDone]);
-
-  const done = result.jobs.filter((j) => j.ok).length;
-  const failed = result.jobs.filter((j) => !j.ok);
-  const name = result.assignee.full_name;
-  const first = name.split(' ')[0];
-
-  const retry = async (id: number) => {
-    const next = await assign({ jobs: [{ id, assigned_to: null }], assignee: result.assignee, force: true });
-    if (next) onResult(next);
+  };
+  const retry = async ({ id, assignee }: BulkJobResult) => {
+    const next = await assign([{ job: { id, assigned_to: null }, to: assignee.id }], { force: true });
+    if (next) onRetried(next);
   };
 
   return (
-    <div role="status" className={cn(floatingBarClass(sidebarOpen), 'bottom-6 flex w-163 max-w-[calc(100vw-2rem)] flex-col gap-2.5 rounded-[14px] px-4 py-3.5 leading-natural')}>
+    <div role="status" className={cn(
+      // Centred on the page beside the sidebar; on a phone it clears the strip of bulk actions.
+      'fixed bottom-6 left-1/2 z-40 flex w-163 max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col gap-2.5 rounded-[14px] border border-control-border bg-card px-4 py-3.5 text-ui leading-natural text-text shadow-float max-sm:bottom-20',
+      sidebarOpen ? 'sm:ml-30.75' : 'sm:ml-9',
+    )}>
       <div className="flex items-center gap-3">
         <span className={cn('inline-flex size-6.5 shrink-0 items-center justify-center rounded-full text-white', done ? 'bg-tone-green' : 'bg-tone-red')} aria-hidden>
           {done ? <Check className="size-3.5" strokeWidth={2.5} /> : <X className="size-3.5" strokeWidth={2.5} />}
         </span>
         <span className="flex-1 text-sm font-bold">
-          {done === result.jobs.length ? plural(done, 'job') : `${done} of ${result.jobs.length} jobs`} assigned to {name}
+          {done === jobs.length ? plural(done, 'ticket') : `${done} of ${jobs.length} tickets`} assigned to {name}
         </span>
-        {result.undo_token && (
+        {tokens.length > 0 && (
           <>
-            <Button variant="outline" size="sm" disabled={busy} onClick={async () => { if (await undo(result.undo_token!)) onDone(); }} className="h-7.5">Undo</Button>
-            <span className="text-xs tabular-nums text-text-muted">{left}s</span>
+            <Button variant="outline" size="sm" disabled={busy} onClick={undoAll} className="h-7.5">Undo</Button>
+            <span className="text-xs tabular-nums text-text-muted">{Math.ceil((until - now) / 1000)}s</span>
           </>
         )}
       </div>
@@ -65,16 +69,16 @@ export function ResultToast({ result, onResult, onDone }: {
         <div key={job.id} className="flex items-center gap-3 rounded-[10px] bg-subtle px-3 py-2.5">
           <Info className="size-4 shrink-0 text-tone-red" aria-hidden />
           <span className="flex-1 text-text-body">
-            {job.ticket_no ? <span className="font-mono text-xs">{job.ticket_no}</span> : 'A job'} was not changed. {job.reason}
+            {job.ticket_no || 'A ticket'} was not changed. {job.reason}
           </span>
           {job.holder && (
             <button
               type="button"
               disabled={busy}
-              onClick={() => retry(job.id)}
+              onClick={() => retry(job)}
               className="shrink-0 font-semibold text-link hover:underline"
             >
-              Assign to {first} anyway
+              Assign to {job.assignee.full_name.split(' ')[0]} anyway
             </button>
           )}
         </div>

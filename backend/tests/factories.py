@@ -267,7 +267,7 @@ def assign(api, supervisor, ticket, technician, **body):
     api.force_authenticate(supervisor)
     response = api.post(
         reverse("ticket-bulk-assign"),
-        {"jobs": [{"id": ticket.pk, "holder": holder}], "assigned_to": technician.pk, **body},
+        {"jobs": [{"id": ticket.pk, "holder": holder, "assigned_to": technician.pk}], **body},
         format="json",
     )
     token = response.json().get("undo_token") if response.status_code == 200 else None

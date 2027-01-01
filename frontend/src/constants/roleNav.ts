@@ -36,8 +36,6 @@ interface NavItem {
   icon: React.ElementType;
   /** Which live count to append to the label, if any. */
   count?: SidebarCount;
-  /** Opens the request sheet instead of routing to a section. */
-  opensSheet?: boolean;
   /** The section this page belongs to. It is not in the sidebar; its parent lights up instead. */
   parent?: string;
   /** Left out of the phone menu. Its address still opens. */
@@ -62,6 +60,10 @@ const NOTIFICATIONS: NavItem = { id: 'notifications', path: 'notifications', lab
 /** The tickets a staff member raised themselves. */
 const MY_REQUESTS: NavItem = { id: 'myRequests', path: 'my-requests', label: 'My Requests', icon: Inbox, account: true };
 
+/** The form that raises tickets. The requester has it in the sidebar; the staff reach it from My Requests. */
+const NEW_TICKET: NavItem = { id: 'submitTicket', path: 'new', label: 'New Ticket', icon: PlusCircle };
+const STAFF_NEW_TICKET: NavItem = { ...NEW_TICKET, id: 'submitTicket', parent: 'myRequests' };
+
 /** One job card the account sent, at `cards/<card number>`, under the list it belongs to. */
 const card = (parent: string): NavItem => ({ id: 'card', path: 'cards', label: 'Job card', icon: ClipboardList, parent });
 
@@ -75,6 +77,7 @@ const SUPERVISOR_ITEMS: NavItem[] = [
   { id: 'feedback',    path: 'feedback',    label: 'Ratings',      icon: MessageSquare },
   NOTIFICATIONS,
   MY_REQUESTS,
+  STAFF_NEW_TICKET,
   card('myRequests'),
   // For a visual test only; left out of the build.
   ...(import.meta.env.DEV ? [{ id: 'bulkResult', path: 'bulk-result', label: 'Tickets', icon: ClipboardList, parent: 'tickets' }] : []),
@@ -85,7 +88,7 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
     items: [
       { id: 'dashboard',    path: '',        label: 'Dashboard',  icon: LayoutDashboard },
       { id: 'userTickets',  path: 'tickets', label: 'My Tickets', icon: ClipboardList, desktopOnly: true },
-      { id: 'submitTicket', path: 'new',     label: 'New Ticket', icon: PlusCircle, opensSheet: true },
+      NEW_TICKET,
       NOTIFICATIONS,
       card('userTickets'),
     ],
@@ -99,6 +102,7 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
       { id: 'feedback',        path: 'feedback',  label: 'My Feedback',      icon: MessageSquare },
       NOTIFICATIONS,
       MY_REQUESTS,
+      STAFF_NEW_TICKET,
       card('myRequests'),
       // For a visual test only; left out of the build.
       ...(import.meta.env.DEV ? [{ id: 'states', path: 'states', label: 'My Jobs', icon: Wrench, parent: 'dashboard' }] : []),
@@ -127,6 +131,7 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
       { id: 'feedback',    path: 'feedback',    label: 'Ratings',     icon: MessageSquare },
       NOTIFICATIONS,
       MY_REQUESTS,
+      STAFF_NEW_TICKET,
       card('myRequests'),
     ],
     subtitle: 'Manager Portal',
@@ -147,6 +152,7 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
       { id: 'system-feedback', path: 'system-feedback', label: 'System Feedback', icon: MessagesSquare, count: 'systemFeedback' },
       NOTIFICATIONS,
       MY_REQUESTS,
+      STAFF_NEW_TICKET,
       card('myRequests'),
     ],
     search: 'tickets',

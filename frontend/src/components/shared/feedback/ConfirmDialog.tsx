@@ -19,7 +19,6 @@ interface ConfirmDialogProps {
   title: ReactNode;
   description?: ReactNode;
   confirmLabel?: string;
-  cancelLabel?: string;
   variant?: 'default' | 'destructive';
   loading?: boolean;
   /** Holds the confirm button back, e.g. until `children` is filled in. */
@@ -35,7 +34,6 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
   variant = 'default',
   loading = false,
   disabled = false,
@@ -64,7 +62,7 @@ export function ConfirmDialog({
         </AlertDialogHeader>
         {children}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={loading}>{cancelLabel}</AlertDialogCancel>
+          <AlertDialogCancel disabled={loading}>Cancel</AlertDialogCancel>
           <AlertDialogAction
             onClick={handleConfirm}
             disabled={loading || disabled}

@@ -8,17 +8,18 @@ import { cn } from '@/lib/utils';
 import type { CardTotals, Ticket } from '@/types';
 
 /** A ticket table's rows on a phone: one box per job card, and one per ticket raised alone. */
-export function JobList({ groups, totals, note, selected, onTick, onOpen }: {
+export function JobList({ groups, totals, note, selected, canTick, onTick, onOpen }: {
   groups: Group[];
   totals: Map<string, CardTotals>;
   /** The card's line says the requester and the handover note. */
   note: boolean;
   /** The ticked jobs; none when the list does not tick. */
   selected?: Map<number, Ticket>;
+  canTick: (ticket: Ticket) => boolean;
   onTick: (jobs: Ticket[], on: boolean) => void;
   onOpen?: (ticket: Ticket) => void;
 }) {
-  const box = (t: Ticket) => selected && (
+  const box = (t: Ticket) => selected && canTick(t) && (
     <span onClick={(e) => e.stopPropagation()}>
       <Checkbox checked={selected.has(t.id)} onCheckedChange={(on) => onTick([t], on === true)} aria-label={`Select ${t.ticket_no}`} />
     </span>

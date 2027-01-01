@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { ticketTab } from '../helpers';
 import { PANEL_NOW, S3, open, rest, serve, still } from './fixtures';
 
 test('S3: the technician resolves a job from My Jobs, with the next one on the card a click away', async ({ page }) => {
   await serve(page, S3, PANEL_NOW);
   await open(page, '/tech?job=4201');
 
-  await expect(page.getByRole('button', { name: /^Active/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(ticketTab(page, 'My work')).toHaveAttribute('aria-selected', 'true');
   const panel = page.getByRole('dialog', { name: 'Leaking tap or pipe' });
   await expect(panel.getByText('job 1 of 4 for you')).toBeVisible();
   await expect(panel.getByRole('radio', { name: 'Resolve' })).toHaveAttribute('aria-checked', 'true');

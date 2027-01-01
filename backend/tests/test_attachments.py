@@ -1,4 +1,4 @@
-"""The attachment endpoint the request sheet posts to: the field name, the limits, and who may delete."""
+"""The attachment endpoint the New Ticket form posts to: the field name, the limits, and who may delete."""
 
 import pytest
 from django.core.files.base import ContentFile

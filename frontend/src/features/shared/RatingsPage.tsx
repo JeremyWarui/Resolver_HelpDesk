@@ -1,7 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Check, Clock, Info, Star } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { StatCard } from '@/components/shared/data/StatCard';
 import { Panel } from '@/components/shared/data/Panel';
 import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
@@ -12,7 +10,6 @@ import { Average, Stars } from '@/components/shared/ticket/Stars';
 import { useFeedbackSummary, useLatestRatings } from '@/hooks/tickets/useTickets';
 import { useRole } from '@/lib/auth/permissions';
 import { cn } from '@/lib/utils';
-import { sectionHref } from '@/constants/roleNav';
 import { RATINGS_PAGE } from '@/constants/analytics';
 import { ago, duration } from '@/utils/date';
 import { formatRating, plural, roundPct } from '@/utils/format';
@@ -29,8 +26,6 @@ export default function RatingsPage() {
 
 /** A section head's ratings over the last 90 days, by technician, with the latest comments. */
 function TeamRatings() {
-  const role = useRole() ?? 'hos';
-  const navigate = useNavigate();
   const [low, setLow] = useState(false);
 
   const { summary, loading } = useFeedbackSummary(90);
@@ -62,7 +57,6 @@ function TeamRatings() {
             <b className="font-bold">{plural(waiting.count, 'resolved job')} {waiting.count === 1 ? 'is' : 'are'} waiting for a rating.</b>{' '}
             <span className="text-text-muted">They stay open until the requester rates them.</span>
           </p>
-          <Button variant="outline" onClick={() => navigate(`${sectionHref(role, 'tickets')}?show=resolved`)}>See the list</Button>
         </div>
       )}
 
@@ -81,7 +75,7 @@ function TeamRatings() {
             <ul>
               {comments.map((r) => (
                 <RatingRow key={r.id} rating={r} foot={<>
-                  {r.assigned_to?.full_name ?? 'Unassigned'} · <span className="font-mono text-text-body">{r.ticket_no}</span>
+                  {r.assigned_to?.full_name ?? 'Unassigned'} · <span className="text-text-body">{r.ticket_no}</span>
                 </>} />
               ))}
             </ul>
@@ -152,7 +146,7 @@ function OwnRatings() {
             {list.ratings.map((r) => (
               <RatingRow key={r.id} rating={r} foot={[r.requester, r.facility].filter(Boolean).join(' · ')} title={<>
                 <span className="text-ui font-semibold">{r.service_item}</span>
-                <span className="font-mono text-xs text-text-body">{r.ticket_no}</span>
+                <span className="text-xs text-text-body">{r.ticket_no}</span>
               </>} />
             ))}
           </ul>

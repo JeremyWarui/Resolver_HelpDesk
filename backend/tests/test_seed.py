@@ -215,7 +215,7 @@ def test_the_demo_has_work_waiting_for_a_technician(seeded):
 
 
 def test_every_demo_job_is_on_a_catalogue_problem_offered_where_it_is(seeded):
-    # The request sheet lists only these, so a demo job on anything else is one no requester could raise.
+    # The New Ticket form lists only these, so a demo job on anything else is one no requester could raise.
     assert not ServiceItem.objects.filter(item__isnull=True).exists()
     for ticket in Ticket.objects.select_related("service_item__item", "facility__facility_type"):
         problem = ticket.service_item

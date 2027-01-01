@@ -14,12 +14,14 @@ from rest_framework.views import APIView
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.generics import get_object_or_404
 
+import re
 from collections import Counter
 
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import F, Max, OrderBy, Window
+from django.db.models import Case, F, Max, OrderBy, Value, When, Window
+from django.db.models.functions import Concat
 from django.utils import timezone
 
 from apps.tickets import escalation
@@ -41,6 +43,7 @@ from apps.tickets.serializers import (
     JobCardCreateSerializer,
     JobsSerializer,
     NoteSerializer,
+    PrioritySerializer,
     raise_jobs,
     TicketReadSerializer,
     TicketDetailReadSerializer,
@@ -58,6 +61,7 @@ from apps.tickets.lifecycle import (
     cancel_ticket,
     claim_ticket,
     rate_ticket,
+    set_priority,
     transition_status,
     TransitionError,
     undo_bulk_assign,
@@ -168,7 +172,7 @@ def _supervisor_fetch(request):
 
 
 class TicketBulkAssignView(APIView):
-    """POST /tickets/bulk-assign/: several jobs to one technician, with a result per job.
+    """POST /tickets/bulk-assign/: several jobs, each to the technician it names, with a result per job.
 
     Supervisors only. A job someone else took since the table showed it is
     left alone unless `force`. The answer carries a token that undoes it all
@@ -184,7 +188,7 @@ class TicketBulkAssignView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         return Response(bulk_assign(
-            _supervisor_fetch(request), data["jobs"], data["assigned_to"], request.user,
+            _supervisor_fetch(request), data["jobs"], request.user,
             priority=data.get("priority"), note=data["note"], force=data["force"],
         ))
 
@@ -274,6 +278,26 @@ class TicketEscalateView(APIView):
                 escalation.escalate_now(ticket, request.user, serializer.validated_data["note"])
         except TransitionError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class TicketPriorityView(APIView):
+    """POST /tickets/{pk}/priority/: change a live job's priority on its own. Supervisors in scope only."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        with transaction.atomic():
+            ticket = get_ticket_for_request_or_403(
+                request, pk, allow_requester=False, supervisor_only=True, lock=True,
+                qs=Ticket.objects.select_related("priority"),
+            )
+            serializer = PrioritySerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            try:
+                set_priority(ticket, serializer.validated_data["priority"], request.user)
+            except TransitionError as e:
+                return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -370,15 +394,39 @@ class TicketLogListView(generics.ListAPIView):
         }
 
 
+def _name_of(person):
+    """A person's full name to sort by; null when there is nobody."""
+    return Case(
+        When(**{f"{person}__isnull": False}, then=Concat(f"{person}__first_name", Value(" "), f"{person}__last_name"))
+    )
+
+
+class TicketSearch(SearchFilter):
+    """`?search=`, which also takes a number as the tables show it, without its campus: JC-00042/1."""
+
+    SHOWN = re.compile(r"^(?:JC|TKT)(-\d.*)$", re.IGNORECASE)
+
+    def get_search_terms(self, request):
+        return [self.SHOWN.sub(r"\1", term) for term in super().get_search_terms(request)]
+
+
 class TicketOrdering(OrderingFilter):
     """`?ordering=`, tied rows keeping one order across pages: card by card, its jobs as numbered."""
 
     # A number sorts by its card, so /10 follows /9, and activity by the card's latest.
-    SORTS = {"ticket_no": F("job_card__card_no"), "updated_at": Window(Max("updated_at"), partition_by="job_card")}
+    SORTS = {
+        "ticket_no": F("job_card__card_no"),
+        "updated_at": Window(Max("updated_at"), partition_by="job_card"),
+        "issue": problem_label(),
+        "campus": F("requester_campus__name"),
+        "priority": F("priority__rank"),
+        "raised_by": _name_of("raised_by"),
+        "assigned_to": _name_of("assigned_to"),
+    }
 
     def get_ordering(self, request, queryset, view):
         asked = super().get_ordering(request, queryset, view)
-        by = [OrderBy(self.SORTS.get(f.lstrip("-"), F(f.lstrip("-"))), descending=f.startswith("-")) for f in asked]
+        by = [OrderBy(self.SORTS.get(f.lstrip("-"), F(f.lstrip("-"))), descending=f.startswith("-"), nulls_last=True) for f in asked]
         return [*by, "-job_card_id" if asked[0].startswith("-") else "job_card_id", "id"]
 
 
@@ -391,11 +439,12 @@ class TicketListView(generics.ListAPIView):
     """
 
     permission_classes = [IsAuthenticated]
-    filter_backends = [SearchFilter, TicketOrdering]
+    filter_backends = [TicketSearch, TicketOrdering]
     # `issue` is the label the Title column shows ("Loose · Door handle"), annotated in get_queryset.
     search_fields = ["ticket_no", "issue", "description", "facility__name", "location_detail",
                      "raised_by__first_name", "raised_by__last_name", "assigned_to__first_name", "assigned_to__last_name"]
-    ordering_fields = ["ticket_no", "trade__name", "status", "created_at", "resolution_due_at"]
+    ordering_fields = ["ticket_no", "issue", "trade__name", "facility__name", "raised_by", "priority", "assigned_to",
+                       "status", "created_at", "resolution_due_at", "job_card", "campus"]
     ordering = ["-updated_at"]
     serializer_class = TicketReadSerializer
     ID_FILTERS = {
@@ -426,7 +475,8 @@ class TicketListView(generics.ListAPIView):
         if params.get("status") == "active":
             qs = qs.filter(status__in=ACTIVE_STATUSES)
         elif params.get("status"):
-            qs = qs.filter(status=params["status"])
+            # One status, or several with commas between.
+            qs = qs.filter(status__in=params["status"].split(","))
         for param, field in self.ID_FILTERS.items():
             value = params.get(param)
             if value:
@@ -443,16 +493,14 @@ class TicketListView(generics.ListAPIView):
 
 
 def _announce_jobs(card, tickets):
-    """Tell the requester and the HOS of each new job, and answer with the card, and each new job's number and target."""
+    """Tell the requester and the HOS of each new job, and answer with the card and each new job's number."""
     with mailing.together():
         for ticket in tickets:
             emit_ticket_created(ticket)
     return Response(
         {
             "card_no": card.card_no,
-            "jobs": [
-                {"id": t.id, "ticket_no": t.ticket_no, "resolution_due_at": t.resolution_due_at} for t in tickets
-            ],
+            "jobs": [{"id": t.id, "ticket_no": t.ticket_no} for t in tickets],
         },
         status=status.HTTP_201_CREATED,
     )

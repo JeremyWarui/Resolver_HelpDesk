@@ -1,9 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { assignTicked, jobRows, login, myJobs, openSearched, PLUMBING, USERS, raiseTicket, resolveFromSheet, tickJob, uniqueSuffix } from './helpers';
+import { assignTicked, jobRows, login, myJobs, openSearched, PLUMBING, USERS, raiseTicket, resolveFromSheet, setPriority, tickJob, uniqueSuffix } from './helpers';
 
 // Assignment is where routing stops being automatic: the HOS reads the ticket,
-// picks who does it, and grades its urgency in the same action — a requester
-// never sets priority. This drives that end to end, then checks the technician
+// grades its urgency and picks who does it; a requester never sets priority. This drives that end to end, then checks the technician
 // actually receives it.
 
 const suffix = uniqueSuffix();
@@ -21,20 +20,21 @@ test('a requester raises an unassigned ticket', async ({ page }) => {
 });
 
 test('the HOS assigns it to a technician and sets the priority', async ({ page }) => {
-  // Assigning one job is ticking one row: the bulk bar is the only way in.
   await login(page, USERS.hos);
   await openSearched(page, '/hos/tickets', ticketNo);
+  await setPriority(page, ticketNo, 'High');
   await tickJob(page, ticketNo);
-  expect(await assignTicked(page, /Esther/, 'High'), 'assignment must be accepted').toEqual([true]);
-  await expect(page.getByRole('status').filter({ hasText: '1 job assigned to Esther' })).toBeVisible();
+  expect(await assignTicked(page, /Esther/), 'assignment must be accepted').toEqual([true]);
+  await expect(page.getByRole('status').filter({ hasText: '1 ticket assigned to Esther' })).toBeVisible();
 });
 
 test('the technician receives it, at the priority the HOS set', async ({ page }) => {
   await login(page, USERS.technician);
-  await myJobs(page, 'All my jobs', ticketNo);
+  await myJobs(page, 'All', ticketNo);
   const row = jobRows(page).filter({ hasText: ticketNo }).first();
-  await expect(row).toContainText('High');
   await expect(row).toContainText(/Assigned/i);
+  await row.click();
+  await expect(page.getByRole('dialog').first().locator('header')).toContainText('High');
 });
 
 test('the trail records who assigned it, to whom', async ({ page }) => {
@@ -51,7 +51,7 @@ test('the assignee starts the work the HOS handed them', async ({ page }) => {
   // Assigned is not started. Start work moves it on, with no status to pick
   // from a list.
   await login(page, USERS.technician);
-  await myJobs(page, 'All my jobs', ticketNo);
+  await myJobs(page, 'All', ticketNo);
   await jobRows(page).filter({ hasText: ticketNo }).first().click();
 
   const sheet = page.getByRole('dialog').first();
@@ -70,7 +70,7 @@ test('the assignee resolves it', async ({ page }) => {
   // reaches resolved in ticket-lifecycle.spec.ts, which also rates it closed;
   // this reaches it down the assigned path.
   await login(page, USERS.technician);
-  await myJobs(page, 'All my jobs', ticketNo);
+  await myJobs(page, 'All', ticketNo);
   await jobRows(page).filter({ hasText: ticketNo }).first().click();
 
   await resolveFromSheet(page, 'Replaced the cistern inlet valve and tested the flush.');

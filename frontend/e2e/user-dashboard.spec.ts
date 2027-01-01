@@ -1,24 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
-import { apiGet, login, PLUMBING, USERS } from './helpers';
+import { apiGet, login, PLUMBING, rowCells, USERS } from './helpers';
 
 // The requester's dashboard (U1) is what needs them now: report by kind of
 // work, follow each request by job card, rate what was fixed. The full list,
 // a table, stays on My Tickets.
 
 const tiles = (page: Page) => page.getByRole('region', { name: 'Report a fault: pick the kind of work' });
-
-/** The issues the sheet offers for a kind of work already on it. */
-async function issuesOffered(page: Page, trade: string): Promise<string[]> {
-  const section = page.getByRole('dialog', { name: 'New Ticket' }).getByRole('region', { name: trade });
-  await expect(section).toBeVisible();
-  await section.getByRole('button', { name: 'Issue for row 1', exact: true }).click();
-  const options = page.getByRole('option');
-  await expect(options.first()).toBeVisible();
-  // An option reads "Problem · Item"; the problem is what a job is raised on.
-  const names = (await options.allInnerTexts()).map((t) => t.split(' · ')[0].trim());
-  await page.keyboard.press('Escape');
-  return names;
-}
 
 test('the dashboard reports by kind of work, follows requests by job card, and leaves the table to My Tickets', async ({ page }) => {
   await login(page, USERS.requester);
@@ -53,8 +40,8 @@ test('the dashboard reports by kind of work, follows requests by job card, and l
   await page.getByRole('button', { name: 'My Tickets' }).click();
   await expect(page.locator('header h1')).toHaveText('My Tickets');
   await expect(page.getByRole('table', { name: 'Tickets' })).toBeVisible();
-  // The requester wrote the description; their own table leaves it out.
-  await expect(page.getByRole('columnheader', { name: 'Description' })).toHaveCount(0);
+  await expect(page.getByRole('columnheader')).toHaveText(
+    ['Ticket No', 'Building', 'Issue', 'Section', 'Room/Area', 'Description', 'Date', 'Assigned to', 'Status', 'Your rating']);
 });
 
 test('the rating stars answer the arrow keys', async ({ page }) => {
@@ -98,20 +85,19 @@ test('a rating needs its stars before it sends, and Cancel sends nothing', async
   expect(sent).toBe(0);
 });
 
-// A tile opens the sheet with its kind of work on it. Opening a second tile must
-// resolve that trade too: the sheet reads the cached catalogue, and code that
-// waited for the cached array to change would only ever fire once.
-test('each kind-of-work tile opens the sheet on its own trade, the second as well as the first', async ({ page }) => {
+// The second tile matters as much as the first: by then the catalogue is cached, and
+// code that waited for it to change would only ever fire once.
+test('each kind-of-work tile opens the form on its own section, the second as well as the first', async ({ page }) => {
   await login(page, USERS.requester);
-  await tiles(page).getByRole('button', { name: PLUMBING.trade, exact: true }).click();
-  expect(await issuesOffered(page, PLUMBING.trade)).toContain(PLUMBING.item);
-
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toBeHidden();
-
-  await tiles(page).getByRole('button', { name: 'Carpentry', exact: true }).click();
-  const sheet = page.getByRole('dialog', { name: 'New Ticket' });
-  await expect(sheet.getByRole('region', { name: 'Carpentry' })).toBeVisible();
-  await expect(sheet.getByRole('region', { name: PLUMBING.trade }), 'the sheet starts afresh').toHaveCount(0);
-  expect((await issuesOffered(page, 'Carpentry')).length).toBeGreaterThan(0);
+  for (const trade of [PLUMBING.trade, 'Carpentry']) {
+    await tiles(page).getByRole('button', { name: trade, exact: true }).click();
+    const { section, issue } = rowCells(page, 1);
+    await expect(section).toHaveText(trade);
+    await issue.click();
+    const options = page.getByRole('option');
+    await expect(options.first()).toBeVisible();
+    for (const text of await options.allInnerTexts()) expect(text).toContain(trade);
+    await expect(rowCells(page, 2).issue, 'the unused row is reused').toHaveCount(0);
+    await page.getByRole('link', { name: 'Dashboard' }).click();
+  }
 });

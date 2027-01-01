@@ -120,7 +120,7 @@ function Message({ n, onRead, onTicketSelect, onCardOpen }: {
           <ul className="mt-2 flex flex-col gap-2 rounded-[10px] bg-row-group px-3.5 py-2.5 text-xs text-text-body" aria-label="Jobs">
             {n.jobs.map((j) => (
               <li key={j.no}>
-                <span className="font-mono">{j.no}</span> {j.item}, {j.where}{j.note && ` · “${j.note}”`}
+                {j.no} {j.item}, {j.where}{j.note && ` · “${j.note}”`}
               </li>
             ))}
           </ul>

@@ -150,7 +150,7 @@ def test_an_assignment_after_a_claim_sees_the_claim(
     assigning, result = in_thread(
         lambda: client_for(nrb_hos).post(
             reverse("ticket-bulk-assign"),
-            {"jobs": [{"id": nrb_electrical_ticket.pk, "holder": None}], "assigned_to": other.pk, "force": True},
+            {"jobs": [{"id": nrb_electrical_ticket.pk, "holder": None, "assigned_to": other.pk}], "force": True},
             format="json",
         )
     )
@@ -323,7 +323,7 @@ def test_a_cancel_and_an_assignment_at_once_leave_one_of_them(
     cancel, assign = at_once(
         lambda: client_for(requester).post(reverse("ticket-cancel", args=[pk]), {}, format="json").status_code,
         lambda: client_for(nrb_hos).post(
-            reverse("ticket-bulk-assign"), {"jobs": [{"id": pk, "holder": None}], "assigned_to": nrb_electrician.pk}, format="json"
+            reverse("ticket-bulk-assign"), {"jobs": [{"id": pk, "holder": None, "assigned_to": nrb_electrician.pk}]}, format="json"
         ).json()["jobs"][0]["ok"],
     )
 
@@ -390,7 +390,7 @@ def test_a_held_email_waits_for_an_undo_already_under_way(
     monkeypatch.setattr("apps.notifications.mailing.queue", lambda *args, **kwargs: None)
     token = client_for(nrb_hos).post(
         reverse("ticket-bulk-assign"),
-        {"jobs": [{"id": nrb_electrical_ticket.pk, "holder": None}], "assigned_to": nrb_electrician.pk}, format="json",
+        {"jobs": [{"id": nrb_electrical_ticket.pk, "holder": None, "assigned_to": nrb_electrician.pk}]}, format="json",
     ).json()["undo_token"]
     held = list(Notification.objects.filter(batch=token).values_list("pk", flat=True))
     assert held

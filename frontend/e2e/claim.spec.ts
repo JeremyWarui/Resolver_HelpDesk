@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { jobRows, login, myJobs, openSearched, PLUMBING, USERS, raiseTicket, uniqueSuffix, API, bearer } from './helpers';
+import { jobRows, login, myJobs, openSearched, PLUMBING, USERS, raiseTicket, ticketTab, uniqueSuffix, API, bearer } from './helpers';
 
 // Claiming is the technician half of assignment: nobody hands the ticket over,
 // they take it. It is two hops in one action — open → assigned → in_progress —
@@ -30,7 +30,7 @@ test('it lands in the claimable pool of the matching trade, not the others', asy
   await login(page, USERS.technicianOtherTrade);
   await myJobs(page, 'Available');
   // The list has loaded, either way, before its absence means anything.
-  await expect(jobRows(page).first().or(page.getByText('No jobs match'))).toBeVisible({ timeout: 20_000 });
+  await expect(jobRows(page).first().or(page.getByText('No tickets match'))).toBeVisible({ timeout: 20_000 });
   await expect(jobRows(page).filter({ hasText: ticketNo })).toHaveCount(0);
 });
 
@@ -60,15 +60,15 @@ test('the technician claims it from its row, and one action carries it to in pro
   const claimed = page.waitForResponse(
     (r) => r.url().includes('/claim/') && r.request().method() === 'POST',
   );
-  await row.getByRole('button', { name: `Actions for ${ticketNo}` }).click();
-  await page.getByRole('menuitem', { name: 'Claim' }).click();
+  await row.getByRole('button', { name: `Claim ${ticketNo}` }).click();
   expect((await claimed).status(), 'the claim must be accepted').toBe(204);
 
-  // Taken, it leaves Available for Active, its menu offering the next step there.
+  // Taken, it leaves Available for My work, its button offering the next step there.
   await expect(jobRows(page).filter({ hasText: ticketNo })).toHaveCount(0);
-  await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Active/ }).click();
+  await ticketTab(page, 'My work').click();
   const mine = jobRows(page).filter({ hasText: ticketNo }).first();
   await expect(mine).toContainText('In Progress');
+  await expect(mine.getByRole('button', { name: `Update ${ticketNo}` })).toBeVisible();
 
   // One press, two hops: it is theirs and it is already started.
   await mine.click();
@@ -81,7 +81,7 @@ test('the technician claims it from its row, and one action carries it to in pro
 
 test('the trail records both hops, not just the one the technician pressed', async ({ page }) => {
   await login(page, USERS.technician);
-  await myJobs(page, 'All my jobs', ticketNo);
+  await myJobs(page, 'All', ticketNo);
   await jobRows(page).filter({ hasText: ticketNo }).first().click();
 
   const sheet = page.getByRole('dialog').first();

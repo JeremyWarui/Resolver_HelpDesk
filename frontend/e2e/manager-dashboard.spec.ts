@@ -42,7 +42,7 @@ for (const who of ['manager', 'admin'] as const) test(`the ${who}'s dashboard sh
   // What waits to be acted on opens its own list.
   await card('Unassigned').click();
   await expect(page.locator('header h1')).toHaveText('Tickets');
-  await expect(page.getByRole('button', { name: `Unassigned ${unassigned}`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('tab', { name: `Unassigned (${unassigned})`, exact: true })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('the chart reads its own period, and the cards stay on the week', async ({ page }) => {

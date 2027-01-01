@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { API, resolvedCard, authHeaders, login, USERS, PLUMBING, CARPENTRY, NRB_HOSTEL, NRB_OFFICE_BLOCK, startRequest, fillFacility, sendRequest, openSearched, raiseCard, jobRows, uniqueSuffix } from './helpers';
+import { API, resolvedCard, authHeaders, login, USERS, PLUMBING, CARPENTRY, NRB_HOSTEL, NRB_OFFICE_BLOCK, startRequest, fillRow, sendRequest, openSearched, raiseCard, jobRows, uniqueSuffix } from './helpers';
 
 // One job card, three jobs: a leaking tap named in two rooms of one hostel,
 // which is two jobs, and a door in a third. Each job is a ticket numbered under
@@ -10,26 +10,17 @@ test('a requester raises several jobs on one job card, follows them, cancels one
   const room = 100 + (Date.now() % 800);
   await login(page, USERS.requester);
 
-  const plumbing = await startRequest(page, PLUMBING.trade);
-  await fillFacility(page, plumbing, 0, NRB_HOSTEL, [[1, PLUMBING.item, `${room}, ${room + 1}`, 'E2E card: tap drips all night']]);
-  await expect(plumbing.getByText('2 jobs', { exact: true })).toBeVisible();
-
-  const sheet = page.getByRole('dialog', { name: 'New Ticket' });
-  await sheet.getByRole('button', { name: `Add ${CARPENTRY.trade}` }).click();
-  const carpentry = sheet.getByRole('region', { name: CARPENTRY.trade });
-  await fillFacility(page, carpentry, 0, NRB_OFFICE_BLOCK, [[1, CARPENTRY.item, 'Main entrance', 'E2E card: door drags on the floor']]);
-  await expect(sheet.locator('footer')).toContainText(`3 jobs · 2 facilities · goes to ${PLUMBING.trade}, ${CARPENTRY.trade}`);
+  await startRequest(page);
+  await fillRow(page, 1, { building: NRB_HOSTEL, issue: PLUMBING.item, of: PLUMBING.of, where: `${room}, ${room + 1}`, description: 'E2E card: tap drips all night' });
+  await page.getByRole('button', { name: 'Add row' }).click();
+  await fillRow(page, 3, { building: NRB_OFFICE_BLOCK, issue: CARPENTRY.item, of: CARPENTRY.of, where: 'Main entrance', description: 'E2E card: door drags on the floor' });
 
   const card = await sendRequest(page);
   expect(card.card_no).toMatch(/^JC-NRB-\d{5}$/);
   expect(card.jobs.map((j) => j.ticket_no)).toEqual([`${card.card_no}/1`, `${card.card_no}/2`, `${card.card_no}/3`]);
 
-  const sent = page.getByRole('dialog', { name: 'Request sent' });
-  await expect(sent.getByRole('listitem')).toHaveText([/Plumbing · 2 jobs/, /Carpentry · 1 job/]);
-  await expect(sent).toContainText(/has 3 jobs, due by \d+ \w+/);
-
   // The card page: every job on it, each its own row under its kind of work.
-  await sent.getByRole('button', { name: 'Open job card' }).click();
+  await page.goto(`/user/cards/${card.card_no}`);
   await expect(page).toHaveURL(new RegExp(`/user/cards/${card.card_no}$`));
   await expect(page.locator('header h1')).toHaveText(card.card_no);
   await expect(page.getByText('0 of 3 done')).toBeVisible();
@@ -49,12 +40,15 @@ test('a requester raises several jobs on one job card, follows them, cancels one
   await expect(page.getByText('0 of 2 done')).toBeVisible();
 
   await page.getByRole('button', { name: 'Add jobs' }).click();
-  const more = page.getByRole('dialog', { name: `Add jobs to ${card.card_no}` });
-  await more.getByRole('button', { name: `Add ${PLUMBING.trade}`, exact: true }).click();
-  await fillFacility(page, more.getByRole('region', { name: PLUMBING.trade }), 0, NRB_HOSTEL, [[1, PLUMBING.item, `${room + 2}`, 'E2E card: and this one']]);
+  await expect(page.locator('header h1')).toHaveText(`Add to ${card.card_no}`);
+  // The card already has its number to ring.
+  await expect(page.getByLabel('Phone')).toHaveCount(0);
+  await fillRow(page, 1, { building: NRB_HOSTEL, issue: PLUMBING.item, of: PLUMBING.of, where: `${room + 2}`, description: 'E2E card: and this one' });
   const added = await sendRequest(page);
   expect(added.card_no).toBe(card.card_no);
   expect(added.jobs.map((j) => j.ticket_no)).toEqual([`${card.card_no}/4`]);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('header h1')).toHaveText(card.card_no);
 });
 
 test('a card’s jobs are in the order they were written wherever they are listed', async ({ page, request }) => {
@@ -65,17 +59,14 @@ test('a card’s jobs are in the order they were written wherever they are liste
   const waiting = page.getByRole('region', { name: 'Rate your fixes' }).getByText(new RegExp(`^${card.card_no}/`));
   await expect(waiting).toHaveText(numbers);
 
-  // A table with no card headings keeps them in order too.
   await login(page, USERS.hos);
   await page.goto(`/hos/tickets?search=${card.card_no}`);
-  await page.getByRole('button', { name: /^Group:/ }).click();
-  await page.getByRole('menuitemradio', { name: 'None' }).click();
   await expect(jobRows(page)).toContainText(numbers);
   // Every job on it ties on these columns, so sorting by one changes nothing, up or down.
-  for (const column of ['Section', 'Raised']) {
+  for (const column of ['Section', 'Date']) {
     for (const sort of ['ascending', 'descending']) {
       const heading = page.getByRole('columnheader', { name: column });
-      const sorted = page.waitForResponse((r) => r.url().includes('ordering=') && r.url().includes('page_size=20'));
+      const sorted = page.waitForResponse((r) => r.url().includes('ordering=') && r.url().includes('page_size=15'));
       await heading.getByRole('button').click();
       await sorted;
       await expect(heading).toHaveAttribute('aria-sort', sort);
@@ -84,17 +75,20 @@ test('a card’s jobs are in the order they were written wherever they are liste
   }
 });
 
-test('My Tickets lists a card’s jobs under the card, without naming the requester to themselves', async ({ page, request }) => {
+test('My Tickets gives each job a row of its own, and a row leads to its whole card', async ({ page, request }) => {
   const suffix = uniqueSuffix();
   const card = await raiseCard(request, PLUMBING, [`Room ${suffix}-1`, `Room ${suffix}-2`, `Room ${suffix}-3`]);
 
   await login(page, USERS.requester);
   await openSearched(page, '/user/tickets', card.card_no);
 
-  const header = page.locator('[role="row"][data-group]').filter({ hasText: card.card_no });
-  await expect(header).toContainText('3 jobs');
-  await expect(header).not.toContainText('Caroline');
-  for (const job of card.jobs) await expect(jobRows(page).filter({ hasText: job.ticket_no })).toBeVisible();
+  await expect(jobRows(page)).toContainText(card.jobs.map((j) => j.ticket_no));
+  await expect(page.getByRole('columnheader', { name: 'Raised by' }), 'nobody needs telling who they are').toHaveCount(0);
+
+  await jobRows(page).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Open the job card' }).click();
+  await expect(page.locator('header h1')).toHaveText(card.card_no);
 });
 
 // A phone goes back to the dashboard: its menu leaves out the My Tickets table.

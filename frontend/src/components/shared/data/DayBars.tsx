@@ -41,7 +41,7 @@ export function DayBars({ bars, loading, size = 'tall', raised = 'Raised', resol
           <div className="relative flex h-full items-end">
             {bars.map((b, i) => (
               <div key={i} className="flex h-full flex-1 items-end justify-center gap-1">
-                <span className="w-2.5 rounded-t-xs bg-action" style={{ height: `${(b.raised / most) * 100}%` }} />
+                <span className="w-2.5 rounded-t-xs bg-tone-blue" style={{ height: `${(b.raised / most) * 100}%` }} />
                 {/* The stack is as tall as its parts, and the note sits above it, starting at its left edge to clear the raised bar. */}
                 <span className="relative flex w-2.5 flex-col" style={{ height: `${((b.resolved + (b.late ?? 0)) / most) * 100}%` }}>
                   {b.note && <span className="absolute bottom-full left-0 mb-0.5 text-micro font-bold whitespace-nowrap text-green-ink">{b.note}</span>}
@@ -57,7 +57,7 @@ export function DayBars({ bars, loading, size = 'tall', raised = 'Raised', resol
         </div>
       </div>
       <div className="flex gap-3.5 text-xs text-text-muted">
-        <Key className="bg-action">{raised}</Key>
+        <Key className="bg-tone-blue">{raised}</Key>
         <Key className="bg-tone-green">{resolved}</Key>
         {late && <Key className="bg-chart-late">{late}</Key>}
         {caption && <span>{caption}</span>}

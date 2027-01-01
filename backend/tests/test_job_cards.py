@@ -6,7 +6,6 @@ alone. The card groups them and gives them one number to quote.
 
 import pytest
 from django.urls import reverse
-from django.utils.dateparse import parse_datetime
 
 from apps.notifications.models import Notification
 from apps.tickets.models import JobCard, Ticket, TicketLog
@@ -77,7 +76,6 @@ def test_each_job_becomes_a_ticket_numbered_under_the_card(
     ]
 
     tickets = [Ticket.objects.get(pk=j["id"]) for j in body["jobs"]]
-    assert [parse_datetime(j["resolution_due_at"]) for j in body["jobs"]] == [t.resolution_due_at for t in tickets]
     assert [t.trade for t in tickets] == [plumbing, plumbing, electrical]
     assert [t.location_detail for t in tickets] == ["Room 12", "Room 14", "Corridor, 2nd floor"]
     for t in tickets:

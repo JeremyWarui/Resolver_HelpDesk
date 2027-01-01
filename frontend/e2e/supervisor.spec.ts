@@ -12,8 +12,9 @@ test('a list that will not load is said to have failed, never counted as none', 
   await page.route(/\/api\/v1\/(tickets|notifications)\/\?/, (route) => route.fulfill({ status: 500, json: { detail: 'Down.' } }));
 
   await page.goto('/hos/tickets');
-  await expect(page.getByText('Could not load jobs')).toBeVisible();
-  await expect(page.getByRole('group', { name: 'Unassigned', exact: true })).toContainText('Could not load');
+  await expect(page.getByText('Could not load tickets')).toBeVisible();
+  // The tab carries no count, which is not the same as none.
+  await expect(page.getByRole('tab', { name: 'Unassigned', exact: true })).toBeVisible();
 
   await page.goto('/hos/notifications');
   await expect(page.getByText('Could not load notifications')).toBeVisible();
@@ -45,11 +46,11 @@ for (const role of ['hos', 'hod'] as const) {
     if (count) await expect(badge).toHaveText(String(count));
     else await expect(badge).toHaveCount(0);
 
-    // The badge has a list of its own.
+    // A tab for each stage of the work, and none for what only a requester does.
     await page.getByRole('link', { name: /^Tickets/ }).click();
-    await page.getByRole('button', { name: `For you ${count}`, exact: true }).click();
-    if (count) await expect(jobRows(page)).toHaveCount(Math.min(count, 100));
-    else await expect(page.getByText('No jobs match')).toBeVisible();
+    await expect(jobRows(page).first()).toBeVisible();
+    const tabs = await page.getByRole('tab').allInnerTexts();
+    expect(tabs.map((t) => t.replace(/\s*\(\d+\)$/, ''))).toEqual(['All', 'Unassigned', 'In progress', 'On hold', 'Overdue', 'Escalated', 'Done']);
   });
 }
 
@@ -122,7 +123,7 @@ test('the HOS assigns from the panel with a priority and a note, which the techn
     await form.getByRole('combobox', { name: 'Priority' }).click();
     await page.getByRole('option', { name: 'High', exact: true }).click();
     await form.getByRole('textbox', { name: 'Handover note' }).fill('Shut the riser valve first.');
-    await form.getByRole('button', { name: 'Assign 1 job' }).click();
+    await form.getByRole('button', { name: 'Assign', exact: true }).click();
     // The panel itself moves on, not only the table behind it.
     await expect(step).toContainText('Assigned');
     await expect(panel.getByText('High', { exact: true })).toBeVisible();
@@ -134,7 +135,7 @@ test('the HOS assigns from the panel with a priority and a note, which the techn
   expect(said.x + said.width, 'the message leaves the panel clear').toBeLessThan((await panel.boundingBox())!.x);
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(step).toContainText('Raised');
-  await expect(panel.getByText('Unassigned')).toBeVisible();
+  await expect(panel.getByText('Unassigned').first()).toBeVisible();
   await assign();
 
   await login(page, USERS.technician);
@@ -153,7 +154,7 @@ test('an assignment the server never answers says so, and keeps what was filled 
   const form = page.getByRole('dialog', { name: `Assign ${job.ticket_no}` });
   await form.getByRole('combobox', { name: 'Assign to' }).click();
   await page.getByRole('option', { name: /Esther Wairimu/ }).click();
-  await form.getByRole('button', { name: 'Assign 1 job' }).click();
+  await form.getByRole('button', { name: 'Assign', exact: true }).click();
   await expect(page.getByText('No answer from the server. Check the job before trying again.')).toBeVisible();
   await expect(form.getByRole('combobox', { name: 'Assign to' })).toContainText('Esther Wairimu');
 });

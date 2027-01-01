@@ -1,3 +1,4 @@
+import type { GroupBy } from '@/constants/ticketColumns';
 import { isDone } from '@/constants/tickets';
 import type { CardTotals, Ticket } from '@/types';
 
@@ -9,25 +10,26 @@ export function cardNote(group: Group, totals?: CardTotals): string {
 
 export interface Group {
   key: string;
-  /** The job card's number; none for the tickets raised alone. */
+  /** What its heading says; null draws none. */
+  name: string | null;
+  /** The job card's number, when that is what the rows are gathered under. */
   card: string | null;
-  /** Drawn only when grouping and some row is on a card. */
-  header: boolean;
   jobs: Ticket[];
 }
 
-/** The page's rows under their job cards, in order of first appearance, the tickets raised alone last. */
-export function groupByCard(tickets: Ticket[], grouped: boolean): Group[] {
-  if (!grouped || !tickets.some((t) => t.job_card_no)) return [{ key: 'all', card: null, header: false, jobs: tickets }];
-  const byCard = new Map<string, Ticket[]>();
-  const singles: Ticket[] = [];
-  for (const t of tickets) {
-    if (!t.job_card_no) singles.push(t);
-    else byCard.set(t.job_card_no, [...(byCard.get(t.job_card_no) ?? []), t]);
-  }
-  const groups: Group[] = [...byCard].map(([card, jobs]) => ({ key: card, card, header: true, jobs }));
-  if (singles.length) groups.push({ key: 'single', card: null, header: true, jobs: singles });
-  return groups;
+const ALONE = 'Single tickets';
+
+/** The page's rows under what they share, in order of first appearance; the tickets with no card go last. */
+export function groupRows(tickets: Ticket[], by: GroupBy): Group[] {
+  if (by === 'none' || (by === 'card' && !tickets.some((t) => t.job_card_no))) return [{ key: 'all', name: null, card: null, jobs: tickets }];
+  // Campuses can have a building of the same name, so above one campus each says whose it is.
+  const campuses = new Set(tickets.map((t) => t.requester_campus.id)).size;
+  const building = (t: Ticket) => [t.facility || 'No building', campuses > 1 && t.requester_campus.name].filter(Boolean).join(', ');
+  const nameOf = (t: Ticket) => (by === 'card' ? t.job_card_no ?? ALONE : by === 'building' ? building(t) : t.trade.name);
+  const rows = new Map<string, Ticket[]>();
+  for (const t of tickets) rows.set(nameOf(t), [...(rows.get(nameOf(t)) ?? []), t]);
+  const groups = [...rows].map(([name, jobs]) => ({ key: name, name, card: by === 'card' && name !== ALONE ? name : null, jobs }));
+  return by === 'card' ? [...groups.filter((g) => g.card), ...groups.filter((g) => !g.card)] : groups;
 }
 
 /** When the first of some jobs was raised. */

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { FeedbackSummary, SectionRatings } from '../src/lib/api/tickets';
-import { apiGet, jobRows, login, USERS } from './helpers';
+import { apiGet, login, USERS } from './helpers';
 
 // The Ratings page reads the last 90 days: its figures cover every rating in
 // them, the low ratings the last 30, and the side card the latest comments.
@@ -29,15 +29,6 @@ test('the figures cover the last 90 days, and low ratings the last 30', async ({
   const comments = page.getByRole('region', { name: 'Latest comments' }).getByRole('listitem');
   await expect(comments.first()).toBeVisible();
   expect(await comments.count()).toBeLessThanOrEqual(5);
-});
-
-test('a link to the resolved jobs opens the Tickets page on its Resolved chip', async ({ page }) => {
-  await login(page, USERS.hos);
-  const list = page.waitForRequest((r) => r.url().includes('/tickets/') && r.url().includes('status=resolved') && r.url().includes('page_size=20'));
-  await page.goto('/hos/tickets?show=resolved');
-  await list;
-  await expect(page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Resolved/ })).toHaveAttribute('aria-pressed', 'true');
-  for (const row of await jobRows(page).all()) await expect(row).toContainText('Resolved');
 });
 
 for (const role of ['manager', 'admin'] as const) test(`the ${role} reads ratings by section and campus, as the server averages them`, async ({ page }) => {

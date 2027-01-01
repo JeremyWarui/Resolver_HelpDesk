@@ -1,26 +1,24 @@
 import { test, expect, type Page } from '@playwright/test';
-import { login, USERS, API, PLUMBING, assignedCard, assignJob, authHeaders, jobRows, raiseCard, settled, uniqueSuffix } from './helpers';
+import { login, USERS, API, PLUMBING, assignedCard, assignJob, authHeaders, jobRows, raiseCard, settled, ticketTab, uniqueSuffix } from './helpers';
 
 // A technician's queues: their own jobs, and their section's open ones.
 
-const chip = (page: Page, name: string) => page.getByRole('group', { name: 'Show' }).getByRole('button', { name: new RegExp(`^${name}`) });
-
-/** Picks a chip and returns the list request it sends; `page_size=20` tells it from the counts. */
+/** Picks a tab and returns the list request it sends; `page_size=15` tells it from the counts. */
 async function pick(page: Page, name: string, param: RegExp): Promise<URL> {
-  const list = page.waitForRequest((r) => r.url().includes('/tickets/') && param.test(r.url()) && r.url().includes('page_size=20'));
-  await chip(page, name).click();
+  const list = page.waitForRequest((r) => r.url().includes('/tickets/') && param.test(r.url()) && r.url().includes('page_size=15'));
+  await ticketTab(page, name).click();
   return new URL((await list).url());
 }
 
-test('My Jobs is the landing page, and Active holds only the technician\'s live work', async ({ page }) => {
+test('My Jobs is the landing page, and My work holds only what is the technician\'s to do', async ({ page }) => {
   await login(page, USERS.technician);
   await expect(page).toHaveURL(/\/tech$/);
   await expect(page.locator('header h1')).toHaveText('My Jobs');
-  await expect(chip(page, 'Active')).toHaveAttribute('aria-pressed', 'true');
+  await expect(ticketTab(page, 'My work')).toHaveAttribute('aria-selected', 'true');
 
   await settled(page);
   for (const row of await jobRows(page).all()) {
-    await expect(row).not.toContainText(/Resolved|Closed|Open\b/);
+    await expect(row).not.toContainText(/Resolved|Closed|On Hold|Unassigned/);
   }
 });
 
@@ -32,8 +30,8 @@ test('On hold and Escalated list only the technician\'s own jobs, and Available 
 
   const escalated = await pick(page, 'Escalated', /escalated=1/);
   expect(escalated.searchParams.get('assigned_to'), 'escalated is scoped to what the technician holds').toBeTruthy();
-  // Every row is theirs, so the Technician column is left out altogether.
-  await expect(page.getByRole('columnheader', { name: 'Technician' })).toHaveCount(0);
+  // Every row is theirs, so the Assigned to column is left out altogether.
+  await expect(page.getByRole('columnheader', { name: 'Assigned to' })).toHaveCount(0);
 
   const available = await pick(page, 'Available', /status=open/);
   expect(available.searchParams.get('assigned_to'), 'Available lists jobs nobody holds').toBeNull();
@@ -42,13 +40,13 @@ test('On hold and Escalated list only the technician\'s own jobs, and Available 
 test('with no active job, My Jobs offers the ones free to claim, with no table heading on a phone', async ({ page, request }) => {
   await raiseCard(request, PLUMBING, [`Room ${uniqueSuffix()}`]);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.route(/\/tickets\/\?.*status=active/, (route) => route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } }));
+  await page.route(/\/tickets\/\?.*status=assigned/, (route) => route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } }));
   await login(page, USERS.technician);
 
-  await expect(page.getByText('No active jobs')).toBeVisible();
+  await expect(page.getByText('No work waiting')).toBeVisible();
   await expect(page.getByRole('columnheader')).toHaveCount(0);
   await page.getByRole('button', { name: /^See \d+ available jobs?$/ }).click();
-  await expect(chip(page, 'Available')).toHaveAttribute('aria-pressed', 'true');
+  await expect(ticketTab(page, 'Available')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('list').first()).toBeVisible();
 });
 
@@ -153,6 +151,7 @@ test('Hold and Resolve in the bar act on the ticked jobs they apply to, and say 
   expect(held.pending_reason).toBeTruthy();
 
   // One is on hold now, so Resolve takes the other. Wait for the row to say so.
+  await ticketTab(page, 'All').click();
   await expect(jobRows(page).filter({ hasText: first.ticket_no })).toContainText(/hold/i);
   for (const job of [first, second]) await page.getByRole('checkbox', { name: `Select ${job.ticket_no}` }).click();
   await bar.getByRole('button', { name: 'Resolve' }).click();

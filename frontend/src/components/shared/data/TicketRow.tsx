@@ -19,8 +19,8 @@ export function TicketRow({ row, grid, onOpen, current, tint, ticked, onTick, fl
   current: boolean;
   /** Coloured when it has escalated. */
   tint: boolean;
-  /** Undefined when the table does not tick rows. */
-  ticked?: boolean;
+  /** Undefined when the table does not tick rows, null when this one cannot be ticked. */
+  ticked?: boolean | null;
   onTick: (on: boolean) => void;
   /** Just changed by a bulk action (true), or refused by it (false). */
   flash?: boolean;
@@ -34,14 +34,13 @@ export function TicketRow({ row, grid, onOpen, current, tint, ticked, onTick, fl
     <div
       role="row"
       data-job
-      aria-selected={ticked}
+      aria-selected={ticked ?? undefined}
       aria-current={current || undefined}
       data-escalated={level ?? undefined}
       {...open}
       style={grid}
       className={cn(
-        // 44px and the line above it.
-        'grid h-11.25 items-center gap-3 border-t border-divider px-3.5 text-ui',
+        'grid h-11.5 items-center gap-3.5 border-t border-card-border px-5 text-cell',
         open.className,
         level && ESCALATED_ROW[level],
         ticked && 'bg-row-selected hover:bg-row-selected',
@@ -51,8 +50,8 @@ export function TicketRow({ row, grid, onOpen, current, tint, ticked, onTick, fl
       )}
     >
       {ticked !== undefined && (
-        <span role="cell" onClick={(e) => e.stopPropagation()}>
-          <Checkbox checked={ticked} onCheckedChange={(on) => onTick(on === true)} aria-label={`Select ${ticket.ticket_no}`} />
+        <span role="cell" className="flex" onClick={(e) => e.stopPropagation()}>
+          {ticked !== null && <Checkbox checked={ticked} onCheckedChange={(on) => onTick(on === true)} aria-label={`Select ${ticket.ticket_no}`} />}
         </span>
       )}
       {row.getVisibleCells().map((cell) => (

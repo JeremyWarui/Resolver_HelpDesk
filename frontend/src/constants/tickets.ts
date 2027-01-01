@@ -8,7 +8,7 @@ import type { Ticket } from '@/types';
 //
 // `pending` reads "On Hold" on every surface.
 export const STATUS_LABELS: Record<Ticket['status'], string> = {
-  open: 'Open',
+  open: 'Unassigned',
   assigned: 'Assigned',
   in_progress: 'In Progress',
   pending: 'On Hold',
@@ -27,7 +27,7 @@ export type PillTone = Ticket['status'] | 'overdue' | 'low' | 'medium' | 'high' 
  */
 export const PILL_SHAPE = {
   status: 'h-6 rounded-full px-2.5 font-semibold',
-  priority: 'h-5.5 rounded-sm px-2 font-medium',
+  priority: 'h-5.5 rounded-full px-2.5 font-semibold',
   count: 'rounded-full px-2.25 py-0.5 font-bold',
   label: 'shrink-0 justify-center rounded-full px-2.5 py-0.75 leading-natural font-bold',
   tag: 'shrink-0 rounded-full px-2 py-px text-micro font-semibold',
@@ -94,10 +94,12 @@ export const isDone = (t: Pick<Ticket, 'status'>) => t.status === 'resolved' || 
 /** A technician has the job and it is not finished. */
 export const HELD_STATUSES: Ticket['status'][] = ['assigned', 'in_progress', 'pending'];
 
+/** Not finished and not withdrawn: it can still be assigned, worked and given a priority. */
+export const isLive = (t: Pick<Ticket, 'status'>) => t.status === 'open' || HELD_STATUSES.includes(t.status);
+
 /** Who a live job has been escalated to, or null. A finished job no longer counts. */
 export function escalatedTo(t: Pick<Ticket, 'status' | 'current_level'>): 'hos' | 'hod' | null {
-  const live = t.status === 'open' || HELD_STATUSES.includes(t.status);
-  return live && (t.current_level === 'hos' || t.current_level === 'hod') ? t.current_level : null;
+  return isLive(t) && (t.current_level === 'hos' || t.current_level === 'hod') ? t.current_level : null;
 }
 
 /** A move on the job panel's Update tab. */

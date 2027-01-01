@@ -80,26 +80,8 @@ const CARD_42 = [
     })),
 ];
 
-const assigned = (n: number, technicians: number) =>
-  Array.from({ length: n }, (_, i) => job(`TKT-NRB-0${700 + i}`, 'Fault', 'Wamalwa', 'Room 1', {
-    status: 'in_progress', assigned_to: person(30 + (i % technicians), 'Tech', `Number${i % technicians}`, 'technician'),
-  }));
-
-/** The S1 figures: what each live queue holds, as its card details read it. */
-const QUEUES: Record<string, Ticket[]> = {
-  // Nine waiting on three cards, the oldest two hours.
-  open: [S1_ROWS[6], ...S1_ROWS.slice(0, 6), job('JC-NRB-00060/1', 'Fault', 'Wamalwa', 'Room 2', { minutes: 30 }), job('TKT-NRB-00612', 'Fault', 'Wamalwa', 'Room 5', { minutes: 40 })],
-  in_progress: assigned(13, 6),
-  pending: Array.from({ length: 7 }, (_, i) => job(`TKT-NRB-0${800 + i}`, 'Fault', 'Wamalwa', 'Room 1', {
-    status: 'pending', paused_at: ago(i < 2 ? 60 * 24 * 9 : 60 * 24 * 2),
-  } as Partial<Ticket>)),
-  overdue: Array.from({ length: 4 }, (_, i) => job(`TKT-NRB-0${900 + i}`, 'Fault', 'Wamalwa', 'Room 1', {
-    is_breaching: true, current_level: i === 0 ? 'hod' : 'hos',
-  })),
-};
-
-/** A chip's count, by the one param that sets it. */
-const COUNTS: Record<string, number> = { all: 112, waiting: 13, open: 9, in_progress: 13, pending: 7, overdue: 4, escalated: 6, resolved: 14 };
+/** A tab's count, by the one param that sets it. */
+const COUNTS: Record<string, number> = { all: 112, waiting: 13, open: 9, 'assigned,in_progress': 13, pending: 7, overdue: 4, escalated: 6, resolved: 14, 'resolved,closed': 83 };
 
 /** R6: the four jobs just assigned, one of them taken by Kevin first. */
 const R6_ROWS = [
@@ -124,7 +106,6 @@ const hosTickets: Handler = (path, q) => {
   if (path === '/catalog/') return TRADES.map((t) => ({ ...t, items: [] }));
   if (path === '/priorities/') return PRIORITIES;
   if (path === '/technicians/') return [{ ...register(ESTHER), trade_ids: [4], trade_names: ['Plumbing'], campus_ids: [1], active: 3, primary_campus_name: 'Nairobi' }];
-  if (path === '/analytics/') return { totals: { resolution_sla_pct: 74 }, previous: {}, breakdown: [], trend: [] };
   if (path !== '/tickets/') return undefined;
   const search = q.get('search');
   if (search === 'JC-NRB-00042') return paged(CARD_42);
@@ -132,10 +113,6 @@ const hosTickets: Handler = (path, q) => {
   if (q.get('page_size') === '1') {
     const key = q.get('waiting') ? 'waiting' : q.get('overdue') ? 'overdue' : q.get('escalated') ? 'escalated' : q.get('status') ?? 'all';
     return paged([], COUNTS[key] ?? 0);
-  }
-  if (q.get('page_size') === '100') {
-    const key = q.get('overdue') ? 'overdue' : q.get('status') ?? '';
-    return paged(QUEUES[key] ?? [], COUNTS[key]);
   }
   return undefined;
 };
@@ -222,8 +199,8 @@ const S3_ROWS = [
 ];
 /** Her part of the card: the three above, and the burst pipe she finished this morning. */
 const S3_CARD = [...S3_ROWS.slice(0, 3), mine(4, 'Burst pipe', 'Main Kitchen', 'Under the sink', 'resolved', { pri: 'High', resolved_at: at('10:20') } as Partial<Ticket>)];
-/** A chip's count, by what it narrows to. */
-const S3_COUNTS: Record<string, number> = { active: 4, open: 3, pending: 1, escalated: 2, overdue: 1, all: 41 };
+/** A tab's count, by what it narrows to. */
+const S3_COUNTS: Record<string, number> = { 'assigned,in_progress': 4, 'resolved,closed': 36, open: 3, pending: 1, escalated: 2, overdue: 1, all: 41 };
 
 const S3_DETAIL = {
   ...(S3_ROWS[0] as object),
@@ -247,7 +224,7 @@ export const S3: Handler[] = [shell(ESTHER, 2), (path, q) => {
     const key = q.get('waiting') ? 'waiting' : q.get('overdue') ? 'overdue' : q.get('escalated') ? 'escalated' : q.get('status') ?? 'all';
     return paged([], S3_COUNTS[key] ?? 0);
   }
-  return q.get('status') === 'active' ? paged(S3_ROWS) : paged([]);
+  return ['active', 'assigned,in_progress'].includes(q.get('status') ?? '') ? paged(S3_ROWS) : paged([]);
 }];
 
 
@@ -283,7 +260,7 @@ export async function open(page: Page, path: string) {
   await page.waitForLoadState('networkidle');
 }
 
-// ── The requester: Caroline's new request (S5, R5, R3) and her job card (S6, R4) ──
+// ── The requester: Caroline's new request (S5, S5b, R5, R3) and her job card (S6, R4) ──
 
 const CATALOG = ([
   [4, 'Plumbing', 'PLUMB', ['Leaking tap or pipe', 'Blocked toilet, sink or drain', 'Burst pipe', 'No water supply']],
@@ -314,13 +291,11 @@ const FACILITIES = [
 const requesterShell: Handler = (path) => {
   if (path === '/catalog/') return CATALOG;
   if (path === '/facilities/') return FACILITIES;
-  if (path === '/job-cards/') return { card_no: 'JC-NRB-00042', jobs: Array.from({ length: 12 }, (_, i) => ({ id: 4201 + i, ticket_no: `JC-NRB-00042/${i + 1}`, resolution_due_at: ago(-60 * 24 * 3) })) };
+  if (path === '/job-cards/') return { card_no: 'JC-NRB-00042', jobs: Array.from({ length: 12 }, (_, i) => ({ id: 4201 + i, ticket_no: `JC-NRB-00042/${i + 1}` })) };
   return undefined;
 };
 
-export const S5: Handler[] = [shell(CAROLINE, 4), requesterShell];
-/** N1: the same, with the phone on her profile filling the card's contact. */
-export const N1: Handler[] = [shell({ ...CAROLINE, phone: '+254712345678' }, 4), requesterShell];
+export const S5: Handler[] = [shell({ ...CAROLINE, phone: '+254712345678' }, 4), requesterShell];
 
 // ── S5d: the issue field searching the catalogue at Mekatilili ──
 
@@ -482,33 +457,15 @@ const A4_ROWS = [
   at4('TKT-BAR-00211', 'Ceiling board repair', TRADES[3], 'BAR', 'Staff Quarters', 'Unit 4', 'open', null, 60 * 24 * 4, { is_breaching: true, resolution_due_at: ago(60 * 24 * 3), current_level: 'hod' }),
   at4('TKT-MSA-00098', 'Socket sparks', TRADES[1], 'MSA', 'Library', 'Ground floor', 'in_progress', person(32, 'Samuel', 'Njoroge', 'technician'), 360),
 ];
-/** The whole of each card, for its done count: twelve on Caroline's with five done, three on Joseph's. */
-const A4_CARDS: Record<string, Ticket[]> = {
-  'JC-NRB-00042': Array.from({ length: 12 }, (_, i) => job(`JC-NRB-00042/${i + 1}`, 'Fault', 'Mekatilili', 'Room', { status: i < 5 ? 'closed' : 'in_progress' })),
-  'JC-EMB-00017': Array.from({ length: 3 }, (_, i) => job(`JC-EMB-00017/${i + 1}`, 'Fault', 'Hostel A', 'Room', { raised_by: JOSEPH, requester_campus: CAMPUS.EMB } as Partial<Ticket>)),
-};
-/** The figures' queues: 31 waiting on 12 cards, 96 with 38 technicians, 22 held (5 over a week), 18 late (17 with the HOD). */
-const A4_QUEUES: Record<string, Ticket[]> = {
-  open: Array.from({ length: 31 }, (_, i) => job(`JC-NRB-${String(100 + (i % 12)).padStart(5, '0')}/${i}`, 'Fault', 'Wamalwa', 'Room 1', { minutes: i === 0 ? 60 * 24 * 2 : 30 })),
-  in_progress: Array.from({ length: 96 }, (_, i) => job(`TKT-NRB-0${1000 + i}`, 'Fault', 'Wamalwa', 'Room 1', {
-    status: 'in_progress', assigned_to: person(100 + (i % 38), 'Tech', `Number${i % 38}`, 'technician'),
-  })),
-  pending: Array.from({ length: 22 }, (_, i) => job(`TKT-NRB-0${2000 + i}`, 'Fault', 'Wamalwa', 'Room 1', { status: 'pending', paused_at: ago(i < 5 ? 60 * 24 * 9 : 60 * 24 * 2) } as Partial<Ticket>)),
-  overdue: Array.from({ length: 18 }, (_, i) => job(`TKT-NRB-0${3000 + i}`, 'Fault', 'Wamalwa', 'Room 1', { is_breaching: true, current_level: i < 17 ? 'hod' : 'hos' })),
-};
-const A4_COUNTS: Record<string, number> = { active: 214, open: 31, pending: 22, overdue: 18, escalated: 21 };
+const A4_COUNTS: Record<string, number> = { all: 263, open: 31, 'assigned,in_progress': 96, pending: 22, overdue: 18, escalated: 21, resolved: 12, 'resolved,closed': 114 };
 
 export const A4: Handler[] = [shell(WANJIKU, 3), (path, q) => {
   if (path === '/tickets/filter-options/') return { trades: TRADES.map(({ id, name }) => ({ id, name })), pending_reasons: [] };
   if (path === '/catalog/') return TRADES.map((t) => ({ ...t, items: [] }));
-  if (path === '/analytics/') return { totals: { resolution_sla_pct: 70.6 }, previous: {}, breakdown: [], trend: [] };
   if (path !== '/tickets/') return undefined;
-  const search = q.get('search');
-  if (search) return paged(A4_CARDS[search] ?? []);
   const key = q.get('overdue') ? 'overdue' : q.get('escalated') ? 'escalated' : q.get('status') ?? 'all';
   if (q.get('page_size') === '1') return paged([], A4_COUNTS[key] ?? 0);
-  if (q.get('page_size') === '100') return paged(A4_QUEUES[key] ?? [], A4_QUEUES[key]?.length);
-  return paged(A4_ROWS);
+  return paged(A4_ROWS, A4_COUNTS[key]);
 }];
 
 // ── Peter's Reports for the last 90 days (A2), the HOS's and HOD's ──
@@ -708,8 +665,6 @@ const N2_ROWS = [
 const N2_COUNTS: Record<string, number> = { all: 19, active: 8, resolved: 2, closed: 9, cancelled: 1 };
 export const N2: Handler[] = [shell(CAROLINE, 4), requesterShell, (path, q) => {
   if (path !== '/tickets/') return undefined;
-  if (q.get('search') === 'JC-NRB-00042') return paged(N2_CARD_42);
-  if (q.get('search') === 'JC-NRB-00031') return paged(N2_CARD_31);
   if (q.get('page_size') === '1') return paged([], N2_COUNTS[q.get('status') ?? 'all'] ?? 0);
   return paged(N2_ROWS, 19);
 }];

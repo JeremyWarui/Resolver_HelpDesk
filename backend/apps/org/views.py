@@ -100,7 +100,7 @@ class ServiceItemViewSet(
 
 
 class CatalogTreeView(generics.ListAPIView):
-    """What the request sheet may offer: every trade and its active problems."""
+    """What the New Ticket form may offer: every trade and its active problems."""
 
     serializer_class = CatalogTradeSerializer
     permission_classes = [IsAuthenticated]
@@ -142,7 +142,7 @@ class CatalogueImportView(APIView):
 
 class CatalogCountsView(APIView):
     """GET /catalog/counts/?facility=<id>: how many jobs were raised on each problem at that facility, ever,
-    so the request sheet offers the most reported first. Not a figure of anyone's work: any signed-in user.
+    so the New Ticket form offers the most reported first. Not a figure of anyone's work: any signed-in user.
     """
 
     permission_classes = [IsAuthenticated]
@@ -198,7 +198,7 @@ class FacilityViewSet(
     """The facility registry: the admin creates and edits; there is no delete.
 
     The admin and manager read every campus; everyone else their home campus and any their post or
-    trades cover. Each row says when the caller last raised a job there, so the request sheet lists
+    trades cover. Each row says when the caller last raised a job there, so the New Ticket form lists
     those first.
     """
 

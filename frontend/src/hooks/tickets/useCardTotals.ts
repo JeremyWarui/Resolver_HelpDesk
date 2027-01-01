@@ -1,7 +1,7 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { getTickets } from '@/lib/api/tickets';
 import { isDone } from '@/constants/tickets';
-import { firstRaised, kept, tradesOn } from '@/components/shared/data/groups';
+import { kept, tradesOn } from '@/components/shared/data/groups';
 import type { Page } from '@/lib/api/client';
 import type { CardTotals, Ticket } from '@/types';
 
@@ -36,9 +36,9 @@ export function useCards(cardNos: string[], mine = false): Map<string, Ticket[]>
 }
 
 /** Each job card's totals, for the table's group headers. */
-export function useCardTotals(cardNos: string[], mine = false): Map<string, CardTotals> {
+export function useCardTotals(cardNos: string[]): Map<string, CardTotals> {
   const totals = new Map<string, CardTotals>();
-  for (const [cardNo, jobs] of useCards(cardNos, mine)) {
+  for (const [cardNo, jobs] of useCards(cardNos)) {
     const counted = kept(jobs);
     totals.set(cardNo, {
       card_no: cardNo,
@@ -47,8 +47,6 @@ export function useCardTotals(cardNos: string[], mine = false): Map<string, Card
       kept: counted.length,
       facilities: new Set(jobs.map((t) => t.facility).filter(Boolean)).size,
       done: counted.filter(isDone).length,
-      rated: counted.filter((t) => t.rating != null).length,
-      raised: firstRaised(jobs),
       trades: tradesOn(jobs).map((t) => t.name),
     });
   }

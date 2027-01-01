@@ -18,6 +18,12 @@ export function formatDate(iso: string, withYear = false): string {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(thisYear ? {} : { year: 'numeric' }) });
 }
 
+/** "25 Nov", or "Nov 2025" from eleven months back, when a day alone could be either year's: a date in a narrow column. */
+export function shortDate(iso: string, now: number = Date.now()): string {
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-GB', now - d.getTime() > 335 * DAY ? { month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
+}
+
 /** "25 Nov, 14:30": a moment with its day. */
 export function formatDateTime(iso: string): string {
   return `${formatDate(iso)}, ${formatTime(iso)}`;

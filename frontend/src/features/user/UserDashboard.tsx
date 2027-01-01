@@ -6,7 +6,6 @@ import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyStat
 import { Pill } from '@/components/shared/ticket/Pill';
 import { RateJobs } from '@/components/shared/ticket/RateJobs';
 import { TradeBadge } from '@/components/shared/ticket/TradeBadge';
-import type { RequestStart } from '@/components/shared/request/NewRequestSheet';
 import { cardStatus, firstRaised, kept, placeOf, toRate, tradesOn } from '@/components/shared/data/groups';
 import { CardProgress } from '@/components/shared/data/CardProgress';
 import { isDone } from '@/constants/tickets';
@@ -29,7 +28,7 @@ interface Request { no: string; jobs: Ticket[] }
 
 /** The requester's first page: report a fault, follow each request, and rate what was fixed. */
 export default function UserDashboard({ onNavigate, onTicketSelect, onCardOpen }: {
-  onNavigate: (section: string, start?: RequestStart) => void;
+  onNavigate: (section: string, query?: Record<string, string>) => void;
   onTicketSelect: (id: number) => void;
   onCardOpen: (cardNo: string) => void;
 }) {
@@ -48,7 +47,7 @@ export default function UserDashboard({ onNavigate, onTicketSelect, onCardOpen }
 
   return (
     <div className="flex flex-col gap-3.5 px-5 py-4">
-      <TradeTiles onPick={(tradeCode) => onNavigate('submitTicket', { tradeCode })} />
+      <TradeTiles onPick={(tradeCode) => onNavigate('submitTicket', { section: tradeCode })} />
 
       <div className="grid grid-cols-1 items-start gap-3.5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <Panel title="Your requests" right={(
@@ -81,7 +80,7 @@ export default function UserDashboard({ onNavigate, onTicketSelect, onCardOpen }
   );
 }
 
-/** A tile per kind of work, each opening the request sheet with it picked. */
+/** A tile per kind of work, each opening the New Ticket form with it picked. */
 function TradeTiles({ onPick }: { onPick: (tradeCode: string) => void }) {
   const { data: trades = [], isLoading } = useCatalog();
   return (
@@ -123,7 +122,7 @@ function RequestRow({ request, onOpen }: { request: Request; onOpen: () => void 
       </div>
       <span className="truncate text-ui text-text-body">{places}</span>
       <div className="flex min-h-7.5 flex-wrap items-center gap-x-2.5 gap-y-1.5 whitespace-nowrap">
-        <span className="font-mono text-xs text-text-body">{no}</span>
+        <span className="text-xs text-text-body">{no}</span>
         <span className="text-detail text-text-muted">Raised {formatDate(firstRaised(jobs))}</span>
         {rateable.length > 0 && <span className="ml-auto" onClick={(e) => e.stopPropagation()}><RateJobs jobs={rateable} /></span>}
       </div>
@@ -157,7 +156,7 @@ function RateYourFixes({ jobs, total, loading }: { jobs: Ticket[]; total: number
           <div key={t.id} className="flex flex-col gap-1.5 border-t border-divider px-4 py-3">
             <div className="flex items-center gap-2">
               <span className="flex-1 truncate text-ui font-semibold">{t.service_item}</span>
-              <span className="font-mono text-xs text-text-body">{t.ticket_no}</span>
+              <span className="text-xs text-text-body">{t.ticket_no}</span>
             </div>
             <span className="truncate text-detail text-text-muted">{[placeOf(t), t.assigned_to?.full_name].filter(Boolean).join(' · ')}</span>
             <div className="flex items-center gap-2.5">

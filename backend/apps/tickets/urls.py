@@ -18,6 +18,7 @@ from apps.tickets.views import (
     JobCardJobsView,
     TicketCancelView,
     TicketEscalateView,
+    TicketPriorityView,
     TicketAttachmentView,
     TicketClaimView,
     TicketCommentListCreateView,
@@ -65,6 +66,7 @@ urlpatterns = [
     path("tickets/<int:pk>/status/", TicketStatusView.as_view(), name="ticket-status"),
     path("tickets/<int:pk>/claim/", TicketClaimView.as_view(), name="ticket-claim"),
     path("tickets/<int:pk>/cancel/", TicketCancelView.as_view(), name="ticket-cancel"),
+    path("tickets/<int:pk>/priority/", TicketPriorityView.as_view(), name="ticket-priority"),
     path("tickets/<int:pk>/escalate/", TicketEscalateView.as_view(), name="ticket-escalate"),
     path(
         "tickets/<int:pk>/comments/",

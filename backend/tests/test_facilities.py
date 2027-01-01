@@ -133,7 +133,7 @@ def test_a_facility_row_carries_its_type(
     facility_types,
     admin_block,
 ):
-    """One `?campus=` call gives the request sheet the type tiles and the list."""
+    """One `?campus=` call gives the New Ticket form each building with its type."""
     api.force_authenticate(requester)
     rows = api.get(reverse("facility-list"), {"campus": nrb.pk}).json()["results"]
 

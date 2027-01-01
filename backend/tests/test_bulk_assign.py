@@ -24,8 +24,8 @@ def two_jobs(requester, nrb, electrical, priorities):
 
 def _assign(api, user, tickets, technician, **extra):
     api.force_authenticate(user)
-    jobs = [{"id": t.pk, "holder": t.assigned_to_id} for t in tickets]
-    return api.post(reverse(ASSIGN), {"jobs": jobs, "assigned_to": technician.pk, **extra}, format="json")
+    jobs = [{"id": t.pk, "holder": t.assigned_to_id, "assigned_to": technician.pk} for t in tickets]
+    return api.post(reverse(ASSIGN), {"jobs": jobs, **extra}, format="json")
 
 
 def _feed(api, user):
@@ -44,7 +44,7 @@ def test_each_job_is_assigned_and_said_back_in_order(api, nrb_hos, nrb_electrici
     assert response.status_code == 200, response.json()
     body = response.json()
     assert [(j["id"], j["ok"]) for j in body["jobs"]] == [(t.pk, True) for t in two_jobs]
-    assert body["assignee"]["id"] == nrb_electrician.pk
+    assert {j["assignee"]["id"] for j in body["jobs"]} == {nrb_electrician.pk}
     assert body["undo_seconds"] > 0 and body["undo_token"]
     for t in two_jobs:
         t.refresh_from_db()
@@ -164,6 +164,38 @@ def test_undo_changes_nothing_if_a_job_has_moved_on(api, nrb_hos, nrb_electricia
     assert two_jobs[1].ticket_no in response.json()["detail"]
     assert Ticket.objects.filter(assigned_to=nrb_electrician).count() == 2
     assert Notification.objects.filter(batch=token).exists()
+
+
+def test_jobs_of_two_sections_go_to_their_own_technicians_and_one_undo_takes_all_back(
+    api, nrb_hos, requester, nrb, electrical, plumbing, nrb_electrician, priorities
+):
+    plumber = factories.make_technician("the.plumber", nrb, [plumbing])
+    light, pipe = (factories.make_ticket(requester, nrb, trade) for trade in (electrical, plumbing))
+    api.force_authenticate(nrb_hos)
+    jobs = [{"id": light.pk, "holder": None, "assigned_to": nrb_electrician.pk},
+            {"id": pipe.pk, "holder": None, "assigned_to": plumber.pk}]
+
+    body = api.post(reverse(ASSIGN), {"jobs": jobs}, format="json").json()
+
+    assert [(j["ok"], j["assignee"]["id"]) for j in body["jobs"]] == [(True, nrb_electrician.pk), (True, plumber.pk)]
+    assert _undo(api, nrb_hos, body["undo_token"]).status_code == 204
+    assert not Ticket.objects.filter(assigned_to__isnull=False).exists()
+    assert not Notification.objects.filter(user__in=[nrb_electrician, plumber]).exists()
+
+
+def test_undo_keeps_a_priority_set_since(api, nrb_hos, nrb_electrician, two_jobs, critical_priority):
+    token = _assign(api, nrb_hos, two_jobs, nrb_electrician).json()["undo_token"]
+    api.post(reverse("ticket-priority", args=[two_jobs[0].pk]), {"priority": critical_priority.pk}, format="json")
+    two_jobs[0].refresh_from_db()
+    due = two_jobs[0].resolution_due_at
+
+    assert _undo(api, nrb_hos, token).status_code == 204
+
+    for job in two_jobs:
+        job.refresh_from_db()
+        assert (job.assigned_to, job.status) == (None, "open")
+    assert (two_jobs[0].priority, two_jobs[0].resolution_due_at) == (critical_priority, due)
+    assert two_jobs[1].priority != critical_priority
 
 
 def test_an_undo_works_once_and_only_inside_its_window(api, nrb_hos, nrb_electrician, two_jobs):

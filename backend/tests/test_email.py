@@ -381,7 +381,7 @@ def test_a_bulk_assignment_emails_only_once_its_undo_window_has_passed(
     api.force_authenticate(nrb_hos)
     with django_capture_on_commit_callbacks() as waiting:
         response = api.post(reverse("ticket-bulk-assign"),
-                            {"jobs": [{"id": t.pk, "holder": None} for t in jobs], "assigned_to": nrb_electrician.pk},
+                            {"jobs": [{"id": t.pk, "holder": None, "assigned_to": nrb_electrician.pk} for t in jobs]},
                             format="json")
     held = Notification.objects.filter(batch=response.json()["undo_token"])
 
@@ -402,7 +402,7 @@ def test_an_undone_bulk_assignment_emails_nobody(
     api.force_authenticate(nrb_hos)
     with django_capture_on_commit_callbacks() as waiting:
         token = api.post(reverse("ticket-bulk-assign"),
-                         {"jobs": [{"id": job.pk, "holder": None}], "assigned_to": nrb_electrician.pk},
+                         {"jobs": [{"id": job.pk, "holder": None, "assigned_to": nrb_electrician.pk}]},
                          format="json").json()["undo_token"]
         assert api.post(reverse("ticket-bulk-undo"), {"token": token}, format="json").status_code == 204
 
@@ -729,7 +729,7 @@ def test_a_bulk_assignment_emails_from_one_batch(
 
     with django_capture_on_commit_callbacks(execute=True):
         api.post(reverse("ticket-bulk-assign"),
-                 {"jobs": [{"id": t.pk, "holder": None} for t in jobs], "assigned_to": nrb_electrician.pk}, format="json")
+                 {"jobs": [{"id": t.pk, "holder": None, "assigned_to": nrb_electrician.pk} for t in jobs]}, format="json")
 
     assert len(batches) == 1
 

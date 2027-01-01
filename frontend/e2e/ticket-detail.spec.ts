@@ -6,7 +6,7 @@ import { API, apiGet, assignedCard, assignJob, authHeaders, login, USERS, PLUMBI
 
 /** Every status by its API code: the pill's word, and the step it stands at. */
 const STATUS: Record<string, { pill: string; step: string }> = {
-  open: { pill: 'Open', step: 'Raised' },
+  open: { pill: 'Unassigned', step: 'Raised' },
   assigned: { pill: 'Assigned', step: 'Assigned' },
   in_progress: { pill: 'In Progress', step: 'Started' },
   pending: { pill: 'On Hold', step: 'On Hold' },
@@ -170,7 +170,7 @@ test('an HOS reopens a job they raised, and is not offered it on one they did no
   await wrong.fill('It drips again.');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Reopen' }).click();
   await expect(page.getByText(`${own.ticket_no} reopened.`)).toBeVisible();
-  await expect(panel.locator('header').getByText('Open', { exact: true })).toBeVisible();
+  await expect(panel.locator('header').getByText('Unassigned', { exact: true })).toBeVisible();
 });
 
 test('a requester whose job is not fixed reopens it from the rating', async ({ page, request }) => {
@@ -189,7 +189,7 @@ test('a requester whose job is not fixed reopens it from the rating', async ({ p
   // By keyboard, inside a row that opens the job on Enter.
   await page.getByRole('alertdialog').getByRole('button', { name: 'Reopen' }).press('Enter');
   await expect(page.getByText(`${job.ticket_no} reopened.`)).toBeVisible();
-  await expect(page.getByRole('row').getByText('Open', { exact: true })).toBeVisible();
+  await expect(page.getByRole('row').getByText('Unassigned', { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/cards\/[^/?]+$/);
 
   // The next technician reads why it came back.

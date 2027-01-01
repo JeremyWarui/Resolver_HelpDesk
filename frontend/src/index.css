@@ -7,23 +7,23 @@
   /* Surfaces and lines */
   --page: #ffffff;
   --card: #ffffff;
-  --card-border: #e7e7e9;
-  --divider: #f0f0f1;
-  --subtle: #f4f4f5;
-  --control-border: #d4d4d8;
+  --card-border: #e4e7eb;
+  --divider: #eef0f3;
+  --subtle: #eef0f3;
+  --control-border: #cfd5dc;
   --chip-border: #e4e4e7;
 
   /* Text, darkest first */
-  --text: #18181b;
-  --text-body: #3f3f46;
-  --text-label: #52525c;
+  --text: #131a24;
+  --text-body: #3a4451;
+  --text-label: #4b5563;
   /* 4.5:1 or better on white, row-group and subtle, as helper text must be */
-  --text-muted: #6f6f79;
+  --text-muted: #5b6472;
   /* Decoration only (a separator, a dash for nothing): too light for text that means something */
   --text-faint: #c4c4c8;
 
   /* White on it is 5.7:1 */
-  --action: #1d5fd6;
+  --action: #0f6b47;
   --link: var(--action);
 
   /* An arrow or a plus beside words; then the job panel: the target line's words, a resolution note, a photo's tag */
@@ -34,16 +34,19 @@
   --note-done-border: #dcfce7;
   --photo-tag: rgb(0 0 0 / 0.45);
 
-  /* The faint ground behind the white cards, on every page and the new request sheet */
-  --sheet: #f5f5f7;
+  /* The faint ground behind the white cards, on every page */
+  --sheet: #f5f6f8;
 
   /* Table rows: a group's header, a ticked row, and a row just after a bulk action */
-  --row-group: #fafafa;
+  --row-group: #fafbfc;
   --row-selected: #f3f8ff;
   --row-done: #f7fdf9;
   --row-failed: #fef2f2;
   --row-with-hos: #fff8e6;
   --row-with-hod: #fef2f2;
+
+  /* The strip of actions over ticked rows */
+  --row-strip: #e8f0fe;
 
   /* A chosen filter chip */
   --dark: #18181b;
@@ -51,12 +54,14 @@
   /* The sidebar, the auth panel and the avatar */
   --sidebar-from: #3a2a12;
   --sidebar-to: #5c4420;
-  --sidebar-ink: #2b1f0e;
   --lime: #cbd300;
   --sidebar-text: rgb(239 230 212 / 0.8);
   --sidebar-icon: rgb(233 220 194 / 0.65);
   --sidebar-label: rgb(233 220 194 / 0.5);
   --sidebar-rule: rgb(255 255 255 / 0.08);
+  /* An item pointed at in the white sidebar */
+  --nav-hover: #dff0e7;
+  --nav-hover-ink: #0b5638;
 
   /* Status pills: background, then text */
   --pill-open-bg: #e8f0fe;        --pill-open: #1e4fb0;
@@ -85,8 +90,6 @@
   --tone-pink: #db2777;
   --tone-grey: #71717b;
   --tone-teal: #0e7490;
-  /* The part of a name that matches what was typed */
-  --highlight: #fef9c3;
   /* A rating a step under the best, on the ratings by section */
   --heat-fair: #f4f9ec;
   /* Jobs resolved past target, on a chart */
@@ -99,7 +102,6 @@
   --foreground: var(--text);
   --popover: var(--card);
   --popover-foreground: var(--text);
-  --card-foreground: var(--text);
   --primary: var(--action);
   --primary-foreground: #ffffff;
   --secondary: var(--subtle);
@@ -115,19 +117,21 @@
 }
 
 @theme inline {
-  --font-sans: 'Public Sans', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
 
   /* Type sizes the Tailwind scale lacks */
   --text-micro: 11px;
   --text-micro--line-height: normal;
   --text-ui: 13px;
   --text-ui--line-height: normal;
+  --text-cell: 13.5px;
+  --text-cell--line-height: normal;
   --text-detail: 12.5px;
   --text-detail--line-height: normal;
-  --text-title: 26px;
-  --text-title--line-height: 1.1;
-  --text-title--letter-spacing: -0.015em;
+  --text-title: 25px;
+  --text-title--line-height: 1.15;
+  --text-title--letter-spacing: -0.02em;
   --text-stat: 26px;
   --text-stat--line-height: 1.15;
   --text-stat--letter-spacing: -0.02em;
@@ -179,6 +183,7 @@
   --color-sheet: var(--sheet);
   --color-row-group: var(--row-group);
   --color-row-selected: var(--row-selected);
+  --color-row-strip: var(--row-strip);
   --color-row-done: var(--row-done);
   --color-row-failed: var(--row-failed);
   --color-row-with-hos: var(--row-with-hos);
@@ -187,12 +192,13 @@
 
   --color-sidebar-from: var(--sidebar-from);
   --color-sidebar-to: var(--sidebar-to);
-  --color-sidebar-ink: var(--sidebar-ink);
   --color-lime: var(--lime);
   --color-sidebar-text: var(--sidebar-text);
   --color-sidebar-icon: var(--sidebar-icon);
   --color-sidebar-label: var(--sidebar-label);
   --color-sidebar-rule: var(--sidebar-rule);
+  --color-nav-hover: var(--nav-hover);
+  --color-nav-hover-ink: var(--nav-hover-ink);
 
   --color-pill-open-bg: var(--pill-open-bg);         --color-pill-open: var(--pill-open);
   --color-pill-assigned-bg: var(--pill-assigned-bg); --color-pill-assigned: var(--pill-assigned);
@@ -217,7 +223,6 @@
   --color-tone-pink: var(--tone-pink);
   --color-tone-grey: var(--tone-grey);
   --color-tone-teal: var(--tone-teal);
-  --color-highlight: var(--highlight);
   --color-heat-fair: var(--heat-fair);
   --color-chart-late: var(--chart-late);
 
@@ -240,7 +245,6 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);

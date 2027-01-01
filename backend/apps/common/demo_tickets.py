@@ -215,5 +215,5 @@ def demo_problems(trades) -> dict:
 
 
 def offered_at(problems, facility) -> list:
-    """The problems offered at the facility's type, as the request sheet lists them."""
+    """The problems offered at the facility's type, as the New Ticket form lists them."""
     return [p for p in problems if facility.facility_type.code in p.shown_in]

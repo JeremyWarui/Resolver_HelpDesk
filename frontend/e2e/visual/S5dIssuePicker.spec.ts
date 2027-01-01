@@ -1,27 +1,19 @@
 import { test, expect } from '@playwright/test';
-import { fillFacility } from '../helpers';
+import { fillRow, rowCells } from '../helpers';
 import { S5D, open, serve, still } from './fixtures';
 
-test('S5d: the issue field searches problem and item, the most reported at the facility first', async ({ page }) => {
+test('S5d: the issue field searches issue and item, the most reported in the building first', async ({ page }) => {
   await serve(page, S5D);
   await open(page, '/user/new');
+  await fillRow(page, 1, { building: 'Mekatilili', issue: 'Bathroom or room flooding', where: '21', description: 'Water under the door' });
+  await fillRow(page, 2, {});
+  await rowCells(page, 2).issue.fill('tap');
 
-  const sheet = page.getByRole('dialog', { name: 'New Ticket' });
-  await sheet.getByRole('button', { name: 'Add Plumbing' }).click();
-  const plumbing = sheet.getByRole('region', { name: 'Plumbing' });
-  await fillFacility(page, plumbing, 0, 'Mekatilili', [
-    [1, 'Tap dripping', '12, 14', 'Drips all night'],
-    [2, 'Bathroom or room flooding', '21', 'Water under the door'],
-  ]);
-  await plumbing.getByRole('button', { name: 'Add issue' }).click();
-  await plumbing.getByRole('textbox', { name: 'Room for row 3' }).fill('21');
-  await plumbing.getByRole('button', { name: 'Issue for row 3', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Issue for row 3' }).fill('tap');
-
-  await expect(page.getByRole('group', { name: 'Most reported at Mekatilili' }).getByRole('option')).toHaveCount(2);
-  await expect(page.getByRole('group', { name: 'Other matches' }).getByRole('option')).toHaveCount(4);
-  await expect(sheet.locator('footer')).toContainText('3 jobs · 1 facility · goes to Plumbing');
+  const options = page.getByRole('group', { name: 'Matches' }).getByRole('option');
+  await expect(options).toHaveCount(6);
+  await expect(options.first()).toContainText('Tap dripping');
+  await page.mouse.move(0, 0);
 
   await still(page);
-  await expect(sheet).toHaveScreenshot('S5dIssuePicker.png');
+  await expect(page).toHaveScreenshot('S5dIssuePicker.png');
 });

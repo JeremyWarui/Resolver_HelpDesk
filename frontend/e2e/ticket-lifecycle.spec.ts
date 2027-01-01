@@ -1,7 +1,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { apiGet, login, myJobs, uniqueSuffix, USERS, PLUMBING, NRB_OFFICE_BLOCK, jobRows, openSearched, resolveFromSheet, startRequest, fillFacility, sendRequest } from './helpers';
+import { apiGet, login, myJobs, uniqueSuffix, USERS, PLUMBING, NRB_OFFICE_BLOCK, jobRows, openSearched, resolveFromSheet, startRequest, fillRow, sendRequest } from './helpers';
 
-// A requester raises a job on the request sheet; the technician it routes to claims and works it; the requester rates it.
+// A requester raises a job on the New Ticket page; the technician it routes to claims and works it; the requester rates it.
 
 test.describe.configure({ mode: 'serial' });
 
@@ -24,9 +24,9 @@ async function openTicket(page: Page): Promise<void> {
   await expect(page.getByRole('dialog').getByText(ticketNo)).toBeVisible();
 }
 
-/** Open the ticket from the technician's My Jobs, under the chip it sits under. */
-async function openJob(page: Page, chip: 'Available' | 'Active'): Promise<void> {
-  await myJobs(page, chip, ticketNo);
+/** Open the ticket from the technician's My Jobs, under the tab it sits under. */
+async function openJob(page: Page, tab: 'Available' | 'My work'): Promise<void> {
+  await myJobs(page, tab, ticketNo);
   await jobRows(page).filter({ hasText: ticketNo }).first().click();
   await expect(page.getByRole('dialog').getByText(ticketNo)).toBeVisible();
 }
@@ -40,18 +40,18 @@ const EVIDENCE_NAME = 'evidence.png';
 test('a requester raises a plumbing ticket with an office-block location', async ({ page }) => {
   await login(page, USERS.requester);
 
-  // A kind of work, then a facility off the register and where in it, the fault and a photo.
-  const plumbing = await startRequest(page, PLUMBING.trade);
-  await fillFacility(page, plumbing, 0, NRB_OFFICE_BLOCK, [[1, PLUMBING.item, `Floor 2 Room ${suffix.slice(-3)}`, DESCRIPTION]]);
+  // A building off the register, the issue, where in it, and a photo.
+  await startRequest(page);
+  await fillRow(page, 1, { building: NRB_OFFICE_BLOCK, issue: PLUMBING.item, of: PLUMBING.of, where: `Floor 2 Room ${suffix.slice(-3)}`, description: DESCRIPTION });
 
-  // The photo is held on the sheet; the request goes out after the ticket exists.
+  // The photo is held on the page; the request goes out after the ticket exists.
   // The assertion that matters is the POST below, not the button.
-  await plumbing.getByLabel('Photo file for row 1').setInputFiles({
+  await page.getByLabel('Photo file for row 1').setInputFiles({
     name: EVIDENCE_NAME,
     mimeType: 'image/png',
     buffer: EVIDENCE_PNG,
   });
-  await expect(plumbing.getByRole('button', { name: 'Photos for row 1: 1' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '1 photo on row 1. Add another' })).toBeVisible();
 
   const uploaded = page.waitForResponse(
     (r) => r.url().includes('/attachments/') && r.request().method() === 'POST' && r.ok(),
@@ -110,7 +110,7 @@ test('while it is in progress the requester sees the trail but not the comments'
 
 test('the assignee resolves it, and the requester sees it resolved', async ({ page }) => {
   await login(page, USERS.technician);
-  await openJob(page, 'Active');
+  await openJob(page, 'My work');
 
   const sheet = page.getByRole('dialog');
   // The moves are the Update tab's choices. Only the transitions
@@ -150,8 +150,7 @@ test('the assignee resolves it, and the requester sees it resolved', async ({ pa
   expect((await rated).ok(), 'the rating must be accepted').toBeTruthy();
   await expect(form).toBeHidden();
 
-  // A card with every job rated folds away, so the rating is read back from the job itself.
-  await expect(row).toBeHidden();
+  await expect(row).toContainText('Closed');
   const id = (await apiGet<{ results: { id: number; ticket_no: string }[] }>(page, `/tickets/?search=${encodeURIComponent(ticketNo)}`))
     .results.find((t) => t.ticket_no === ticketNo)!.id;
   const job = await apiGet<{ status: string; rating: number | null }>(page, `/tickets/${id}/`);

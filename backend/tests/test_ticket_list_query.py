@@ -212,6 +212,13 @@ def test_the_latest_card_comes_first_with_its_jobs_together_across_pages(api, nr
     assert _every_page(api, nrb_hos) == [*a, added, *b]
 
 
+def test_a_group_stays_together_across_pages_whatever_sorts_within_it(api, nrb_hos, two_cards):
+    """Group by job card sends its card first, so a job added later stays with its card."""
+    a, b, added = two_cards
+
+    assert _every_page(api, nrb_hos, ordering="-job_card,created_at") == [*b, *a, added]
+
+
 def test_sorting_by_number_puts_job_10_after_job_9(api, nrb_hos, two_cards):
     a, b, added = two_cards
 
@@ -234,3 +241,64 @@ def test_an_ordering_outside_the_allowed_columns_is_ignored(
 @pytest.mark.parametrize("value", ["abc", "²"])
 def test_an_id_filter_that_is_not_a_number_matches_nothing(api, admin_user, nrb_electrical_ticket, param, value):
     assert _page(api, admin_user, **{param: value})["count"] == 0
+
+
+def test_a_number_as_the_table_shows_it_finds_its_job(api, nrb_hos, requester, nrb, electrical, priorities):
+    """The table leaves the campus out of a number: TKT-NRB-00042 reads TKT-00042."""
+    wanted = factories.make_ticket(requester, nrb, electrical)
+    factories.make_ticket(requester, nrb, electrical)
+    kind, _campus, rest = wanted.ticket_no.split("-", 2)
+
+    assert [r["id"] for r in _page(api, nrb_hos, search=f"{kind}-{rest}")["results"]] == [wanted.id]
+
+
+def test_status_takes_several_at_once(api, nrb_hos, requester, nrb, electrical, priorities):
+    by_status = {
+        status: factories.make_ticket(requester, nrb, electrical, status=status)
+        for status in ("open", "assigned", "in_progress", "resolved", "closed")
+    }
+
+    assert {r["id"] for r in _page(api, nrb_hos, status="assigned,in_progress")["results"]} == {
+        by_status["assigned"].id, by_status["in_progress"].id,
+    }
+
+
+def test_every_column_sorts_both_ways_and_nobody_sorts_last(
+    api, nrb_hos, requester, nrb, electrical, priorities, critical_priority, facility_types, nrb_electrician
+):
+    from apps.org.models import Facility
+
+    nrb_electrician.first_name, nrb_electrician.last_name = "Kevin", "Barasa"
+    nrb_electrician.save()
+    annex, zone = (
+        Facility.objects.create(campus=nrb, facility_type=facility_types["hostel"], name=name) for name in ("Annex", "Zone")
+    )
+    first = factories.make_ticket(
+        requester, nrb, electrical, facility=annex, assigned_to=nrb_electrician, status="assigned",
+        service_item=factories.make_service_item(electrical, "Arcing"),
+    )
+    last = factories.make_ticket(
+        requester, nrb, electrical, facility=zone, priority=critical_priority,
+        service_item=factories.make_service_item(electrical, "Zapping"),
+    )
+
+    for field in ("issue", "facility__name", "priority"):
+        assert [r["id"] for r in _page(api, nrb_hos, ordering=field)["results"]] == [first.id, last.id], field
+        assert [r["id"] for r in _page(api, nrb_hos, ordering=f"-{field}")["results"]] == [last.id, first.id], field
+    for ordering in ("assigned_to", "-assigned_to"):
+        assert [r["id"] for r in _page(api, nrb_hos, ordering=ordering)["results"]] == [first.id, last.id], ordering
+    assert len(_page(api, nrb_hos, ordering="raised_by")["results"]) == 2
+
+
+def test_buildings_of_one_name_sort_campus_by_campus(
+    api, admin_user, requester, nrb, msa, electrical, priorities, facility_types
+):
+    def raise_at(campus):
+        return factories.make_ticket(requester, campus, electrical, facility=factories.make_facility(campus, "Hostel A"))
+
+    for campus in (nrb, msa, nrb, msa):
+        raise_at(campus)
+
+    rows = _page(api, admin_user, ordering="facility__name,campus,-created_at")["results"]
+
+    assert [r["requester_campus"]["name"] for r in rows] == [msa.name, msa.name, nrb.name, nrb.name]

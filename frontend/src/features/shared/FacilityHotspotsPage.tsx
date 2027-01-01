@@ -19,8 +19,8 @@ import type { HotspotsEnvelope } from '@/types';
 
 type FacilityRow = HotspotsEnvelope['facilities'][number];
 
-/** A grid cell's shade, deeper with its share of the busiest cell: the action blue from a tenth to four fifths. */
-const SHADES = ['bg-action/10', 'bg-action/20', 'bg-action/30', 'bg-action/40', 'bg-action/50', 'bg-action/60', 'bg-action/70', 'bg-action/80'] as const;
+/** A grid cell's shade, deeper with its share of the busiest cell: blue from a tenth to four fifths. */
+const SHADES = ['bg-tone-blue/10', 'bg-tone-blue/20', 'bg-tone-blue/30', 'bg-tone-blue/40', 'bg-tone-blue/50', 'bg-tone-blue/60', 'bg-tone-blue/70', 'bg-tone-blue/80'] as const;
 const shade = (n: number, most: number) => SHADES[Math.min(SHADES.length - 1, Math.max(0, Math.round((0.12 + 0.7 * (n / most)) * 10) - 1))];
 
 /** The admin's and manager's Facilities and recurring issues report: where work keeps coming from. */
@@ -76,7 +76,7 @@ function Trend({ counts, months }: { counts: number[]; months: string[] }) {
   return (
     <span className="inline-flex h-5 items-end gap-0.75" role="img" aria-label={counts.map((n, i) => `${months[i]}: ${n}`).join(', ')}>
       {counts.map((n, i) => (
-        <span key={i} className={cn('w-2 rounded-xs', i === counts.length - 1 ? 'bg-action' : 'bg-action/30')} style={{ height: `${Math.max(10, (n / most) * 100)}%` }} />
+        <span key={i} className={cn('w-2 rounded-xs', i === counts.length - 1 ? 'bg-tone-blue' : 'bg-tone-blue/30')} style={{ height: `${Math.max(10, (n / most) * 100)}%` }} />
       ))}
     </span>
   );

@@ -13,6 +13,7 @@ import { useRole } from '@/lib/auth/permissions';
 import { useNotifications } from '@/hooks/useNotifications';
 import { DESK_ROLES, ROLE_BASE } from '@/constants/roles';
 import { ROLE_NAV, sectionFromPath, sectionHref, sectionTitle, sidebarSection } from '@/constants/roleNav';
+import { TICKET_SEARCH_ID } from '@/constants/ticketColumns';
 import type { UserRole } from '@/types';
 
 /** The frame of every signed-in page: the sidebar, the top bar, the page header and the page. */
@@ -31,9 +32,9 @@ export function AppShell({ title, subtitle, actions, children }: { title?: strin
     <div className="flex h-dvh bg-sheet">
       <TopProgress />
       <AppSidebar />
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="group/page flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopBar crumb={crumb} title={title ?? crumb} name={user?.full_name ?? ''} back={back?.phone ?? null} />
-        {DESK_ROLES.includes(role) && section !== 'myRequests' && user && <DeskNotice userId={user.id} />}
+        {DESK_ROLES.includes(role) && !['myRequests', 'submitTicket'].includes(section ?? '') && user && <DeskNotice userId={user.id} />}
         <PageHeader title={title ?? crumb} subtitle={subtitle} actions={actions} back={back?.computer} />
         <main className="min-w-0 flex-1 overflow-y-auto">{children}</main>
       </div>
@@ -66,11 +67,11 @@ function TopBar({ crumb, title, name, back }: { crumb: string; title: string; na
   const role = useRole() ?? 'user';
   const { unreadCount } = useNotifications();
   return (
-    <header className="flex h-13 shrink-0 items-center gap-3 border-b border-card-border px-4 sm:h-15 sm:gap-4 sm:px-5">
+    <header className="flex h-13 shrink-0 items-center gap-3 border-b border-card-border bg-card px-4 sm:h-14.25 sm:gap-4 sm:px-5">
       <MobileNav />
-      <span className="truncate text-sm font-semibold text-text-muted max-sm:hidden">
+      <span className="truncate text-sm text-text-muted max-sm:hidden">
         Resolver<span className="mx-1.5 text-text-faint">/</span>
-        <span className="text-text">{crumb}</span>
+        <span className="font-semibold text-text">{crumb}</span>
       </span>
       {back && <span className="contents sm:hidden">{back}</span>}
       <span className="flex-1 truncate text-phone-title font-extrabold text-text sm:hidden">{title}</span>
@@ -78,23 +79,23 @@ function TopBar({ crumb, title, name, back }: { crumb: string; title: string; na
       <span className="flex-1 max-sm:hidden" />
       <Link
         to={sectionHref(role, 'notifications')}
-        className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-full text-text-body hover:bg-card"
+        className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-full text-text-body hover:bg-subtle"
         aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
       >
         <Bell className="size-5" />
-        {unreadCount > 0 && <span aria-hidden className="absolute right-2.25 top-2 size-2 rounded-full border-2 border-sheet bg-tone-red" />}
+        {unreadCount > 0 && <span aria-hidden className="absolute right-2.25 top-2 size-2 rounded-full border-2 border-card bg-tone-red" />}
       </Link>
       {name && (
-        <span className="inline-flex shrink-0 items-center gap-2.5 rounded-full border border-card-border bg-card py-0.75 pl-0.75 pr-3.5 max-sm:hidden">
-          <Initials name={name} className={cn(AVATAR.you, 'font-extrabold')} />
-          <span data-testid="signed-in-as" className="hidden max-w-48 truncate text-ui font-bold sm:inline">{name}</span>
+        <span className="inline-flex shrink-0 items-center gap-3 max-sm:hidden">
+          <span data-testid="signed-in-as" className="max-w-48 truncate text-ui text-text-muted">{name}</span>
+          <Initials name={name} className={cn('size-9 text-ui font-bold', AVATAR.you)} />
         </span>
       )}
     </header>
   );
 }
 
-/** Searches the role's ticket table on the server. Ctrl K (or ⌘K) focuses it from anywhere. */
+/** Opens the role's ticket table searched, from any page without one: a ticket table has its own box. Ctrl K (or ⌘K) goes to whichever is there. */
 function TicketSearch() {
   const role = useRole() ?? 'user';
   const navigate = useNavigate();
@@ -105,7 +106,7 @@ function TicketSearch() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        input.current?.focus();
+        (document.getElementById(TICKET_SEARCH_ID) ?? input.current)?.focus();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -119,7 +120,7 @@ function TicketSearch() {
   };
 
   return (
-    <form role="search" onSubmit={submit} className="relative ml-3 hidden flex-[0_1_420px] md:block">
+    <form role="search" onSubmit={submit} className="relative ml-3 hidden flex-[0_1_420px] md:block md:group-has-[#tickets-panel]/page:hidden">
       <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-text-muted" aria-hidden />
       <input
         ref={input}
@@ -128,7 +129,7 @@ function TicketSearch() {
         onChange={(e) => setText(e.target.value)}
         aria-label="Search"
         placeholder="Search jobs and job cards"
-        className="h-9 w-full rounded-full border border-card-border bg-card pl-9 pr-16 text-ui text-text outline-none placeholder:text-text-muted focus:border-ring focus:ring-3 focus:ring-ring/50"
+        className="h-9 w-full rounded-full border border-card-border bg-sheet pl-9 pr-16 text-ui text-text outline-none placeholder:text-text-muted focus:border-ring focus:ring-3 focus:ring-ring/50"
       />
       <kbd className="pointer-events-none absolute right-2.5 top-2 rounded-md border border-chip-border bg-page px-1.5 py-px font-sans text-micro font-semibold text-text-muted">Ctrl K</kbd>
     </form>

@@ -278,6 +278,15 @@ def assign_ticket(ticket, assignee, actor, priority=None, note=""):
     return ticket
 
 
+@transaction.atomic
+def set_priority(ticket, priority, actor):
+    """Change a live ticket's priority on its own, whoever has it. The same priority again changes nothing."""
+    if ticket.status not in ACTIVE_STATUSES:
+        raise TransitionError(f"Cannot change the priority of a ticket that is '{ticket.status}'.")
+    if priority.pk != ticket.priority_id:
+        _set_priority(ticket, priority, actor)
+
+
 def _set_priority(ticket, priority, actor):
     """Give the ticket its real priority and the targets that go with it, and log it.
 
@@ -320,8 +329,9 @@ def _refusal(ticket, seen_holder, assignee, force):
     return None
 
 
-def _assign_one(fetch, seen, assignee, actor, priority, note, force):
+def _assign_one(fetch, seen, actor, priority, note, force):
     """Assign one job in its own transaction: its result, and what it was before when it changed."""
+    assignee = seen["assigned_to"]
     try:
         with transaction.atomic():
             ticket = fetch(seen["id"])
@@ -332,23 +342,24 @@ def _assign_one(fetch, seen, assignee, actor, priority, note, force):
                 return result, None
             before = snapshot(ticket)
             assign_ticket(ticket, assignee, actor, priority=priority, note=note)
+            before.update(assignee=assignee.pk, left_priority=ticket.priority_id)
     except TransitionError as exc:
         return _job_result(seen, None, str(exc)), None
     except (PermissionDenied, Http404):
         return _job_result(seen, None, "You cannot reach this job."), None
-    return {"id": seen["id"], "ticket_no": ticket.ticket_no, "ok": True}, before
+    return {"id": seen["id"], "ticket_no": ticket.ticket_no, "ok": True, "assignee": _person(assignee)}, before
 
 
 def _job_result(seen, ticket_no, reason) -> dict:
-    return {"id": seen["id"], "ticket_no": ticket_no, "ok": False, "reason": reason}
+    return {"id": seen["id"], "ticket_no": ticket_no, "ok": False, "reason": reason, "assignee": _person(seen["assigned_to"])}
 
 
 def _person(user) -> dict:
     return {"id": user.pk, "full_name": display_name(user)}
 
 
-def bulk_assign(fetch, jobs, assignee, actor, priority=None, note="", force=False) -> dict:
-    """Assign every job in `jobs` ({id, holder}) to `assignee`, and say what became of each.
+def bulk_assign(fetch, jobs, actor, priority=None, note="", force=False) -> dict:
+    """Assign every job in `jobs` ({id, holder, assigned_to}) to the technician it names, and say what became of each.
 
     `fetch(pk)` returns the ticket locked and in the caller's scope, or raises. A job someone else took
     since it was shown (`holder`) is left alone unless `force`. With anything changed, the answer carries
@@ -357,29 +368,32 @@ def bulk_assign(fetch, jobs, assignee, actor, priority=None, note="", force=Fals
     token = uuid.uuid4()
     until = timezone.now() + timedelta(seconds=UNDO_SECONDS)
     with held(token, until), mailing.together():
-        outcomes = [_assign_one(fetch, seen, assignee, actor, priority, note, force) for seen in jobs]
-    answer = {"assignee": _person(assignee), "jobs": [result for result, _ in outcomes]}
+        outcomes = [_assign_one(fetch, seen, actor, priority, note, force) for seen in jobs]
+    answer = {"jobs": [result for result, _ in outcomes]}
     before = [was for _, was in outcomes if was]
     if before:
-        BulkAssignment.objects.create(token=token, actor=actor, assignee=assignee, before=before, undo_until=until)
-        answer.update(undo_token=str(token), undo_seconds=UNDO_SECONDS)
+        BulkAssignment.objects.create(token=token, actor=actor, before=before, undo_until=until)
+        # What is left of the window: assigning a long list uses some of it.
+        left = (until - timezone.now()).total_seconds()
+        answer.update(undo_token=str(token), undo_seconds=max(0, int(left)))
     return answer
 
 
-def _as_left(ticket, before, assignee_id) -> bool:
+def _as_left(ticket, before) -> bool:
     """Whether the job is still as the bulk assign left it."""
     left_as = "assigned" if before["status"] == "open" else before["status"]
-    return ticket.assigned_to_id == assignee_id and ticket.status == left_as
+    return ticket.assigned_to_id == before["assignee"] and ticket.status == left_as
 
 
 def _restore(ticket, before, actor):
-    """Put one job back as it was before the bulk assign, and log it."""
+    """Put one job back as it was before the bulk assign, and log it. A priority set since stays, with its targets."""
     moved_from = ticket.assigned_to
     ticket.assigned_to_id = before["assigned_to"]
     ticket.status = before["status"]
-    ticket.priority_id = before["priority"]
-    ticket.response_due_at = parse_datetime(before["response_due_at"])
-    ticket.resolution_due_at = parse_datetime(before["resolution_due_at"])
+    if ticket.priority_id == before["left_priority"]:
+        ticket.priority_id = before["priority"]
+        ticket.response_due_at = parse_datetime(before["response_due_at"])
+        ticket.resolution_due_at = parse_datetime(before["resolution_due_at"])
     ticket.save(
         update_fields=["assigned_to", "status", "priority", "response_due_at", "resolution_due_at", "updated_at"]
     )
@@ -401,7 +415,7 @@ def undo_bulk_assign(record, fetch, actor):
     if record.undone_at is not None or timezone.now() > record.undo_until:
         raise TransitionError("It is too late to undo that.")
     jobs = [(fetch(before["ticket"]), before) for before in record.before]
-    moved = [ticket.ticket_no for ticket, before in jobs if not _as_left(ticket, before, record.assignee_id)]
+    moved = [ticket.ticket_no for ticket, before in jobs if not _as_left(ticket, before)]
     if moved:
         raise TransitionError(f"{', '.join(moved)} moved on since, so nothing was undone.")
     for ticket, before in jobs:

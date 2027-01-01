@@ -31,7 +31,7 @@ import {
   useTicketAttachments, useTicketComments, useTicketDetail, useTicketInvalidate, useTicketTimeline,
 } from '@/hooks/tickets/useTicketDetail';
 import { useNextJobs } from '@/hooks/tickets/useNextJobs';
-import { canClaim, useClaim } from '@/hooks/tickets/useClaim';
+import { canClaim, useQuickMove } from '@/hooks/tickets/useQuickMove';
 import { useBulkAssign } from '@/hooks/tickets/useBulkAssign';
 import { useCanAssign, useRole } from '@/lib/auth/permissions';
 import { addComment, isPhoto, type TicketAttachmentRow } from '@/lib/api/tickets';
@@ -121,7 +121,7 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
   return (
     <>
       <div className={cn('flex shrink-0 items-center gap-1.5 pt-4 pb-2', GUTTER)}>
-        <span className="shrink-0 font-mono text-xs text-text-body">{ticket.ticket_no}</span>
+        <span className="shrink-0 text-xs text-text-body">{ticket.ticket_no}</span>
         {jobs.position && (
           <span className="truncate text-xs text-text-muted">· job {jobs.position.number} of {jobs.position.of}{isWorker ? ' for you' : ''}</span>
         )}
@@ -188,7 +188,7 @@ function Job({ ticket, titleId, initial, onOpen, onClose }: {
           panelId="job-panel-tab"
           active={tab}
           onSelect={setTab}
-          tabs={tabs.map((key) => ({ key, label: TAB_LABEL[key], count: counts[key] }))}
+          tabs={tabs.map((key) => ({ key, label: TAB_LABEL[key], count: counts[key] || undefined }))}
         />
 
         <div id="job-panel-tab" role="tabpanel" aria-labelledby={`job-panel-tab-tab-${tab}`} className="flex flex-1 flex-col">
@@ -230,7 +230,7 @@ function HeaderActions({ ticket, viewer, canAssign, canReopen }: {
 }) {
   const role = useRole();
   const navigate = useNavigate();
-  const jobs = useClaim();
+  const { quickMove, busy } = useQuickMove();
   const [reopening, setReopening] = useState(false);
 
   const claim = viewer === 'technician' && canClaim(ticket);
@@ -244,8 +244,8 @@ function HeaderActions({ ticket, viewer, canAssign, canReopen }: {
     <>
       {canAssign && viewer === 'supervisor' && <AssignButton ticket={ticket} />}
       {claim && (
-        <Button size="sm" className="h-7.5 text-detail" disabled={jobs.busy.has(ticket.id)} onClick={() => jobs.claim(ticket)}>
-          {jobs.busy.has(ticket.id) ? 'Claiming…' : 'Claim'}
+        <Button size="sm" className="h-7.5 text-detail" disabled={busy.has(ticket.id)} onClick={() => quickMove(ticket, 'claim')}>
+          {busy.has(ticket.id) ? 'Claiming…' : 'Claim'}
         </Button>
       )}
       <DropdownMenu>
@@ -271,10 +271,10 @@ function AssignButton({ ticket }: { ticket: Ticket }) {
   const [open, setOpen] = useState(false);
   const { undo } = useBulkAssign();
 
-  function done({ jobs: [job], assignee, undo_token: token, undo_seconds: seconds }: BulkResult) {
+  function done({ jobs: [job], undo_token: token, undo_seconds: seconds }: BulkResult) {
     setOpen(false);
     if (!job.ok) return toast.error(`${ticket.ticket_no} was not assigned. ${job.reason ?? ''}`.trim());
-    toast.success(`${ticket.ticket_no} assigned to ${assignee.full_name}.`,
+    toast.success(`${ticket.ticket_no} assigned to ${job.assignee.full_name}.`,
       token ? { duration: (seconds ?? 0) * 1000, action: { label: 'Undo', onClick: () => undo(token) } } : undefined);
   }
 
@@ -285,7 +285,7 @@ function AssignButton({ ticket }: { ticket: Ticket }) {
         <Button variant={ticket.assigned_to ? 'outline' : 'default'} size="sm" className="h-7.5 text-detail">{label}</Button>
       </PopoverTrigger>
       <PopoverContent align="end" aria-label={`${label} ${ticket.ticket_no}`} className="w-80 p-4">
-        <AssignForm jobs={[ticket]} stacked onResult={done} />
+        <AssignForm ticket={ticket} onResult={done} />
       </PopoverContent>
     </Popover>
   );

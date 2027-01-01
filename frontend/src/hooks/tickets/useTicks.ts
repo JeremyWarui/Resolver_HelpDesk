@@ -1,12 +1,19 @@
 import { useState } from 'react';
 import type { Ticket } from '@/types';
 
-/** The jobs ticked in a table, by id. `rows` is the page on screen, so a job that has moved since it was ticked reads as it is now. */
-export function useTicks(rows: Ticket[]) {
+/**
+ * The jobs ticked in a table, by id. `rows` is the page on screen, so a job that has moved since it was ticked
+ * reads as it is now, and one that `canTick` no longer allows is dropped.
+ */
+export function useTicks(rows: Ticket[], canTick: (ticket: Ticket) => boolean) {
   const [picked, setPicked] = useState<Map<number, Ticket>>(new Map());
 
   const ticked = new Map(picked);
-  for (const row of rows) if (ticked.has(row.id)) ticked.set(row.id, row);
+  for (const row of rows) {
+    if (!ticked.has(row.id)) continue;
+    if (canTick(row)) ticked.set(row.id, row);
+    else ticked.delete(row.id);
+  }
 
   const tick = (jobs: Ticket[], on: boolean) => setPicked((prev) => {
     const next = new Map(prev);

@@ -136,7 +136,7 @@ function JobRow({ job, others, onOpen }: { job: Ticket; others: number; onOpen: 
 
   return (
     <div role="row" {...open} className={cn(ROW, 'border-t border-divider text-ui', open.className)}>
-      <span role="cell" className="font-mono text-xs text-text-body">{n}</span>
+      <span role="cell" className="text-xs text-text-body">{n}</span>
       <span role="cell" className="font-medium sm:truncate">{job.service_item}</span>
       <span role="cell" className="min-w-0 wrap-break-word text-text-body max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2 sm:truncate">{placeOf(job)}</span>
       <span role="cell" className="max-sm:col-start-3 max-sm:row-start-1 max-sm:justify-self-end"><Pill tone={job.status} /></span>

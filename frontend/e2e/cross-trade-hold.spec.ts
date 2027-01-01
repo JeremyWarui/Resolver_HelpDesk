@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { assignTicked, jobRows, login, myJobs, CARPENTRY, openSearched, USERS, raiseTicket, resolveFromSheet, tickJob, uniqueSuffix, API, bearer } from './helpers';
+import { assignTicked, jobRows, login, myJobs, CARPENTRY, openSearched, USERS, openAssign, raiseTicket, resolveFromSheet, setPriority, tickJob, uniqueSuffix, API, bearer } from './helpers';
 
 // A job held by one trade stays out of another trade's queue and reach.
 
@@ -17,7 +17,7 @@ let ticketId = 0;
 /** Open the ticket from the list at `path`, or the carpenter's My Jobs, searched for it, and wait for the sheet. */
 async function openTicket(page: Page, path?: string): Promise<void> {
   if (path) await openSearched(page, path, ticketNo);
-  else await myJobs(page, 'All my jobs', ticketNo);
+  else await myJobs(page, 'All', ticketNo);
   await jobRows(page).filter({ hasText: ticketNo }).first().click();
   await expect(page.getByRole('dialog').first().getByText(ticketNo)).toBeVisible();
 }
@@ -34,19 +34,22 @@ test('a requester raises a carpentry ticket, which routes on the item, not on th
 test('the HOS is offered the carpenters and not the plumber, and assigns one', async ({ page }) => {
   await login(page, USERS.hos);
   await openSearched(page, '/hos/tickets', ticketNo);
-  const bar = await tickJob(page, ticketNo);
+  // Priority is the HOS's call, never the requester's: it opened at Low.
+  await setPriority(page, ticketNo, 'Medium');
+  await tickJob(page, ticketNo);
+  const dialog = await openAssign(page);
 
   // The list is scoped to the job's trade as well as its campus. Esther
   // Wairimu is at Nairobi like Anthony and holds only (Nairobi, Plumbing), so
   // she is the one name that must not appear: offering her would let the HOS
   // build an assignment the server then refuses.
-  await bar.getByRole('combobox', { name: 'Assign to' }).click();
+  await dialog.getByRole('combobox', { name: `Assign ${ticketNo} to` }).click();
   await expect(page.getByRole('option', { name: /Anthony/ })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('option', { name: /Esther/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
 
-  // Priority is the HOS's call, never the requester's: it opened at Low.
-  expect(await assignTicked(page, /Anthony/, 'Medium'), 'assignment must be accepted').toEqual([true]);
+  expect(await assignTicked(page, /Anthony/), 'assignment must be accepted').toEqual([true]);
 });
 
 test('the plumber cannot see it, and is refused it by id', async ({ page }) => {
@@ -57,7 +60,7 @@ test('the plumber cannot see it, and is refused it by id', async ({ page }) => {
   // row but an absent one.
   await page.goto(`/tech/section?search=${ticketNo}`);
   // The search ran and found nothing: the list says so, rather than still loading.
-  await expect(page.getByText('No jobs match')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('No tickets match')).toBeVisible({ timeout: 20_000 });
   await expect(jobRows(page)).toHaveCount(0);
 
   // Then by id, because the pk is client-supplied and a list that omits a row
@@ -129,7 +132,7 @@ test('while it is held, the requester reads why and the technician’s note', as
 test('the held job is under On hold in My Jobs, its clock stopped', async ({ page }) => {
   await login(page, USERS.technicianOtherTrade);
   await myJobs(page, 'On hold', ticketNo);
-  await expect(jobRows(page).filter({ hasText: ticketNo }).first()).toContainText('On hold');
+  await expect(jobRows(page).filter({ hasText: ticketNo }).first()).toContainText('On Hold');
 });
 
 test('resuming it and resolving it settles the ticket', async ({ page }) => {
@@ -137,10 +140,9 @@ test('resuming it and resolving it settles the ticket', async ({ page }) => {
   await myJobs(page, 'On hold', ticketNo);
 
   const row = jobRows(page).filter({ hasText: ticketNo }).first();
-  await row.getByRole('button', { name: `Actions for ${ticketNo}` }).click();
-  await page.getByRole('menuitem', { name: 'Resume…' }).click();
+  await row.getByRole('button', { name: `Resume ${ticketNo}` }).click();
 
-  // The row's menu opens the job's panel with Resume chosen on its Update tab.
+  // The row's button opens the job's panel with Resume chosen on its Update tab.
   const resume = page.getByRole('dialog').first();
   await expect(resume.getByRole('radio', { name: 'Resume' })).toHaveAttribute('aria-checked', 'true');
   await resume.getByLabel('What changed').fill('Hinges collected from stores; refitting now.');

@@ -107,11 +107,12 @@ export interface CreateJobCardPayload {
 /** POST /job-cards/ answers with the card's number and each job's, in order. */
 export interface CreatedJobCard {
   card_no: string;
-  jobs: { id: number; ticket_no: string; resolution_due_at: string }[];
+  jobs: { id: number; ticket_no: string }[];
 }
 
 // The filters `/tickets/` takes. They narrow what the server lets the viewer see.
 export interface TicketsParams {
+  /** One status, several with commas between, or 'active' for every live one. */
   status?: string;
   search?: string;
   page?: number;
@@ -190,11 +191,13 @@ export interface EscalationMove {
 }
 
 /** One job's outcome in a bulk action. `reason` says why a job was left as it was. */
-interface BulkJobResult {
+export interface BulkJobResult {
   id: number;
   /** Null when the job could not be reached at all. */
   ticket_no: string | null;
   ok: boolean;
+  /** Who it was to go to. */
+  assignee: { id: number; full_name: string };
   reason?: string;
   /** Who holds the job now, when someone else took it first. */
   holder?: { id: number; full_name: string } | null;
@@ -205,7 +208,6 @@ interface BulkJobResult {
  * job changed, the token that undoes it all and for how many seconds.
  */
 export interface BulkResult {
-  assignee: { id: number; full_name: string };
   jobs: BulkJobResult[];
   undo_token?: string;
   undo_seconds?: number;
@@ -217,14 +219,10 @@ export interface CardTotals {
   requester: string;
   /** Every job on the card, cancelled ones included. */
   jobs: number;
-  /** The jobs not cancelled, which `done` and `rated` count against. */
+  /** The jobs not cancelled, which `done` counts against. */
   kept: number;
   facilities: number;
   done: number;
-  /** How many carry the requester's stars. */
-  rated: number;
-  /** When its first job was raised. */
-  raised: string;
   /** The trades on the card, by name. */
   trades: string[];
 }

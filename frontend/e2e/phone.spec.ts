@@ -13,7 +13,7 @@ const DESKTOP_ONLY: Record<string, string[]> = {
   technician: ['Section Tickets'],
 };
 
-/** Each role's phone menu, in order. New Ticket opens the request sheet, not a page. */
+/** Each role's phone menu, in order. */
 const MENU: Record<string, string[]> = {
   requester: ['Dashboard', 'New Ticket', 'Notifications'],
   technician: ['My Jobs', 'My Reports', 'My Feedback', 'Notifications'],
@@ -49,7 +49,7 @@ for (const [role, menu] of Object.entries(MENU)) {
     for (const absent of DESKTOP_ONLY[role] ?? []) expect(names).not.toContain(absent);
     await page.keyboard.press('Escape');
 
-    for (const label of menu.filter((n) => n !== 'New Ticket')) {
+    for (const label of menu) {
       const drawer = await openMenu(page);
       // A counted queue's name carries its badge after the label.
       await drawer.getByRole('link', { name: new RegExp(`^${label}`) }).click();
@@ -70,28 +70,26 @@ test('a page keeps its own buttons on a phone, where the top bar carries its tit
   await expect(page.getByRole('dialog')).toBeVisible();
 });
 
-test('a requester raises a ticket on a phone, and the request sheet fits the screen', async ({ page }) => {
+test('a requester raises a ticket on a phone, and the form fits the screen', async ({ page }) => {
   await login(page, USERS.requester);
   await raiseTicket(page, {
     ...PLUMBING,
     description: 'E2E phone — basin tap loose',
     where: 'Ground floor washroom',
-    beforeReview: async (sheet) => {
-      const box = await sheet.boundingBox();
-      expect(box!.x).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(390);
-    },
+    beforeSend: async () => expect(await overflow(page)).toBeLessThanOrEqual(0),
   });
+  // The phone's menu has no My Tickets, so Done goes home, where the request is followed.
+  await expect(page).toHaveURL(/\/user$/);
 });
 
-test('My Jobs fits a phone screen on every chip', async ({ page }) => {
+test('My Jobs fits a phone screen on every tab', async ({ page }) => {
   await login(page, USERS.technician);
-  const chips = page.getByRole('group', { name: 'Show' }).getByRole('button');
-  await expect(chips).toHaveCount(5);
-  for (const chip of await chips.all()) {
-    await chip.click();
+  const tabs = page.getByRole('tablist', { name: 'Show' }).getByRole('tab');
+  await expect(tabs).toHaveCount(6);
+  for (const tab of await tabs.all()) {
+    await tab.click();
     await settled(page);
-    expect(await overflow(page), `${await chip.innerText()} is wider than the phone`).toBeLessThanOrEqual(0);
+    expect(await overflow(page), `${await tab.innerText()} is wider than the phone`).toBeLessThanOrEqual(0);
     // Every job carries its whole number, on a card or alone.
     for (const job of await page.getByRole('listitem').all()) await expect(job).toContainText(/(JC|TKT)-[A-Z]{3}-\d{5}/);
   }
@@ -194,17 +192,11 @@ test('the note leaves My Requests alone, and a technician or requester never see
   }
 });
 
-test('a kind of work picked on the home page is in sight in the form, and every name is whole', async ({ page }) => {
+test('every kind of work on the home page shows its whole name', async ({ page }) => {
   await signIn(page, 'requester');
   const tiles = page.getByRole('region', { name: 'Report a fault: pick the kind of work' }).getByRole('button');
   await expect(tiles.first()).toBeVisible();
   expect(await tiles.locator('.truncate').evaluateAll((names) => names.filter((n) => n.scrollWidth > n.clientWidth).map((n) => n.textContent))).toEqual([]);
-
-  // The last tile's chip starts out of sight at the end of the row.
-  const last = await tiles.last().innerText();
-  await tiles.last().click();
-  const chosen = page.getByRole('dialog', { name: 'New Ticket' }).getByRole('button', { name: new RegExp(`^${last}`), pressed: true });
-  await expect(chosen).toBeInViewport({ ratio: 0.99 });
 });
 
 test('a long place never pushes a request or its card off the screen', async ({ page, request }) => {

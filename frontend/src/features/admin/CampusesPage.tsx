@@ -20,7 +20,7 @@ const COLUMNS: FigureColumn<CampusRosterRow>[] = [
     header: 'Campus', track: 'minmax(0,1.3fr)', cell: (c) => (
       <span className="flex min-w-0 items-center gap-2">
         <span className="truncate font-semibold">{c.name}</span>
-        <span className="rounded-sm border border-chip-border px-1.5 font-mono text-micro text-text-muted">{c.code}</span>
+        <span className="rounded-sm border border-chip-border px-1.5 text-micro text-text-muted">{c.code}</span>
       </span>
     ),
   },

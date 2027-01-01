@@ -46,7 +46,7 @@ function catalogueRows(trades: Trade[]): Row[] {
   });
 }
 
-/** "5 sections · 63 items · 205 problems requesters can pick": what the request sheet offers now. */
+/** "5 sections · 63 items · 205 problems requesters can pick": what the New Ticket form offers now. */
 export function CatalogueLine() {
   const { trades } = useTrades();
   const problems = trades.flatMap((t) => (t.items ?? []).filter((i) => i.is_active && i.item_id != null));

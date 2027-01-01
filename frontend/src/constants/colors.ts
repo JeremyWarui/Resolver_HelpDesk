@@ -28,7 +28,7 @@ export function personColour(who: number | string): (typeof PERSON)[number] {
 }
 
 export const AVATAR: Record<Relation, string> = {
-  you: 'bg-sidebar-ink text-lime',
+  you: 'bg-pill-resolved-bg text-action',
   technician: 'bg-tone-teal text-white',
   requester: 'bg-tone-violet text-white',
   staff: 'bg-subtle text-text-label',

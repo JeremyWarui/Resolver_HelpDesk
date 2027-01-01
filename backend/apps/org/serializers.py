@@ -108,7 +108,7 @@ class CatalogueItemSerializer(serializers.ModelSerializer):
 
 
 class CatalogTradeSerializer(serializers.ModelSerializer):
-    """A kind of work and its active issues, for the request sheet."""
+    """A kind of work and its active issues, for the New Ticket form."""
 
     items = CatalogItemSerializer(source="service_items", many=True, read_only=True)
 

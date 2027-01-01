@@ -18,7 +18,7 @@ export async function getCatalogCounts(facilityId: number): Promise<Record<strin
   return data;
 }
 
-/** Every active trade with its active problems, for the request sheet. */
+/** Every active trade with its active problems, for the New Ticket form. */
 export async function getCatalog(): Promise<CatalogTrade[]> {
   const { data } = await apiClient.get('/catalog/');
   return rows<CatalogTrade>(data);

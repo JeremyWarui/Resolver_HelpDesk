@@ -84,16 +84,20 @@ export async function addJobsToCard(cardNo: string, payload: CreateJobCardPayloa
 
 // ── Actions ───────────────────────────────────────────────────────────────────
 
-/** Several jobs to one technician; `holder` is who had each when the table showed it. */
+/** Several jobs, each to the technician it names; `holder` is who had it when the table showed it. */
 export async function bulkAssign(payload: {
-  jobs: { id: number; holder: number | null }[];
-  assigned_to: number;
+  jobs: { id: number; holder: number | null; assigned_to: number }[];
   priority?: number;
   note?: string;
   force?: boolean;
 }): Promise<BulkResult> {
   const { data } = await apiClient.post<BulkResult>('/tickets/bulk-assign/', payload);
   return data;
+}
+
+/** Changes a live ticket's priority, whoever has it. */
+export async function setPriority(id: number, priority: number): Promise<void> {
+  await apiClient.post(`/tickets/${id}/priority/`, { priority });
 }
 
 /** Puts back every job a bulk assign moved, while its window is open. All or nothing. */

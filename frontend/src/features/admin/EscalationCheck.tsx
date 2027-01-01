@@ -110,7 +110,7 @@ function RecentRuns({ runs, staleAfter }: { runs: EscalationRun[]; staleAfter: n
 }
 
 const MOVE_COLUMNS: FigureColumn<EscalationMove>[] = [
-  { header: 'Ticket', track: '112px', cell: (t) => <span className="font-mono text-xs">{t.ticket_no}</span> },
+  { header: 'Ticket', track: '112px', cell: (t) => <span className="text-xs">{t.ticket_no}</span> },
   { header: 'Campus', track: 'minmax(0,1fr)', cell: (t) => t.campus },
   { header: 'Moves', track: '90px', right: true, cell: (t) => <>{ESCALATION_LEVEL[t.from_level].short} → <b className="font-medium">{ESCALATION_LEVEL[t.to_level].short}</b></> },
 ];

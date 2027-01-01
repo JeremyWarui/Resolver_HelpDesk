@@ -98,7 +98,7 @@ def _of_jobs(row, kind) -> dict:
 
 def _lead_to_requester(row, kind, statuses) -> str:
     if kind == "ticket_created":
-        return f"Your job card is {row.job_card.card_no}. You will hear from us as each job moves."
+        return f"Your job card is {row.job_card.card_no}. We shall keep you updated on its progress."
     if kind == "ticket_assigned":
         if set(statuses) == {"assigned"}:
             return "Work will start soon. You do not need to do anything."
