@@ -1,46 +1,45 @@
-import { test, expect, type Page } from '@playwright/test';
-import { uniqueSuffix, login, USERS } from './helpers';
+import { test, expect } from '@playwright/test';
+import { jobRows, login, ticketPopup, ticketTab, uniqueSuffix, USERS } from './helpers';
 
-// The campus register, end to end against the real backend. Each campus is a
-// row read from /campus-roster/, naming its head of section and counting its
-// technicians.
-
-const rows = (page: Page) => page.getByRole('table', { name: 'Campuses' }).locator('[role="row"]').filter({ has: page.getByRole('cell') });
+// The Campuses page end to end against the real backend: who runs each one, and the admin's changes.
 
 // Self-cleaning: the campus is new, so nothing points at it and it deletes.
-test('the register names each campus’s head of section, and a campus is added, edited and deleted', async ({ page }) => {
+test('the table names each campus’s HOS, and a campus is added, renamed and deleted', async ({ page }) => {
   const suffix = uniqueSuffix();
   const name = `E2E Campus ${suffix}`;
   const code = `E${suffix.slice(-5)}`.toUpperCase();
+  const row = (text: string) => jobRows(page).filter({ hasText: text });
 
   await login(page, USERS.admin);
   await page.goto('/dashboard/campuses');
-
-  await expect(rows(page)).toHaveCount(5, { timeout: 20_000 });
+  await expect(jobRows(page)).toHaveCount(5, { timeout: 20_000 });
   // The seed makes Peter Kimani the Nairobi HOS.
-  await expect(rows(page).filter({ hasText: 'Nairobi' })).toContainText('Peter Kimani');
+  await expect(row('Nairobi')).toContainText('Peter Kimani');
 
   await page.getByRole('button', { name: 'Add campus' }).click();
-  const add = page.getByRole('dialog', { name: 'New campus' });
+  const add = page.getByRole('dialog', { name: 'Add campus' });
   await add.getByLabel('Name').fill(name);
   await add.getByLabel('Code').fill(code);
-  await add.getByLabel('Location').fill('Old town');
   await add.getByRole('button', { name: 'Add campus' }).click();
-  await expect(add).toBeHidden();
+  await expect(add).toHaveCount(0);
 
-  // A new campus has nobody behind it yet.
-  const row = rows(page).filter({ hasText: name });
-  await expect(row).toContainText('Old town');
-  await expect(row).toContainText('Vacant');
+  // A new campus has nobody in either post.
+  await ticketTab(page, 'Post empty').click();
+  await expect(row(name)).toContainText('NobodyNobody');
+  await row(name).getByRole('button', { name }).click();
+  const panel = ticketPopup(page);
+  await expect(panel.getByRole('button', { name: 'Appoint HOS' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Add a Plumbing technician' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Edit' }).click();
+  await panel.getByLabel('Name').fill(`${name} East`);
+  await panel.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  await row.click();
-  const edit = page.getByRole('dialog', { name });
-  await edit.getByLabel('Location').fill('New town');
-  await edit.getByRole('button', { name: 'Save changes' }).click();
-  await expect(rows(page).filter({ hasText: name })).toContainText('New town');
-
-  await rows(page).filter({ hasText: name }).click();
-  await page.getByRole('dialog', { name }).getByRole('button', { name: 'Delete' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
-  await expect(rows(page).filter({ hasText: name })).toHaveCount(0);
+  await row(`${name} East`).getByRole('button', { name: `${name} East` }).click();
+  await panel.getByRole('button', { name: 'Edit' }).click();
+  await panel.getByRole('button', { name: 'Delete' }).click();
+  const ask = page.getByRole('dialog', { name: `Delete ${name} East?` });
+  await ask.getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(row(name)).toHaveCount(0);
 });

@@ -6,7 +6,6 @@ import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { FIELD } from '@/components/shared/forms/field';
 import { PasteList } from '@/components/shared/request/PasteList';
 import { RequestRowFields } from '@/components/shared/request/RequestRowFields';
 import { TicketSent } from '@/components/shared/request/TicketSent';
@@ -161,7 +160,7 @@ export function NewTicketPage({ cardNo, tradeCode, onLeave }: {
 
   return (
     <div className="p-3 sm:p-4">
-      <section aria-label="Tickets to send" className="overflow-hidden rounded-sm border border-card-border bg-card" onBlur={settleAfterPress}>
+      <section aria-label="Tickets to send" className="overflow-hidden rounded-lg border border-card-border bg-card" onBlur={settleAfterPress}>
         {/* Nothing can change while it is being sent. */}
         <fieldset disabled={busy} className="contents">
         <table className="w-full table-fixed max-sm:block">
@@ -186,15 +185,15 @@ export function NewTicketPage({ cardNo, tradeCode, onLeave }: {
           </tbody>
         </table>
         <div className="flex flex-wrap items-center gap-2.5 border-t border-divider px-3.5 py-3">
-          <Button variant="outline" className="h-10.5 px-4 text-sm" onClick={() => addRow(settle(rows))}><Plus />Add row</Button>
+          <Button variant="outline" onClick={() => addRow(settle(rows))}><Plus />Add row</Button>
           <p role="alert" className="flex-1 text-sm font-semibold text-destructive max-sm:basis-full max-sm:empty:hidden">{error}</p>
           {!cardNo && (
             <label className="flex items-center gap-2 text-ui text-text-muted max-sm:basis-full">Phone
-              <Input type="tel" value={contact} onChange={(e) => setContact(e.target.value)} className={cn(FIELD, 'h-10.5 w-37.5 text-sm max-sm:flex-1 md:text-sm')} />
+              <Input type="tel" value={contact} onChange={(e) => setContact(e.target.value)} className="w-37.5 max-sm:flex-1" />
             </label>
           )}
-          {jobs > 0 && <Button variant="outline" className="h-10.5 px-4 text-sm" onClick={discard}>Discard</Button>}
-          <Button className="h-10.5 px-4 text-sm max-sm:flex-1" onClick={submit}>{busy ? 'Sending…' : jobs < 2 ? 'Send ticket' : `Send ${jobs} tickets`}</Button>
+          {jobs > 0 && <Button variant="outline" onClick={discard}>Discard</Button>}
+          <Button className="max-sm:flex-1" onClick={submit}>{busy ? 'Sending…' : jobs < 2 ? 'Send ticket' : `Send ${jobs} tickets`}</Button>
         </div>
         </fieldset>
       </section>

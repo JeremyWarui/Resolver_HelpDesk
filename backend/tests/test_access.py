@@ -6,8 +6,9 @@ from django.urls import reverse
 pytestmark = pytest.mark.django_db
 
 ANONYMOUS = [
-    ("analytics:analytics", "get"),
-    ("analytics:cover", "get"),
+    ("analytics:standing", "get"),
+    ("analytics:gaps", "get"),
+    ("analytics:hotspots", "get"),
     ("analytics:dashboard", "get"),
     ("analytics:overview", "get"),
     ("analytics:export-xlsx", "get"),
@@ -15,7 +16,6 @@ ANONYMOUS = [
     ("ticket-feedback-list", "get"),
     ("ticket-feedback-summary", "get"),
     ("escalation-status", "get"),
-    ("escalation-preview", "get"),
     ("escalation-run", "post"),
     ("system-feedback-list", "get"),
     ("system-feedback-list", "post"),
@@ -25,11 +25,12 @@ ANONYMOUS = [
 ]
 
 FORBIDDEN = [
-    ("analytics:cover", "nrb_electrician"),
-    ("analytics:cover", "requester"),
+    ("analytics:standing", "nrb_electrician"),
+    ("analytics:standing", "requester"),
+    ("analytics:gaps", "nrb_electrician"),
+    ("analytics:gaps", "requester"),
     ("analytics:dashboard", "nrb_electrician"),
     ("analytics:dashboard", "requester"),
-    ("analytics:overview", "nrb_electrician"),
     ("analytics:overview", "requester"),
     ("analytics:export-xlsx", "requester"),
     ("analytics:export-pdf", "requester"),
@@ -38,15 +39,13 @@ FORBIDDEN = [
     ("user-list", "nrb_hos"),
     ("user-list", "manager"),
 ] + [
-    (name, role)
-    for name in ("analytics:hotspots", "ticket-feedback-sections")
+    ("analytics:hotspots", role)
     for role in ("nrb_hos", "nrb_hod", "nrb_electrician", "requester")
 ]
 
-# Hotspots and ratings by section are the admin's and the manager's; the account list is the admin's alone.
+# Buildings and repeats is the admin's and the manager's; the account list is the admin's alone.
 ALLOWED = [
-    (name, role)
-    for name in ("analytics:hotspots", "ticket-feedback-sections")
+    ("analytics:hotspots", role)
     for role in ("manager", "admin_user")
 ] + [("user-list", "admin_user")]
 

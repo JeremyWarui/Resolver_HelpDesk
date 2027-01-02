@@ -1,95 +1,73 @@
 import { useState } from 'react';
-import { toast } from 'sonner';
-import { Info } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { PageBody } from '@/components/layout/PageHeader';
+import { Popup, PopupActions } from '@/components/layout/Popup';
 import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
 import { Panel } from '@/components/shared/data/Panel';
-import { Pill } from '@/components/shared/ticket/Pill';
-import { SideField, SideForm } from '@/components/shared/forms/SideForm';
-import { useAnalytics } from '@/hooks/useAnalytics';
+import { LoadFailed } from '@/components/shared/feedback/EmptyState';
+import { Fields, FormError, TextField } from '@/components/shared/forms/Field';
+import { joined } from '@/hooks/load';
+import { useStanding } from '@/hooks/useAnalytics';
 import { usePriorities, useUpdatePriority } from '@/hooks/usePriorities';
-import { useSetupEdit } from '@/hooks/useSetupEdit';
-import { duration } from '@/utils/date';
-import { handleDRFError } from '@/utils/handleDRFError';
-import { roundPct } from '@/utils/format';
+import { useSave } from '@/hooks/useSave';
 import type { Priority } from '@/types';
+import { inWords } from '@/utils/date';
+import { roundPct } from '@/utils/format';
 import EscalationCheck from './EscalationCheck';
 
-/** The four durations, in the order they fire, each counted from when the clock last started. */
-const FIELDS = [
-  { key: 'response_minutes', label: 'Assign within', measures: 'Raised to first assignment' },
-  { key: 'resolution_minutes', label: 'Resolve within', measures: 'Raised to resolved' },
-  { key: 'escalate_to_hos_minutes', label: 'Goes to the HOS after', measures: 'Raised to climbing to the HOS' },
-  { key: 'escalate_to_hod_minutes', label: 'Goes to the HOD after', measures: 'Raised to climbing to the HOD' },
+/** A priority's four times, in minutes from when the ticket was raised or reopened. */
+const TIMES = [
+  ['response_minutes', 'Assign within'],
+  ['resolution_minutes', 'Resolve within'],
+  ['escalate_to_hos_minutes', 'Goes to the HOS after'],
+  ['escalate_to_hod_minutes', 'Goes to the HOD after'],
 ] as const;
+type Time = (typeof TIMES)[number][0];
 
-type Field = (typeof FIELDS)[number]['key'];
-
-/** The window the on-time share is read over. */
-const ON_TIME_DAYS = 90;
-
-/** When a job reaches the HOD, said against its resolution target. */
-function toHod(p: Priority): string {
-  const past = p.escalate_to_hod_minutes - p.resolution_minutes;
-  return past > 0 ? `${duration(past * 60)} past target` : past === 0 ? 'At the target' : `${duration(-past * 60)} before target`;
-}
-
-/** SLA Rules: each priority's time targets, how many jobs met them, and the escalation check. */
+/** How fast each priority must be assigned and resolved, when it climbs, and whether the check that moves it is running. */
 export default function SLARulesPage() {
-  const { priorities, loading } = usePriorities();
-  const { data: onTime } = useAnalytics({ days: ON_TIME_DAYS, group_by: 'priority' });
-  const { editing, open, close } = useSetupEdit();
-  const pct = (p: Priority) => onTime?.breakdown.find((r) => Number(r.key) === p.rank)?.resolution_sla_pct;
+  const { priorities, ...load } = usePriorities();
+  const { standing, ...figures } = useStanding('priority');
+  const all = joined(load, figures);
+  const [changing, setChanging] = useState<Priority | null>(null);
   const columns: FigureColumn<Priority>[] = [
-    { header: 'Priority', track: '160px', cell: (p) => <Pill priority={p} /> },
-    { header: 'Assign within', track: 'minmax(0,1fr)', cell: (p) => <span className="font-semibold tabular-nums">{duration(p.response_minutes * 60)}</span> },
-    { header: 'Resolve within', track: 'minmax(0,1fr)', cell: (p) => <span className="font-semibold tabular-nums">{duration(p.resolution_minutes * 60)}</span> },
-    { header: 'Goes to the HOD after', track: 'minmax(0,1fr)', cell: (p) => <span className="tabular-nums">{toHod(p)}</span> },
-    { header: 'Jobs on time', track: '140px', cell: (p) => <span className="text-text-muted">{roundPct(pct(p))}</span> },
+    { header: 'Priority', cell: (p) => p.name },
+    ...TIMES.filter(([key]) => key !== 'escalate_to_hos_minutes').map(([key, label]) => ({ header: label.replace('Goes to', 'To'), cell: (p: Priority) => inWords(p[key]) })),
+    { header: 'On time, 30 days', cell: (p) => roundPct(standing.get(p.id)?.resolution_sla_pct) },
+    { header: 'Change', hideHeader: true, cell: (p) => <Button size="sm" variant="outline" aria-label={`Change ${p.name}`} onClick={() => setChanging(p)}>Change</Button> },
   ];
-  const row = typeof editing === 'number' ? priorities.find((p) => p.id === editing) ?? null : null;
-
   return (
-    <div className="flex flex-col gap-3.5 px-5 py-4">
-      <Panel title="Targets for every campus and section" right={<span className="text-detail text-text-muted">On time over the last {ON_TIME_DAYS} days</span>}>
-        <FigureTable label="Priorities" columns={columns} tall rows={loading ? null : [...priorities].sort((a, b) => b.rank - a.rank)}
-          rowKey={(p) => p.id} onOpen={(p) => open(p.id)} current={typeof editing === 'number' ? editing : null}
-          empty={{ title: 'No priorities', body: 'The seed sets four.' }} />
+    <PageBody>
+      <Panel title="Times for every campus">
+        {all.failed ? <LoadFailed title="Could not load the times" retry={all.retry} /> : <FigureTable label="Priorities" columns={columns} rows={[...priorities].sort((a, b) => b.rank - a.rank)} rowKey={(p) => p.id} empty="Loading…" />}
       </Panel>
-      <p className="flex items-center gap-2 text-detail text-text-muted">
-        <Info className="size-3.5" aria-hidden />New targets apply to jobs raised from now on. Escalation uses the new times at once.
-      </p>
       <EscalationCheck />
-      {row && <PriorityForm key={row.id} priority={row} onClose={close} />}
-    </div>
+      {changing && <PriorityPanel priority={changing} onClose={() => setChanging(null)} />}
+    </PageBody>
   );
 }
 
-/** One priority's four durations, in minutes, each said back in words. The server refuses an escalation before its target. */
-function PriorityForm({ priority, onClose }: { priority: Priority; onClose: () => void }) {
+/** One priority's times, typed in minutes and said back in words. */
+function PriorityPanel({ priority, onClose }: { priority: Priority; onClose: () => void }) {
   const update = useUpdatePriority();
-  const [draft, setDraft] = useState<Record<Field, string>>(() => Object.fromEntries(FIELDS.map((f) => [f.key, String(priority[f.key])])) as Record<Field, string>);
-  const parsed = (k: Field) => parseInt(draft[k], 10);
+  const { save, busy } = useSave();
+  const [draft, setDraft] = useState(() => Object.fromEntries(TIMES.map(([key]) => [key, String(priority[key])])) as Record<Time, string>);
+  const [error, setError] = useState('');
 
-  async function save() {
-    if (FIELDS.some((f) => !(parsed(f.key) >= 1))) return toast.error('Every duration is a positive number of minutes');
-    try {
-      await update.mutateAsync({ id: priority.id, changes: Object.fromEntries(FIELDS.map((f) => [f.key, parsed(f.key)])) });
-      toast.success(`${priority.name} saved`);
-      onClose();
-    } catch (error) {
-      handleDRFError(error, 'The priority could not be saved');
-    }
+  async function submit() {
+    const changes = Object.fromEntries(TIMES.map(([key]) => [key, Number(draft[key])])) as Record<Time, number>;
+    if (!Object.values(changes).every((m) => Number.isInteger(m) && m > 0)) return setError('Each time is a whole number of minutes.');
+    if (await save(() => update.mutateAsync({ id: priority.id, changes }), { done: `${priority.name} priority saved.`, failed: 'The times were not saved.' })) onClose();
   }
-
   return (
-    <SideForm title={priority.name} subtitle="Minutes, counted from when the job was raised or reopened" saving={update.isPending} submitLabel="Save changes" onSubmit={save} onClose={onClose}>
-      {FIELDS.map((f) => (
-        <SideField key={f.key} label={f.label} htmlFor={`priority-${f.key}`}>
-          <Input id={`priority-${f.key}`} type="number" min={1} value={draft[f.key]} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} className="h-9" />
-          <span className="text-xs text-text-muted">{f.measures}{parsed(f.key) >= 1 ? `: ${duration(parsed(f.key) * 60)}` : ''}</span>
-        </SideField>
-      ))}
-    </SideForm>
+    <Popup title={`${priority.name} priority`} sub="New times apply to tickets raised from now on" onClose={onClose} onSubmit={submit} footer={<PopupActions onCancel={onClose} submit="Save" busy={busy} />}>
+      <Fields>
+        {TIMES.map(([key, label]) => (
+          <TextField key={key} label={`${label}, in minutes`} type="number" min={1} value={draft[key]} help={Number(draft[key]) > 0 ? inWords(Number(draft[key])) : ' '}
+            onChange={(v) => { setDraft((was) => ({ ...was, [key]: v })); setError(''); }} />
+        ))}
+      </Fields>
+      <FormError>{error}</FormError>
+    </Popup>
   );
 }

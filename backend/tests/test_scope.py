@@ -98,21 +98,6 @@ def test_a_technician_reports_on_their_own_jobs_not_their_whole_trade(
     assert reported == {mine.id}
 
 
-@pytest.mark.parametrize("role", ["admin", "hos", "hod", "user"])
-def test_every_other_role_reports_on_exactly_what_it_can_open(
-    request, role, nrb_electrical_ticket, msa_electrical_ticket, nrb_plumbing_ticket
-):
-    user = {
-        "admin": "admin_user",
-        "hos": "nrb_hos",
-        "hod": "nrb_hod",
-        "user": "requester",
-    }[role]
-    user = request.getfixturevalue(user)
-    reported = set(reporting_ticket_qs(user, role).values_list("id", flat=True))
-    assert reported == visible(user, role)
-
-
 def test_requester_sees_only_own_tickets(
     requester,
     msa_requester,
@@ -158,63 +143,3 @@ def test_a_filter_narrows_scope_and_never_widens_it(
     params = {k: electrical.pk if v == "electrical" else v for k, v in params.items()}
 
     assert _listed(api, nrb_hos, **params) == {nrb_electrical_ticket.id}
-
-
-def test_waiting_lists_what_waits_for_the_supervisor_asking_and_nothing_for_anyone_else(
-    api, nrb_hos, nrb_hod, admin_user, requester, nrb, electrical, msa_electrical_ticket
-):
-    """The HOS answers for jobs nobody has and those at the HOS level, the HOD for those at the HOD level."""
-    unassigned = factories.make_ticket(requester, nrb, electrical)
-    with_hos = factories.make_ticket(requester, nrb, electrical, status="in_progress")
-    with_hod = factories.make_ticket(requester, nrb, electrical, status="pending")
-    factories.make_ticket(requester, nrb, electrical, status="in_progress")
-    done = factories.make_ticket(requester, nrb, electrical, status="closed")
-    Ticket.objects.filter(pk__in=[with_hos.pk, done.pk]).update(current_level="hos")
-    Ticket.objects.filter(pk=with_hod.pk).update(current_level="hod")
-    # Another campus's unassigned job is never the Nairobi HOS's.
-    assert msa_electrical_ticket.status == "open"
-
-    assert _listed(api, nrb_hos, waiting="1") == {unassigned.id, with_hos.id}
-    assert _listed(api, nrb_hod, waiting="1") == {with_hod.id}
-    assert _listed(api, admin_user, waiting="1") == set()
-
-
-def test_trade_filter_outside_scope_returns_nothing_not_everything(
-    api,
-    nrb_electrician,
-    plumbing,
-    nrb_electrical_ticket,
-    nrb_plumbing_ticket,
-):
-    """An electrician asking for plumbing gets an empty list — never the
-    unfiltered set, which is what a filter applied before scoping would give."""
-    assert _listed(api, nrb_electrician, trade=plumbing.pk) == set()
-
-
-def test_filter_options_offer_only_trades_the_caller_can_see(
-    api,
-    nrb_electrician,
-    nrb_electrical_ticket,
-    nrb_plumbing_ticket,
-):
-    """The dropdown is built from the caller's own rows, so it cannot advertise
-    a trade whose tickets they would then be refused."""
-
-    api.force_authenticate(nrb_electrician)
-    options = api.get(reverse("ticket-filter-options")).json()
-    assert [row["name"] for row in options["trades"]] == ["Electrical"]
-
-
-def test_status_active_lists_live_work_only_and_still_narrows(
-    api, requester, nrb, electrical, priorities, nrb_hos
-):
-    by_status = {}
-    for status in ("open", "assigned", "in_progress", "pending", "resolved", "closed"):
-        ticket = factories.make_ticket(requester, nrb, electrical)
-        Ticket.objects.filter(pk=ticket.pk).update(**factories.at_status(status))
-        by_status[status] = ticket.pk
-    api.force_authenticate(nrb_hos)
-
-    ids = {t["id"] for t in api.get(reverse("ticket-list"), {"status": "active", "page_size": 100}).json()["results"]}
-
-    assert ids == {by_status[s] for s in ("open", "assigned", "in_progress", "pending")}

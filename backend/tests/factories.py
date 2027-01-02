@@ -220,11 +220,6 @@ def raise_job(api, service_item, location=None, description="Needs fixing", **ca
     return api.post(reverse("job-card-create"), {"jobs": [job], **card}, format="json")
 
 
-def job_id(response):
-    """The ticket id of the one job `raise_job` raised."""
-    return response.json()["jobs"][0]["id"]
-
-
 def rate_ticket(ticket, rating, comment=""):
     """Rate a ticket the way `TicketFeedbackView` does, and return the ticket."""
     ticket.rating = rating

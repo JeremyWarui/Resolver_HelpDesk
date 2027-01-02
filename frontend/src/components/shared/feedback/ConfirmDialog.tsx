@@ -1,79 +1,18 @@
-// Asks before something that cannot be undone.
-
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import type { ReactNode } from 'react';
-import { cn } from '@/lib/utils';
+import { Popup, PopupActions } from '@/components/layout/Popup';
 
-interface ConfirmDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  title: ReactNode;
-  description?: ReactNode;
-  confirmLabel?: string;
-  variant?: 'default' | 'destructive';
-  loading?: boolean;
-  /** Holds the confirm button back, e.g. until `children` is filled in. */
-  disabled?: boolean;
-  /** A field to fill in before confirming. */
-  children?: ReactNode;
-  onConfirm: () => void | Promise<void>;
-}
-
-export function ConfirmDialog({
-  open,
-  onOpenChange,
-  title,
-  description,
-  confirmLabel = 'Confirm',
-  variant = 'default',
-  loading = false,
-  disabled = false,
-  children,
-  onConfirm,
-}: ConfirmDialogProps) {
-  const handleConfirm = async (e: React.MouseEvent) => {
-    e.preventDefault();
-    await onConfirm();
-  };
-
+/** Asks before something that is hard to take back. */
+export function ConfirmDialog({ title, children, confirm, busy, onConfirm, onClose }: {
+  title: string;
+  children: ReactNode;
+  confirm: string;
+  busy?: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent
-        // A field to fill in takes the focus; without one it goes to Cancel.
-        onOpenAutoFocus={(e) => {
-          const field = (e.currentTarget as HTMLElement).querySelector('textarea');
-          if (field) { e.preventDefault(); field.focus(); }
-        }}
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          {description && (
-            <AlertDialogDescription>{description}</AlertDialogDescription>
-          )}
-        </AlertDialogHeader>
-        {children}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={loading}>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={handleConfirm}
-            disabled={loading || disabled}
-            className={cn(
-              variant === 'destructive' && 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
-            )}
-          >
-            {loading ? 'Working…' : confirmLabel}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <Popup shape="small" title={title} onClose={onClose} onSubmit={onConfirm} footer={<PopupActions onCancel={onClose} submit={confirm} busy={busy} danger />}>
+      <p>{children}</p>
+    </Popup>
   );
 }

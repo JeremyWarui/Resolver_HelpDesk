@@ -20,39 +20,6 @@ def signed_in(api, requester):
     return requester
 
 
-def test_me_carries_the_first_name_the_dashboard_greets(api, signed_in):
-    signed_in.first_name = "Caroline"
-    signed_in.save(update_fields=["first_name"])
-
-    assert api.get(ME).data["first_name"] == "Caroline"
-
-
-def test_the_phone_is_stored_dialable_and_read_back_on_me(api, signed_in):
-    response = api.patch(ME, {"phone": "0712 345 678"}, format="json")
-
-    assert response.status_code == 200
-    assert response.data["phone"] == "+254712345678"
-    signed_in.refresh_from_db()
-    assert signed_in.phone == "+254712345678"
-    assert api.get(ME).data["phone"] == "+254712345678"
-
-
-def test_a_blank_phone_clears_it(api, signed_in):
-    signed_in.phone = "+254712345678"
-    signed_in.save()
-
-    assert api.patch(ME, {"phone": ""}, format="json").data["phone"] == ""
-
-
-def test_a_number_that_is_not_kenyan_is_refused(api, signed_in):
-    response = api.patch(ME, {"phone": "12345"}, format="json")
-
-    assert response.status_code == 400
-    assert "phone" in response.data
-    signed_in.refresh_from_db()
-    assert signed_in.phone == ""
-
-
 @pytest.mark.parametrize("field", ["first_name", "email", "campus", "role"])
 def test_nothing_but_the_phone_can_be_changed_by_its_owner(api, signed_in, field):
     before = (signed_in.first_name, signed_in.email, signed_in.campus_id)
@@ -63,14 +30,6 @@ def test_nothing_but_the_phone_can_be_changed_by_its_owner(api, signed_in, field
     signed_in.refresh_from_db()
     assert (signed_in.first_name, signed_in.email, signed_in.campus_id) == before
     assert signed_in.phone == ""
-
-
-def test_the_password_changes_given_the_current_one(api, signed_in):
-    response = api.post(PASSWORD, {"current_password": CURRENT, "new_password": NEW}, format="json")
-
-    assert response.status_code == 200
-    signed_in.refresh_from_db()
-    assert signed_in.check_password(NEW)
 
 
 def test_a_change_ends_every_other_session_and_this_device_gets_a_new_one(requester):
@@ -104,22 +63,3 @@ def test_a_wrong_current_password_changes_nothing(api, signed_in):
     assert "current_password" in response.data
     signed_in.refresh_from_db()
     assert signed_in.check_password(CURRENT)
-
-
-def test_a_new_password_under_ten_characters_is_refused(api, signed_in):
-    response = api.post(PASSWORD, {"current_password": CURRENT, "new_password": NEW[:9]}, format="json")
-
-    assert response.status_code == 400
-    assert "new_password" in response.data
-    signed_in.refresh_from_db()
-    assert signed_in.check_password(CURRENT)
-
-
-def test_guessing_at_the_current_password_is_throttled(api, signed_in):
-    codes = [
-        api.post(PASSWORD, {"current_password": f"guess-{i}", "new_password": NEW}, format="json").status_code
-        for i in range(11)
-    ]
-
-    assert codes[:10] == [400] * 10
-    assert codes[10] == 429

@@ -5,16 +5,15 @@ import { AppSidebar, MobileNav } from './AppSidebar';
 import { PageHeader } from './PageHeader';
 import { TopProgress } from './TopProgress';
 import { cn } from '@/lib/utils';
-import { AVATAR } from '@/constants/colors';
-import { Initials } from '@/components/shared/data/Initials';
 import { useAuthStore } from '@/stores/authStore';
 import { useUIStore } from '@/stores/uiStore';
 import { useRole } from '@/lib/auth/permissions';
 import { useNotifications } from '@/hooks/useNotifications';
 import { DESK_ROLES, ROLE_BASE } from '@/constants/roles';
 import { ROLE_NAV, sectionFromPath, sectionHref, sectionTitle, sidebarSection } from '@/constants/roleNav';
-import { TICKET_SEARCH_ID } from '@/constants/ticketColumns';
+import { PAGE_SEARCH_ID } from '@/constants/ticketColumns';
 import type { UserRole } from '@/types';
+import { initials } from '@/utils/identity';
 
 /** The frame of every signed-in page: the sidebar, the top bar, the page header and the page. */
 export function AppShell({ title, subtitle, actions, children }: { title?: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
@@ -23,20 +22,38 @@ export function AppShell({ title, subtitle, actions, children }: { title?: strin
   const { pathname } = useLocation();
   // The URL's base names the sections on screen: anyone signed in may open the requester's.
   const shown = (Object.keys(ROLE_BASE) as UserRole[]).find((r) => pathname === ROLE_BASE[r] || pathname.startsWith(`${ROLE_BASE[r]}/`));
+  const [scrolled, setScrolled] = useState(false);
   const section = shown ? sectionFromPath(ROLE_NAV[shown], pathname) : null;
   const crumb = shown && section ? sectionTitle(ROLE_NAV[shown], section) : 'My Profile';
   const parent = shown && section ? sidebarSection(ROLE_NAV[shown], section) : null;
   const back = shown && parent && parent !== section ? backTo(shown, parent) : null;
 
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => { main.current?.scrollTo(0, 0); }, [pathname]);
+
+  // Ctrl K (or ⌘K) goes to the page's search box, whichever it has.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        document.getElementById(PAGE_SEARCH_ID)?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   return (
     <div className="flex h-dvh bg-sheet">
       <TopProgress />
       <AppSidebar />
-      <div className="group/page flex min-w-0 flex-1 flex-col overflow-hidden">
-        <TopBar crumb={crumb} title={title ?? crumb} name={user?.full_name ?? ''} back={back?.phone ?? null} />
-        {DESK_ROLES.includes(role) && !['myRequests', 'submitTicket'].includes(section ?? '') && user && <DeskNotice userId={user.id} />}
-        <PageHeader title={title ?? crumb} subtitle={subtitle} actions={actions} back={back?.computer} />
-        <main className="min-w-0 flex-1 overflow-y-auto">{children}</main>
+      <div className="relative min-w-0 flex-1">
+        <TopBar crumb={crumb} name={user?.full_name ?? ''} search={section === 'dashboard'} misty={scrolled} />
+        <main ref={main} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 4)} className="@container/page h-full scroll-pt-17 overflow-y-auto pt-14.25">
+          {DESK_ROLES.includes(role) && !['myRequests', 'submitTicket'].includes(section ?? '') && user && <DeskNotice userId={user.id} />}
+          <PageHeader title={title ?? crumb} subtitle={subtitle} actions={actions} back={back} />
+          {children}
+        </main>
       </div>
     </div>
   );
@@ -46,10 +63,12 @@ export function AppShell({ title, subtitle, actions, children }: { title?: strin
 function backTo(role: UserRole, parent: string) {
   const nav = ROLE_NAV[role];
   const onPhone = nav.items.find((i) => i.id === parent)?.desktopOnly ? nav.items[0].id : parent;
-  return {
-    computer: <BackLink to={sectionHref(role, parent)} label={sectionTitle(nav, parent)} />,
-    phone: <BackLink to={sectionHref(role, onPhone)} label={sectionTitle(nav, onPhone)} />,
-  };
+  return (
+    <>
+      <span className="contents max-sm:hidden"><BackLink to={sectionHref(role, parent)} label={sectionTitle(nav, parent)} /></span>
+      <span className="contents sm:hidden"><BackLink to={sectionHref(role, onPhone)} label={sectionTitle(nav, onPhone)} /></span>
+    </>
+  );
 }
 
 /** The way back to the section a page was reached from. */
@@ -62,21 +81,20 @@ function BackLink({ to, label }: { to: string; label: string }) {
   );
 }
 
-/** The crumb on a computer; on a phone, where the page header is hidden, the page's title and the way back. */
-function TopBar({ crumb, title, name, back }: { crumb: string; title: string; name: string; back: ReactNode }) {
+/** Lies over the top of the page, which scrolls under it: white at the top of the page, frosted once something is beneath. */
+function TopBar({ crumb, name, search, misty }: { crumb: string; name: string; search: boolean; misty: boolean }) {
   const role = useRole() ?? 'user';
   const { unreadCount } = useNotifications();
   return (
-    <header className="flex h-13 shrink-0 items-center gap-3 border-b border-card-border bg-card px-4 sm:h-14.25 sm:gap-4 sm:px-5">
+    <header data-misty={misty || undefined}
+      className={cn('group/bar absolute inset-x-0 top-0 z-30 flex h-14.25 items-center gap-3.5 border-b px-5 transition-[background-color,box-shadow] duration-200 max-sm:gap-1.5 max-sm:px-2.5',
+        misty ? 'border-mist-border bg-mist shadow-mist backdrop-blur-[14px] backdrop-saturate-150 [@media(prefers-reduced-transparency:reduce)]:bg-card' : 'border-card-border bg-card')}>
       <MobileNav />
-      <span className="truncate text-sm text-text-muted max-sm:hidden">
-        Resolver<span className="mx-1.5 text-text-faint">/</span>
-        <span className="font-semibold text-text">{crumb}</span>
+      <span className="truncate text-sm text-text-muted">
+        <span className="max-sm:hidden">Resolver / </span><span className="font-semibold text-text">{crumb}</span>
       </span>
-      {back && <span className="contents sm:hidden">{back}</span>}
-      <span className="flex-1 truncate text-phone-title font-extrabold text-text sm:hidden">{title}</span>
-      <TicketSearch />
-      <span className="flex-1 max-sm:hidden" />
+      {search && <TicketSearch />}
+      <span className="flex-1" />
       <Link
         to={sectionHref(role, 'notifications')}
         className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-full text-text-body hover:bg-subtle"
@@ -88,30 +106,18 @@ function TopBar({ crumb, title, name, back }: { crumb: string; title: string; na
       {name && (
         <span className="inline-flex shrink-0 items-center gap-3 max-sm:hidden">
           <span data-testid="signed-in-as" className="max-w-48 truncate text-ui text-text-muted">{name}</span>
-          <Initials name={name} className={cn('size-9 text-ui font-bold', AVATAR.you)} />
+          <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-pill-resolved-bg text-ui font-bold text-action">{initials(name)}</span>
         </span>
       )}
     </header>
   );
 }
 
-/** Opens the role's ticket table searched, from any page without one: a ticket table has its own box. Ctrl K (or ⌘K) goes to whichever is there. */
+/** The dashboard's search, which opens the role's ticket table on what was typed. */
 function TicketSearch() {
   const role = useRole() ?? 'user';
   const navigate = useNavigate();
-  const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        (document.getElementById(TICKET_SEARCH_ID) ?? input.current)?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -120,16 +126,16 @@ function TicketSearch() {
   };
 
   return (
-    <form role="search" onSubmit={submit} className="relative ml-3 hidden flex-[0_1_420px] md:block md:group-has-[#tickets-panel]/page:hidden">
+    <form role="search" onSubmit={submit} className="relative hidden w-97.5 min-w-0 shrink md:block">
       <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-text-muted" aria-hidden />
       <input
-        ref={input}
+        id={PAGE_SEARCH_ID}
         type="search"
         value={text}
         onChange={(e) => setText(e.target.value)}
         aria-label="Search"
         placeholder="Search jobs and job cards"
-        className="h-9 w-full rounded-full border border-card-border bg-sheet pl-9 pr-16 text-ui text-text outline-none placeholder:text-text-muted focus:border-ring focus:ring-3 focus:ring-ring/50"
+        className="h-9 w-full rounded-full border border-transparent bg-sheet pl-9 pr-16 text-sm text-text group-data-misty/bar:bg-mist-field outline-none placeholder:text-text-muted focus:border-ring focus:ring-3 focus:ring-ring/50"
       />
       <kbd className="pointer-events-none absolute right-2.5 top-2 rounded-md border border-chip-border bg-page px-1.5 py-px font-sans text-micro font-semibold text-text-muted">Ctrl K</kbd>
     </form>

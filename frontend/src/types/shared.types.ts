@@ -1,17 +1,6 @@
-import type { ReactNode } from 'react';
+// System feedback and the notification feed.
+
 import type { Ticket } from './ticket.types';
-
-// Types shared by the component layer: filter pills, system feedback and the
-// notification feed.
-
-export interface FilterPill {
-  key: string;
-  label: ReactNode;
-  /** How many the chip would show, when the page knows. */
-  count?: number;
-  /** Amber while not chosen: rows waiting on someone, such as a catalogue's problems to review. */
-  warn?: true;
-}
 
 /** Mirrors `SystemFeedback.CATEGORIES`. */
 export type SystemFeedbackCategory = 'idea' | 'problem' | 'praise' | 'question';

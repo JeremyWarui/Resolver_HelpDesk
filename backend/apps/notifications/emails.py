@@ -1,4 +1,7 @@
-"""A message as an email: its own words, where the ticket stands, its facts, and a button to it."""
+"""A message as an email: what happened, where the ticket stands, its facts, and a button to it.
+
+What someone typed with it is read on the ticket, never in the email.
+"""
 
 from urllib.parse import urlencode
 
@@ -31,17 +34,6 @@ PILLS = {
     "ticket_resolved": ("Resolved", GREEN),
     "ticket_rated": ("Rated", AMBER),
     "ticket_escalated": ("Escalated", RED),
-    "comment_added": ("Comment", GREY),
-}
-
-# What the box holding someone's own words is called; "Note" otherwise.
-NOTE_TITLES = {
-    "ticket_resolved": "What was done",
-    "ticket_rated": "Comment",
-    "ticket_escalated": "Why",
-    "cancelled": "Why",
-    "comment_added": "Comment",
-    "feedback_replied": "Reply",
 }
 
 # How far along the requester's four steps each update is.
@@ -56,11 +48,13 @@ def compose(row):
     parts = _of_jobs(row, kind) if row.job_card else {
         "heading": row.title, "lead": row.body,
         "button_url": mail.app_url(f"{_base(user)}/notifications"), "button_label": "Open Resolver",
+        # The admin's answer to system feedback, which is on no ticket.
+        "reply": row.note,
     }
     parts.setdefault("pill", PILLS.get(kind))
     return mail.compose(
         "notification", user.email, row.title, name=user.first_name or display_name(user),
-        preview=row.body, note=row.note, note_title=NOTE_TITLES.get(kind, "Note"), **parts,
+        preview=row.body, **parts,
     )
 
 
@@ -130,8 +124,6 @@ def _facts(row, kind, ticket, mine) -> list:
         facts.append(("Reason", said))
     if kind == "ticket_escalated" and row.user_id == ticket.assigned_to_id:
         facts.append(("Now with", f"The {ticket.current_level.upper()}"))
-    if kind == "comment_added" and row.actor and not mine:
-        facts.append(("From", display_name(row.actor)))
     if kind == "ticket_assigned" and not mine:
         facts += [("Priority", ticket.priority.name), ("Finish by", _when(ticket.resolution_due_at))]
     return facts

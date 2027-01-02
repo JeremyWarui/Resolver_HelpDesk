@@ -142,17 +142,24 @@ class NotificationMarkReadView(APIView):
 
 class NotificationMarkAllReadView(APIView):
     """POST /notifications/read-all/ — `{up_to: <id>}` marks only what the reader
-    had on screen, so a message that arrived since is still unread."""
+    had on screen, so a message that arrived since is still unread. `{comments_on: <ticket id>}`
+    marks only that ticket's comments, which the reader has open."""
 
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
         unread = visible(request.user).filter(read=False)
-        up_to = request.data.get("up_to") if isinstance(request.data, dict) else None
-        if up_to is not None:
-            if not isinstance(up_to, int) or isinstance(up_to, bool):
-                return Response({"up_to": ["A notification id."]}, status=400)
-            unread = unread.filter(pk__lte=up_to)
+        data = request.data if isinstance(request.data, dict) else {}
+        for name, narrowed in (
+            ("up_to", lambda pk: unread.filter(pk__lte=pk)),
+            ("comments_on", lambda pk: unread.filter(event_type="comment_added", ticket_id=pk)),
+        ):
+            value = data.get(name)
+            if value is None:
+                continue
+            if type(value) is not int:
+                raise ValidationError({name: "Must be an id."})
+            unread = narrowed(value)
         unread.update(read=True)
         return Response(status=204)
 

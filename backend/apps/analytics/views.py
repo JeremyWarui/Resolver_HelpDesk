@@ -13,14 +13,12 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from apps.accounts.scope import visible_campuses
 from apps.common.params import is_an_id
 from apps.common.roles import DESK_ROLES, EVERY_CAMPUS_ROLES, resolve_role
-from apps.org.models import Campus, Trade
+from apps.org.models import Campus
 from apps.tickets.scope import reporting_ticket_qs
 
-from . import cover, dashboard, hotspots, overview, quality
-from .metrics import SLA_TARGET_PCT, before, group, public, resolve_window, totals, trend
+from . import cover, dashboard, hotspots, overview, standing
+from .metrics import last_days, resolve_window
 from .report_data import REPORT_ROLES, filename, report_data
-from .role_config import resolve_group_by
-from .words import period_labels
 
 # What each download format is served as.
 CONTENT_TYPES = {
@@ -35,14 +33,6 @@ def scoped_for(request):
     return role, reporting_ticket_qs(request.user, role)
 
 
-def _named(model, param, raw):
-    """The row `?param=raw` names, or a 400."""
-    row = model.objects.filter(pk=int(raw)).first() if is_an_id(raw) else None
-    if row is None:
-        raise ValidationError({param: f"Not a {param}."})
-    return row
-
-
 def campus_param(request, role):
     """The campus `?campus=<id>` names, or None without one.
 
@@ -54,31 +44,27 @@ def campus_param(request, role):
         return None
     if role not in EVERY_CAMPUS_ROLES:
         raise ValidationError({"campus": "Only a report over every campus narrows to one."})
-    return _named(Campus, "campus", raw)
+    campus = Campus.objects.filter(pk=int(raw)).first() if is_an_id(raw) else None
+    if campus is None:
+        raise ValidationError({"campus": "Not a campus."})
+    return campus
 
 
-def trade_param(request):
-    """The trade `?trade=<id>` names, or None without one. Not a trade is a 400."""
-    raw = request.query_params.get("trade")
-    if raw is None:
-        return None
-    return _named(Trade, "trade", raw)
-
-
-def quality_scope(request):
-    """Service quality's tickets: the caller's reporting scope, narrowed to `?campus=` and `?trade=`.
-
-    The admin's and the manager's only. Returns (qs, window, trade).
-    """
+def report_scope(request, roles):
+    """What a report covers: (role, its tickets, the campus it is narrowed to, its period). A 403 for any other role."""
     role, qs = scoped_for(request)
-    if role not in EVERY_CAMPUS_ROLES:
+    if role not in roles:
         raise PermissionDenied("This report is not available to your role.")
-    campus, trade = campus_param(request, role), trade_param(request)
-    if campus:
-        qs = qs.filter(requester_campus=campus)
-    if trade:
-        qs = qs.filter(trade=trade)
-    return qs, resolve_window(request.query_params), trade
+    campus = campus_param(request, role)
+    return role, qs.filter(requester_campus=campus) if campus else qs, campus, resolve_window(request.query_params)
+
+
+def desk_scope(request):
+    """A desk role, its tickets, and the ids of the campuses it covers. A 403 for anyone else."""
+    role, qs = scoped_for(request)
+    if role not in DESK_ROLES:
+        raise PermissionDenied("This page is not available to your role.")
+    return role, qs, list(visible_campuses(request.user, role).values_list("id", flat=True))
 
 
 class ReportingView(APIView):
@@ -113,98 +99,55 @@ class ReportExportView(ReportingView):
         return _download(report_data(request.user, role, resolve_window(request.query_params), campus), fmt)
 
 
-class AnalyticsView(ReportingView):
-    """GET /analytics/: the period's dates and totals and the period before's, its trend, the on-time target, and a breakdown when `group_by` asks for one.
+class OverviewView(ReportingView):
+    """GET /analytics/overview/: a period's figures, chart and tables, over the jobs the caller is reported on.
 
-    `resolve_group_by` checks `group_by` against the role's list before it reaches the engine.
+    `?days=`, or `?fy=` and `?quarter=`, sets the period. `?campus=<id>` narrows the admin's or manager's to one.
     """
 
     def get(self, request):
-        role, qs = scoped_for(request)
-        window = resolve_window(request.query_params)
-        dimensions = resolve_group_by(role, request.query_params.get("group_by"))
-        return Response(
-            {
-                **period_labels(window),
-                "totals": public(totals(qs, window)),
-                "previous": before(qs, window),
-                "breakdown": [public(row) for row in group(qs, window, dimensions)] if dimensions else [],
-                "trend": trend(qs, window, window["bucket"]),
-                "target_pct": SLA_TARGET_PCT,
-            }
-        )
-
-
-class QualityView(ReportingView):
-    """GET /analytics/quality/: the Service quality tab of the admin's and manager's Reports."""
-
-    def get(self, request):
-        qs, window, trade = quality_scope(request)
-        data = quality.build(qs, window)
-        data["trade"] = {"id": trade.pk, "name": trade.name} if trade else None
-        return Response(data)
+        role, qs, campus, window = report_scope(request, REPORT_ROLES)
+        return Response(overview.build(qs, window, role, one_campus=campus is not None))
 
 
 class HotspotsView(ReportingView):
-    """GET /analytics/hotspots/: the Facilities and recurring issues tab of the admin's and manager's Reports."""
+    """GET /analytics/hotspots/: Buildings and repeats, on the admin's and manager's Reports. Same period as the overview."""
 
     def get(self, request):
-        qs, window, _ = quality_scope(request)
+        _, qs, _, window = report_scope(request, EVERY_CAMPUS_ROLES)
         return Response(hotspots.build(qs, window))
 
 
-class OverviewView(ReportingView):
-    """GET /analytics/overview/: the overview on the Reports page.
-
-    Same period rules as /analytics/. `?campus=<id>` narrows the admin's or
-    manager's figures to one campus; an id that is not a campus is a 400, and
-    so is asking from a role that reads one campus already.
-    """
-
-    def get(self, request):
-        role, qs = scoped_for(request)
-        if role not in DESK_ROLES:
-            raise PermissionDenied("This report is not available to your role.")
-        window = resolve_window(request.query_params)
-
-        campus = campus_param(request, role)
-        if campus:
-            qs = qs.filter(requester_campus=campus)
-
-        return Response(overview.build(qs, window, role))
-
-
 class DashboardView(ReportingView):
-    """GET /analytics/dashboard/: the dashboard of the admin, manager, HOD and HOS.
-
-    `?trend_days=` sets the trend chart's period (7, 30 or 90); any other
-    value falls back to the week.
-    """
+    """GET /analytics/dashboard/: the dashboard of the admin, manager, HOD and HOS, over all they cover."""
 
     def get(self, request):
-        role, qs = scoped_for(request)
-        if role not in DESK_ROLES:
-            raise PermissionDenied("This dashboard is not available to your role.")
-        params = request.query_params
-        # The dashboard reads the caller's whole scope; Reports is where a campus narrows.
-        if "campus" in params:
-            raise ValidationError({"campus": "The dashboard does not narrow to a campus."})
-        return Response(dashboard.build(
-            qs,
-            trend_days=dashboard.period(params.get("trend_days")) or dashboard.DAYS,
-            role=role,
-        ))
+        role, qs, campus_ids = desk_scope(request)
+        return Response(dashboard.build(qs, role, campus_ids))
 
 
-class CoverView(ReportingView):
-    """GET /analytics/cover/: technicians per (campus, trade) and the open work in each.
-
-    The admin and the manager read every campus; an HOS or HOD their own.
-    """
+class StandingView(ReportingView):
+    """GET /analytics/standing/?by=: a row of figures per technician, building, campus, issue or priority, for the
+    tables that list them. Live work is as of now; the rest covers the last 30 days. `facility` counts only the
+    jobs at that building."""
 
     def get(self, request):
-        role, qs = scoped_for(request)
-        if role not in DESK_ROLES:
-            raise PermissionDenied("Cover by trade is not available to your role.")
-        campus_ids = list(visible_campuses(request.user, role).values_list("id", flat=True))
-        return Response(cover.build(qs, campus_ids))
+        _, qs, _ = desk_scope(request)
+        by = request.query_params.get("by")
+        if by not in standing.DIMENSIONS:
+            raise ValidationError({"by": f"One of {', '.join(standing.DIMENSIONS)}."})
+        facility = request.query_params.get("facility")
+        if facility:
+            if not facility.isdecimal():
+                raise ValidationError({"facility": "A building's id."})
+            qs = qs.filter(facility_id=facility)
+        window = last_days(standing.DAYS)
+        return Response(standing.facilities(qs, window) if by == "facility" else standing.rows(qs, window, by))
+
+
+class GapsView(ReportingView):
+    """GET /analytics/gaps/: the sections with no technician, at the campuses the caller covers."""
+
+    def get(self, request):
+        _, qs, campus_ids = desk_scope(request)
+        return Response(cover.gaps(qs, campus_ids))

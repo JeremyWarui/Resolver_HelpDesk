@@ -6,6 +6,8 @@ import {
   type NotificationFeed,
   type NotificationQuery,
 } from '@/lib/api/notifications';
+import { loadOf } from '@/hooks/load';
+import type { AppNotification } from '@/types';
 
 const KEY = ['notifications'] as const;
 
@@ -68,10 +70,20 @@ export function useNotifications() {
   return {
     notifications: query.data?.results ?? [],
     unreadCount: query.data?.unread_count ?? 0,
-    loading: query.isLoading,
+    ...loadOf(query),
     markRead: (id: number) => markRead.mutate(id),
     markAllRead: () => markAllRead.mutate(),
     markingAll: markAllRead.isPending,
+  };
+}
+
+/** Opens what a message is about, and reads it: its card when it covers several jobs, else its ticket. */
+export function useOpenNotification(onOpen: (ticketId: number) => void, onCardOpen: (cardNo: string) => void) {
+  const { markRead } = useNotifications();
+  return (n: AppNotification) => {
+    if (!n.read) markRead(n.id);
+    if (n.card_no && (n.jobs?.length ?? 0) > 1) onCardOpen(n.card_no);
+    else if (n.ticket_id != null) onOpen(n.ticket_id);
   };
 }
 
@@ -87,10 +99,7 @@ export function useNotificationHistory(query: Omit<NotificationQuery, 'before'>)
 
   return {
     notifications: result.data?.pages.flatMap((p) => p.results) ?? [],
-    loading: result.isLoading,
-    /** The load failed and there is nothing older to show. */
-    failed: result.isError && !result.data,
-    retry: () => result.refetch(),
+    ...loadOf(result),
     hasMore: result.hasNextPage,
     loadingMore: result.isFetchingNextPage,
     loadMore: () => result.fetchNextPage(),

@@ -1,112 +1,55 @@
-import { Fragment, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
-import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
-import { useIsPhone } from '@/hooks/useIsPhone';
+import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
-import { openable } from '@/components/shared/data/openable';
-import { belowTarget, formatPct } from '@/utils/format';
 
 export interface FigureColumn<T> {
   header: string;
-  /** Its grid track, e.g. "minmax(0,1.2fr)" or "90px". */
-  track: string;
+  /** The heading is for screen readers only: the cells are buttons that say what they do. */
+  hideHeader?: true;
   cell: (row: T) => ReactNode;
-  /** Figures line up on the right. */
-  right?: true;
-  /** Left out on a phone. */
-  desktopOnly?: true;
-}
-
-/** A row's share resolved on time, red when it falls short of the target. */
-export function OnTime({ row, target, format = formatPct }: {
-  row: { resolution_sla_pct: number | null; settled: number };
-  target: number | undefined;
-  format?: typeof formatPct;
-}) {
-  const share = row.resolution_sla_pct;
-  return <span className={cn('font-semibold', belowTarget(share, target, row.settled) && 'text-tone-red')}>{format(share)}</span>;
-}
-
-/** Rows under a heading of their own, which folds them away: a catalogue's problems under their item. */
-export interface FigureGroups<T> {
-  /** The group a row is in; rows of a group sit together, in the order given. */
-  of: (row: T) => string;
-  /** What the group's heading row says, beside its chevron. */
-  head: (name: string, rows: T[]) => ReactNode;
-  isOpen: (name: string) => boolean;
-  onToggle: (name: string) => void;
+  /** The column's share of the table, as a width class. */
+  width?: string;
+  /** Takes a whole line on a phone. */
+  wide?: true;
 }
 
 /**
- * A table of figures: a row per campus, trade, section or technician, its
- * columns given by the page. Rows arrive whole; the server computes them.
+ * A table of figures in a card, its first column naming the row.
+ * On a phone each row is a block: the name, then its figures three to a line under their headings. Four columns stay one line.
  */
-export function FigureTable<T>({ label, columns: all, rows, rowKey, empty, tall = false, onOpen, current, groups }: {
-  /** Names the table for screen readers. */
+export function FigureTable<T>({ label, columns, rows, rowKey, empty = 'Nothing in this period.' }: {
   label: string;
   columns: FigureColumn<T>[];
-  rows: T[] | null;
+  rows: T[];
   rowKey: (row: T) => string | number;
-  empty: { title: string; body: string };
-  /** Rows with a second line, such as a person and their trade. */
-  tall?: boolean;
-  /** Opens a row, as a setup page opens its form. */
-  onOpen?: (row: T) => void;
-  /** The row open beside the table, marked. */
-  current?: string | number | null;
-  groups?: FigureGroups<T>;
+  empty?: string;
 }) {
-  const phone = useIsPhone();
-  const columns = all.filter((c) => !(phone && c.desktopOnly));
-  const grid = { gridTemplateColumns: columns.map((c) => c.track).join(' ') };
-  const cell = (c: FigureColumn<T>) => cn('min-w-0', c.right && 'text-right tabular-nums');
-  const line = (row: T) => {
-    const open = openable(onOpen && (() => onOpen(row)));
-    return (
-      <div key={rowKey(row)} role="row" style={grid} aria-current={rowKey(row) === current || undefined} {...open}
-        className={cn('box-content grid items-center gap-3 border-t border-divider px-4 text-ui', tall ? 'min-h-13' : 'min-h-11.5',
-          open.className,
-          rowKey(row) === current && 'bg-row-selected shadow-current hover:bg-row-selected')}>
-        {columns.map((c) => <span key={c.header} role="cell" className={cell(c)}>{c.cell(row)}</span>)}
-      </div>
-    );
-  };
-  const grouped = groups && rows
-    ? rows.reduce<{ name: string; rows: T[] }[]>((acc, row) => {
-      const name = groups.of(row);
-      const last = acc[acc.length - 1];
-      if (last?.name === name) last.rows.push(row);
-      else acc.push({ name, rows: [row] });
-      return acc;
-    }, [])
-    : null;
+  const phone = columns.length === 4 ? 'max-sm:grid-cols-[1.7fr_1fr_1fr_.8fr]' : 'max-sm:grid-cols-3';
   return (
-    <div role="table" aria-label={label}>
-      <div role="row" style={grid} className="grid h-9.5 items-center gap-3 px-4 text-xs font-medium text-text-muted">
-        {columns.map((c) => <span key={c.header} role="columnheader" className={cell(c)}>{c.header}</span>)}
-      </div>
-      {rows == null ? (
-        <SkeletonRows label="Loading…" className="border-t border-divider" />
-      ) : rows.length === 0 ? (
-        <div className="border-t border-divider"><EmptyState kind="empty" title={empty.title} body={empty.body} /></div>
-      ) : grouped ? grouped.map((g) => {
-        const open = groups!.isOpen(g.name);
-        const Chevron = open ? ChevronDown : ChevronRight;
-        return (
-          <Fragment key={g.name}>
-            <div role="row" className="box-content flex h-10 border-t border-card-border bg-row-group text-ui hover:bg-subtle has-focus-visible:bg-subtle">
-              <span role="rowheader" aria-colspan={columns.length} className="flex min-w-0 flex-1">
-                <button type="button" aria-expanded={open} onClick={() => groups!.onToggle(g.name)}
-                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-3.5 text-left focus-visible:outline-none">
-                  <Chevron className="size-3.5 shrink-0 text-text-muted" aria-hidden />
-                  {groups!.head(g.name, g.rows)}
-                </button>
-              </span>
-            </div>
-            {open && g.rows.map(line)}
-          </Fragment>
-        );
-      }) : rows.map(line)}
-    </div>
+    <table aria-label={label} className="w-full border-collapse text-lead max-sm:block">
+      <thead className="max-sm:hidden">
+        <tr>
+          {columns.map((c, i) => (
+            <th key={c.header} scope="col" className={cn('h-10.5 border-b border-card-border bg-row-group px-1 text-left text-sm font-semibold text-text-label', i === 0 && 'pl-4', i === columns.length - 1 && 'pr-3', c.width)}>{c.hideHeader ? <span className="sr-only">{c.header}</span> : c.header}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody className="max-sm:block">
+        {rows.map((row) => (
+          <tr key={rowKey(row)} className={cn('hover:bg-row-group max-sm:grid max-sm:gap-x-3 max-sm:gap-y-2.5 max-sm:border-t max-sm:border-card-border max-sm:px-4 max-sm:py-3.5', phone)}>
+            {columns.map((c, i) => (
+              <td key={c.header} className={cn('h-12.5 border-t border-card-border px-1 leading-tight wrap-break-word tabular-nums sm:py-1.5 in-[tr:first-child]:border-t-0 max-sm:block max-sm:h-auto max-sm:border-0 max-sm:p-0',
+                i === 0 && 'pl-4 font-semibold', i === columns.length - 1 && 'pr-3', i === 0 && columns.length !== 4 && 'max-sm:col-span-full max-sm:text-base', c.wide && 'max-sm:col-span-full')}>
+                {(i > 0 || columns.length === 4) && <span className="mb-0.5 block text-detail font-normal text-text-muted sm:hidden">{i === 0 ? '\u00a0' : c.header}</span>}
+                {c.cell(row)}
+              </td>
+            ))}
+          </tr>
+        ))}
+        {rows.length === 0 && <tr className="max-sm:block"><td colSpan={columns.length} className="px-4 py-5.5 text-center text-sm text-text-muted max-sm:block">{empty}</td></tr>}
+      </tbody>
+    </table>
   );
 }
+
+/** A figure in red when it is bad news. */
+export const Flagged = ({ bad, children }: { bad: boolean; children: ReactNode }) => <span className={cn(bad && 'font-semibold text-pill-critical')}>{children}</span>;

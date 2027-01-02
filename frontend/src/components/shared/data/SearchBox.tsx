@@ -9,7 +9,7 @@ export function SearchBox({ id, label, placeholder, value, onChange }: {
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="relative w-60 max-sm:w-full">
+    <label className="relative block w-60 max-sm:w-full">
       <Search className="pointer-events-none absolute top-3 left-3 size-4 text-text-muted" aria-hidden />
       <input id={id} type="search" aria-label={label} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)}
         className="h-10 w-full rounded-md border border-control-border bg-card pr-3 pl-8.5 text-sm outline-none placeholder:text-text-muted focus:border-ring focus:ring-3 focus:ring-ring/50" />

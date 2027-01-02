@@ -20,7 +20,7 @@ export default function RangeSelector({ value, onChange }: Props) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="h-8 gap-1.5 px-3 text-ui font-semibold">
+        <Button variant="outline">
           {periodLabel(value)} <ChevronDown className="size-3.5" />
         </Button>
       </DropdownMenuTrigger>

@@ -16,12 +16,12 @@ const shownFrom = ({ jobs, undo_token: token, undo_seconds: seconds }: BulkResul
   jobs: jobs.map((job) => (job.ok ? { ...job, token } : job)),
   until: Date.now() + (seconds != null ? seconds * 1000 : SHOWN_MS),
 });
-const rowsIn = (result?: BulkResult) => new Map(result?.jobs.map((job) => [job.id, job.ok] as const));
+const rowsIn = (result: BulkResult) => new Map(result.jobs.map((job) => [job.id, job.ok] as const));
 
 /** What the last bulk action did, and the rows it touched: true for a job it changed, false for one left alone. */
-export function useBulkResult(initial?: BulkResult) {
-  const [result, setResult] = useState<ShownResult | null>(() => (initial ? shownFrom(initial) : null));
-  const [tinted, setTinted] = useState<Map<number, boolean>>(() => rowsIn(initial));
+export function useBulkResult() {
+  const [result, setResult] = useState<ShownResult | null>(null);
+  const [tinted, setTinted] = useState(() => new Map<number, boolean>());
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const tint = (next: BulkResult) => {

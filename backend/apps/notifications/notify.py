@@ -144,11 +144,11 @@ def _merge_into(uid, event_type, text, ticket, note, *, said, to_status, many):
     return existing.pk
 
 
-def _notify_users(user_ids, event_type, text, ticket, *, actor=None, said="", note="", to_status="", many=None) -> None:
+def _notify_users(user_ids, event_type, text, ticket, *, actor=None, said="", note="", to_status="", many=None, in_app=False) -> None:
     """Write one message per recipient, never to the actor, and hand them all to `mailing`.
 
     `text` follows the job's number, and `said` opens the line under it. With `many`, the words for
-    several jobs, a job joins the reader's unread message for its card and update.
+    several jobs, a job joins the reader's unread message for its card and update. `in_app` sends no email.
     """
     recipients = {uid for uid in user_ids if uid and uid != getattr(actor, "pk", None)}
     note = (note or "").strip()
@@ -170,6 +170,7 @@ def _notify_users(user_ids, event_type, text, ticket, *, actor=None, said="", no
             jobs=[_job_line(ticket, said, note)],
             batch=batch,
             held_until=held_until,
+            emailed=in_app,
         ).pk)
     mailing.queue(written, until=held_until, card=True)
 
@@ -202,7 +203,8 @@ def emit_ticket_assigned(ticket, actor, previous_assignee=None, note="", claimed
     assignee, before = ticket.assigned_to, previous_assignee
     if before is not None and before.pk == assignee.pk:
         if note:
-            _notify_users([assignee.pk], "ticket_assigned", "has a new note", ticket, actor=actor, note=note)
+            _notify_users([assignee.pk], "ticket_assigned", "has a new note", ticket,
+                          actor=actor, note=note, in_app=True)
         return
 
     # Someone in two of these places hears once, as the first.
@@ -241,7 +243,7 @@ def emit_ticket_status_changed(
     elif status == "open":
         # The HOS must assign it again; whoever had it hears it came back.
         text, said = "has been reopened", "It needs assigning again"
-        recipients = [*_hos_ids(ticket), previous_assignee_id]
+        recipients += [*_hos_ids(ticket), previous_assignee_id]
     elif status == "closed":
         text = "has been closed"
     else:
@@ -276,17 +278,17 @@ def emit_ticket_rated(ticket, actor) -> None:
 
 @_never_fails
 def emit_comment_added(ticket, comment) -> None:
-    """Tell the assignee, and the requester when they may read it, of a new comment.
+    """Tell the assignee, whoever heads the section, and the requester when they may read it, of a new comment.
 
-    The requester hears only while the ticket is pending or resolved, the
+    In the app only. The requester hears only while the ticket is pending or resolved, the
     statuses at which the comments endpoint shows them the thread.
     """
-    author, assignee, requester = comment.author, ticket.assigned_to_id, ticket.raised_by_id
+    author, staff, requester = comment.author, [ticket.assigned_to_id, *_head_ids(ticket)], ticket.raised_by_id
     text, note = "has a new comment", comment.body or ""
-    _notify_users([assignee], "comment_added", text, ticket,
-                  actor=author, said=f"From {display_name(author)}", note=note)
-    if ticket.status in REQUESTER_COMMENT_STATUSES and requester != assignee:
-        _notify_users([requester], "comment_added", text, ticket, actor=author, note=note)
+    _notify_users(staff, "comment_added", text, ticket,
+                  actor=author, said=f"From {display_name(author)}", note=note, in_app=True)
+    if ticket.status in REQUESTER_COMMENT_STATUSES and requester not in staff:
+        _notify_users([requester], "comment_added", text, ticket, actor=author, note=note, in_app=True)
 
 
 @_never_fails

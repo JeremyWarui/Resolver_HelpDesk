@@ -2,16 +2,19 @@
 The maintenance snapshot: how many requests were raised and resolved on time, a verdict on
 facilities, service and satisfaction, a table of performance, and the key points to note.
 
-Every figure is of the jobs raised in the period and comes from `metrics`.
+Raised, open and overdue are of the jobs raised in the period; resolved and on time, of the jobs resolved in it.
+Every figure comes from `metrics`.
 """
+
+from datetime import timedelta
 
 from apps.accounts.identity import display_name
 from apps.org.models import Campus, Facility, ServiceItem
 from apps.tickets.models import LEVELS
 from apps.tickets.sla import q_overdue
 
-from . import insights, metrics, overview, quality, sections
-from .words import compared, is_are, names, plural
+from . import cover, metrics, sections
+from .words import compared, is_are, names, period_label, plural
 
 ON_TRACK, WATCH, ACT, TOO_FEW = "On track", "Watch", "Act now", "Too few to judge"
 
@@ -49,8 +52,8 @@ def build(qs, window: dict, campus_ids, *, by_campus: bool, by_technician: bool)
         "open": now["open"], "overdue": now["overdue_raised"],
         "headline": _headline(verdicts, raised),
         **verdicts,
-        "months": quality.months(qs, window)[-MONTH_ROWS:],
-        "stars": metrics.ratings(raised)["stars"],
+        "months": _months(qs, window)[-MONTH_ROWS:],
+        "stars": metrics.ratings(metrics.rated_in(qs, window))["stars"],
         "points": _key_points(qs, window, came_back["cases"], campus_ids, by_campus, by_technician),
     }
     if by_campus:
@@ -98,7 +101,7 @@ def _service(now, before, before_label) -> dict:
 
 def _on_time(figures):
     """Whole percentage on time, or None on too few resolved jobs to judge."""
-    if figures["measurable"] < quality.JUDGED_FROM:
+    if figures["measurable"] < metrics.JUDGED_FROM:
         return None
     return metrics.whole_share(figures["met"], figures["measurable"])
 
@@ -174,6 +177,25 @@ def _row(label, figures) -> dict:
         "overdue": figures.get("overdue_raised", 0),
         "rating": _rating(figures) if figures.get("rating_count") else None,
     }
+
+
+def _months(qs, window) -> list:
+    """A row per month of the window, with its label: "July", "July 2026" when the period spans two years,
+    or its dates when the window covers only part of it: "31 October"."""
+    found = metrics.outcomes_by_month(qs, window)
+    two_years = bool(found) and found[0]["month"].year != found[-1]["month"].year
+    rows = []
+    for month in found:
+        start = month["month"]
+        end = (start + timedelta(days=32)).replace(day=1) - timedelta(microseconds=1)
+        part = {"from": max(start, window["from"]), "to": min(end, window["to"])}
+        part["whole_months"] = part["from"] == start and part["to"] == end
+        rows.append({
+            "total": month["total"], "met": month["met"], "missed": month["missed"],
+            "resolution_sla_pct": metrics.whole_share(month["met"], month["met"] + month["missed"]),
+            "label": period_label(part, years=two_years),
+        })
+    return rows
 
 
 def _most_raised(rows) -> list:
@@ -268,13 +290,18 @@ def _staffing_gaps(raised, campus_ids, by_campus) -> list:
     return [
         _point(gap["campus"] if by_campus else gap["trade"],
                f"No {gap['trade'].lower()} technician", f"{plural(gap['open'], 'open job')} and nobody to send")
-        for gap in overview.staffing_gaps(raised, campus_ids)
+        for gap in cover.gaps(raised, campus_ids) if gap["open"]
     ]
 
 
 def _slow_sections(qs, window, by_campus) -> list:
     """Sections at a campus under the on-time target, the lowest first."""
-    slow = sorted(insights.weak_cells(metrics.group(qs, window, ["campus", "trade"])), key=insights.on_time)
+    cells = metrics.group(qs, window, ["campus", "trade"])
+    slow = sorted(
+        (c for c in cells if c["measurable"] and c["settled"] >= metrics.JUDGED_FROM
+         and c["resolution_sla_pct"] < metrics.SLA_TARGET_PCT),
+        key=lambda c: c["resolution_sla_pct"],
+    )
     return [
         _point(cell["label"] if by_campus else cell["label_2"],
                f"{cell['label_2']} is under the {metrics.SLA_TARGET_PCT}% target",

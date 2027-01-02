@@ -13,8 +13,6 @@ interface Handout {
 }
 
 interface BulkAssignOptions {
-  /** A priority id for every job; none keeps each job's own. */
-  priorityId?: number;
   note?: string;
   /** Assign even a job someone else took since it was loaded. */
   force?: boolean;
@@ -25,12 +23,11 @@ export function useBulkAssign() {
   const invalidate = useTicketInvalidate();
   const [busy, setBusy] = useState(false);
 
-  async function assign(handouts: Handout[], { priorityId, note, force }: BulkAssignOptions = {}): Promise<BulkResult | null> {
+  async function assign(handouts: Handout[], { note, force }: BulkAssignOptions = {}): Promise<BulkResult | null> {
     setBusy(true);
     try {
       return await bulkAssign({
         jobs: handouts.map(({ job, to }) => ({ id: job.id, holder: job.assigned_to?.id ?? null, assigned_to: to })),
-        ...(priorityId != null ? { priority: priorityId } : {}),
         ...(note?.trim() ? { note: note.trim() } : {}),
         ...(force ? { force: true } : {}),
       });

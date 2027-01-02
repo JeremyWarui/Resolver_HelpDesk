@@ -133,11 +133,11 @@ def _technician_figures(data):
         ("Resolved on time", t["resolution_sla_pct"], "pct"),
         ("Missed deadlines", t["missed"], "count"),
         ("Time to resolve", t["resolution_seconds_avg"], "duration"),
-        ("Assigned", status["assigned"], "count"),
-        ("In progress", status["in_progress"], "count"),
-        ("On hold", status["pending"], "count"),
-        ("Resolved", status["resolved"], "count"),
-        ("Closed", status["closed"], "count"),
+        ("Raised in the period, now assigned", status["assigned"], "count"),
+        ("Raised in the period, now in progress", status["in_progress"], "count"),
+        ("Raised in the period, now on hold", status["pending"], "count"),
+        ("Raised in the period, now resolved", status["resolved"], "count"),
+        ("Raised in the period, now closed", status["closed"], "count"),
         ("Escalated, now with the HOS", t["escalated_hos"], "count"),
         ("Escalated, now with the HOD", t["escalated_hod"], "count"),
         ("Average rating (of 5)", t["rating_avg"], "number"),
@@ -170,7 +170,7 @@ def _columns_sheet(wb, name, columns, rows, **widths):
 
 
 def _tickets_sheet(wb, tickets):
-    """The last sheet: every ticket raised in the period."""
+    """The last sheet: every ticket raised or resolved in the period."""
     ws = _columns_sheet(wb, "Tickets", TICKET_COLUMNS, tickets, narrowest=12)
     ws.auto_filter.ref = ws.dimensions
 

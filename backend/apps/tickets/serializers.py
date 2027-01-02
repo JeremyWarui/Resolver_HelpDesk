@@ -69,6 +69,8 @@ class TicketReadSerializer(serializers.ModelSerializer):
     is_breaching = serializers.SerializerMethodField()
     # Annotated by `scope.with_handover_note` for staff; empty to its requester.
     handover_note = serializers.CharField(read_only=True, default="")
+    # Annotated by `scope.with_new_comments` on a list; a detail shows the comments themselves.
+    new_comments = serializers.IntegerField(read_only=True, default=0)
     # The label, not the code: a cell renders words, and filtering is server-side.
     pending_reason_display = serializers.CharField(
         source="get_pending_reason_display", read_only=True
@@ -89,6 +91,7 @@ class TicketReadSerializer(serializers.ModelSerializer):
             "facility",
             "location_detail",
             "handover_note",
+            "new_comments",
             "description",
             "status",
             # An HOS's job includes seeing what escalated.
@@ -327,7 +330,6 @@ class BulkAssignSerializer(serializers.Serializer):
     """Several jobs, each to the technician it names. `lifecycle.bulk_assign` decides whether each may go."""
 
     jobs = SeenJobSerializer(many=True)
-    priority = serializers.PrimaryKeyRelatedField(queryset=Priority.objects.all(), required=False)
     note = serializers.CharField(required=False, allow_blank=True, default="", trim_whitespace=True)
     # Assign even a job someone else took since it was shown.
     force = serializers.BooleanField(required=False, default=False)

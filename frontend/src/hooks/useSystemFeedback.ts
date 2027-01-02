@@ -4,6 +4,7 @@ import {
   sendSystemFeedback,
   answerSystemFeedback,
 } from '@/lib/api/systemFeedback';
+import { loadOf } from '@/hooks/load';
 
 const KEY = ['system-feedback'] as const;
 
@@ -15,7 +16,7 @@ export function useSystemFeedbackList() {
   });
   return {
     entries: query.data?.results ?? [],
-    loading: query.isLoading,
+    ...loadOf(query),
   };
 }
 

@@ -1,205 +1,123 @@
-import { useState, type ReactNode } from 'react';
-import { Check, Clock, Info, Star } from 'lucide-react';
-import { StatCard } from '@/components/shared/data/StatCard';
-import { Panel } from '@/components/shared/data/Panel';
-import { FigureTable, type FigureColumn } from '@/components/shared/data/FigureTable';
-import { FilterPills } from '@/components/shared/data/FilterPills';
-import { PersonCell } from '@/components/shared/data/Initials';
-import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
-import { Average, Stars } from '@/components/shared/ticket/Stars';
-import { useFeedbackSummary, useLatestRatings } from '@/hooks/tickets/useTickets';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { Columns } from '@/components/layout/Columns';
+import { PageBody } from '@/components/layout/PageHeader';
+import { Figures } from '@/components/shared/data/Figures';
+import { FigureTable, Flagged } from '@/components/shared/data/FigureTable';
+import { HeatGrid, type HeatCell } from '@/components/shared/data/HeatGrid';
+import { Panel, PanelEmpty, PanelRow } from '@/components/shared/data/Panel';
+import { ShareBars } from '@/components/shared/data/ShareBars';
+import { Legend } from '@/components/shared/data/TrendChart';
+import { LoadFailed, SkeletonRows } from '@/components/shared/feedback/EmptyState';
+import { Segmented } from '@/components/shared/forms/Segmented';
+import { Stars } from '@/components/shared/ticket/Stars';
+import { sectionHref } from '@/constants/roleNav';
+import { useFeedbackSummary, useRatings } from '@/hooks/tickets/useTickets';
 import { useRole } from '@/lib/auth/permissions';
-import { cn } from '@/lib/utils';
-import { RATINGS_PAGE } from '@/constants/analytics';
-import { ago, duration } from '@/utils/date';
+import type { RatingCell, TechnicianRating } from '@/lib/api/tickets';
+import { lately } from '@/utils/date';
 import { formatRating, plural, roundPct } from '@/utils/format';
-import type { TechnicianRating, TicketFeedbackRow } from '@/lib/api/tickets';
 
-/** How many comments the side card shows. */
-const LATEST = 5;
+const PERIOD = { days: 30 };
+/** Ratings needed before an average says anything about a section or a person. */
+const ENOUGH = 3;
 
-/** Requesters' ratings of finished work, as the role reads them (`RATINGS_PAGE`). Scope is the server's; no figure is worked out from the rows on screen. */
-export default function RatingsPage() {
+type Open = (id: number, list?: number[]) => void;
+
+/** What requesters thought of the work over 30 days: a technician's own, a campus by technician, or the whole school by section. */
+export default function RatingsPage({ onOpen }: { /** Opens the job a rating is on; a role that opens no ticket passes none. */ onOpen?: Open }) {
   const role = useRole() ?? 'hos';
-  return RATINGS_PAGE[role] === 'own' ? <OwnRatings /> : <TeamRatings />;
+  const { data, error, refetch } = useFeedbackSummary(PERIOD);
+  if (!data) return error ? <LoadFailed title="Could not load the ratings" retry={refetch} /> : <SkeletonRows label="Loading the ratings…" />;
+  const stars = <div className="px-4 pb-4"><ShareBars narrow whole={data.count} colour="bg-tone-gold" bars={data.stars.map((s) => ({ label: plural(s.stars, 'star'), value: s.count }))} /></div>;
+  const said = <Said own={role === 'technician'} onOpen={onOpen} />;
+  return (
+    <PageBody>
+      <Figures figures={[
+        { label: 'Rating', value: formatRating(data.average), small: plural(data.count, 'rating') },
+        { label: 'Jobs rated', value: roundPct(data.rated_pct), small: 'of those resolved' },
+        { label: 'Waiting for a rating', value: data.waiting, small: 'right now' },
+        { label: 'Low ratings', value: data.low, small: '1 or 2 stars', alert: data.low > 0 },
+      ]} />
+      {data.grid ? (
+        <>
+          <Panel title="By section and campus">
+            <HeatGrid label="Ratings by section and campus" rows={data.grid.rows.map((r) => r.trade)} columns={data.grid.campuses}
+              cell={(i, j) => ratingCell(data.grid!.rows[i].cells[j])} all={(i) => formatRating(data.grid!.rows[i].all.average)} />
+            <Legend keys={BANDS.map((b) => [b.words, b.look] as const)} className="px-4 pb-4" />
+          </Panel>
+          <Columns shape="even" height="same">
+            <Panel title="Lowest rated technicians" right={`${ENOUGH} ratings or more`}>
+              <TechnicianTable withCampus rows={(data.technicians ?? []).filter((t) => t.count >= ENOUGH).sort((a, b) => a.average - b.average).slice(0, 6)} />
+            </Panel>
+            {said}
+          </Columns>
+        </>
+      ) : data.technicians ? (
+        <>
+          <Columns shape="wide left">
+            <Panel title="By technician"><TechnicianTable rows={[...data.technicians].sort((a, b) => b.average - a.average)} /></Panel>
+            <Panel title="Stars">{stars}</Panel>
+          </Columns>
+          {said}
+        </>
+      ) : <Columns shape="wide right"><Panel title="Your stars">{stars}</Panel>{said}</Columns>}
+    </PageBody>
+  );
 }
 
-/** A section head's ratings over the last 90 days, by technician, with the latest comments. */
-function TeamRatings() {
-  const [low, setLow] = useState(false);
+/** The colours of the grid, the best first, each from its lowest average up. */
+const BANDS = [
+  { from: 4.4, look: 'bg-heat-best', words: '4.4 and up' },
+  { from: 4, look: 'bg-heat-good', words: '4.0 to 4.3' },
+  { from: 3.7, look: 'bg-heat-fair', words: '3.7 to 3.9' },
+  { from: 0, look: 'bg-heat-low', words: 'Below 3.7' },
+];
 
-  const { summary, loading } = useFeedbackSummary(90);
-  const recent = useFeedbackSummary(30).summary;
-  const latest = useLatestRatings(90, low ? [1, 2] : null);
+function ratingCell({ average, count }: RatingCell): HeatCell {
+  const small = count ? plural(count, 'rating') : undefined;
+  if (average == null || count < ENOUGH) return { text: '-', small, says: 'too few ratings', look: 'border border-dashed border-control-border bg-card text-text-muted' };
+  // Judged as it is written, so 4.35 shows as 4.4 in the colour of 4.4.
+  const shown = Number(average.toFixed(1));
+  return { text: formatRating(average), small, says: `${formatRating(average)} stars from ${small}`, look: BANDS.find((b) => shown >= b.from)!.look };
+}
 
-  const lowCount = recent ? recent.stars.filter((s) => s.stars <= 2).reduce((sum, s) => sum + s.count, 0) : null;
-  const waiting = summary?.waiting;
-  const comments = latest.ratings.filter((r) => r.comment.trim()).slice(0, LATEST);
-
+function TechnicianTable({ rows, withCampus }: { rows: TechnicianRating[]; withCampus?: boolean }) {
+  const role = useRole() ?? 'hos';
   return (
-    <div className="flex flex-col gap-3.5 px-5 py-4">
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <StatCard icon={Star} tone="gold" label="Average rating" loading={loading}
-          value={formatRating(summary?.average)}
-          detail={`last 90 days · ${summary?.count ?? 0} rated jobs`} />
-        <StatCard icon={Check} tone="green" label="Rated" loading={loading}
-          value={roundPct(summary?.rated_pct)} detail="of resolved jobs" />
-        <StatCard icon={Clock} tone="amber" label="Waiting for a rating" loading={loading} warn
-          value={waiting?.count ?? '—'} detail={waiting?.oldest_days != null ? `oldest ${duration(waiting.oldest_days * 86_400)}` : undefined} />
-        <StatCard icon={Info} tone="red" label="Low ratings" loading={!recent} alert={!!lowCount}
-          value={lowCount ?? '—'} detail="1 or 2 stars · last 30 days" />
-      </div>
+    <FigureTable label="Ratings by technician" rows={rows} rowKey={(t) => t.id} columns={[
+      { header: 'Technician', cell: (t) => <Link to={sectionHref(role, 'technicians', { open: t.id })} className="hover:underline">{t.full_name}</Link> },
+      withCampus ? { header: 'Campus', cell: (t) => t.campus } : { header: 'Section', cell: (t) => t.trade },
+      { header: 'Rated', cell: (t) => t.count },
+      { header: 'Average', cell: (t) => formatRating(t.average) },
+      { header: 'Low', cell: (t) => <Flagged bad={t.low > 0}>{t.low}</Flagged> },
+    ]} />
+  );
+}
 
-      {!!waiting?.count && (
-        <div className="flex items-center gap-3 rounded-lg border border-card-border bg-card px-4 py-3.5 text-ui">
-          <Clock className="size-4.5 shrink-0 text-tone-amber" aria-hidden />
-          <p className="flex-1">
-            <b className="font-bold">{plural(waiting.count, 'resolved job')} {waiting.count === 1 ? 'is' : 'are'} waiting for a rating.</b>{' '}
-            <span className="text-text-muted">They stay open until the requester rates them.</span>
-          </p>
-        </div>
+const SHOW = [{ key: 'all', label: 'All' }, { key: 'words', label: 'Comments' }, { key: 'low', label: 'Low' }] as const;
+const STEP = 8;
+
+/** The ratings themselves, newest first, with what was written. */
+function Said({ own, onOpen }: { own: boolean; onOpen?: Open }) {
+  const [show, setShow] = useState<(typeof SHOW)[number]['key']>('all');
+  const [count, setCount] = useState(STEP);
+  const { ratings, loading, failed, hasMore, more, loadingMore } = useRatings({ ...PERIOD, ...(show === 'words' && { commented: 1 }), ...(show === 'low' && { rating: '1,2' }) });
+  const shown = ratings.slice(0, count);
+  const showMore = () => { setCount(count + STEP); if (hasMore && count + STEP > ratings.length) more(); };
+  return (
+    <Panel title="What people said" right={<Segmented label="Show" options={SHOW} value={show} onChange={(key) => { setShow(key); setCount(STEP); }} />}>
+      {shown.map((r) => (
+        <PanelRow key={r.id} wrap title={r.comment.trim() || <span className="font-normal text-text-muted">No comment</span>}
+          sub={[r.service_item, own ? r.requester : r.assigned_to?.full_name].filter(Boolean).join(', ')}
+          right={<span className="flex shrink-0 flex-col items-end gap-0.5"><Stars value={r.rating} /><time dateTime={r.created_at} className="text-ui text-text-muted">{lately(r.created_at)}</time></span>}
+          onClick={onOpen && (() => onOpen(r.id, shown.map((x) => x.id)))} />
+      ))}
+      {shown.length === 0 && <PanelEmpty>{loading ? 'Loading…' : failed ? 'Could not load them. Check your connection.' : 'Nothing to show.'}</PanelEmpty>}
+      {(hasMore || ratings.length > count) && (
+        <div className="border-t border-divider p-3 text-center"><Button size="sm" variant="outline" disabled={loadingMore} onClick={showMore}>Show more</Button></div>
       )}
-
-      <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <TechnicianTable rows={summary?.technicians} loading={loading} />
-
-        <Panel title="Latest comments"
-          right={<FilterPills pills={[{ key: 'all', label: 'All' }, { key: 'low', label: 'Low only' }]} active={low ? 'low' : 'all'} onChange={(k) => setLow(k === 'low')} />}>
-          {latest.loading ? (
-            <SkeletonRows label="Loading comments…" className="border-t border-divider" />
-          ) : comments.length === 0 ? (
-            <div className="border-t border-divider">
-              <EmptyState kind="empty" title="No comments" body={low ? 'No low rating came with a comment in the last 90 days.' : 'No rating came with a comment in the last 90 days.'} />
-            </div>
-          ) : (
-            <ul>
-              {comments.map((r) => (
-                <RatingRow key={r.id} rating={r} foot={<>
-                  {r.assigned_to?.full_name ?? 'Unassigned'} · <span className="text-text-body">{r.ticket_no}</span>
-                </>} />
-              ))}
-            </ul>
-          )}
-        </Panel>
-      </div>
-    </div>
-  );
-}
-
-/** The chips over a technician's ratings, each a server-side filter. */
-const OWN_CHIPS = { all: {}, commented: { commented: true }, low: { stars: [1, 2, 3] } } as const;
-type OwnChip = keyof typeof OWN_CHIPS;
-
-/** A technician's own ratings over the last 30 days, against their trade's average. */
-function OwnRatings() {
-  const [chip, setChip] = useState<OwnChip>('all');
-  const { summary, loading } = useFeedbackSummary(30);
-  const filter: { commented?: boolean; stars?: readonly number[] } = OWN_CHIPS[chip];
-  const list = useLatestRatings(30, filter.stars ? [...filter.stars] : null, !!filter.commented);
-  const count = (stars: number) => summary?.stars.find((s) => s.stars === stars)?.count ?? 0;
-  const most = Math.max(1, ...(summary?.stars.map((s) => s.count) ?? []));
-  const low = count(1) + count(2) + count(3);
-  const against = summary?.trades?.map((t) => `${t.trade} average ${t.average.toFixed(1)}`).join(' · ');
-
-  return (
-    <div className="grid items-start gap-3.5 px-5 py-4 lg:grid-cols-[340px_minmax(0,1fr)]">
-      <Panel title="Your rating">
-        {loading ? <SkeletonRows label="Loading your rating…" className="px-4 pb-4" /> : (
-          <div className="flex flex-col gap-3.5 px-4 pb-4.5">
-            <div className="flex items-baseline gap-2.5">
-              <span className="text-score font-extrabold tabular-nums">{formatRating(summary?.average, false)}</span>
-              {summary?.average != null && <Stars value={Math.round(summary.average)} />}
-            </div>
-            <span className="text-detail text-text-muted">
-              From {plural(summary?.count ?? 0, 'rating')} in the last 30 days{against ? ` · ${against}` : ''}
-            </span>
-            <div className="flex flex-col gap-2" aria-label="Ratings by stars">
-              {[5, 4, 3, 2, 1].map((stars) => (
-                <div key={stars} className="grid grid-cols-[54px_1fr_28px] items-center gap-2.5 text-ui">
-                  <span className="inline-flex items-center gap-1">{stars} <Star className="size-3.25 text-tone-gold" aria-hidden /></span>
-                  <span className="h-2 overflow-hidden rounded-full bg-subtle">
-                    <span className="block h-full bg-tone-gold" style={{ width: `${(count(stars) / most) * 100}%` }} />
-                  </span>
-                  <span className="text-right tabular-nums text-text-muted">{count(stars)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </Panel>
-
-      <Panel title="Ratings and comments" right={(
-          <FilterPills active={chip} onChange={(k) => setChip(k as OwnChip)} pills={[
-            { key: 'all', label: 'All', count: summary?.count },
-            { key: 'commented', label: 'With comments', count: summary?.commented },
-            { key: 'low', label: '3 stars or less', count: summary ? low : undefined },
-          ]} />
-        )}>
-        {list.loading ? (
-          <SkeletonRows label="Loading ratings…" className="border-t border-divider" />
-        ) : list.ratings.length === 0 ? (
-          <div className="border-t border-divider">
-            <EmptyState kind="empty" title="Nothing in the last 30 days" body="Ratings of the jobs you resolve show here once requesters give them." />
-          </div>
-        ) : (
-          <ul>
-            {list.ratings.map((r) => (
-              <RatingRow key={r.id} rating={r} foot={[r.requester, r.facility].filter(Boolean).join(' · ')} title={<>
-                <span className="text-ui font-semibold">{r.service_item}</span>
-                <span className="text-xs text-text-body">{r.ticket_no}</span>
-              </>} />
-            ))}
-          </ul>
-        )}
-      </Panel>
-    </div>
-  );
-}
-
-/** One rating in a list: its stars, what the job was when `title` says, when it was given, what was said, and `foot` under it. */
-function RatingRow({ rating: r, title, foot }: { rating: TicketFeedbackRow; title?: ReactNode; foot: ReactNode }) {
-  return (
-    <li className="flex flex-col gap-1.5 border-t border-divider px-4 py-3.5">
-      <span className="flex items-center gap-2">
-        <Stars value={r.rating} size="sm" />
-        {title}
-        <span className="flex-1" />
-        <span className="text-xs text-text-muted">{ago(r.created_at)}</span>
-      </span>
-      {r.comment.trim()
-        ? <p className="text-ui leading-normal">“{r.comment.trim()}”</p>
-        : <p className="text-detail text-text-muted">No comment</p>}
-      <span className="text-xs text-text-muted">{foot}</span>
-    </li>
-  );
-}
-
-/** A row per technician: how many of their jobs were rated, the average, the spread of stars and the low ones. */
-function TechnicianTable({ rows, loading }: { rows?: TechnicianRating[]; loading: boolean }) {
-  const columns: FigureColumn<TechnicianRating>[] = [
-    {
-      header: 'Technician', track: 'minmax(0,1.6fr)', cell: (t) => <PersonCell name={t.full_name} colourKey={t.id} sub={t.trade} />,
-    },
-    { header: 'Rated jobs', track: '90px', cell: (t) => <span className="tabular-nums">{t.count}</span> },
-    { header: 'Average', track: 'minmax(0,1.2fr)', cell: (t) => <Average value={t.average} /> },
-    {
-      header: 'Stars, 1 to 5', track: '150px', cell: (t) => {
-        const most = Math.max(...t.stars, 1);
-        return (
-          <span className="flex h-5.5 items-end gap-0.75" aria-label={t.stars.map((n, s) => `${s + 1} stars: ${n}`).join(', ')}>
-            {t.stars.map((n, s) => (
-              <span key={s} className={cn('w-2.5 rounded-xs', s >= 3 ? 'bg-tone-gold' : 'bg-chip-border')} style={{ height: `${Math.max(2, Math.round((n / most) * 22))}px` }} />
-            ))}
-          </span>
-        );
-      },
-    },
-    { header: 'Low', track: '80px', cell: (t) => <span className={cn('font-semibold tabular-nums', t.low ? 'text-tone-red' : 'text-text-muted')}>{t.low}</span> },
-  ];
-  return (
-    <div className="overflow-hidden rounded-lg border border-card-border bg-card">
-      <FigureTable label="Technician ratings" columns={columns} rows={loading ? null : rows ?? []} rowKey={(t) => t.id} tall
-        empty={{ title: 'No ratings by technician yet', body: "Each technician's ratings show here once their jobs are rated." }} />
-    </div>
+    </Panel>
   );
 }

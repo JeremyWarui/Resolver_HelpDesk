@@ -34,6 +34,11 @@ export async function markRead(id: number): Promise<void> {
   await apiClient.patch(`/notifications/${id}/read/`);
 }
 
+/** Marks read what the feed says about a ticket's comments, once its reader has them open. */
+export async function markCommentsRead(ticketId: number): Promise<void> {
+  await apiClient.post('/notifications/read-all/', { comments_on: ticketId });
+}
+
 /** Marks read every notification up to `upTo`, the newest one on screen; a
  *  message that arrived since stays unread. */
 export async function markAllRead(upTo?: number): Promise<void> {

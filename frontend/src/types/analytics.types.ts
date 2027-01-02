@@ -1,214 +1,110 @@
 // What the `/analytics/` endpoints take and return.
 
 /** A period: a rolling number of days, or a financial year by the year it starts and optionally one of its quarters (1 to 4), which wins over days. */
-interface PeriodParams {
+export interface PeriodParams {
   days?: number;
   fy?: number;
   quarter?: number;
 }
 
-export interface AnalyticsParams extends PeriodParams {
-  /** One or two of the role's dimensions (`role_config.py` lists them); none, and no breakdown is drawn. */
-  group_by?: string;
-  bucket?: Bucket;
+/** A report's period, and the campus it is narrowed to. */
+export interface ReportParams extends PeriodParams {
+  campus?: number;
 }
 
 export type Bucket = 'day' | 'week' | 'month';
 
-/** The figures for the whole scope, and for every breakdown row. */
+/** What was raised in a period (`total`), and what was resolved in it whenever it was raised (`settled`), with how that went. */
 export interface Totals {
   total: number;
-  open: number;
   settled: number;
-  resolution_seconds_avg: number | null;
   resolution_sla_pct: number | null;
+  resolution_seconds_avg: number | null;
   rating_avg: number | null;
   rating_count: number;
 }
 
-/** One breakdown bucket. `label_2` is present when two dimensions were asked for. */
-export interface BreakdownRow extends Totals {
-  key: number | string;
-  label: string;
-  label_2?: string;
-}
-
-interface TrendPoint {
-  bucket: string;
-  total: number;
-  settled: number;
-}
-
-/** The figures a report sets beside the period before. */
-export type PeriodBefore = Pick<Totals, 'total' | 'settled' | 'resolution_sla_pct' | 'resolution_seconds_avg'>;
-
-/** "July to September", and the period before's. */
-interface PeriodLabels {
-  period_label: string;
-  previous_label: string;
-}
-
-export interface AnalyticsEnvelope extends PeriodLabels {
-  totals: Totals;
-  /** The same figures over the period before, which `previous_label` names. */
-  previous: PeriodBefore;
-  breakdown: BreakdownRow[];
-  trend: TrendPoint[];
-  /** The on-time share every report reads red below. */
-  target_pct: number;
-}
-
-/** The period, and a campus or trade to narrow to. */
-export interface QualityParams extends PeriodParams {
-  campus?: number;
-  trade?: number;
-}
-
-/** What a report download is narrowed to. */
-export interface ReportParams extends QualityParams {
-  bucket?: Bucket;
-}
-
-export interface OverviewParams extends PeriodParams {
-  bucket?: Bucket;
-  /** A campus id: every section narrows to it. */
-  campus?: number;
-}
-
-/** A trade or campus on Service quality: its requests and how they went, and what is open late now. */
-export interface QualityRow {
+/** How one campus, section, technician, building, issue or priority stands: its work open now, and its figures for the period. */
+export interface StandingRow extends Totals {
   key: number;
   label: string;
-  requests: number;
-  resolved: number;
-  /** Of the resolved with a target, the share on time; null with none. */
-  within_pct: number | null;
-  /** Live and past target now, not windowed. */
-  open_late: number;
-  rating_avg: number | null;
-  rating_count: number;
+  open_now: number;
+  waiting: number;
+  with_technician: number;
+  on_hold: number;
+  overdue: number;
+  /** Of a building: what is reported there most, and when it last was. */
+  top_issue?: { name: string; count: number } | null;
+  last_raised_at?: string | null;
 }
 
-/** One sentence for management, written by the server from the figures. */
-export interface QualityFinding {
-  kind: 'improving' | 'slipping' | 'steady' | 'unsettled' | 'below_target' | 'on_target' | 'satisfaction' | 'unrated' | 'too_few';
-  text: string;
-}
+export type StandingBy = 'campus' | 'trade' | 'technician' | 'facility' | 'service_item' | 'priority';
 
-/** `/analytics/quality/`: the Service quality tab of the admin's and manager's Reports.
- *  Served as shown: every percentage whole, every rating to one place. */
-export interface QualityEnvelope extends PeriodLabels {
-  /** The share within target a section is held to, as a whole percentage. */
-  target_pct: number;
-  cards: {
-    requests: number;
-    resolved: number;
-    open: number;
-    met: number;
-    measurable: number;
-    within_pct: number | null;
-    within_pct_before: number | null;
-    late: number;
-    late_median_seconds: number | null;
-    overdue: number;
-    overdue_oldest_seconds: number | null;
-    rating_avg: number | null;
-    rating_count: number;
-    /** Of the period's jobs that are resolved, the share rated: the same jobs as `resolved`. */
-    rated_pct: number | null;
-  };
-  /** One row per month, empty ones included. `missed` finished past target. */
-  months: { label: string; total: number; met: number; missed: number; resolution_sla_pct: number | null }[];
-  sections: QualityRow[];
-  campuses: QualityRow[];
-  findings: QualityFinding[];
-  trade: { id: number; name: string } | null;
-}
+/** Raised and resolved in one day, week or month. */
+export interface TrendRow { start: string; raised: number; resolved: number }
 
-/** `/analytics/hotspots/`. A repeat is the same issue at the same place within 90 days. */
-export interface HotspotsEnvelope {
+/** `/analytics/overview/`: the Overview and Service quality tabs of Reports, and a technician's own report. */
+export interface OverviewEnvelope {
   /** "July to September". */
   period_label: string;
-  cards: {
-    facilities_with_repeats: number;
-    facilities_with_jobs: number;
-    /** Repeat jobs as a whole percentage of the period's jobs; null with none. */
-    repeat_pct: number | null;
-    busiest: { name: string; campus: string; jobs: number } | null;
-    issue: { name: string; jobs: number; facilities: number } | null;
-  };
-  /** The busiest facilities, most jobs first. `trend` is jobs a month over the last four, oldest first. */
-  facilities: { id: number; name: string; type: string; campus: string; jobs: number; issue: { name: string; count: number } | null; repeats: number; trend: number[] }[];
-  /** The months `trend` counts, oldest first: "August". */
-  trend_months: string[];
-  /** Issues that came back three or more times in 90 days; the first six. `location` may be empty. */
-  cases: { facility: string; campus: string; location: string; issue: string; count: number; span: string; note: string }[];
-  /** How many cases there are in all. */
-  case_count: number;
-  /** Jobs by trade and facility type; a type with none at a trade is absent from its `jobs`. */
-  grid: { types: string[]; rows: { trade: string; jobs: Record<string, number> }[] };
-}
-
-export interface OverviewInsight {
-  kind: 'campus' | 'trade' | 'technician' | 'staffing' | 'facility' | 'escalated';
-  text: string;
-}
-
-/** One campus or one trade in a table of figures. */
-export interface FigureRow {
-  key: number;
-  label: string;
-  total: number;
-  settled: number;
-  open_now: number;
-  overdue: number;
-  at_hod: number;
-  resolution_sla_pct: number | null;
-  resolution_seconds_avg: number | null;
-  rating_avg: number | null;
-}
-
-/** `/analytics/overview/`: the Overview tab of Reports. */
-export interface OverviewEnvelope extends PeriodLabels {
   target_pct: number;
-  current: Totals;
-  previous: PeriodBefore;
-  insights: OverviewInsight[];
-  trades: { key: number; label: string; total: number; settled: number; resolution_sla_pct: number | null; rating_avg: number | null }[];
-  trend: TrendPoint[];
-  /** What is on hold right now, a row per reason. */
-  bottlenecks: { total: number }[];
+  /** `met` and `missed` are the resolved jobs that had a target; `overdue` and `on_hold` are right now. */
+  totals: Totals & { met: number; measurable: number; missed: number; overdue: number; on_hold: number };
+  trend: { bucket: Bucket; rows: TrendRow[] };
+  tables: Partial<Record<StandingBy, StandingRow[]>>;
 }
+
+/** `/analytics/hotspots/`: the Buildings and repeats tab. A repeat is one section needed at one building three times or more in the period. */
+export interface HotspotsEnvelope {
+  period_label: string;
+  with_repeats: number;
+  with_tickets: number;
+  busiest: { name: string; campus: string; count: number } | null;
+  most_reported: { name: string; count: number } | null;
+  buildings: { id: number; name: string; campus: string; tickets: number; top_issue: { name: string; count: number } | null }[];
+  repeats: { facility: number; building: string; campus: string; trade_id: number; trade: string; count: number }[];
+  /** Tickets by section and type of building. */
+  grid: { types: string[]; rows: { trade: string; counts: number[] }[] };
+}
+
+/** One of the Things to Note, with the ids it is about. */
+export interface DashboardNote {
+  kind: 'unassigned' | 'overdue_campus' | 'overdue_trade' | 'late_campus' | 'gap' | 'behind' | 'repeat';
+  title: string;
+  line: string;
+  campus?: number;
+  trade?: number;
+  facility?: number;
+}
+
+/** One thing that stops people or work, for the admin to put right. */
+export type Fix = { title: string; line: string } & (
+  | { kind: 'left_behind'; user: number; jobs: number }
+  | { kind: 'account'; user: number }
+  | { kind: 'gap'; campus: number; trade: number }
+  | { kind: 'post'; campus: number; role: 'hos' | 'hod' }
+);
 
 /** `/analytics/dashboard/`. */
 export interface DashboardEnvelope {
-  /** Live work right now. */
-  live: { overdue: number; at_hod: number };
-  this_week: Pick<Totals, 'total' | 'settled' | 'resolution_sla_pct' | 'rating_avg' | 'rating_count'>;
-  last_week: PeriodBefore;
-  /** Raised and resolved over the chart's period: a row per day, or per seven days from the first. */
-  trend: { bucket: Bucket; rows: { start: string; raised: number; resolved: number }[] };
+  /** Right now. */
+  live: { waiting: number; overdue: number };
+  this_week: Omit<Totals, 'resolution_seconds_avg'>;
+  last_week: Pick<Totals, 'total' | 'settled' | 'resolution_sla_pct'>;
+  /** The last 14 days, a row each. */
+  trend: TrendRow[];
   target_pct: number;
-  /** Live work by stage: a row per campus for the admin and manager, per trade for an HOS or HOD, calm ones included. */
-  open_work: { key: number; label: string; open_now: number; waiting: number; with_technician: number; on_hold: number }[];
-  /** The week's figures, cut the same way. */
-  table: FigureRow[];
+  /** A row per campus for the admin and manager, per section for an HOS or HOD, over 30 days. */
+  table: StandingRow[];
+  notes: DashboardNote[];
+  /** The admin's alone. */
+  upkeep: {
+    fixes: Fix[];
+    escalation: { state: 'never' | 'stale' | 'failing' | 'running'; last_run_at: string | null; every_minutes: number };
+    emails_on: boolean;
+    issues: number;
+  } | null;
 }
 
-/** The periods the dashboard's chart offers, in days. */
-export type DashboardPeriod = 7 | 30 | 90;
-
-export interface DashboardParams {
-  trend_days: DashboardPeriod;
-}
-
-/** `/analytics/cover/`: how many technicians cover each trade at each campus. */
-export interface CoverEnvelope {
-  /** The campuses the caller reads. */
-  campuses: { id: number; name: string }[];
-  /** Every active trade. */
-  trades: { id: number; name: string; code: string }[];
-  /** One per campus and trade: the technicians whose pair matches, and the live work there. */
-  cells: { campus: number; trade: number; technicians: number; open: number }[];
-}
-
+/** `/analytics/gaps/`: a section nobody covers at a campus, and the work open there. */
+export interface Gap { campus_id: number; campus: string; trade_id: number; trade: string; open: number }

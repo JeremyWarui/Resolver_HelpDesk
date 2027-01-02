@@ -1,36 +1,28 @@
-import type { ReactNode } from 'react';
-import { Check, Inbox, Info, Search, type LucideIcon } from 'lucide-react';
+import { Info, Wrench } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { TONE } from '@/constants/colors';
 import { cn } from '@/lib/utils';
 
-/** `done`: nothing left to do. `no-match`: a filter or search hides everything. */
-type Kind = 'empty' | 'done' | 'no-match' | 'error';
-
-const KIND: Record<Kind, { icon: LucideIcon; tile: string }> = {
-  empty:      { icon: Inbox,  tile: 'bg-chip-border text-text-muted' },
-  done:       { icon: Check,  tile: 'bg-pill-resolved-bg text-tone-green' },
-  'no-match': { icon: Search, tile: 'bg-chip-border text-text-muted' },
-  error:      { icon: Info,   tile: 'bg-pill-overdue-bg text-tone-red' },
-};
-
-/** What a list shows when it has no rows: why, and the one thing to do about it. */
-export function EmptyState({ kind, icon, title, body, action }: {
-  kind: Kind;
-  /** Replaces the kind's own icon. */
-  icon?: LucideIcon;
-  title: string;
-  body: string;
-  action?: ReactNode;
-}) {
-  const Icon = icon ?? KIND[kind].icon;
+/** In place of something that could not be shown: what, why, and a way to try again when trying may help. */
+export function LoadFailed({ title, body = 'Check your connection.', retry }: { title: string; body?: string; retry?: () => void }) {
   return (
-    <div role={kind === 'error' ? 'alert' : undefined} className="flex flex-col items-center gap-3 px-7 py-10 text-center">
-      <span className={cn('inline-flex size-14 items-center justify-center rounded-2xl', KIND[kind].tile)}>
-        <Icon className="size-6.5" aria-hidden />
-      </span>
+    <div role="alert" className="flex flex-col items-center gap-3 px-7 py-10 text-center">
+      <span className="inline-flex size-14 items-center justify-center rounded-2xl bg-pill-overdue-bg text-tone-red"><Info className="size-6.5" aria-hidden /></span>
       <span className="text-base leading-natural font-bold text-text">{title}</span>
       <span className="max-w-75 text-ui leading-normal text-text-muted">{body}</span>
-      {action}
+      {retry && <Button onClick={retry}>Try again</Button>}
     </div>
+  );
+}
+
+/** A card in place of a page's work when there is none: what that means, and what comes next. */
+export function Idle({ title, body }: { title: string; body: string }) {
+  return (
+    <section className="flex flex-col items-center rounded-lg border border-card-border bg-card px-5 py-8.5 text-center">
+      <span className={cn('mb-3 inline-flex size-11.5 items-center justify-center rounded-full', TONE.green.tile)}><Wrench className="size-5.5" aria-hidden /></span>
+      <h2 className="text-lg font-bold">{title}</h2>
+      <p className="mt-1 text-lead text-text-muted">{body}</p>
+    </section>
   );
 }
 

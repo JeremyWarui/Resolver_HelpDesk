@@ -77,7 +77,7 @@ class Priority(models.Model):
     """A named priority level with its SLA targets and escalation thresholds.
 
     A ticket opens at its issue's default priority, or the lowest rank when the issue sets none; the HOS sets
-    the real one on assigning it.
+    the real one.
     """
 
     # Unique because the trail records a priority change by name

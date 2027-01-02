@@ -1,9 +1,6 @@
 """
-Cover by trade: who can work each active trade at each campus.
-
-A technician sees a ticket only where the campus and the trade both match, so
-a (campus, trade) pair with nobody on it is a service a requester can pick that
-no one will ever see. The Technicians page lists them under No cover.
+The sections nobody covers. A technician sees a ticket only where the campus and the section both match, so a
+pair with no technician is work a requester can report that no one will ever see.
 """
 
 from apps.org.models import Campus, Trade
@@ -11,26 +8,15 @@ from apps.org.models import Campus, Trade
 from . import metrics
 
 
-def build(qs, campus_ids) -> dict:
-    """The grid over `campus_ids`, with the open work in `qs` (already scoped) in each cell."""
-    campuses = list(Campus.objects.filter(pk__in=campus_ids).order_by("name"))
-    trades = list(Trade.objects.order_by("name"))
-    people = metrics.technicians_by(campus_ids, "campus_id", "trade_id")
-    open_work = {
-        (row["key"], row["key_2"]): row["open_now"]
-        for row in metrics.snapshot(qs.filter(requester_campus_id__in=campus_ids), ["campus", "trade"])
-    }
-    return {
-        "campuses": [{"id": c.pk, "name": c.name} for c in campuses],
-        "trades": [{"id": t.pk, "name": t.name, "code": t.code} for t in trades],
-        "cells": [
-            {
-                "campus": c.pk,
-                "trade": t.pk,
-                "technicians": people.get((c.pk, t.pk), 0),
-                "open": open_work.get((c.pk, t.pk), 0),
-            }
-            for t in trades
-            for c in campuses
-        ],
-    }
+def gaps(qs, campus_ids) -> list:
+    """Every campus and section pair with no working technician, and its open work in `qs`, the most first."""
+    staffed = metrics.technicians_by(campus_ids, "campus_id", "trade_id")
+    open_work = {(row["key"], row["key_2"]): row["open_now"] for row in metrics.snapshot(qs, ["campus", "trade"])}
+    trades = list(Trade.objects.all())
+    found = [
+        {"campus_id": c.pk, "campus": c.name, "trade_id": t.pk, "trade": t.name, "open": open_work.get((c.pk, t.pk), 0)}
+        for c in Campus.objects.filter(pk__in=campus_ids)
+        for t in trades
+        if (c.pk, t.pk) not in staffed
+    ]
+    return sorted(found, key=lambda g: (-g["open"], g["campus"], g["trade"]))

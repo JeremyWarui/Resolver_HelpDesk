@@ -35,7 +35,7 @@ from apps.accounts.serializers import (
     UserUpdateSerializer,
 )
 from apps.common.params import is_an_id
-from apps.common.roles import IsAdminGroup, IsAdminOrManagerReadOnly, resolve_role
+from apps.common.roles import DESK_ROLES, IsAdminGroup, IsAdminOrManagerReadOnly, resolve_role
 from apps.org.models import Campus
 from apps.tickets.models import ACTIVE_STATUSES
 from apps.tickets.phone import InvalidPhoneNumber, normalise_phone
@@ -257,7 +257,7 @@ def password_change(request):
 
 
 class CampusRosterView(generics.ListAPIView):
-    """GET /campus-roster/: every campus with its head and technician count, for the admin and the manager."""
+    """GET /campus-roster/: every campus with its HOS and HOD, technicians and buildings, for the admin and the manager."""
 
     serializer_class = CampusRosterSerializer
     permission_classes = [IsAdminOrManagerReadOnly]
@@ -271,9 +271,9 @@ class CampusRosterView(generics.ListAPIView):
                     "role_assignments",
                     # A deactivated head holds nothing: the post reads as vacant.
                     queryset=RoleAssignment.objects.filter(
-                        role="hos", user__is_active=True
+                        role__in=("hos", "hod"), user__is_active=True
                     ).select_related("user"),
-                    to_attr="hos_posts",
+                    to_attr="heads",
                 )
             )
             # People, not links: a technician working two trades here has two rows.
@@ -282,7 +282,8 @@ class CampusRosterView(generics.ListAPIView):
                     "technician_trades__user",
                     filter=Q(technician_trades__user__is_active=True),
                     distinct=True,
-                )
+                ),
+                facility_count=Count("facilities", distinct=True),
             ).order_by("name")
         )
 
@@ -409,6 +410,8 @@ class ScopedTechnicianRosterView(APIView):
         for user, row in zip(users, UserAdminSerializer(users, many=True).data):
             # Every campus they hold a pair at, which can be more than their role's one.
             row["campus_ids"] = sorted({link.campus_id for link in user.technician_trades.all()})
+            # For whoever runs or oversees them, to call.
+            row["phone"] = user.phone if role in DESK_ROLES else ""
             row["active"] = active.get(user.pk, 0)
             row["primary_campus_name"] = user.role_campus.name if user.role_campus else None
             rows.append(row)

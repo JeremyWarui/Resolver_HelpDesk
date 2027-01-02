@@ -1,143 +1,79 @@
-import { useMemo, useState } from 'react';
-import { Bell } from 'lucide-react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { FilterPills } from '@/components/shared/data/FilterPills';
-import { EmptyState, SkeletonRows } from '@/components/shared/feedback/EmptyState';
-import { useNotificationHistory, useNotifications } from '@/hooks/useNotifications';
-import { cn } from '@/lib/utils';
+import { PageBody, PageTabs } from '@/components/layout/PageHeader';
+import { Panel } from '@/components/shared/data/Panel';
+import { TabBar } from '@/components/shared/data/TabBar';
+import { Idle, LoadFailed, SkeletonRows } from '@/components/shared/feedback/EmptyState';
 import { TONE } from '@/constants/colors';
 import { NOTIFICATION_FILTERS, notificationLook } from '@/constants/notifications';
-import { ago, dayHeading } from '@/utils/date';
-import { rateLabel } from '@/constants/tickets';
+import { useNotificationHistory, useNotifications, useOpenNotification } from '@/hooks/useNotifications';
+import { useTickets } from '@/hooks/tickets/useTickets';
+import { cn } from '@/lib/utils';
 import type { AppNotification } from '@/types';
+import { dayOf, lately } from '@/utils/date';
 
-/** About one screenful of cards per page, so Load more sits near the fold:
- *  a card is roughly 80px under a 240px header. Measured once when the page opens. */
-function screenfulPageSize(): number {
-  return Math.min(20, Math.max(6, Math.floor((window.innerHeight - 240) / 80)));
-}
+const STEP = 10;
+const PANEL_ID = 'notifications-panel';
 
-/** Every message the account has had, newest first, by day. */
-export default function NotificationsPage({ onTicketSelect, onCardOpen }: {
-  /** Opens a job in the side panel. */
-  onTicketSelect: (id: number) => void;
-  /** Opens one of the account's job cards. */
-  onCardOpen: (cardNo: string) => void;
-}) {
-  const [filter, setFilter] = useState('all');
-  const [pageSize] = useState(screenfulPageSize);
-  const { unreadCount, markRead, markAllRead, markingAll } = useNotifications();
-  const chosen = NOTIFICATION_FILTERS.find((f) => f.key === filter)!;
-  const { notifications, loading, failed, retry, hasMore, loadingMore, loadMore } = useNotificationHistory({ unread: chosen.unread, eventTypes: chosen.eventTypes, limit: pageSize });
+/** Every message the account has had, newest first, ten at a time. */
+export default function NotificationsPage({ onOpen, onCardOpen }: { onOpen: (id: number) => void; onCardOpen: (cardNo: string) => void }) {
+  const [key, setKey] = useState('all');
+  const { unreadCount, markAllRead, markingAll } = useNotifications();
+  const toRate = useTickets({ mine: 1, status: 'resolved', page_size: 1 }).totalTickets;
+  const chosen = NOTIFICATION_FILTERS.find((f) => f.key === key)!;
+  const { notifications, loading, failed, retry, hasMore, loadingMore, loadMore } = useNotificationHistory({ unread: chosen.unread, eventTypes: chosen.eventTypes, limit: STEP });
 
-  const byDay = useMemo(() => {
-    const days: { day: string; items: AppNotification[] }[] = [];
-    for (const n of notifications) {
-      const day = dayHeading(n.created_at);
-      if (days[days.length - 1]?.day !== day) days.push({ day, items: [] });
-      days[days.length - 1].items.push(n);
-    }
-    return days;
-  }, [notifications]);
+  const days = new Map<string, AppNotification[]>();
+  for (const n of notifications) {
+    const day = dayOf(n.created_at);
+    const heading = day === 'Today' || day === 'Yesterday' ? day : 'Earlier';
+    days.set(heading, [...(days.get(heading) ?? []), n]);
+  }
+  const open = useOpenNotification(onOpen, onCardOpen);
 
   return (
-    <div className="flex max-w-205 flex-col gap-2.5 px-5 py-4">
-      <div className="flex items-center gap-2">
-        <FilterPills
-          pills={NOTIFICATION_FILTERS.map((f) => ({ key: f.key, label: f.label, count: f.unread && unreadCount ? unreadCount : undefined }))}
-          active={filter}
-          onChange={setFilter}
-        />
-        <span className="flex-1" />
-        <Button variant="ghost" className="text-link" disabled={unreadCount === 0 || markingAll} onClick={markAllRead}>Mark all read</Button>
+    <>
+      <PageTabs beside={unreadCount > 0 && <Button variant="ghost" className="px-1 text-link" disabled={markingAll} onClick={markAllRead}>Mark all read</Button>}>
+        <TabBar label="Show" panelId={PANEL_ID} active={key} onSelect={setKey}
+          tabs={NOTIFICATION_FILTERS.filter((f) => f.key !== 'rate' || toRate > 0 || key === 'rate').map((f) => ({ key: f.key, label: f.label, count: f.unread ? unreadCount : f.key === 'rate' ? toRate : undefined }))} />
+      </PageTabs>
+      <div id={PANEL_ID} role="tabpanel" aria-labelledby={`${PANEL_ID}-tab-${key}`}>
+        <PageBody className="max-w-225">
+          {loading ? <SkeletonRows label="Loading notifications…" />
+            : failed ? <LoadFailed title="Could not load notifications" retry={retry} />
+              : notifications.length === 0 ? <Idle title="Nothing here" body="New messages show here." />
+                : [...days].map(([day, items]) => (
+                  <Panel key={day} title={day}>{items.map((n) => <Message key={n.id} n={n} onOpen={() => open(n)} />)}</Panel>
+                ))}
+          {hasMore && <Button variant="outline" className="min-w-45 self-center" onClick={loadMore} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Show more'}</Button>}
+        </PageBody>
       </div>
-
-      {loading ? (
-        <SkeletonRows label="Loading notifications…" />
-      ) : failed ? (
-        <EmptyState kind="error" title="Could not load notifications" body="Check your connection." action={<Button onClick={retry}>Try again</Button>} />
-      ) : notifications.length === 0 ? (
-        <EmptyState
-          kind="empty"
-          icon={Bell}
-          title={filter === 'unread' ? 'Nothing unread' : 'No notifications here'}
-          body={filter === 'all' ? 'Updates on your jobs show up here.' : 'Try another filter.'}
-        />
-      ) : (
-        byDay.map(({ day, items }) => (
-          <section key={day} aria-label={day} className="flex flex-col gap-2.5 pt-1">
-            <h2 className="text-xs font-bold uppercase tracking-[0.06em] text-text-muted">{day}</h2>
-            <ul className="flex flex-col gap-2.5">
-              {items.map((n) => <Message key={n.id} n={n} onRead={markRead} onTicketSelect={onTicketSelect} onCardOpen={onCardOpen} />)}
-            </ul>
-          </section>
-        ))
-      )}
-
-      {hasMore && (
-        <Button variant="ghost" className="self-center" onClick={loadMore} disabled={loadingMore}>
-          {loadingMore ? 'Loading…' : 'Load more'}
-        </Button>
-      )}
-    </div>
+    </>
   );
 }
 
-/** One message: what happened, the jobs it covers, what the sender wrote, and the rating it waits for. Opening it reads it. */
-function Message({ n, onRead, onTicketSelect, onCardOpen }: {
-  n: AppNotification;
-  onRead: (id: number) => void;
-  onTicketSelect: (id: number) => void;
-  onCardOpen: (cardNo: string) => void;
-}) {
+/** "7 unread", or that there are none. */
+export function NotificationsLine() {
+  const { unreadCount, loading } = useNotifications();
+  return <>{loading ? '\u00a0' : unreadCount ? `${unreadCount} unread` : 'You have read everything'}</>;
+}
+
+/** One message: what happened, the jobs it covers, and what the sender wrote. Opening it reads it. */
+function Message({ n, onOpen }: { n: AppNotification; onOpen: () => void }) {
   const { icon: Icon, tone } = notificationLook(n);
-  const unread = !n.read;
-  const opens = n.ticket_id != null;
-  const read = () => { if (unread) onRead(n.id); };
-  const openJob = () => { read(); if (opens) onTicketSelect(n.ticket_id!); };
-  const openCard = () => { read(); onCardOpen(n.card_no!); };
-
   return (
-    <li
-      onClick={openJob}
-      className={cn('flex gap-4 rounded-lg border border-card-border bg-card px-5 py-4.5', (opens || unread) && 'cursor-pointer hover:bg-row-group')}
-    >
-      <span className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-xl', TONE[tone].tile)} aria-hidden>
-        <Icon className="size-4" />
+    <button type="button" onClick={onOpen} className="flex w-full items-start gap-3 border-t border-divider px-4 py-3.25 text-left hover:bg-row-group focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-ring">
+      <span className={cn('inline-flex size-9 shrink-0 items-center justify-center rounded-lg', TONE[tone].tile)} aria-hidden><Icon className="size-4.5" /></span>
+      <span className="min-w-0 flex-1">
+        <b className={cn('block text-lead leading-snug wrap-anywhere', n.read ? 'font-semibold' : 'font-bold')}>{n.title}</b>
+        <span className="block text-sm text-text-muted">{n.body}</span>
+        {n.note && <Quote>{n.note}</Quote>}
+        {n.jobs?.map((j) => <span key={j.no} className="mt-1 block text-sm text-text-body">{j.item}, {j.where}{j.note && <Quote>{j.note}</Quote>}</span>)}
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <div className="flex items-baseline gap-2.5">
-          <button type="button" onClick={(e) => { e.stopPropagation(); openJob(); }}
-            className={cn('flex-1 text-left text-sm leading-natural', unread ? 'font-semibold' : 'font-medium')}>
-            {n.title}
-          </button>
-          <span className="text-xs text-text-muted">{ago(n.created_at)}</span>
-          {unread && <span className="size-2 rounded-full bg-tone-blue" role="img" aria-label="Unread" />}
-        </div>
-        <p className="text-ui leading-normal text-text-label">{n.body}</p>
-        {n.note && <p className="text-ui leading-normal whitespace-pre-wrap text-text-body line-clamp-4">“{n.note}”</p>}
-        {!!n.jobs?.length && (
-          <ul className="mt-2 flex flex-col gap-2 rounded-[10px] bg-row-group px-3.5 py-2.5 text-xs text-text-body" aria-label="Jobs">
-            {n.jobs.map((j) => (
-              <li key={j.no}>
-                {j.no} {j.item}, {j.where}{j.note && ` · “${j.note}”`}
-              </li>
-            ))}
-          </ul>
-        )}
-        {!!n.to_rate && (
-          <div className="mt-2 flex gap-2" onClick={(e) => e.stopPropagation()}>
-            {n.card_no ? (
-              <>
-                <Button size="sm" className="h-7.5" onClick={openCard}>{rateLabel(n.to_rate)}</Button>
-                <Button size="sm" variant="outline" className="h-7.5" onClick={openCard}>Open job card</Button>
-              </>
-            ) : opens && (
-              <Button size="sm" variant="outline" className="h-7.5" onClick={openJob}>{rateLabel(1)}</Button>
-            )}
-          </div>
-        )}
-      </div>
-    </li>
+      <time dateTime={n.created_at} className="shrink-0 text-ui text-text-muted">{lately(n.created_at)}</time>
+      {!n.read && <span className="mt-1.25 size-2.25 shrink-0 rounded-full bg-tone-blue" role="img" aria-label="Unread" />}
+    </button>
   );
 }
+
+const Quote = ({ children }: { children: string }) => <span className="mt-1.5 block rounded-md bg-quote px-2.5 py-1.75 text-sm wrap-anywhere whitespace-pre-wrap text-text">{children}</span>;

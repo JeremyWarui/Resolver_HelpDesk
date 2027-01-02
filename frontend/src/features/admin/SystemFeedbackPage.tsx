@@ -1,107 +1,35 @@
-import { useState } from 'react';
+import { Register } from '@/components/shared/data/Register';
+import { NONE, type RowColumn } from '@/components/shared/data/RowTable';
 import { Pill } from '@/components/shared/ticket/Pill';
-import { SetupPage, type SetupChip } from '@/components/shared/data/SetupPage';
-import type { FigureColumn } from '@/components/shared/data/FigureTable';
-import { PersonCell, PersonInitials } from '@/components/shared/data/Initials';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { SideForm } from '@/components/shared/forms/SideForm';
-import { AREA } from '@/components/shared/forms/field';
-import { Photo } from '@/components/shared/ticket/Photo';
-import { useAnswerSystemFeedback, useSystemFeedbackList } from '@/hooks/useSystemFeedback';
-import { cn } from '@/lib/utils';
-import { FEEDBACK_CATEGORIES, FEEDBACK_MESSAGE_MAX, FEEDBACK_STATUS } from '@/constants/systemFeedback';
+import { FeedbackPanel } from '@/features/admin/FeedbackPanel';
 import { ROLE_SHORT } from '@/constants/roles';
-import { ROLE_NAV, sectionFromPath, sectionTitle } from '@/constants/roleNav';
-import { ago, formatDateTime } from '@/utils/date';
-import type { SystemFeedbackEntry, UserRole } from '@/types';
+import { FEEDBACK_KINDS, FEEDBACK_STATUS, kindOf } from '@/constants/systemFeedback';
+import { useSystemFeedbackList } from '@/hooks/useSystemFeedback';
+import type { SystemFeedbackEntry as Entry, UserRole } from '@/types';
+import { lately } from '@/utils/date';
 
-const CHIPS: SetupChip<SystemFeedbackEntry>[] = [
-  { key: 'new', label: 'New', match: (e) => e.status === 'new' },
-  { key: 'answered', label: 'Answered', match: (e) => e.status === 'answered' },
-  { key: 'closed', label: 'Closed', match: (e) => e.status === 'closed' },
-  { key: 'all', label: 'All' },
+const TABS = [
+  { key: 'all', label: 'All', keep: () => true },
+  ...(['new', 'answered', 'closed'] as const).map((key) => ({ key, label: FEEDBACK_STATUS[key], keep: (e: Entry) => e.status === key })),
 ];
+const TONE = { new: 'open', answered: 'resolved', closed: 'closed' } as const;
 
-const where = (e: SystemFeedbackEntry) => [ROLE_SHORT[e.author_role as UserRole] ?? e.author_role, e.author_campus].filter(Boolean).join(' · ');
-const kindOf = (e: SystemFeedbackEntry) => FEEDBACK_CATEGORIES.find((c) => c.key === e.category);
-
-/** "from My Tickets, on a phone": the page it was sent from, named as the sender's sidebar names it. */
-function sentFrom(e: SystemFeedbackEntry): string {
-  const nav = ROLE_NAV[e.author_role as UserRole];
-  const page = nav && e.page ? sectionTitle(nav, sectionFromPath(nav, e.page)) : e.page;
-  const device = e.device === 'phone' ? 'on a phone' : e.device === 'computer' ? 'on a computer' : '';
-  return [page && `from ${page}`, device].filter(Boolean).join(', ');
-}
-
-function Kind({ entry }: { entry: SystemFeedbackEntry }) {
-  const kind = kindOf(entry);
-  return <Pill colours={kind?.tint}>{kind?.label ?? entry.category}</Pill>;
-}
-
-const COLUMNS: FigureColumn<SystemFeedbackEntry>[] = [
-  { header: 'From', track: 'minmax(0,1.3fr)', cell: (e) => <PersonCell name={e.author_name} colourKey={e.author_name} sub={where(e)} /> },
-  { header: 'Kind', track: '110px', cell: (e) => <Kind entry={e} /> },
-  { header: 'Message', track: 'minmax(0,2fr)', cell: (e) => <span className={cn('block truncate', e.status === 'new' && 'font-semibold')}>{e.message}</span> },
-  { header: 'Status', track: '110px', cell: (e) => <span className="text-text-muted">{FEEDBACK_STATUS[e.status]}</span> },
-  { header: 'When', track: '90px', cell: (e) => <span className="block text-right text-text-muted">{ago(e.created_at)}</span> },
+const COLUMNS: RowColumn<Entry>[] = [
+  { header: 'From', width: 150, sort: (e) => e.author_name, phone: 'top left', cell: (e) => e.author_name },
+  { header: 'Role', width: 104, cell: (e) => ROLE_SHORT[e.author_role as UserRole] ?? NONE },
+  { header: 'Campus', width: 100, cell: (e) => e.author_campus || NONE },
+  { header: 'Kind', width: 96, sort: kindOf, cell: kindOf },
+  { header: 'Message', width: 300, phone: 'last line', cell: (e) => <span className="line-clamp-2">{e.message}</span> },
+  { header: 'Sent', width: 110, sort: (e) => Date.parse(e.created_at), phone: 'low left', cell: (e) => lately(e.created_at) },
+  { header: 'Status', width: 120, phone: 'top right', cell: (e) => <Pill tone={TONE[e.status]}>{FEEDBACK_STATUS[e.status]}</Pill> },
 ];
 
 /** What people say about Resolver itself. The admin replies, which notifies the sender, or closes it. */
 export default function SystemFeedbackPage() {
-  const { entries, loading } = useSystemFeedbackList();
+  const { entries, ...load } = useSystemFeedbackList();
   return (
-    <SetupPage
-      label="System feedback"
-      rows={loading ? null : entries}
-      rowKey={(e) => e.id}
-      chips={CHIPS}
-      search={{ label: 'Search feedback', placeholder: 'Search what was said, or who', text: (e) => `${e.message} ${e.author_name} ${kindOf(e)?.label ?? ''}` }}
-      columns={COLUMNS}
-      empty={{ title: 'Nothing here', body: 'Anything people send from the sidebar lands here.' }}
-      form={(entry, close) => entry && <FeedbackRead key={entry.id} entry={entry} onClose={close} />}
-    />
-  );
-}
-
-/** One message, whole: who sent it, from where, its screenshot, and the reply or closing it. */
-function FeedbackRead({ entry, onClose }: { entry: SystemFeedbackEntry; onClose: () => void }) {
-  const answer = useAnswerSystemFeedback();
-  const [reply, setReply] = useState('');
-  const open = entry.status === 'new';
-  const done = { onSuccess: onClose };
-  return (
-    <SideForm
-      title={entry.author_name}
-      subtitle={where(entry)}
-      lead={<PersonInitials name={entry.author_name} colourKey={entry.author_name} />}
-      saving={answer.isPending}
-      submitLabel={open ? 'Send reply' : undefined}
-      cancel={open ? { label: 'Close without reply', onClick: () => answer.mutate({ id: entry.id, answer: { status: 'closed' } }, done) } : undefined}
-      onSubmit={() => { if (reply.trim()) answer.mutate({ id: entry.id, answer: { reply: reply.trim() } }, done); }}
-      onClose={onClose}
-    >
-      <div className="flex items-center gap-2">
-        <Kind entry={entry} />
-        <span className="text-detail text-text-muted">Sent {ago(entry.created_at)} {sentFrom(entry)}</span>
-      </div>
-      <p className="rounded-lg border border-divider bg-row-group px-3.5 py-3 text-ui leading-normal whitespace-pre-wrap break-words">{entry.message}</p>
-      {entry.screenshot_url && <Photo photo={{ url: entry.screenshot_url, original_name: 'Screenshot', stage: null }} tag="Screenshot" />}
-      {open ? (
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="feedback-reply" className="text-detail font-semibold">Reply</Label>
-          <Textarea id="feedback-reply" value={reply} onChange={(e) => setReply(e.target.value)} maxLength={FEEDBACK_MESSAGE_MAX} rows={4}
-            placeholder={`${entry.author_name.split(' ')[0]} gets this by notification`}
-            className={AREA} />
-        </div>
-      ) : entry.reply ? (
-        <div className="flex flex-col gap-1.5">
-          <span className="text-detail font-semibold">Your reply{entry.replied_at && `, ${formatDateTime(entry.replied_at)}`}</span>
-          <p className="text-ui leading-normal whitespace-pre-wrap break-words">{entry.reply}</p>
-        </div>
-      ) : (
-        <p className="text-detail text-text-muted">Closed without a reply.</p>
-      )}
-    </SideForm>
+    <Register noun="message" rows={entries} load={load} rowKey={(e) => e.id} tabs={TABS} columns={COLUMNS} text={(e) => `${e.author_name} ${e.message}`}
+      filters={[{ key: 'kind', label: 'Kind', options: FEEDBACK_KINDS, keep: (e, id) => e.category === id }]}
+      panel={(entry, close) => entry && <FeedbackPanel entry={entry} onClose={close} />} />
   );
 }

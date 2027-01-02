@@ -1,73 +1,99 @@
 import { test, expect, type Page } from '@playwright/test';
-import { apiGet, uniqueSuffix, USERS, login } from './helpers';
+import { choose, jobRows, login, ticketPopup, ticketTab, uniqueSuffix, USERS } from './helpers';
 
-// The Users setup page: create, search, edit, deactivate, each in the side form.
-//
-// The email is the whole identity — nothing here types a name or a username —
-// and the edit step proves that changing the address renames the account.
+// The Users page: accounts added, changed in their cell or in the pop-up, and deactivated.
+// The email is the whole identity: nothing here types a name, and changing the address renames the account.
 
-const rows = (page: Page) => page.getByRole('table', { name: 'Users' }).locator('[role="row"]').filter({ has: page.getByRole('cell') });
 const search = (page: Page, text: string) => page.getByRole('searchbox', { name: 'Search users' }).fill(text);
-const chip = (page: Page, name: string) => page.getByRole('group', { name: 'Show' }).getByRole('button', { name: new RegExp(`^${name}`) });
+const person = (page: Page, email: string) => jobRows(page).filter({ hasText: email });
 
-test('users: find, create, edit, deactivate', async ({ page }) => {
+async function openUsers(page: Page) {
+  await login(page, USERS.admin);
+  await page.goto('/dashboard/users');
+  await expect(jobRows(page).first()).toBeVisible({ timeout: 20_000 });
+}
+
+async function addUser(page: Page, email: string) {
+  await page.getByRole('button', { name: 'Add user' }).click();
+  const form = page.getByRole('dialog', { name: 'Add user' });
+  await form.getByLabel('Email').fill(email);
+  await choose(page, form, 'Campus', 'Nairobi');
+  await form.getByRole('button', { name: 'Add user' }).click();
+  await expect(form).toHaveCount(0, { timeout: 20_000 });
+}
+
+test('an account is added with no password to type, renamed by its address, then deactivated', async ({ page }) => {
   const suffix = uniqueSuffix();
   const email = `e2e.${suffix}@example.test`;
-  const emailEdited = `e2e.${suffix}.renamed@example.test`;
+  const renamed = `e2e.${suffix}r@example.test`;
+  await openUsers(page);
 
-  await login(page, USERS.admin);
-  await page.goto('/dashboard/users');
-
-  await chip(page, 'Heads').click();
-  await expect(rows(page).first()).toBeVisible();
-  for (const role of await rows(page).locator('[role="cell"]:nth-child(2)').allInnerTexts()) expect(['HOS', 'HOD']).toContain(role);
-  await chip(page, 'All').click();
-  // A requester's role carries no campus, so the row reads their home campus.
-  await search(page, USERS.requester);
-  await expect(rows(page).filter({ hasText: USERS.requester })).toContainText('Nairobi');
+  await ticketTab(page, 'Heads').click();
+  await expect(jobRows(page).first()).toBeVisible();
+  for (const role of await jobRows(page).getByRole('combobox', { name: /^Role of / }).allInnerTexts()) expect(['HOS', 'HOD']).toContain(role);
+  await ticketTab(page, 'All').click();
 
   await page.getByRole('button', { name: 'Add user' }).click();
-  const form = page.getByRole('dialog', { name: 'New user' });
-  await form.getByLabel('Email').fill(email);
-  // The name is the address's, never typed.
-  await expect(form.getByLabel('Full name')).toHaveValue(new RegExp(`^E2e ${suffix}`, 'i'));
-  await form.getByLabel('Password', { exact: true }).fill('E2ePlaywright123!');
-  await form.getByRole('combobox', { name: 'Campus' }).click();
-  await page.getByRole('option').first().click();
-  await form.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(form).toHaveCount(0);
+  await expect(page.getByRole('dialog').locator('input[type=password]')).toHaveCount(0);
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await addUser(page, email);
 
   await search(page, email);
-  await rows(page).filter({ hasText: email }).click();
-  const edit = page.getByRole('dialog').filter({ has: page.getByLabel('Email') });
-  await edit.getByLabel('Email').fill(emailEdited);
-  await edit.getByRole('button', { name: 'Save changes' }).click();
-  await expect(edit).toHaveCount(0);
+  await expect(person(page, email)).toContainText(new RegExp(`E2e ${suffix}`, 'i'));
+  await expect(person(page, email)).toContainText('Never');
+  await person(page, email).getByText(email).click();
+  await ticketPopup(page).getByLabel('Email').fill(renamed);
+  await ticketPopup(page).getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  await search(page, emailEdited);
-  await rows(page).filter({ hasText: emailEdited }).click();
-  await page.getByRole('switch', { name: 'Active' }).click();
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await search(page, renamed);
+  await expect(person(page, renamed)).toContainText(new RegExp(`E2e ${suffix}r`, 'i'));
+  await person(page, renamed).getByText(renamed).click();
+  await ticketPopup(page).getByRole('button', { name: 'Deactivate' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  // Deactivated, never deleted: it moves under Deactivated, reading Off.
-  await chip(page, 'Deactivated').click();
-  await expect(rows(page).filter({ hasText: emailEdited })).toContainText('Off');
+  // Deactivated, never deleted.
+  await ticketTab(page, 'Deactivated').click();
+  await expect(person(page, renamed)).toContainText('Deactivated');
 });
 
-test('Needs fixing lists the accounts the server flags, and the form says what is wrong', async ({ page }) => {
-  await login(page, USERS.admin);
-  await page.goto('/dashboard/users');
-  type Row = { email: string; is_active: boolean; problems: { label: string }[] };
-  const body = await apiGet<Row[] | { results: Row[] }>(page, '/users/?page_size=100');
-  const users = Array.isArray(body) ? body : body.results;
-  const flagged = users.filter((u) => u.is_active && u.problems.length > 0);
+test('a role and a campus change in their cells, and making someone a technician asks for the sections', async ({ page }) => {
+  const suffix = uniqueSuffix();
+  const email = `cell.${suffix}@example.test`;
+  await openUsers(page);
+  await addUser(page, email);
+  await search(page, email);
+  const row = person(page, email);
 
-  await chip(page, 'Needs fixing').click();
-  if (!flagged.length) {
-    await expect(page.getByText('Nobody here')).toBeVisible();
-    return;
-  }
-  await expect(rows(page)).toHaveCount(flagged.length);
-  await rows(page).filter({ hasText: flagged[0].email }).click();
-  await expect(page.getByRole('note').filter({ hasText: flagged[0].problems[0].label })).toBeVisible();
+  await row.getByRole('combobox', { name: /^Campus of / }).click();
+  await page.getByRole('option', { name: 'Mombasa' }).click();
+  await expect(row.getByRole('combobox', { name: /^Campus of / })).toHaveText('Mombasa');
+
+  await row.getByRole('combobox', { name: /^Role of / }).click();
+  await page.getByRole('option', { name: 'Technician', exact: true }).click();
+  const form = ticketPopup(page);
+  await expect(form.getByRole('combobox', { name: 'Role' })).toHaveText('Technician');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('alert')).toContainText('at least one section');
+  await form.getByRole('checkbox', { name: 'Plumbing' }).check();
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(row).toContainText('Plumbing');
+});
+
+test('moving several people to a campus leaves a head in their post', async ({ page }) => {
+  const email = `kimani.${uniqueSuffix()}@example.test`;
+  await openUsers(page);
+  await addUser(page, email);
+  await search(page, 'kimani');
+  await expect(person(page, email)).toBeVisible();
+  for (const who of [email, USERS.hos]) await person(page, who).getByRole('checkbox').check();
+
+  await page.getByRole('combobox', { name: 'Move to campus' }).click();
+  await page.getByRole('option', { name: 'Mombasa' }).click();
+
+  await expect(page.getByText('1 person moved to Mombasa. 1 not moved')).toBeVisible();
+  await expect(person(page, email)).toContainText('Mombasa');
+  await expect(person(page, USERS.hos)).toContainText('Nairobi');
+  await expect(person(page, USERS.hos)).toContainText('HOS');
 });

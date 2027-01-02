@@ -30,10 +30,9 @@ export function notificationLook(n: AppNotification): { icon: LucideIcon; tone: 
     ?? BY_EVENT[n.event_type] ?? BY_EVENT.ticket_status_changed;
 }
 
-/** The Notifications page's chips, each a server-side query. */
+/** The Notifications page's tabs, each a server-side query. */
 export const NOTIFICATION_FILTERS: { key: string; label: string; unread?: boolean; eventTypes?: readonly NotificationEventType[] }[] = [
   { key: 'all', label: 'All' },
   { key: 'unread', label: 'Unread', unread: true },
   { key: 'rate', label: 'To rate', eventTypes: ['ticket_resolved'] },
-  { key: 'updates', label: 'Updates', eventTypes: ['ticket_created', 'ticket_assigned', 'ticket_status_changed', 'ticket_rated', 'comment_added', 'ticket_escalated', 'feedback_replied'] },
 ];

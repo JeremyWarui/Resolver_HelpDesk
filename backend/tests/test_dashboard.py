@@ -1,4 +1,4 @@
-"""The dashboard of the admin, manager, HOD and HOS: who may read it, and what it says."""
+"""The dashboard of the admin, manager, HOD and HOS: its figures, its chart, Things to Note and what the admin must fix."""
 
 from datetime import timedelta
 
@@ -6,7 +6,8 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.analytics import dashboard, metrics, overview
+from apps.accounts.models import CustomUser
+from apps.analytics import metrics
 from apps.tickets.models import Ticket
 
 from . import factories
@@ -23,205 +24,110 @@ def _get(api, user, url=URL, **params):
     return response.json()
 
 
-def test_live_work_splits_into_its_stages_and_adds_up(
-    api, manager, requester, nrb, electrical, priorities, nrb_electrician
-):
-    factories.make_ticket(requester, nrb, electrical)  # waiting
-    factories.make_ticket(requester, nrb, electrical, status="in_progress", assigned_to=nrb_electrician)
-    held = factories.make_ticket(requester, nrb, electrical, status="pending", assigned_to=nrb_electrician)
-    Ticket.objects.filter(pk=held.pk).update(current_level="hod")
-    factories.make_ticket(requester, nrb, electrical, status="closed")  # not live
+def _overdue(ticket):
+    Ticket.objects.filter(pk=ticket.pk).update(resolution_due_at=timezone.now() - timedelta(hours=1))
+    return ticket
 
-    data = _get(api, manager)
-    live = data["live"]
-    nairobi = next(c for c in data["open_work"] if c["label"] == "Nairobi")
 
-    assert live["at_hod"] == 1
-    assert (nairobi["open_now"], nairobi["waiting"], nairobi["with_technician"], nairobi["on_hold"]) == (3, 1, 1, 1)
+def _notes(page):
+    return {note["kind"]: note for note in page["notes"]}
 
 
 def test_this_week_is_the_last_seven_kenyan_days_against_the_seven_before(
     api, manager, requester, nrb, electrical, priorities
 ):
-    factories.age_ticket(factories.make_ticket(requester, nrb, electrical), days=2)
-    factories.age_ticket(factories.make_ticket(requester, nrb, electrical), days=9)
-    factories.age_ticket(factories.make_ticket(requester, nrb, electrical), days=20)
-
-    data = _get(api, manager)
-
-    assert (data["this_week"]["total"], data["last_week"]["total"]) == (1, 1)
-
-
-def test_resolved_this_week_counts_the_weeks_tickets_that_are_settled(
-    api, manager, requester, nrb, electrical, priorities
-):
     done = factories.age_ticket(factories.make_ticket(requester, nrb, electrical), days=2)
     Ticket.objects.filter(pk=done.pk).update(status="closed", resolved_at=timezone.now())
-    factories.age_ticket(factories.make_ticket(requester, nrb, electrical), days=3)
-    factories.age_ticket(factories.make_ticket(requester, nrb, electrical), days=9)
+    for days in (3, 9, 20):
+        factories.age_ticket(factories.make_ticket(requester, nrb, electrical), days=days)
 
     data = _get(api, manager)
 
     assert (data["this_week"]["total"], data["this_week"]["settled"]) == (2, 1)
-    assert data["last_week"]["settled"] == 0
+    assert (data["last_week"]["total"], data["last_week"]["settled"]) == (1, 0)
+    assert data["live"]["waiting"] == 3
 
 
-def test_a_day_counts_what_was_resolved_in_it_whenever_it_was_raised(
+def test_a_ticket_counts_as_resolved_in_the_week_it_was_resolved_whenever_it_was_raised(
     api, manager, requester, nrb, electrical, priorities
 ):
-    old = factories.age_ticket(factories.make_ticket(requester, nrb, electrical), days=30)
-    Ticket.objects.filter(pk=old.pk).update(status="resolved", resolved_at=timezone.now())
-
-    trend = _get(api, manager)["trend"]
-
-    assert (trend["bucket"], len(trend["rows"])) == ("day", dashboard.DAYS)
-    today = timezone.now().astimezone(metrics.REPORT_TZ).date().isoformat()
-    assert trend["rows"][-1] == {"start": today, "raised": 0, "resolved": 1}
-    assert sum(r["raised"] for r in trend["rows"]) == 0
-
-
-def test_a_quarter_trend_is_cut_into_weeks_that_count_every_day(
-    api, manager, requester, nrb, electrical, priorities
-):
-    for days_ago in (0, 6, 40, 89, 95):
-        factories.age_ticket(factories.make_ticket(requester, nrb, electrical), days=days_ago)
-
-    trend = _get(api, manager, trend_days=90)["trend"]
-
-    assert (trend["bucket"], len(trend["rows"])) == ("week", 13)
-    assert sum(r["raised"] for r in trend["rows"]) == 4
-
-
-@pytest.mark.parametrize("bad", ["14", "abc"])
-def test_a_period_that_is_not_offered_falls_back_to_the_week(
-    api, manager, requester, nrb, electrical, priorities, bad
-):
-    factories.age_ticket(factories.make_ticket(requester, nrb, electrical), days=20)
-
-    data = _get(api, manager, trend_days=bad)
-
-    assert (data["trend"]["bucket"], len(data["trend"]["rows"])) == ("day", dashboard.DAYS)
-    assert next(c for c in data["open_work"] if c["label"] == "Nairobi")["open_now"] == 1
-
-
-def test_the_cards_and_campus_table_stay_on_the_week_whatever_the_charts_read(
-    api, manager, requester, nrb, electrical, priorities
-):
-    factories.make_ticket(requester, nrb, electrical)
-    factories.age_ticket(factories.make_ticket(requester, nrb, electrical), days=40)
-
-    week = _get(api, manager)
-    quarter = _get(api, manager, trend_days=90)
-
-    for key in ("this_week", "last_week", "table"):
-        assert quarter[key] == week[key], key
-    assert quarter["this_week"]["total"] == 1
-
-
-def test_every_campus_has_a_bar_even_when_calm(api, manager, requester, nrb, msa, electrical, priorities):
-    factories.make_ticket(requester, nrb, electrical)
-
-    rows = {c["label"]: c for c in _get(api, manager)["open_work"]}
-
-    assert list(rows) == ["Mombasa", "Nairobi"]
-    assert (rows["Nairobi"]["open_now"], rows["Mombasa"]["open_now"]) == (1, 0)
-
-
-def test_the_campus_bars_count_every_open_job(
-    api, manager, requester, msa_requester, nrb, msa, electrical, priorities, nrb_electrician
-):
-    factories.make_ticket(requester, nrb, electrical)
-    factories.make_ticket(msa_requester, msa, electrical, status="in_progress", assigned_to=nrb_electrician)
-    factories.make_ticket(msa_requester, msa, electrical, status="pending", assigned_to=nrb_electrician)
+    now = timezone.now()
+    for raised, resolved in ((20, 2), (10, 9), (4, 1)):
+        ticket = factories.age_ticket(factories.make_ticket(requester, nrb, electrical), days=raised)
+        Ticket.objects.filter(pk=ticket.pk).update(
+            status="closed", resolved_at=now - timedelta(days=resolved), resolution_due_at=now - timedelta(days=resolved - 1))
 
     data = _get(api, manager)
 
-    for key, n in {"open_now": 3, "waiting": 1, "with_technician": 1, "on_hold": 1}.items():
-        assert sum(c[key] for c in data["open_work"]) == n, key
+    this, last = data["this_week"], data["last_week"]
+    assert (this["total"], this["settled"], this["resolution_sla_pct"]) == (1, 2, 100)
+    assert (last["total"], last["settled"]) == (1, 1)
+    # The two weeks and the chart of the same fourteen days say the same.
+    assert sum(day["resolved"] for day in data["trend"]) == this["settled"] + last["settled"]
+    assert next(row["settled"] for row in data["table"] if row["label"] == "Nairobi") == 3
 
 
-@pytest.mark.parametrize("who", ["manager", "admin_user"])
-def test_the_campus_table_is_the_reports_table_over_the_week(
-    api, request, requester, nrb, electrical, priorities, who
+@pytest.mark.parametrize("who, labels", [
+    ("manager", ["Mombasa", "Nairobi"]), ("admin_user", ["Mombasa", "Nairobi"]),
+    ("nrb_hos", ["Electrical", "Plumbing"]), ("nrb_hod", ["Electrical", "Plumbing"]),
+])
+def test_the_table_is_by_campus_above_one_and_by_section_at_one(
+    api, request, requester, msa_requester, nrb, msa, electrical, plumbing, priorities, who, labels
 ):
-    factories.age_ticket(factories.make_ticket(requester, nrb, electrical), days=2)
-    factories.age_ticket(factories.make_ticket(requester, nrb, electrical), days=9)
+    factories.make_ticket(requester, nrb, electrical)
+    factories.make_ticket(msa_requester, msa, plumbing)
 
     data = _get(api, request.getfixturevalue(who))
-    window = dashboard.recent(dashboard.DAYS)
 
-    assert data["table"] == overview.figure_table(Ticket.objects.all(), window, "campus")
-    assert [(r["label"], r["total"], r["open_now"]) for r in data["table"]] == [("Nairobi", 1, 2)]
+    assert [r["label"] for r in data["table"]] == labels
+    assert sum(r["open_now"] for r in data["table"]) == (2 if labels[0] == "Mombasa" else 1)
     assert data["target_pct"] == metrics.SLA_TARGET_PCT
 
 
-@pytest.mark.parametrize("role", ["nrb_hos", "nrb_hod"])
-def test_a_supervisors_table_is_a_row_per_trade_on_their_campus(
-    api, request, requester, msa_requester, nrb, msa, electrical, plumbing, priorities, nrb_electrician, role
-):
-    factories.age_ticket(factories.make_ticket(requester, nrb, electrical), days=2)
-    factories.make_ticket(requester, nrb, plumbing, status="in_progress", assigned_to=nrb_electrician)
-    factories.make_ticket(msa_requester, msa, plumbing)
-
-    rows = {r["label"]: r for r in _get(api, request.getfixturevalue(role))["table"]}
-
-    assert (rows["Electrical"]["total"], rows["Electrical"]["open_now"]) == (1, 1)
-    assert (rows["Plumbing"]["total"], rows["Plumbing"]["open_now"]) == (1, 1)
-    # Staffing is the report's; the dashboard's table has no column for it.
-    assert "technicians" not in rows["Electrical"] and "jobs_each" not in rows["Electrical"]
+# ─── Things to Note ─────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("who", ["manager", "admin_user"])
-def test_the_admin_and_manager_read_open_work_by_campus(api, request, who):
-    data = _get(api, request.getfixturevalue(who))
-
-    assert set(data) == {"live", "this_week", "last_week", "trend", "open_work", "target_pct", "table"}
-
-
-# ─── The HOS and HOD ────────────────────────────────────────────────────────
-
-
-@pytest.mark.parametrize("role", ["nrb_hos", "nrb_hod"])
-def test_a_supervisor_reads_open_work_by_trade_on_their_campus_only(
-    api, request, requester, msa_requester, nrb, msa, electrical, plumbing, priorities, role
+def test_a_supervisor_is_told_of_their_tickets_sections_and_technicians(
+    api, nrb_hos, requester, nrb, electrical, priorities, nrb_electrician
 ):
     factories.make_ticket(requester, nrb, electrical)
-    factories.make_ticket(requester, nrb, plumbing, status="pending")
-    factories.make_ticket(msa_requester, msa, plumbing)
+    _overdue(factories.make_ticket(requester, nrb, electrical, status="in_progress", assigned_to=nrb_electrician))
 
-    data = _get(api, request.getfixturevalue(role))
-    rows = {r["label"]: r for r in data["open_work"]}
+    notes = _notes(_get(api, nrb_hos))
 
-    assert (rows["Electrical"]["waiting"], rows["Plumbing"]["on_hold"], rows["Plumbing"]["waiting"]) == (1, 1, 0)
-    assert sum(r["open_now"] for r in data["open_work"]) == 2
-
-
-def test_every_trade_has_a_bar_for_a_supervisor(api, nrb_hos, electrical, plumbing):
-    assert {r["label"] for r in _get(api, nrb_hos)["open_work"]} >= {"Electrical", "Plumbing"}
+    assert notes["unassigned"]["title"] == "1 ticket has nobody yet"
+    assert notes["overdue_trade"]["trade"] == electrical.pk
+    assert notes["behind"]["line"] == "1 of 1 job overdue"
 
 
-@pytest.mark.parametrize("who", ["admin_user", "manager", "nrb_hos", "nrb_hod"])
-def test_the_dashboard_refuses_a_campus_it_would_not_narrow_to(api, request, msa, who):
-    api.force_authenticate(request.getfixturevalue(who))
-    assert api.get(reverse(URL), {"campus": msa.pk}).status_code == 400
+# ─── What the admin must fix ────────────────────────────────────────────────
 
 
-def test_the_week_counts_the_jobs_the_last_seven_days_on_reports_count(
-    api, manager, requester, nrb, electrical, priorities
+def _fixes(page):
+    return {(f["title"], f["line"]) for f in page["upkeep"]["fixes"]}
+
+
+def test_the_admin_is_told_what_to_fix(
+    api, admin_user, nrb, msa, electrical, plumbing, requester, priorities, nrb_hos, nrb_electrician
 ):
-    start = metrics.last_days(7)["from"]
-    for raised in (start, start - timedelta(seconds=1)):
-        ticket = factories.make_ticket(requester, nrb, electrical)
-        Ticket.objects.filter(pk=ticket.pk).update(created_at=raised)
+    factories.make_ticket(requester, nrb, plumbing)
+    left = factories.make_ticket(requester, nrb, electrical, status="in_progress", assigned_to=nrb_electrician)
+    CustomUser.objects.filter(pk=nrb_electrician.pk).update(is_active=False)
+    factories.make_technician("idle", nrb, [])
+    moved = factories.make_technician("moved", msa, [electrical])
+    factories.make_ticket(requester, nrb, electrical, status="in_progress", assigned_to=moved)
 
-    report = _get(api, manager, "analytics:overview", days=7)
-    assert _get(api, manager)["this_week"]["total"] == report["current"]["total"] == 1
+    page = _get(api, admin_user)
+    fixes = _fixes(page)
+
+    stray = {f["user"]: f["jobs"] for f in page["upkeep"]["fixes"] if f["kind"] == "left_behind"}
+    assert stray == {left.assigned_to_id: 1, moved.pk: 1}
+    assert ("No technician", "Plumbing, Nairobi") in fixes
+    assert {("No HOD", "Nairobi"), ("No HOS", "Mombasa"), ("No HOD", "Mombasa")} <= fixes
+    assert ("No HOS", "Nairobi") not in fixes
+    assert any(title == "Technician with no section" for title, _ in fixes)
 
 
-def test_the_week_starts_at_kenyan_midnight_six_days_back():
-    now = timezone.now()
-    window = dashboard.recent(dashboard.DAYS, now)
-    start = window["from"].astimezone(metrics.REPORT_TZ)
-
-    assert (start.hour, start.minute) == (0, 0)
-    assert (now.astimezone(metrics.REPORT_TZ).date() - start.date()).days == dashboard.DAYS - 1
+@pytest.mark.parametrize("who", ["manager", "nrb_hos", "nrb_hod"])
+def test_only_the_admin_reads_what_to_fix(api, request, who):
+    assert _get(api, request.getfixturevalue(who))["upkeep"] is None

@@ -2,7 +2,7 @@ import { useState, type ElementType } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { LogOut, Menu, Palette, PanelLeft, Send, User, Wrench } from 'lucide-react';
-import { SendFeedbackDialog } from '@/components/shared/feedback/SendFeedbackDialog';
+import { SendFeedback } from '@/components/shared/feedback/SendFeedback';
 import { cn } from '@/lib/utils';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useRole } from '@/lib/auth/permissions';
@@ -188,7 +188,7 @@ function RailContent({ expanded, onToggle, onNavigate, phone = false }: RailProp
         </button>
       </div>
 
-      <SendFeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
+      {feedbackOpen && <SendFeedback onClose={() => setFeedbackOpen(false)} />}
     </>
   );
 }

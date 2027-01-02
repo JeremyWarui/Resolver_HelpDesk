@@ -1,9 +1,7 @@
-import { useId, useState } from 'react';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import { useState } from 'react';
 import { Select, SelectContent, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { FIELD } from '@/components/shared/forms/field';
-import { DialogActions } from '@/components/shared/forms/DialogActions';
+import { Popup, PopupActions } from '@/components/layout/Popup';
+import { TextField } from '@/components/shared/forms/Field';
 import { TechnicianOptions } from '@/components/shared/ticket/AssignOptions';
 import { Pill } from '@/components/shared/ticket/Pill';
 import { TicketNo } from '@/components/shared/ticket/TicketNo';
@@ -25,7 +23,6 @@ export function AssignDialog({ tickets, onClose, onResult }: {
   const [chosen, setChosen] = useState<Chosen>(new Map());
   const [note, setNote] = useState('');
   const { assign, busy } = useBulkAssign();
-  const noteId = useId();
 
   // A technician covers a section at a campus, so the two together are what a group shares.
   const groups = new Map<string, Ticket[]>();
@@ -47,31 +44,25 @@ export function AssignDialog({ tickets, onClose, onResult }: {
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent aria-describedby={undefined} onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}
-        className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto_auto] outline-none sm:max-w-260 sm:rounded-panel">
-        <DialogTitle className="text-xl leading-natural font-extrabold tracking-[-0.02em]">Assign {plural(tickets.length, 'ticket')}</DialogTitle>
-        <div className="-mx-6 overflow-auto border-y border-card-border">
-          <table className="w-full min-w-190 table-fixed text-left text-cell">
-            <thead className="sticky top-0 z-10 bg-row-group">
-              <tr className="h-11 font-bold [&>th]:px-2 [&>th:first-child]:pl-6 [&>th:last-child]:pr-6">
-                <th className="w-32">Ticket No</th><th>Issue</th><th className="w-[20%]">Building</th><th className="w-24">Room/Area</th>
-                <th className="w-22">Priority</th><th className="w-62">Assign to</th>
-              </tr>
-            </thead>
-            {[...groups].map(([key, rows]) => (
-              <SectionRows key={key} tickets={rows} chosen={chosen} onChoose={choose} withCampus={campuses > 1} />
-            ))}
-          </table>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={noteId} className="text-detail font-semibold">Note to the technicians (optional)</label>
-          <Input id={noteId} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What they should know before they start" className={`${FIELD} px-2.5`} />
-        </div>
-        <DialogActions onCancel={onClose} onSubmit={submit} pending={busy} pendingLabel="Assigning…" disabled={chosen.size === 0}
-          submitLabel={chosen.size ? `Assign ${plural(chosen.size, 'ticket')}` : 'Assign'} />
-      </DialogContent>
-    </Dialog>
+    <Popup shape="wide" bare title={`Assign ${plural(tickets.length, 'ticket')}`} onClose={() => { if (!busy) onClose(); }} onSubmit={submit}
+      footer={<PopupActions onCancel={onClose} submit={chosen.size ? `Assign ${plural(chosen.size, 'ticket')}` : 'Assign'} busy={busy} disabled={chosen.size === 0} />}>
+      <div className="min-h-0 flex-1 overflow-auto">
+        <table className="w-full min-w-190 table-fixed text-left text-cell">
+          <thead className="sticky top-0 z-10 bg-row-group">
+            <tr className="h-11 font-bold [&>th]:px-2 [&>th:first-child]:pl-5 [&>th:last-child]:pr-5">
+              <th className="w-32">Ticket No</th><th>Issue</th><th className="w-[20%]">Building</th><th className="w-24">Room/Area</th>
+              <th className="w-22">Priority</th><th className="w-62">Assign to</th>
+            </tr>
+          </thead>
+          {[...groups].map(([key, rows]) => (
+            <SectionRows key={key} tickets={rows} chosen={chosen} onChoose={choose} withCampus={campuses > 1} />
+          ))}
+        </table>
+      </div>
+      <div className="border-t border-card-border px-5 py-3.5">
+        <TextField label="Note to the technicians (optional)" value={note} onChange={setNote} placeholder="What they should know before they start" />
+      </div>
+    </Popup>
   );
 }
 
@@ -103,21 +94,21 @@ function SectionRows({ tickets, chosen, onChoose, withCampus }: {
   return (
     <tbody className="[&>tr]:h-12 [&>tr]:border-t [&>tr]:border-card-border">
       <tr className="bg-row-group font-semibold">
-        <td colSpan={5} className="px-2 pl-6">
+        <td colSpan={5} className="px-2 pl-5">
           <span className="inline-flex items-center gap-1.5">
-            <TradeBadge code={trade.code} name={trade.name} />{withCampus && <span>· {campus.name}</span>}<span className="tabular-nums">({tickets.length})</span>
+            <TradeBadge code={trade.code} name={trade.name} />{withCampus && <span>{campus.name}</span>}<span className="tabular-nums">({tickets.length})</span>
           </span>
         </td>
-        <td className="px-2 pr-6">{tickets.length > 1 && picker(`Assign every ${trade.name} ticket to`, 'All to one technician', everyone, tickets)}</td>
+        <td className="px-2 pr-5">{tickets.length > 1 && picker(`Assign every ${trade.name} ticket to`, 'All to one technician', everyone, tickets)}</td>
       </tr>
       {tickets.map((t) => (
         <tr key={t.id}>
-          <td className="px-2 pl-6"><TicketNo no={t.ticket_no} /></td>
+          <td className="px-2 pl-5"><TicketNo no={t.ticket_no} /></td>
           {cell(t.service_item, 'font-semibold')}
           {cell(t.facility)}
           {cell(t.location_detail)}
           <td className="px-2"><Pill priority={t.priority} /></td>
-          <td className="px-2 pr-6">{picker(`Assign ${t.ticket_no} to`, t.assigned_to ? `With ${t.assigned_to.full_name}` : 'Pick a technician', chosen.get(t.id)?.id, [t])}</td>
+          <td className="px-2 pr-5">{picker(`Assign ${t.ticket_no} to`, t.assigned_to ? `With ${t.assigned_to.full_name}` : 'Pick a technician', chosen.get(t.id)?.id, [t])}</td>
         </tr>
       ))}
     </tbody>

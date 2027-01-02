@@ -4,7 +4,7 @@ Scope derives server-side from the JWT role claim, never from client
 params, and fails closed: a role with no rule sees nothing.
 """
 
-from django.db.models import Exists, F, OuterRef, Q, Subquery, TextField, Value
+from django.db.models import Count, Exists, F, IntegerField, OuterRef, Q, Subquery, TextField, Value
 from django.db.models.functions import Coalesce
 
 from apps.accounts.models import TechnicianTrade
@@ -49,6 +49,23 @@ def with_handover_note(qs):
     return qs.annotate(
         handover_note=Coalesce(Subquery(last.values("reason")[:1]), Value(""), output_field=TextField())
     )
+
+
+def with_new_comments(qs, user, as_requester=False):
+    """Annotate each ticket with how many comments on it `user` has been told of and not read.
+
+    A requester has none while the ticket is at a status where they cannot read its comments.
+    """
+    from apps.notifications.models import Notification
+    from apps.tickets.models import REQUESTER_COMMENT_STATUSES
+
+    unread = (
+        Notification.objects.filter(ticket=OuterRef("pk"), user=user, event_type="comment_added", read=False)
+        .order_by().values("ticket").annotate(n=Count("pk")).values("n")
+    )
+    if as_requester:
+        unread = unread.filter(ticket__status__in=REQUESTER_COMMENT_STATUSES)
+    return qs.annotate(new_comments=Coalesce(Subquery(unread), Value(0), output_field=IntegerField()))
 
 
 def waiting_for(qs, role):

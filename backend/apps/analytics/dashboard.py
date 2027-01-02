@@ -1,88 +1,31 @@
-"""The dashboard for the admin, the manager, the HOD and the HOS: live work now, and the last seven days.
-
-It has a row per campus for the admin and manager, per trade for an HOS or HOD. Every number comes
-from `metrics` or `overview`.
-"""
-
-from datetime import timedelta
-
-from django.utils import timezone
+"""The dashboard of the admin, the manager, the HOD and the HOS: live work now, and the last seven days."""
 
 from apps.common.roles import EVERY_CAMPUS_ROLES
-from apps.org.models import Campus, Trade
 
-from . import metrics, overview
+from . import metrics, notes, standing, upkeep
 
-DAYS = 7
-# The periods the trend chart offers, in days, and how it cuts each.
-PERIODS = {7: "day", 30: "day", 90: "week"}
+WEEK = 7
+TREND_DAYS = 14
 
-_LIVE = ("overdue", "at_hod")
-_STAGES = ("open_now", "waiting", "with_technician", "on_hold")
 _WEEK = ("total", "settled", "resolution_sla_pct", "rating_avg", "rating_count")
+_BEFORE = ("total", "settled", "resolution_sla_pct")
 
 
-def period(value) -> int | None:
-    """A chart period off the query string: one of PERIODS, or None."""
-    try:
-        days = int(value)
-    except (TypeError, ValueError):
-        return None
-    return days if days in PERIODS else None
+def build(qs, role: str, campus_ids) -> dict:
+    """Every section of the dashboard over `qs`, already scoped to `campus_ids`.
 
-
-def recent(days: int, now=None) -> dict:
-    """The last `days` days, cut by day."""
-    return {**metrics.last_days(days, now), "bucket": "day"}
-
-
-def build(qs, trend_days: int, role: str) -> dict:
-    """Every section of the dashboard over `qs`, which is already scoped.
-
-    `trend_days` is the raised-and-resolved chart's period.
+    `table` is a row per campus for the admin and manager, per section for an HOS or HOD. Only the admin reads `upkeep`.
     """
     every_campus = role in EVERY_CAMPUS_ROLES
-    window = recent(DAYS)
-    current = metrics.totals(qs, window)
-    live = metrics.live(qs)
-    stage_by = "campus" if every_campus else "trade"
-    by_stage = {row["key"]: row for row in metrics.snapshot(qs, [stage_by])}
-    if every_campus:
-        stage_rows = Campus.objects.order_by("name")
-    else:
-        stage_rows = Trade.objects.order_by("name")
-
+    week = metrics.last_days(WEEK)
+    now, before, live = metrics.totals(qs, week), metrics.totals(qs, metrics.previous_window(week)), metrics.live(qs)
     return {
-        "live": {k: live[k] for k in _LIVE},
-        "this_week": {k: current[k] for k in _WEEK},
-        "last_week": metrics.before(qs, window),
-        "trend": {"bucket": PERIODS[trend_days], "rows": _trend(qs, recent(trend_days), trend_days)},
-        "open_work": [
-            {"key": r.pk, "label": r.name, **{k: by_stage.get(r.pk, {}).get(k, 0) for k in _STAGES}}
-            for r in stage_rows
-        ],
+        "live": {k: live[k] for k in ("waiting", "overdue")},
+        "this_week": {k: now[k] for k in _WEEK},
+        "last_week": {k: before[k] for k in _BEFORE},
+        "trend": metrics.raised_and_resolved(qs, metrics.last_days(TREND_DAYS))["rows"],
         "target_pct": metrics.SLA_TARGET_PCT,
-        # The week's figures per campus or trade, cut the way open work is.
-        "table": overview.figure_table(qs, window, stage_by),
+        "table": standing.rows(qs, metrics.last_days(standing.DAYS), "campus" if every_campus else "trade"),
+        "notes": notes.build(qs, campus_ids, every_campus),
+        "upkeep": upkeep.build(qs, campus_ids) if role == "admin" else None,
     }
-
-
-def _trend(qs, window, days: int) -> list:
-    """Raised and resolved in each bucket of the window, a row for every bucket.
-
-    A week bucket is seven days counted from the window's first day, so the
-    last one may be short.
-    """
-    raised = {row["bucket"].date(): row["total"] for row in metrics.trend(qs, window, "day")}
-    resolved = {row["day"].date(): row["total"] for row in metrics.resolved_by_day(qs, window)}
-    first = window["from"].date()
-    step = 7 if PERIODS[days] == "week" else 1
-    rows = []
-    for start in range(0, days, step):
-        span = [first + timedelta(days=n) for n in range(start, min(start + step, days))]
-        rows.append({
-            "start": span[0].isoformat(),
-            "raised": sum(raised.get(d, 0) for d in span),
-            "resolved": sum(resolved.get(d, 0) for d in span),
-        })
-    return rows

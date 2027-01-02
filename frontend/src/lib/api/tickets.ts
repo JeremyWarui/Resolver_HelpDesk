@@ -3,12 +3,12 @@ import type { JobMove } from '@/constants/tickets';
 import type {
   AssignedUser,
   BulkResult,
-  EscalationMove,
   EscalationRun,
   EscalationStatus,
   Ticket,
   CreateJobCardPayload,
   CreatedJobCard,
+  ReportParams,
   TicketsParams,
   TicketTimelineEvent,
 } from '@/types';
@@ -87,7 +87,6 @@ export async function addJobsToCard(cardNo: string, payload: CreateJobCardPayloa
 /** Several jobs, each to the technician it names; `holder` is who had it when the table showed it. */
 export async function bulkAssign(payload: {
   jobs: { id: number; holder: number | null; assigned_to: number }[];
-  priority?: number;
   note?: string;
   force?: boolean;
 }): Promise<BulkResult> {
@@ -117,8 +116,7 @@ export async function moveJob(id: number, move: JobMove, { words = '', reason = 
   switch (move) {
     case 'claim': await apiClient.post(`/tickets/${id}/claim/`); return;
     case 'start': return setStatus(id, 'in_progress', '');
-    case 'hold':
-    case 'reason': return setStatus(id, 'pending', words, reason);
+    case 'hold': return setStatus(id, 'pending', words, reason);
     case 'resume': return setStatus(id, 'in_progress', words);
     case 'resolve': return setStatus(id, 'resolved', words);
     case 'escalate': await apiClient.post(`/tickets/${id}/escalate/`, { note: words }); return;
@@ -137,9 +135,9 @@ export async function cancelJob(id: number, note: string): Promise<void> {
 
 // ── Comments ──────────────────────────────────────────────────────────────────
 
-export async function getComments(ticketId: number): Promise<Page<TicketComment>> {
-  const { data } = await apiClient.get<Page<TicketComment>>(`/tickets/${ticketId}/comments/`);
-  return data;
+/** Every comment on a ticket, newest first. */
+export function getComments(ticketId: number): Promise<TicketComment[]> {
+  return fetchAll<TicketComment>(`/tickets/${ticketId}/comments/`);
 }
 
 export async function addComment(
@@ -222,15 +220,9 @@ export interface TicketFeedbackRow {
   created_at: string;
 }
 
-/** One page of the last `days` days' ratings, newest first; `stars` narrows to those stars. */
-export async function getFeedback(
-  days: number,
-  stars: number[] | null,
-  commented = false,
-): Promise<Page<TicketFeedbackRow>> {
-  const { data } = await apiClient.get<Page<TicketFeedbackRow>>('/tickets/feedback/', {
-    params: { days, ...(stars?.length ? { rating: stars.join(',') } : {}), ...(commented ? { commented: 1 } : {}) },
-  });
+/** The period's ratings, newest first, 20 at a time; `rating` narrows to those stars, `commented` to those with words. */
+export async function getFeedback(params: ReportParams & { rating?: string; commented?: 1; page?: number }): Promise<Page<TicketFeedbackRow>> {
+  const { data } = await apiClient.get<Page<TicketFeedbackRow>>('/tickets/feedback/', { params });
   return data;
 }
 
@@ -239,35 +231,36 @@ export interface TechnicianRating {
   id: number;
   full_name: string;
   trade: string;
+  campus: string;
   count: number;
   average: number;
-  /** How many ratings gave one star, two, and so on up to five. */
-  stars: [number, number, number, number, number];
   /** One or two stars. */
   low: number;
 }
+
+/** An average over some ratings; the average is null with none. */
+export interface RatingCell { average: number | null; count: number }
 
 /** The period's figures, over every rating in it. */
 export interface FeedbackSummary {
   count: number;
   average: number | null;
-  commented: number;
+  /** One or two stars. */
+  low: number;
   /** Five stars down to one, always all five. */
   stars: { stars: number; count: number }[];
-  /** Of the jobs resolved in the period, the percentage rated since; absent for a technician. */
-  rated_pct?: number | null;
-  /** Resolved jobs not yet rated, now, and how many whole days the oldest has waited; absent for a technician. */
-  waiting?: { count: number; oldest_days: number | null };
+  /** Of the jobs resolved in the period, the percentage rated since. */
+  rated_pct: number | null;
+  /** Resolved jobs not yet rated, now. */
+  waiting: number;
   /** A row per technician in scope; absent for a technician, who reads only their own. */
   technicians?: TechnicianRating[];
-  /** A technician's only: each of their trades' average over everyone in it, to set their own against. */
-  trades?: { trade: string; average: number; count: number }[];
+  /** Each section's ratings at each campus, in the order of `campuses`; the admin's and manager's. */
+  grid?: { campuses: string[]; rows: { trade: string; cells: RatingCell[]; all: RatingCell }[] };
 }
 
-export async function getFeedbackSummary(days: number): Promise<FeedbackSummary> {
-  const { data } = await apiClient.get<FeedbackSummary>('/tickets/feedback/summary/', {
-    params: { days },
-  });
+export async function getFeedbackSummary(params: ReportParams): Promise<FeedbackSummary> {
+  const { data } = await apiClient.get<FeedbackSummary>('/tickets/feedback/summary/', { params });
   return data;
 }
 
@@ -277,44 +270,8 @@ export async function getEscalationStatus(): Promise<EscalationStatus> {
   return data;
 }
 
-/** Every ticket the escalation check would move now. Writes nothing. Admin only. */
-export async function previewEscalations(): Promise<{ count: number; tickets: EscalationMove[] }> {
-  const { data } = await apiClient.get('/escalations/preview/');
-  return data;
-}
-
 /** Run the escalation check now, as the schedule would. Admin only. */
 export async function runEscalations(): Promise<EscalationRun> {
   const { data } = await apiClient.post<EscalationRun>('/escalations/run/');
   return data;
 }
-
-/** One technician among the lowest rated, for the ratings by section. */
-export interface LowTechnician { id: number; full_name: string; trade: string; campus: string; average: number; count: number; low: number }
-
-/** Average rating by section and campus over a period, for the admin and manager. */
-export interface SectionRatings {
-  /** "July to September". */
-  period_label: string;
-  average: number | null;
-  count: number;
-  /** The highest trade across campuses, of those with `enough` ratings. */
-  best: { trade: string; average: number } | null;
-  /** The lowest section at one campus, of those with `enough` ratings. */
-  worst: { trade: string; campus: string; average: number; count: number } | null;
-  waiting: { count: number; campuses: number };
-  campuses: { id: number; name: string }[];
-  /** A row per trade: its average and count at each campus, in `campuses` order, null with no rated job there. */
-  rows: { trade: { id: number; name: string; code: string }; cells: ({ average: number; count: number } | null)[]; average: number | null; count: number }[];
-  /** Technicians averaging under `below`, lowest first. */
-  below: number;
-  /** The ratings a section needs before its average is coloured or named. */
-  enough: number;
-  low_technicians: LowTechnician[];
-}
-
-export async function getSectionRatings(params: { days?: number; fy?: number; quarter?: number }): Promise<SectionRatings> {
-  const { data } = await apiClient.get<SectionRatings>('/tickets/feedback/sections/', { params });
-  return data;
-}
-

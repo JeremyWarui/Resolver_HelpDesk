@@ -90,10 +90,36 @@
   --tone-pink: #db2777;
   --tone-grey: #71717b;
   --tone-teal: #0e7490;
-  /* A rating a step under the best, on the ratings by section */
-  --heat-fair: #f4f9ec;
-  /* Jobs resolved past target, on a chart */
-  --chart-late: #f87171;
+  /* A figure's icon: its ground, then its ink */
+  --tile-blue-bg: #edf3fe;   --tile-blue: #2563eb;
+  --tile-green-bg: #e9f6ee;  --tile-green: #15803d;
+  --tile-red-bg: #fdeceb;    --tile-red: #c2261b;
+  --tile-grey-bg: #f1f2f4;   --tile-grey: #66707c;
+  --tile-amber-bg: #fdf3e4;  --tile-amber: #b45309;
+  --tile-gold-bg: #fff7e3;   --tile-gold: #d18b00;
+  --tile-violet-bg: #f3effd; --tile-violet: #6d3fc4;
+  --tile-teal-bg: #e5f4f6;   --tile-teal: #0e7490;
+
+  /* Ratings on a coloured grid, the best first */
+  --heat-best: #cfe8da;
+  --heat-good: #eaf5ee;
+  --heat-fair: #fff3cc;
+  --heat-low: #fbd9d6;
+
+  /* The top bar once the page has scrolled under it, and its search box then */
+  --mist: rgb(255 255 255 / 0.62);
+  --mist-border: rgb(20 30 40 / 0.07);
+  --mist-field: rgb(255 255 255 / 0.6);
+  /* What a pop-up dims, and a day of a chart pointed at */
+  --scrim: rgb(25 25 30 / 0.3);
+  --chart-hover: rgb(19 26 36 / 0.05);
+
+  /* A message: someone else's, then the reader's own; and the marker on a ticket with a new one */
+  --bubble: #f7f8fa;
+  --bubble-own: #eaf5ee;      --bubble-own-border: #cfe5d8;
+  --comment-new-bg: #e6effd;  --comment-new: #1d4fc4;
+  /* What someone typed, quoted in a notification */
+  --quote: #f1f3f6;
 
   --radius: 10px;
 
@@ -127,18 +153,22 @@
   --text-ui--line-height: normal;
   --text-cell: 13.5px;
   --text-cell--line-height: normal;
+  --text-row: 14.5px;
+  --text-row--line-height: normal;
   --text-detail: 12.5px;
   --text-detail--line-height: normal;
   --text-title: 25px;
-  --text-title--line-height: 1.15;
+  --text-title--line-height: 1.2;
   --text-title--letter-spacing: -0.02em;
-  --text-stat: 26px;
-  --text-stat--line-height: 1.15;
+  --text-stat: 28px;
+  --text-stat--line-height: 1.2;
   --text-stat--letter-spacing: -0.02em;
   --text-tag: 10.5px;
   --text-tag--line-height: normal;
   --text-lead: 15px;
   --text-lead--line-height: normal;
+  --text-value: 17px;
+  --text-value--line-height: 1.4;
   --text-brand: 22px;
   --text-brand--line-height: normal;
   --text-hero: 34px;
@@ -223,8 +253,29 @@
   --color-tone-pink: var(--tone-pink);
   --color-tone-grey: var(--tone-grey);
   --color-tone-teal: var(--tone-teal);
+  --color-tile-blue-bg: var(--tile-blue-bg); --color-tile-blue: var(--tile-blue);
+  --color-tile-green-bg: var(--tile-green-bg); --color-tile-green: var(--tile-green);
+  --color-tile-red-bg: var(--tile-red-bg); --color-tile-red: var(--tile-red);
+  --color-tile-grey-bg: var(--tile-grey-bg); --color-tile-grey: var(--tile-grey);
+  --color-tile-amber-bg: var(--tile-amber-bg); --color-tile-amber: var(--tile-amber);
+  --color-tile-gold-bg: var(--tile-gold-bg); --color-tile-gold: var(--tile-gold);
+  --color-tile-violet-bg: var(--tile-violet-bg); --color-tile-violet: var(--tile-violet);
+  --color-tile-teal-bg: var(--tile-teal-bg); --color-tile-teal: var(--tile-teal);
+  --color-heat-best: var(--heat-best);
+  --color-heat-good: var(--heat-good);
   --color-heat-fair: var(--heat-fair);
-  --color-chart-late: var(--chart-late);
+  --color-heat-low: var(--heat-low);
+  --color-mist: var(--mist);
+  --color-mist-border: var(--mist-border);
+  --color-mist-field: var(--mist-field);
+  --color-scrim: var(--scrim);
+  --color-chart-hover: var(--chart-hover);
+  --color-bubble: var(--bubble);
+  --color-bubble-own: var(--bubble-own);
+  --color-bubble-own-border: var(--bubble-own-border);
+  --color-comment-new-bg: var(--comment-new-bg);
+  --color-comment-new: var(--comment-new);
+  --color-quote: var(--quote);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -238,9 +289,12 @@
   --shadow-lime: 0 0 10px var(--lime);
   --shadow-float: 0 16px 40px rgb(0 0 0 / 0.25);
   --shadow-panel: 0 24px 64px rgb(0 0 0 / 0.16), 0 0 0 1px rgb(0 0 0 / 0.04);
-  --shadow-segment: 0 1px 2px rgb(0 0 0 / 0.08);
+  --shadow-segment: 0 1px 2px rgb(20 30 40 / 0.16);
   --shadow-current: inset 3px 0 0 var(--action);
-  --shadow-dialog: 0 30px 80px rgb(0 0 0 / 0.3);
+  --shadow-dialog: 0 24px 70px rgb(20 20 30 / 0.35);
+  --shadow-side: -18px 0 50px rgb(20 20 30 / 0.2);
+  --shadow-mist: 0 6px 20px rgb(20 30 40 / 0.06);
+  --shadow-tip: 0 8px 24px rgb(20 30 40 / 0.18);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);

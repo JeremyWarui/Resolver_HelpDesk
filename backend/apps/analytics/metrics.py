@@ -4,7 +4,6 @@ window filters on `created_at`; `open_backlog`, `overdue`, `snapshot` and
 `bottlenecks` describe now and take none. Durations are seconds.
 """
 
-import statistics
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -28,7 +27,6 @@ from django.db.models.functions import (
     Trim,
     TruncDay,
     TruncMonth,
-    TruncWeek,
 )
 from django.utils import timezone
 
@@ -41,8 +39,6 @@ from apps.tickets.models import (
 )
 from apps.tickets.models import TicketLog
 from apps.tickets.sla import q_met, q_overdue, q_settled_with_due
-
-BUCKETS = {"day": TruncDay, "week": TruncWeek, "month": TruncMonth}
 
 # The campuses are in Kenya, so a day in a trend runs midnight to midnight here,
 # not in UTC; the exports print times in it too.
@@ -58,6 +54,8 @@ MAX_DAYS = 3650
 
 # The share of settled work that should finish on time.
 SLA_TARGET_PCT = 75
+# A share on time is judged on this many resolved jobs, so one late job in a quiet month is not news.
+JUDGED_FROM = 10
 
 # The name as `accounts.identity.display_name_parts` builds it, so one person is
 # not called two things. Trim collapses blanks to "", NullIf falls back to username.
@@ -85,7 +83,7 @@ DIMENSIONS = {
     "service_item": (F("service_item__id"), problem_label(), None),
     "technician": (F("assigned_to__id"), _TECHNICIAN_NAME, "assigned_to"),
     "status": (F("status"), F("status"), None),
-    "priority": (F("priority__rank"), F("priority__name"), None),
+    "priority": (F("priority__id"), F("priority__name"), None),
 }
 
 
@@ -146,7 +144,7 @@ def last_days(days: int, now=None) -> dict:
 
 
 def resolve_window(params) -> dict:
-    """The period being reported on, and how finely a trend over it is cut.
+    """The period being reported on.
 
     `fy` (with `quarter`) wins over `days`; a bad value falls back to the default. A financial
     period still running counts up to now, and `window["period"]` keeps it whole.
@@ -158,8 +156,6 @@ def resolve_window(params) -> dict:
     else:
         window = last_days(_days(params.get("days")), now)
 
-    bucket = params.get("bucket")
-    window["bucket"] = bucket if bucket in BUCKETS else "day"
     return window
 
 
@@ -178,59 +174,45 @@ def previous_window(window: dict) -> dict:
             quarter -= 1
         start, end = fy_bounds(fy, quarter)
         if window["to"] < period["to"]:
-            return {"from": start, "to": min(start + (window["to"] - window["from"]), end), "bucket": window["bucket"]}
-        return {"from": start, "to": end, "bucket": window["bucket"], "whole_months": True}
+            return {"from": start, "to": min(start + (window["to"] - window["from"]), end)}
+        return {"from": start, "to": end, "whole_months": True}
     days = timedelta(days=(window["to"] - window["from"]).days + 1)
-    return {"from": window["from"] - days, "to": window["to"] - days, "bucket": window["bucket"]}
+    return {"from": window["from"] - days, "to": window["to"] - days}
 
 
-def before(qs, window) -> dict:
-    """The figures a report sets beside the period before: raised, resolved, on time and time to resolve."""
-    figures = totals(qs, previous_window(window))
-    return {key: figures[key] for key in ("total", "settled", "resolution_sla_pct", "resolution_seconds_avg")}
+def _during(window, field) -> Q:
+    return Q(**{f"{field}__gte": window["from"], f"{field}__lte": window["to"]})
 
 
 def raised_in(qs, window):
     """Narrow to the tickets raised inside the window."""
-    return qs.filter(created_at__gte=window["from"], created_at__lte=window["to"])
+    return qs.filter(_during(window, "created_at"))
 
 
 def rated_in(qs, window):
     """Narrow to the tickets rated inside the window."""
-    return qs.filter(rated_at__gte=window["from"], rated_at__lte=window["to"])
+    return qs.filter(_during(window, "rated_at"))
+
+
+def raised_or_resolved_in(qs, window):
+    """Narrow to the tickets raised or resolved inside the window."""
+    return qs.filter(_during(window, "created_at") | _during(window, "resolved_at"))
 
 
 STARS = (5, 4, 3, 2, 1)
 
 
 def ratings(qs) -> dict:
-    """How a set of tickets was rated: how many, the average, how many with a
-    comment, and how many at each star from five down."""
+    """How a set of tickets was rated: how many, the average, how many low, and how many at each star from five down."""
     rated = qs.filter(rating__isnull=False).order_by()
-    figures = rated.aggregate(
-        count=Count("id"),
-        average=Avg("rating"),
-        commented=Count("id", filter=~Q(rating_comment="")),
-    )
+    average = rated.aggregate(average=Avg("rating"))["average"]
     by_star = dict(rated.values_list("rating").annotate(n=Count("id")).order_by())
     return {
-        "count": figures["count"],
-        "average": round(figures["average"], 2) if figures["average"] is not None else None,
-        "commented": figures["commented"],
+        "count": sum(by_star.values()),
+        "average": round(average, 2) if average is not None else None,
+        "low": sum(n for stars, n in by_star.items() if stars <= LOW_STARS),
         "stars": [{"stars": s, "count": by_star.get(s, 0)} for s in STARS],
     }
-
-
-def trade_averages(qs) -> list:
-    """The average rating in each trade over a set of rated tickets, by trade name."""
-    rows = (
-        qs.filter(rating__isnull=False)
-        .order_by()
-        .values("trade__name")
-        .annotate(average=Avg("rating"), count=Count("id"))
-        .order_by("trade__name")
-    )
-    return [{"trade": r["trade__name"], "average": round(r["average"], 2), "count": r["count"]} for r in rows]
 
 
 # One or two stars is a low rating.
@@ -238,8 +220,7 @@ LOW_STARS = 2
 
 
 def technician_ratings(qs) -> list:
-    """A row per technician over rated tickets: how many, the average, the count at
-    each star from one to five, and how many were low. Sorted by name."""
+    """A row per technician over rated tickets: how many, the average, and how many were low. Sorted by name."""
     rows = (
         qs.filter(rating__isnull=False, assigned_to__isnull=False)
         .order_by()
@@ -248,7 +229,7 @@ def technician_ratings(qs) -> list:
             name=_TECHNICIAN_NAME,
             count=Count("id"),
             average=Avg("rating"),
-            **{f"s{s}": Count("id", filter=Q(rating=s)) for s in sorted(STARS)},
+            low=Count("id", filter=Q(rating__lte=LOW_STARS)),
         )
     )
     return sorted(
@@ -258,8 +239,7 @@ def technician_ratings(qs) -> list:
                 "full_name": r["name"],
                 "count": r["count"],
                 "average": round(r["average"], 2),
-                "stars": [r[f"s{s}"] for s in sorted(STARS)],
-                "low": sum(r[f"s{s}"] for s in sorted(STARS) if s <= LOW_STARS),
+                "low": r["low"],
             }
             for r in rows
         ),
@@ -276,21 +256,6 @@ def cell_rating_sums(qs) -> dict:
         .annotate(total=Sum("rating"), count=Count("id"))
     )
     return {(r["trade_id"], r["requester_campus_id"]): (r["total"], r["count"]) for r in rows}
-
-
-def waiting_for_rating(qs) -> dict:
-    """Resolved tickets nobody has rated yet, as of now: how many, at how many
-    campuses, and how many whole days the oldest has waited since it was resolved."""
-    waiting = qs.filter(status="resolved", rated_at__isnull=True).order_by()
-    figures = waiting.aggregate(
-        count=Count("id"), campuses=Count("requester_campus", distinct=True), oldest=Min("resolved_at")
-    )
-    oldest = figures["oldest"]
-    return {
-        "count": figures["count"],
-        "campuses": figures["campuses"],
-        "oldest_days": (timezone.now() - oldest).days if oldest else None,
-    }
 
 
 def rated_share(qs, window) -> float | None:
@@ -318,7 +283,7 @@ def _duration(expression):
 
 
 def measured(qs):
-    """Attach the moment each ticket was first assigned, which response time is measured to.
+    """Attach the moment each ticket was first assigned.
 
     A subquery, not a join: a ticket with twelve trail rows must still count once.
     """
@@ -330,42 +295,40 @@ def measured(qs):
     return qs.annotate(first_assigned_at=Subquery(first_assigned))
 
 
-def _figure_set() -> dict:
+def _figure_set(window) -> dict:
     """The figures every total and every breakdown row carries, defined once.
 
-    Only valid over a queryset that has been through `measured()`.
+    Each thing counts when it happened: a ticket as raised in the window it was raised in, and as settled, on
+    time or late in the window it was resolved in, so the weeks of a month add up to the month.
     """
-    settled = Q(status__in=TERMINAL_STATUSES)
-    responded = Q(first_assigned_at__isnull=False)
+    raised = _during(window, "created_at")
+    settled = Q(status__in=TERMINAL_STATUSES) & _during(window, "resolved_at")
+    rated = _during(window, "rated_at")
     return {
-        "total": Count("id"),
-        "open": Count("id", filter=Q(status__in=ACTIVE_STATUSES)),
+        "total": Count("id", filter=raised),
+        # Raised in the window and not resolved yet.
+        "open": Count("id", filter=raised & Q(status__in=ACTIVE_STATUSES)),
         "settled": Count("id", filter=settled),
-        "escalated": Count("id", filter=Q(current_level__in=ESCALATED_LEVELS)),
-        "escalated_hos": Count("id", filter=Q(current_level="hos")),
-        "escalated_hod": Count("id", filter=Q(current_level="hod")),
+        "escalated": Count("id", filter=raised & Q(current_level__in=ESCALATED_LEVELS)),
+        "escalated_hos": Count("id", filter=raised & Q(current_level="hos")),
+        "escalated_hod": Count("id", filter=raised & Q(current_level="hod")),
         # Holds come out: a job that waited three days on a part nobody could
         # supply did not take three days of anybody's work. Measured from the
         # clock's start, so a reopened ticket is timed on its latest attempt,
         # the same attempt its SLA outcome judges.
         "resolution_seconds_avg": Avg(
             _duration(F("resolved_at") - F("clock_started_at") - F("accumulated_pause")),
-            filter=settled & Q(resolved_at__isnull=False),
+            filter=settled,
         ),
-        "resolution_sla_measurable": Count("id", filter=q_settled_with_due()),
-        "resolution_sla_met": Count("id", filter=q_met()),
-        "response_seconds_avg": Avg(
-            _duration(F("first_assigned_at") - F("created_at")), filter=responded
-        ),
-        "response_sla_measurable": Count("id", filter=responded),
-        "response_sla_met": Count("id", filter=responded & Q(first_assigned_at__lte=F("response_due_at"))),
-        "rating_avg": Avg("rating"),
-        "rating_count": Count("rating"),
+        "resolution_sla_measurable": Count("id", filter=settled & q_settled_with_due()),
+        "resolution_sla_met": Count("id", filter=settled & q_met()),
+        "rating_avg": Avg("rating", filter=rated),
+        "rating_count": Count("rating", filter=rated),
         # The sum of the ratings, so `tenths` can round their average exactly.
-        "stars": Sum("rating"),
+        "stars": Sum("rating", filter=rated),
         "settled_rated": Count("id", filter=settled & Q(rating__isnull=False)),
         # Raised in the window, open past target now: late, with no outcome yet.
-        "overdue_raised": Count("id", filter=q_overdue()),
+        "overdue_raised": Count("id", filter=raised & q_overdue()),
     }
 
 
@@ -380,37 +343,20 @@ def _pct(met, measurable):
 def _report(row: dict) -> dict:
     """Turn one row of raw aggregates into the figures that are reported.
 
-    The PRIVATE figures are for the server's own sentences and downloads;
-    `public` takes them out before a row is served.
+    Each page picks the ones it serves.
     """
     met = row["met"] = row.pop("resolution_sla_met")
     measurable = row["measurable"] = row.pop("resolution_sla_measurable")
     row["missed"] = measurable - met
     row["resolution_sla_pct"] = _pct(met, measurable)
-    # Completion is how much of the period's work is finished; the SLA
-    # percentage is how much of the finished work was on time.
-    row["completion_pct"] = _pct(row["settled"], row["total"])
-    row["response_sla_pct"] = _pct(
-        row.pop("response_sla_met"), row.pop("response_sla_measurable")
-    )
     row["resolution_seconds_avg"] = _seconds(row["resolution_seconds_avg"])
-    row["response_seconds_avg"] = _seconds(row["response_seconds_avg"])
     row["rating_avg"] = round(row["rating_avg"], 2) if row["rating_avg"] else None
     return row
 
 
-# The figures `_report` keeps for the server and no endpoint serves.
-PRIVATE = ("met", "measurable", "settled_rated", "overdue_raised", "stars")
-
-
-def public(row: dict) -> dict:
-    """A totals or breakdown row without its PRIVATE figures."""
-    return {k: v for k, v in row.items() if k not in PRIVATE}
-
-
 def totals(qs, window: dict) -> dict:
     """The figures for the whole of the caller's scope over the window."""
-    figures = _report(measured(raised_in(qs, window)).aggregate(**_figure_set()))
+    figures = _report(qs.aggregate(**_figure_set(window)))
 
     # Not windowed. "Backlog" and "overdue" describe the section now, and the
     # ticket raised before the window opened is the worst one to drop.
@@ -434,12 +380,15 @@ def _keys(dimensions) -> dict:
 
 
 def group(qs, window: dict, dimensions) -> list:
-    """The same figures, cut by one or two dimensions. An unknown dimension comes back empty."""
+    """The same figures, cut by one or two dimensions, a row for each with anything raised, resolved or rated.
+
+    An unknown dimension comes back empty.
+    """
     specs = [DIMENSIONS[d] for d in dimensions if d in DIMENSIONS]
     if not specs or len(specs) != len(dimensions):
         return []
 
-    rows = raised_in(qs, window)
+    rows = qs.filter(_during(window, "created_at") | _during(window, "resolved_at") | _during(window, "rated_at"))
     for _, _, required in specs:
         if required:
             # A row missing the relation is a gap in the data, not a bucket
@@ -448,9 +397,8 @@ def group(qs, window: dict, dimensions) -> list:
 
     return [
         _report(row)
-        for row in measured(rows)
-        .values(**_keys(dimensions))
-        .annotate(**_figure_set())
+        for row in rows.values(**_keys(dimensions))
+        .annotate(**_figure_set(window))
         # Replaces the scope's `-updated_at`, which would join the GROUP BY and split each bucket per ticket.
         .order_by("-total")
     ]
@@ -495,14 +443,13 @@ def _live_figures() -> dict:
         "with_technician": Count("id", filter=Q(status__in=("assigned", "in_progress"))),
         "on_hold": Count("id", filter=Q(status="pending")),
         "overdue": Count("id", filter=q_overdue()),
-        "at_hod": Count("id", filter=Q(current_level="hod")),
     }
 
 
 def snapshot(qs, dimensions) -> list:
     """Live work right now, cut by one or two dimensions, keyed like `group`.
 
-    Never windowed, like `open_backlog`: what is open, overdue, with the HOD or
+    Never windowed, like `open_backlog`: what is open, overdue, on hold or
     still unassigned describes now.
     """
     return list(
@@ -540,77 +487,61 @@ def technicians_by(campus_ids, *fields) -> dict:
     return {(row[fields[0]] if len(fields) == 1 else tuple(row[f] for f in fields)): row["n"] for row in rows}
 
 
-def resolved_by_day(qs, window: dict) -> list:
-    """How many tickets were resolved on each Kenyan day of the window.
+def raised_and_resolved(qs, window: dict) -> dict:
+    """Tickets raised, and tickets resolved whenever they were raised, over the window: {bucket, rows}.
 
-    By when the work was resolved, whenever it was raised: `trend` counts what
-    was raised in a day; this counts what was finished in it.
+    A row a Kenyan day for a month or less, a row for each seven days from the first for a quarter, and a row a
+    month beyond that. Empty ones are zero.
     """
-    return list(
-        qs.filter(resolved_at__gte=window["from"], resolved_at__lte=window["to"])
-        .annotate(day=TruncDay("resolved_at", tzinfo=REPORT_TZ))
+    first, last = (timezone.localtime(window[end], REPORT_TZ).date() for end in ("from", "to"))
+    days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
+    bucket = "day" if len(days) <= 31 else "week" if len(days) <= 100 else "month"
+    rows = {}
+    counts = {field: _by_day(qs, window, moment) for field, moment in (("raised", "created_at"), ("resolved", "resolved_at"))}
+    for n, day in enumerate(days):
+        start = {"day": day, "week": days[n - n % 7], "month": max(day.replace(day=1), first)}[bucket]
+        row = rows.setdefault(start, {"start": start.isoformat(), "raised": 0, "resolved": 0})
+        for field, by_day in counts.items():
+            row[field] += by_day.get(day, 0)
+    return {"bucket": bucket, "rows": list(rows.values())}
+
+
+def _by_day(qs, window, field) -> dict:
+    """How many tickets have `field` on each Kenyan day of the window."""
+    found = (
+        qs.filter(**{f"{field}__gte": window["from"], f"{field}__lte": window["to"]})
+        .annotate(day=TruncDay(field, tzinfo=REPORT_TZ))
         .values("day")
         .annotate(total=Count("id"))
         # Clears the scope queryset's ordering; see `group`.
-        .order_by("day")
-    )
-
-
-def trend(qs, window: dict, bucket: str) -> list:
-    """Volume over time, one row per bucket. Empty buckets are absent, not zero."""
-    truncate = BUCKETS.get(bucket, TruncDay)
-    return list(
-        raised_in(qs, window)
-        .annotate(bucket=truncate("created_at", tzinfo=REPORT_TZ))
-        .values("bucket")
-        .annotate(
-            total=Count("id"),
-            settled=Count("id", filter=Q(status__in=TERMINAL_STATUSES)),
-        )
-        # Also clears the scope queryset's `-updated_at`; see `group`.
-        .order_by("bucket")
-    )
-
-
-def lateness(qs, window: dict) -> float | None:
-    """The median time past target, in seconds, of the tickets raised in the window that finished late."""
-    late = (
-        raised_in(qs, window)
-        .filter(q_settled_with_due(), resolved_at__isnull=False, resolved_at__gt=F("resolution_due_at"))
         .order_by()
-        .values_list("resolved_at", "resolution_due_at")
     )
-    spans = [(resolved - due).total_seconds() for resolved, due in late]
-    return round(statistics.median(spans), 1) if spans else None
-
-
-def oldest_overdue(qs) -> float | None:
-    """How long, in seconds, the longest-overdue live ticket has been past its target. Not windowed."""
-    now = timezone.now()
-    due = qs.filter(q_overdue(now)).order_by().aggregate(earliest=Min("resolution_due_at"))["earliest"]
-    return round((now - due).total_seconds(), 1) if due else None
+    return {row["day"].date(): row["total"] for row in found}
 
 
 def outcomes_by_month(qs, window: dict) -> list:
-    """Per Kenyan month of the window, empty ones too: tickets raised, and of those, how many finished on and past target.
+    """Per Kenyan month of the window, empty ones too: tickets raised, and tickets resolved on and past target.
 
     `missed` is measurable less met, as `_report` counts it, so a month's share and the period's agree.
     """
-    rows = (
-        raised_in(qs, window)
-        .annotate(month=TruncMonth("created_at", tzinfo=REPORT_TZ))
-        .values("month")
-        .annotate(total=Count("id"), met=Count("id", filter=q_met()), measurable=Count("id", filter=q_settled_with_due()))
-        # Clears the scope queryset's ordering; see `group`.
-        .order_by("month")
-    )
-    counted = {r["month"]: r for r in rows}
+    def by_month(field, **figures):
+        rows = (
+            qs.filter(_during(window, field))
+            .annotate(month=TruncMonth(field, tzinfo=REPORT_TZ))
+            .values("month").annotate(**figures)
+            # Clears the scope queryset's ordering; see `group`.
+            .order_by("month")
+        )
+        return {row["month"]: row for row in rows}
+
+    raised = by_month("created_at", total=Count("id"))
+    settled = by_month("resolved_at", met=Count("id", filter=q_met()), measurable=Count("id", filter=q_settled_with_due()))
     month = timezone.localtime(window["from"], REPORT_TZ).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     end = timezone.localtime(window["to"], REPORT_TZ)
     months = []
     while month <= end:
-        r = counted.get(month, {"total": 0, "met": 0, "measurable": 0})
-        months.append({"month": month, "total": r["total"], "met": r["met"], "missed": r["measurable"] - r["met"],
+        r = settled.get(month, {"met": 0, "measurable": 0})
+        months.append({"month": month, "total": raised.get(month, {"total": 0})["total"], "met": r["met"], "missed": r["measurable"] - r["met"],
                        "resolution_sla_pct": _pct(r["met"], r["measurable"])})
         month = (month + timedelta(days=32)).replace(day=1)
     return months
@@ -627,23 +558,22 @@ def span_words(count: int, days: int) -> str:
 
 
 def repeats(qs, window: dict, at_least: int) -> dict:
-    """The repeat jobs raised in the window, and the cases of `at_least` jobs at one place within REPEAT_DAYS.
+    """The repeat jobs raised in the window by facility, and the cases of `at_least` jobs at one place within REPEAT_DAYS.
 
     A place is the facility, its location_detail without case or spacing, and the issue. Returns
-    {ids, by_facility, cases}: the repeat jobs' ids, how many at each facility, and cases most repeated first.
+    {by_facility, cases}: how many repeat jobs at each facility, and cases most repeated first.
     """
-    ids, by_facility, cases = set(), {}, []
+    by_facility, cases = {}, []
     for (facility_id, *_), jobs in _faults_by_place(qs, window).items():
         for before, job in zip(jobs, jobs[1:]):
             if job["created_at"] >= window["from"] and job["created_at"] - before["created_at"] <= REPEAT_SPAN:
-                ids.add(job["id"])
                 by_facility[facility_id] = by_facility.get(facility_id, 0) + 1
         for run in _runs(jobs):
             most = _most_within_span(run, window["from"])
             if len(most) >= at_least:
                 cases.append(_repeat_case(most))
     cases.sort(key=lambda c: (-c["count"], -c.pop("last").timestamp()))
-    return {"ids": ids, "by_facility": by_facility, "cases": cases}
+    return {"by_facility": by_facility, "cases": cases}
 
 
 def _faults_by_place(qs, window) -> dict:
@@ -652,7 +582,7 @@ def _faults_by_place(qs, window) -> dict:
     rows = (
         qs.filter(created_at__gte=window["from"] - REPEAT_SPAN, created_at__lte=window["to"])
         .order_by("created_at", "id")
-        .values("id", "facility_id", "location_detail", "service_item_id", "trade__code", "created_at", "resolved_at")
+        .values("id", "facility_id", "location_detail", "service_item_id", "created_at", "resolved_at")
     )
     places: dict = {}
     for job in rows:
@@ -696,36 +626,6 @@ def _repeat_case(jobs) -> dict:
     days = [timezone.localtime(job["created_at"], REPORT_TZ).date() for job in (first, last)]
     return {
         "facility_id": last["facility_id"], "location": " ".join(last["location_detail"].split()),
-        "service_item_id": last["service_item_id"], "trade_code": last["trade__code"],
+        "service_item_id": last["service_item_id"],
         "count": len(jobs), "days": (days[1] - days[0]).days, "last": last["created_at"],
     }
-
-
-def _month_starts(end, months: int) -> list:
-    """The first instant of each of the `months` Kenyan months up to and including `end`'s, oldest first."""
-    starts = [timezone.localtime(end, REPORT_TZ).replace(day=1, hour=0, minute=0, second=0, microsecond=0)]
-    for _ in range(months - 1):
-        starts.insert(0, (starts[0] - timedelta(days=1)).replace(day=1))
-    return starts
-
-
-def month_names(end, months: int) -> list:
-    """The names of the months `monthly_by` counts, oldest first: "August", "September"."""
-    return [f"{start:%B}" for start in _month_starts(end, months)]
-
-
-def monthly_by(qs, end, months: int, dimension: str) -> dict:
-    """Tickets raised in each of the `months` Kenyan months up to and including `end`'s, per key of `dimension`:
-    {key: [oldest month's count, ..., newest's]}."""
-    starts = _month_starts(end, months)
-    rows = (
-        qs.filter(created_at__gte=starts[0], created_at__lte=end)
-        .annotate(month=TruncMonth("created_at", tzinfo=REPORT_TZ))
-        .values("month", key=DIMENSIONS[dimension][0])
-        .annotate(total=Count("id"))
-        .order_by()
-    )
-    counts: dict = {}
-    for r in rows:
-        counts.setdefault(r["key"], [0] * months)[starts.index(r["month"])] = r["total"]
-    return counts

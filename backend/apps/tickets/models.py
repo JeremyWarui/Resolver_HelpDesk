@@ -187,7 +187,7 @@ class Ticket(models.Model):
         help_text="Set while status is 'pending'; cleared when work resumes.",
     )
 
-    # The requester's verdict on the finished job. `rated_at` marks it rated; a reopen clears all three.
+    # The requester's verdict on the finished job. `rated_at` marks it rated, which is final.
     rating = models.PositiveSmallIntegerField(null=True, blank=True)
     rating_comment = models.TextField(blank=True)
     rated_at = models.DateTimeField(null=True, blank=True)
@@ -351,10 +351,8 @@ class EscalationRun(models.Model):
 class BulkAssignment(models.Model):
     """One bulk assign, kept while it can be undone: who did it, and each job as it was before.
 
-    `before` is a list of {ticket, assigned_to, status, priority,
-    response_due_at, resolution_due_at}, one per job the action changed, with
-    the `assignee` and `left_priority` the action left it with. The
-    token is the undo's key and the batch of the messages it held back.
+    `before` is a list of {ticket, assigned_to, status, assignee}, one per job the action changed: what it was,
+    and the `assignee` the action left it with. The token is the undo's key and the batch of the messages it held back.
     """
 
     token = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

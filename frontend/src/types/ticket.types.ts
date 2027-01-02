@@ -35,7 +35,6 @@ export interface Ticket {
   priority?: { name: string; resolution_minutes?: number };
   current_level?: 'technician' | 'hos' | 'hod';
 
-
   // Read-only nested objects
   /** The requester's campus. Derived server-side, never chosen. */
   requester_campus: { id: number; name: string };
@@ -58,6 +57,8 @@ export interface Ticket {
   facility?: string;
   /** Where in the facility, in the requester's words. */
   location_detail: string;
+  /** Comments on it the reader has not seen, on a list row. */
+  new_comments: number;
   /** What the HOS wrote when they last assigned it; empty to its requester. */
   handover_note: string;
 
@@ -130,6 +131,8 @@ export interface TicketsParams {
   /** '1' returns what waits for the supervisor asking: the HOS's unassigned and escalated jobs, the HOD's escalated ones. */
   waiting?: '1';
   assigned_to?: number;  // technician (assignee) user id
+  /** Finished in the last so many days. */
+  resolved_days?: number;
   /** One facility's jobs: its history, beside the facility register. */
   facility?: number;
 }
@@ -161,11 +164,9 @@ export interface EscalationRun {
   /** `did_not_finish`: stopped with no error, as a task killed at its time limit does. */
   outcome: 'finished' | 'failed' | 'running' | 'did_not_finish';
   started_at: string;
-  finished_at: string | null;
   started_by: string | null;
   to_hos: number;
   to_hod: number;
-  seconds: number | null;
   error: string;
 }
 
@@ -175,19 +176,7 @@ export interface EscalationStatus {
   state: 'never' | 'failing' | 'stale' | 'running';
   interval_minutes: number;
   stale_after_minutes: number;
-  last_run: EscalationRun | null;
-  /** What a run now would move. */
-  due: { hos: number; hod: number };
   runs: EscalationRun[];
-}
-
-/** A ticket the check would move, as the preview names it. */
-export interface EscalationMove {
-  id: number;
-  ticket_no: string;
-  campus: string;
-  from_level: 'technician' | 'hos';
-  to_level: 'hos' | 'hod';
 }
 
 /** One job's outcome in a bulk action. `reason` says why a job was left as it was. */
@@ -211,18 +200,4 @@ export interface BulkResult {
   jobs: BulkJobResult[];
   undo_token?: string;
   undo_seconds?: number;
-}
-
-/** A whole job card as the table's group header counts it, across every trade on it. */
-export interface CardTotals {
-  card_no: string;
-  requester: string;
-  /** Every job on the card, cancelled ones included. */
-  jobs: number;
-  /** The jobs not cancelled, which `done` counts against. */
-  kept: number;
-  facilities: number;
-  done: number;
-  /** The trades on the card, by name. */
-  trades: string[];
 }

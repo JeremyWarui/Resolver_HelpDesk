@@ -1,797 +1,328 @@
-import { readFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { DEV } from '../ports.mjs';
-import type { SessionUser, User } from '../../src/types';
-import { SHOWN_IN, type FacilityTypeValue } from '../../src/constants/catalogue';
-import type { Ticket } from '../../src/types/ticket.types';
+import { SHOWN_IN } from '../../src/constants/catalogue';
+import type {
+  AppNotification, DashboardEnvelope, EscalationStatus, Facility, Gap, HotspotsEnvelope, OverviewEnvelope,
+  SessionUser, StandingBy, StandingRow, SystemFeedbackEntry, Technician, Ticket, Trade, User, UserRole,
+} from '../../src/types';
+import type { FeedbackSummary, TicketFeedbackRow } from '../../src/lib/api/tickets';
 
-// Fixed people and numbers, served in place of the API, so
-// a page and its baseline show the same data. The clock starts at NOW, so ages
-// such as "12m" read the same on every run, and `still` stops it before a
-// screenshot.
+// One small, fixed school, served in place of the API, so a screen and its baseline show the same people and
+// numbers. Every list of tickets is narrowed here as the server would, so a tab, its count and its rows agree.
 
 const API = `http://localhost:${DEV.api}/api/v1`;
-const NOW = new Date('2026-11-25T09:00:00+03:00').getTime();
-const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
-/** A time on the day the panels are drawn, Nairobi time. */
-const at = (hhmm: string) => new Date(`2026-11-25T${hhmm}:00+03:00`).toISOString();
+/** A Wednesday at noon, Kenyan time. */
+const NOW = new Date('2026-11-25T12:00:00+03:00').getTime();
+const HOUR = 60;
+const DAY = 24 * HOUR;
+/** So many minutes from now; before it when negative. */
+const at = (minutes: number) => new Date(NOW + minutes * 60_000).toISOString();
 
-/** Someone signed in, as `/auth/me/` sends them; the same shape names them on a ticket. */
-const person = (id: number, first: string, last: string, role: User['role']): SessionUser => ({
-  id, first_name: first, full_name: `${first} ${last}`, email: `${first}.${last}@ksg.ac.ke`.toLowerCase(), role,
-  home_campus_id: 1, home_campus_name: 'Nairobi', phone: '',
-  is_active: true, problems: [], last_login: null, trade_ids: [], trade_names: [],
-});
-/** Someone as the admin's register and the technician list send them: no first name, no phone. */
-const register = ({ first_name: _first, phone: _phone, ...row }: SessionUser): User => row;
-/** A person as a ticket, a comment or a log row names them. */
-const ref = (u: { id: number; full_name: string }) => ({ id: u.id, full_name: u.full_name });
+const CAMPUSES = ['Nairobi', 'Mombasa', 'Baringo', 'Embu', 'Matuga'].map((name, i) => ({ id: i + 1, name, code: ['NRB', 'MSA', 'BRG', 'EMB', 'MTG'][i], location: '' }));
+const SECTIONS = ['Carpentry', 'Masonry', 'Painting', 'Plumbing', 'Electrical'].map((name, i) => ({ id: i + 1, name, code: ['CARP', 'MAS', 'PAINT', 'PLUMB', 'ELEC'][i] }));
+const section = (name: string) => SECTIONS.find((s) => s.name === name)!;
+const PRIORITIES = ([['Low', 1440, 10080, 11520, 17280], ['Medium', 480, 2880, 3600, 5760], ['High', 120, 720, 1080, 2160], ['Critical', 30, 240, 360, 720]] as const)
+  .map(([name, response, resolution, hos, hod], i) => ({ id: i + 1, name, rank: i + 1, response_minutes: response, resolution_minutes: resolution, escalate_to_hos_minutes: hos, escalate_to_hod_minutes: hod }));
 
-const ESTHER = person(7, 'Esther', 'Wairimu', 'technician');
-const PETER = person(3, 'Peter', 'Kimani', 'hos');
-const KEVIN = person(9, 'Kevin', 'Barasa', 'technician');
-const CAROLINE = person(21, 'Caroline', 'Wafula', 'user');
-const BRIAN = person(22, 'Brian', 'Ochieng', 'user');
-
-const TRADES = [
-  { id: 4, name: 'Plumbing', code: 'PLUMB' }, { id: 5, name: 'Electrical', code: 'ELEC' },
-  { id: 1, name: 'Carpentry', code: 'CARP' }, { id: 2, name: 'Masonry', code: 'MAS' }, { id: 3, name: 'Painting', code: 'PAINT' },
-];
-const PLUMBING = TRADES[0];
-const PRIORITIES = ['Low', 'Medium', 'High', 'Critical'].map((name, i) => ({ id: i + 1, name, rank: i + 1 }));
-const NAIROBI = { id: 1, name: 'Nairobi', code: 'NRB' };
-
-let nextId = 9000;
-/** One list row, with the fields a table cell reads; people and the campus as a row names them. */
-function job(no: string, issue: string, facility: string, detail: string, options: Partial<Ticket> & { minutes?: number; by?: User; trade?: typeof PLUMBING; pri?: string } = {}): Ticket {
-  const { minutes = 12, by = CAROLINE, trade = PLUMBING, pri = 'Medium', ...rest } = options;
-  const row = {
-    id: nextId++, ticket_no: no, job_card_no: no.includes('/') ? no.slice(0, no.indexOf('/')) : null,
-    description: issue, status: 'open', priority: { name: pri }, trade, service_item: issue,
-    raised_by: by, requester_campus: NAIROBI, facility, location_detail: detail, assigned_to: null,
-    current_level: 'technician', is_breaching: false, created_at: ago(minutes),
-    ...rest,
-  };
+let people = 0;
+function person(name: string, role: UserRole, campus: number | null, trades: string[] = [], extra: Partial<SessionUser> = {}): SessionUser {
+  people += 1;
   return {
-    ...row, raised_by: ref(row.raised_by), assigned_to: row.assigned_to && ref(row.assigned_to),
-    requester_campus: { id: row.requester_campus.id, name: row.requester_campus.name },
-  } as unknown as Ticket;
+    id: people, full_name: name, first_name: name.split(' ')[0], email: `${name.replace(' ', '.').toLowerCase()}@ksg.ac.ke`, role,
+    home_campus_id: campus, home_campus_name: CAMPUSES.find((c) => c.id === campus)?.name ?? null, phone: `+2547${String(12_345_678 + people * 101).padStart(8, '0')}`,
+    is_active: true, problems: [], last_login: at(-people * 190), trade_ids: trades.map((t) => section(t).id), trade_names: trades, ...extra,
+  };
 }
+const CAROLINE = person('Caroline Wafula', 'user', 1);
+const BRIAN = person('Brian Ochieng', 'user', 1);
+const IRENE = person('Irene Nduta', 'user', 2);
+const ESTHER = person('Esther Wairimu', 'technician', 1, ['Plumbing']);
+const ANTHONY = person('Anthony Gitau', 'technician', 1, ['Carpentry', 'Painting']);
+const JOHN = person('John Mutiso', 'technician', 1, ['Electrical']);
+const MOSES = person('Moses Kariuki', 'technician', 2, ['Plumbing', 'Masonry']);
+const NANCY = person('Nancy Atieno', 'technician', 2, ['Electrical']);
+const PETER = person('Peter Kimani', 'hos', 1);
+const AISHA = person('Aisha Wanjiru', 'hod', 1);
+const WANJIKU = person('Wanjiku Kamau', 'manager', null);
+const ADMIN = person('System Administrator', 'admin', null);
+const FELIX = person('Felix Onyango', 'technician', 5, ['Plumbing'], { is_active: false });
+const USERS = [
+  CAROLINE, BRIAN, IRENE, ESTHER, ANTHONY, JOHN, MOSES, NANCY, PETER, AISHA, WANJIKU, ADMIN,
+  person('Mary Atieno', 'technician', 3, [], { problems: [{ code: 'technician_without_trade', label: 'No section', effect: 'They get no jobs.' }] }),
+  person('Samuel Kiptoo', 'hos', 2), person('Henry Mwaura', 'user', 4, [], { last_login: null }), FELIX,
+];
+/** Who each role's screens are signed in as. */
+const AS = { requester: CAROLINE, technician: ESTHER, hos: PETER, manager: WANJIKU, admin: ADMIN };
+export type Who = keyof typeof AS;
+const ref = (u: SessionUser) => ({ id: u.id, full_name: u.full_name });
 
-const paged = (results: Ticket[], count = results.length) => ({ count, next: null, previous: null, results });
-
-/** S1: the HOS's unassigned Plumbing, three groups. */
-const S1_ROWS = [
-  job('JC-NRB-00042/1', 'Leaking tap or pipe', 'Mekatilili', 'Room 12'),
-  job('JC-NRB-00042/2', 'Leaking tap or pipe', 'Mekatilili', 'Room 14'),
-  job('JC-NRB-00042/3', 'Blocked toilet, sink or drain', 'Administration Block', 'GF washroom'),
-  job('JC-NRB-00042/4', 'Burst pipe', 'Main Kitchen', 'Under the sink', { pri: 'High' }),
-  job('JC-NRB-00051/1', 'Leaking tap or pipe', 'Wamalwa', 'Room 3', { minutes: 20, by: BRIAN, pri: 'Low' }),
-  job('JC-NRB-00051/2', 'No water supply', 'Staff Quarters B', 'Block C', { minutes: 20, by: BRIAN, pri: 'Low' }),
-  job('TKT-NRB-00611', 'Water heater fault', 'Wamalwa', 'Room 9', { minutes: 120, by: BRIAN, pri: 'Low', is_breaching: true, resolution_due_at: ago(120) }),
+const TYPES = ([['hostel', 'Hostel'], ['office_block', 'Office Block'], ['building', 'Building'], ['residential', 'Staff Quarters'], ['grounds', 'Grounds / Field']] as const)
+  .map(([code, name], i) => ({ id: i + 1, code, name }));
+const place = (id: number, name: string, campus: number, type: number, detail = '', last_used_at: string | null = null): Facility => ({
+  id, name, campus, campus_name: CAMPUSES[campus - 1].name, facility_type: TYPES[type].id, facility_type_code: TYPES[type].code, facility_type_name: TYPES[type].name, detail, last_used_at,
+});
+const FACILITIES = [
+  place(1, 'Administration Block', 1, 1, 'Four floors', at(-2 * DAY)), place(2, 'Wamalwa', 1, 0, '120 rooms', at(-5 * DAY)), place(3, 'Mekatilili', 1, 0, '96 rooms'),
+  place(4, 'Main Kitchen', 1, 2), place(5, 'Lower Staff Estate', 1, 3, 'Houses 1 to 24'), place(6, 'Sports Field', 1, 4),
+  place(7, 'Galana', 2, 0, '64 rooms'), place(8, 'Standby Generator', 2, 2), place(9, 'Tuition Block', 3, 2), place(10, 'Sagana', 4, 0, '40 rooms'), place(11, 'Kaya', 5, 0, '48 rooms'),
 ];
 
-/** Every job on JC-NRB-00042: twelve across trades and four facilities, one done. */
-const CARD_42 = [
-  ...S1_ROWS.slice(0, 4),
-  ...['/5', '/6', '/7', '/8', '/9', '/10', '/11', '/12'].map((n, i) =>
-    job(`JC-NRB-00042${n}`, 'Broken door handle', i < 4 ? 'Mekatilili' : 'Wamalwa', 'Room 4', {
-      trade: TRADES[1 + (i % 4)], ...(i === 0 ? { status: 'closed' as const } : {}),
-    })),
+/** One ticket as a list sends it: where, what, who and how it stands. `due` is minutes from now. */
+function ticket(id: number, no: string, issue: string, trade: string, facility: number, room: string, by: SessionUser, status: Ticket['status'], to: SessionUser | null, age: number, due: number, extra: Partial<Ticket> & { pri?: string } = {}): Ticket {
+  const { pri = 'Medium', ...rest } = extra;
+  const building = FACILITIES[facility - 1];
+  const campus = CAMPUSES[building.campus - 1];
+  const live = ['open', 'assigned', 'in_progress', 'pending'].includes(status);
+  return {
+    id, ticket_no: `JC-${campus.code}-${no}`, job_card_no: `JC-${campus.code}-${no.split('/')[0]}`, description: '', status, priority: { name: pri }, current_level: 'technician',
+    requester_campus: { id: campus.id, name: campus.name }, trade: section(trade), raised_by: ref(by), assigned_to: to && ref(to),
+    clock_started_at: at(-age), resolution_due_at: at(due), paused_at: null, facility: building.name, location_detail: room, new_comments: 0, handover_note: '',
+    created_at: at(-age), resolved_at: live ? null : at(-age / 2), rating: null, is_breaching: live && status !== 'pending' && due < 0, service_item: issue, ...rest,
+  };
+}
+const TAP = 'Tap dripping · Hand wash basin';
+const TICKETS: Ticket[] = [
+  ticket(101, '00042/1', TAP, 'Plumbing', 2, 'Room 12', CAROLINE, 'in_progress', ESTHER, 3 * HOUR, 5 * HOUR, { description: 'Drips all night', handover_note: 'Shut the mains valve first', new_comments: 1 }),
+  ticket(102, '00042/2', TAP, 'Plumbing', 2, 'Room 14', CAROLINE, 'assigned', ESTHER, 3 * HOUR, 5 * HOUR, { description: 'Same as room 12', handover_note: 'Shut the mains valve first' }),
+  ticket(103, '00042/3', 'Lighting fault · Corridor light', 'Electrical', 2, 'Ground floor', CAROLINE, 'open', null, 3 * HOUR, 21 * HOUR, { description: 'Flickers, then goes off' }),
+  ticket(104, '00042/4', 'Key not opening · Door lock', 'Carpentry', 1, 'Office 3', CAROLINE, 'resolved', ANTHONY, 26 * HOUR, 20 * HOUR, { description: 'Key turns but the door stays shut' }),
+  ticket(105, '00051/1', 'Blocked · Toilet', 'Plumbing', 3, 'Room 3', BRIAN, 'open', null, 50, 7 * HOUR, { description: 'Water rises when flushed', pri: 'High' }),
+  ticket(106, '00051/2', 'No water · Shower', 'Plumbing', 3, 'Room 5', BRIAN, 'open', null, 50, 7 * HOUR, { description: 'None since morning' }),
+  ticket(107, '00036/1', 'Roof leaking · Ceiling', 'Masonry', 4, 'Store', BRIAN, 'open', null, 5 * DAY, -2 * DAY, { description: 'Drips on the flour', pri: 'High', current_level: 'hod' }),
+  ticket(108, '00037/1', 'Burst pipe · Water pipes', 'Plumbing', 4, 'Under the sink', BRIAN, 'in_progress', ESTHER, 4 * DAY, -1 * DAY, { description: 'Floor is wet', pri: 'Critical', current_level: 'hos' }),
+  ticket(109, '00038/1', 'Socket not working · Socket', 'Electrical', 1, 'Office 12', CAROLINE, 'pending', JOHN, 2 * DAY, 1 * DAY, { description: 'Both sockets by the door', pending_reason: 'awaiting_material', pending_reason_display: 'Awaiting material', paused_at: at(-20 * HOUR) }),
+  ticket(110, '00033/1', 'Leaking · Kitchen sink', 'Plumbing', 5, 'House 7', CAROLINE, 'pending', ESTHER, 3 * DAY, 1 * DAY, { description: 'Under the sink', pending_reason: 'awaiting_material', pending_reason_display: 'Awaiting material', paused_at: at(-2 * DAY) }),
+  ticket(111, '00029/1', 'Peeling paint · Wall', 'Painting', 1, 'Lobby', CAROLINE, 'closed', ANTHONY, 9 * DAY, -4 * DAY, { description: 'Behind the reception desk', rating: 5, pri: 'Low' }),
+  ticket(112, '00028/1', 'Broken · Window hinge', 'Carpentry', 2, 'Room 30', BRIAN, 'closed', ANTHONY, 11 * DAY, -5 * DAY, { description: 'Will not shut', rating: 2 }),
+  ticket(113, '00027/1', 'Blocked · Kitchen sink', 'Plumbing', 4, 'Cooking area', BRIAN, 'closed', ESTHER, 12 * DAY, -9 * DAY, { description: 'Smells', rating: 4 }),
+  ticket(114, '00026/1', TAP, 'Plumbing', 1, 'GF washroom', CAROLINE, 'resolved', ESTHER, 2 * DAY, 1 * HOUR, { description: 'Left tap' }),
+  ticket(115, '00061/1', 'No power in room · Power supply', 'Electrical', 8, 'Pump house', IRENE, 'in_progress', NANCY, 2 * DAY, -6 * HOUR, { description: 'Since the storm', pri: 'High', current_level: 'hos' }),
+  ticket(116, '00061/2', 'Water running all the time · Toilet', 'Plumbing', 7, 'B-126', IRENE, 'open', null, 2 * DAY, 2 * HOUR, { description: 'Cistern never fills' }),
+  ticket(117, '00058/1', 'Plaster damaged · Wall', 'Masonry', 7, 'C-174', IRENE, 'closed', MOSES, 8 * DAY, -3 * DAY, { description: 'By the door', rating: 5, pri: 'Low' }),
+  ticket(119, '00063/1', 'Blocked · Toilet', 'Plumbing', 11, 'Room 4', IRENE, 'assigned', FELIX, 30 * HOUR, 20 * HOUR, { description: 'Overflows' }),
+  ticket(120, '00063/2', TAP, 'Plumbing', 11, 'Room 9', IRENE, 'in_progress', FELIX, 30 * HOUR, 20 * HOUR),
+  ticket(118, '00060/1', 'Cracked · Floor tile', 'Masonry', 9, 'Hall 2', IRENE, 'open', null, 7 * HOUR, 30 * HOUR, { description: 'Three tiles' }),
 ];
 
-/** A tab's count, by the one param that sets it. */
-const COUNTS: Record<string, number> = { all: 112, waiting: 13, open: 9, 'assigned,in_progress': 13, pending: 7, overdue: 4, escalated: 6, resolved: 14, 'resolved,closed': 83 };
-
-/** R6: the four jobs just assigned, one of them taken by Kevin first. */
-const R6_ROWS = [
-  job('JC-NRB-00042/1', 'Leaking tap or pipe', 'Mekatilili', 'Room 12', { id: 4201, status: 'assigned', assigned_to: ESTHER }),
-  job('JC-NRB-00042/2', 'Leaking tap or pipe', 'Mekatilili', 'Room 14', { id: 4202, status: 'assigned', assigned_to: ESTHER }),
-  job('JC-NRB-00042/3', 'Blocked toilet, sink or drain', 'Admin Block', 'GF washroom', { id: 4203, status: 'assigned', assigned_to: KEVIN }),
-  job('JC-NRB-00042/4', 'Burst pipe', 'Main Kitchen', 'Under the sink', { id: 4204, status: 'assigned', assigned_to: ESTHER }),
-];
-
-type Query = URLSearchParams;
-type Handler = (path: string, q: Query) => unknown;
-
-const shell = (user: SessionUser, unread: number, feed: unknown[] = []): Handler => (path) => {
-  if (path === '/auth/me/') return user;
-  if (path === '/notifications/') return { results: feed, unread_count: unread, has_more: false };
-  return undefined;
+const LIVE = ['open', 'assigned', 'in_progress', 'pending'];
+/** The tickets `q` asks for, of those `me` may list, newest first. */
+function listed(me: SessionUser, q: URLSearchParams): Ticket[] {
+  const scope = (t: Ticket) => (me.role === 'user' || q.get('mine') ? t.raised_by.id === me.id
+    : me.role === 'technician' ? t.requester_campus.id === me.home_campus_id && me.trade_ids.includes(t.trade.id)
+      : me.role === 'hos' ? t.requester_campus.id === me.home_campus_id : true);
+  const status = q.get('status');
+  const wants = [
+    status && ((t: Ticket) => (status === 'active' ? LIVE : status.split(',')).includes(t.status)),
+    q.get('overdue') && ((t: Ticket) => !!t.is_breaching),
+    q.get('escalated') && ((t: Ticket) => LIVE.includes(t.status) && t.current_level !== 'technician'),
+    q.get('waiting') && ((t: Ticket) => t.status === 'open' || (LIVE.includes(t.status) && t.current_level === 'hos')),
+    q.get('assigned_to') && ((t: Ticket) => String(t.assigned_to?.id) === q.get('assigned_to')),
+    q.get('trade') && ((t: Ticket) => String(t.trade.id) === q.get('trade')),
+    q.get('campus') && ((t: Ticket) => String(t.requester_campus.id) === q.get('campus')),
+    q.get('facility') && ((t: Ticket) => String(FACILITIES.find((f) => f.name === t.facility)!.id) === q.get('facility')),
+    q.get('search') && ((t: Ticket) => `${t.ticket_no} ${t.service_item} ${t.facility}`.toLowerCase().includes(q.get('search')!.toLowerCase())),
+    q.get('resolved_days') && ((t: Ticket) => !!t.resolved_at),
+  ].filter((w): w is (t: Ticket) => boolean => !!w);
+  return TICKETS.filter((t) => scope(t) && wants.every((w) => w(t))).sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id - b.id);
+}
+const paged = <T>(all: T[], q = new URLSearchParams()) => {
+  const size = Number(q.get('page_size') ?? 20);
+  const page = Number(q.get('page') ?? 1);
+  return { count: all.length, next: null, previous: null, results: all.slice((page - 1) * size, page * size) };
 };
 
-/** Ticket lists for the HOS's pages: S1 and R6. */
-const hosTickets: Handler = (path, q) => {
-  if (path === '/tickets/filter-options/') return { trades: TRADES.map(({ id, name }) => ({ id, name })), pending_reasons: [] };
-  if (path === '/catalog/') return TRADES.map((t) => ({ ...t, items: [] }));
-  if (path === '/priorities/') return PRIORITIES;
-  if (path === '/technicians/') return [{ ...register(ESTHER), trade_ids: [4], trade_names: ['Plumbing'], campus_ids: [1], active: 3, primary_campus_name: 'Nairobi' }];
-  if (path !== '/tickets/') return undefined;
-  const search = q.get('search');
-  if (search === 'JC-NRB-00042') return paged(CARD_42);
-  if (search === 'JC-NRB-00051') return paged(S1_ROWS.slice(4, 6));
-  if (q.get('page_size') === '1') {
-    const key = q.get('waiting') ? 'waiting' : q.get('overdue') ? 'overdue' : q.get('escalated') ? 'escalated' : q.get('status') ?? 'all';
-    return paged([], COUNTS[key] ?? 0);
-  }
-  return undefined;
+/** One ticket as its pop-up reads it. */
+const detail = (t: Ticket, me: SessionUser) => ({
+  ...t, contact_phone: '+254712345678', priority: { name: t.priority!.name, resolution_minutes: 2880 }, viewer_is_requester: me.id === t.raised_by.id,
+  sla_outcome: t.resolved_at ? 'met' : t.is_breaching ? 'overdue' : null,
+});
+const logs = (t: Ticket) => {
+  const row = (id: number, event_type: string, minutes: number, actor: SessionUser, extra = {}) => ({ id, event_type, actor: ref(actor), created_at: at(minutes), from_value: '', to_value: '', reason: '', level_user: null, ...extra });
+  const to = USERS.find((u) => u.id === t.assigned_to?.id);
+  return [
+    ...(t.resolved_at && to ? [row(4, 'resolved', -40, to, { from_value: 'in_progress', to_value: 'resolved', reason: 'Replaced the washer and tested. No more dripping.' })] : []),
+    ...(to ? [
+      row(3, 'status_changed', -95, to, { from_value: 'assigned', to_value: 'in_progress' }),
+      row(2, 'assigned', -150, PETER, { to_value: to.full_name, reason: t.handover_note }),
+    ] : []),
+    row(1, 'created', -180, USERS.find((u) => u.id === t.raised_by.id)!),
+  ];
 };
-
-export const S1: Handler[] = [shell(PETER, 3), hosTickets, (path, q) => (path === '/tickets/' && q.get('status') === 'open' ? paged(S1_ROWS) : undefined)];
-export const R6: Handler[] = [shell(PETER, 3), hosTickets, (path) => (path === '/tickets/' ? paged(R6_ROWS) : undefined)];
-export const R7: Handler[] = [shell(ESTHER, 2)];
-
 /** A flat colour photo. */
 const photo = (from: string, to: string) => 'data:image/svg+xml,' + encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" width="84" height="60"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect width="84" height="60" fill="url(#g)"/></svg>`);
+  `<svg xmlns="http://www.w3.org/2000/svg" width="168" height="120"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect width="168" height="120" fill="url(#g)"/></svg>`);
 
-/** S2: JC-NRB-00042 under way, its /1 resolved this morning and open in the panel. */
-const S2_JOB = 4201;
-const ROWS_42 = [
-  job('JC-NRB-00042/1', 'Leaking tap or pipe', 'Mekatilili', 'Room 12', { id: S2_JOB, status: 'resolved', assigned_to: ESTHER, minutes: 1440 }),
-  job('JC-NRB-00042/2', 'Leaking tap or pipe', 'Mekatilili', 'Room 14', { id: 4202, status: 'pending', assigned_to: ESTHER, minutes: 1440 }),
-  job('JC-NRB-00042/4', 'Burst pipe', 'Main Kitchen', 'Under the sink', { id: 4204, pri: 'High', status: 'closed', assigned_to: ESTHER, minutes: 1440 }),
-  job('JC-NRB-00042/5', 'Lighting fault', 'Mekatilili', 'Room 14', { id: 4205, trade: TRADES[1], status: 'resolved', assigned_to: KEVIN, minutes: 1440 }),
-  job('JC-NRB-00042/10', 'Plaster repair', 'Main Kitchen', 'Store', { id: 4210, trade: TRADES[3], pri: 'Low', minutes: 1440 }),
-];
-const ROWS_51 = [TRADES[0], TRADES[1], TRADES[2]].map((trade, i) =>
-  job(`JC-NRB-00051/${i + 1}`, 'Fault', 'Wamalwa', `Room ${i + 3}`, { by: BRIAN, trade, minutes: 1500 }));
-/** The whole card: the five above and seven more, over four facilities. */
-const CARD_42_S2 = [
-  ...ROWS_42,
-  ...[3, 6, 7, 8, 9, 11, 12].map((n, i) => job(`JC-NRB-00042/${n}`, 'Broken door handle', i < 3 ? 'Administration Block' : 'Wamalwa', 'Room 4', { trade: TRADES[2], minutes: 1440 })),
-];
-
-const S2_DETAIL = {
-  ...(ROWS_42[0] as object),
-  description: 'Drips all night.',
-  priority: { name: 'Medium', resolution_minutes: 1440 },
-  service_item: 'Leaking tap or pipe',
-  created_at: at('08:45'), clock_started_at: at('08:45'), resolved_at: at('11:25'),
-  resolution_due_at: at('20:45'), sla_outcome: 'met', viewer_is_requester: false,
-};
-
-const log = (id: number, event_type: string, time: string, actor: User, extra: Record<string, unknown> = {}) => ({
-  id, event_type, actor: ref(actor), created_at: at(time), from_value: '', to_value: '', reason: '', level_user: null, ...extra,
+/** How one row of a table of figures stands: open now in its parts, then the period's. */
+const stands = (key: number, label: string, [waiting, with_technician, on_hold, overdue, total, settled, pct, hours, rating]: number[]): StandingRow => ({
+  key, label, waiting, with_technician, on_hold, overdue, open_now: waiting + with_technician + on_hold, total, settled,
+  resolution_sla_pct: pct, resolution_seconds_avg: hours * 3600, rating_avg: rating, rating_count: Math.round(settled / 2),
 });
-const S2_LOGS = [
-  log(4, 'resolved', '11:25', ESTHER, { from_value: 'in_progress', to_value: 'resolved', reason: 'Replaced the washer and tested. No more dripping.' }),
-  log(3, 'status_changed', '10:40', ESTHER, { from_value: 'assigned', to_value: 'in_progress' }),
-  log(2, 'assigned', '09:05', PETER, { to_value: 'Esther Wairimu', reason: 'Start with the kitchen, it is flooding' }),
-  log(1, 'created', '08:45', CAROLINE),
+const BY_SECTION = [
+  stands(1, 'Carpentry', [1, 2, 0, 0, 14, 12, 92, 21, 4.1]), stands(2, 'Masonry', [2, 1, 0, 1, 9, 6, 67, 52, 3.9]), stands(3, 'Painting', [0, 1, 0, 0, 6, 6, 100, 33, 4.7]),
+  stands(4, 'Plumbing', [3, 3, 1, 1, 27, 22, 86, 18, 4.5]), stands(5, 'Electrical', [1, 2, 1, 1, 18, 15, 80, 15, 4.3]),
 ];
-const S2_PHOTOS = [
-  { id: 1, original_name: 'before.jpg', mime_type: 'image/jpeg', url: photo('#78716c', '#a8a29e'), stage: 'before' },
-  { id: 2, original_name: 'after.jpg', mime_type: 'image/jpeg', url: photo('#0e7490', '#67e8f9'), stage: 'after' },
+const BY_CAMPUS = [
+  stands(1, 'Nairobi', [4, 4, 2, 2, 31, 25, 84, 20, 4.4]), stands(2, 'Mombasa', [1, 2, 0, 1, 18, 14, 79, 26, 4.2]), stands(3, 'Baringo', [1, 1, 0, 0, 9, 8, 88, 30, 4.5]),
+  stands(4, 'Embu', [1, 1, 0, 0, 8, 7, 86, 24, 4.6]), stands(5, 'Matuga', [0, 1, 0, 0, 8, 7, 100, 19, 4.8]),
 ];
+const TECHNICIANS = USERS.filter((u) => u.role === 'technician' && u.is_active);
+const BY_TECHNICIAN = TECHNICIANS.map((t, i) => stands(t.id, t.full_name, [0, [3, 1, 1, 7, 0, 0][i], [1, 0, 1, 0, 0, 0][i], [1, 0, 0, 2, 0, 0][i], 12 - i, 11 - i, 90 - i * 4, 18 + i * 3, 4.6 - i / 10]));
+const BY_ISSUE = [TAP, 'Blocked · Toilet', 'Burst pipe · Water pipes', 'Leaking · Kitchen sink'].map((label, i) => stands(401 + i, label, [0, 1, 0, 0, 9 - 2 * i, 8 - 2 * i, 88 - 5 * i, 12 + 6 * i, 4.6 - i / 10]));
+const BY_BUILDING = FACILITIES.map((f, i) => ({
+  ...stands(f.id, f.name, [i % 2, i % 3, i % 4 === 1 ? 1 : 0, i % 5 === 3 ? 1 : 0, 12 - i, 10 - i, 90 - i, 20, 4.3]),
+  top_issue: i < 8 ? { name: [TAP, 'Blocked · Toilet', 'Lighting fault · Corridor light'][i % 3], count: 5 - (i % 5) } : null, last_raised_at: at(-(i + 1) * DAY),
+}));
+const STANDING: Record<StandingBy, StandingRow[]> = {
+  campus: BY_CAMPUS, trade: BY_SECTION, technician: BY_TECHNICIAN, facility: BY_BUILDING, service_item: BY_ISSUE, priority: PRIORITIES.map((p, i) => stands(p.id, p.name, [0, 1, 0, 0, 10, 9, [96, 88, 81, 75][i], 20, 4.3])),
+};
+const everyCampus = (me: SessionUser) => me.role === 'manager' || me.role === 'admin';
+const trend = (days: number, step: number) => Array.from({ length: days }, (_, i) => ({
+  start: at((i - days + 1) * step * DAY), raised: [3, 5, 2, 6, 4, 1, 0, 7, 5, 4, 6, 3, 2, 4][i % 14], resolved: [2, 4, 3, 5, 3, 1, 0, 4, 6, 5, 4, 5, 2, 3][i % 14],
+}));
+const TOTALS = { total: 74, settled: 61, resolution_sla_pct: 85, resolution_seconds_avg: 21 * 3600, rating_avg: 4.4, rating_count: 38 };
 
-export const S2: Handler[] = [shell(PETER, 3), (path, q) => {
-  if (path === `/tickets/${S2_JOB}/`) return S2_DETAIL;
-  if (path === `/tickets/${S2_JOB}/logs/`) return paged(S2_LOGS as unknown as Ticket[]);
-  if (path === `/tickets/${S2_JOB}/attachments/`) return S2_PHOTOS;
-  if (path === `/tickets/${S2_JOB}/comments/`) return paged([{ id: 1, author: ref(ESTHER), body: 'Washer was worn through.', created_at: at('11:00') }] as unknown as Ticket[]);
-  if (path !== '/tickets/') return undefined;
-  if (q.get('search') === 'JC-NRB-00042') return paged(CARD_42_S2);
-  if (q.get('search') === 'JC-NRB-00051') return paged(ROWS_51);
-  // Counts and the figures' queues are S1's.
-  if (q.get('page_size') === '1' || q.get('page_size') === '100') return undefined;
-  return paged([...ROWS_42, ...ROWS_51]);
-}, hosTickets];
-/** The moment the panels are drawn: after the morning's work on JC-NRB-00042. */
-export const PANEL_NOW = new Date('2026-11-25T12:50:00+03:00').getTime();
-
-// ── The technician: Esther's My Jobs, on a computer (S3) and a phone (S4) ──
-
-const HANDOVER = 'Start with the kitchen, it is flooding';
-const mine = (n: number, issue: string, facility: string, detail: string, status: Ticket['status'], extra: Partial<Ticket> = {}) =>
-  job(`JC-NRB-00042/${n}`, issue, facility, detail, {
-    id: 4200 + n, status, assigned_to: ESTHER, minutes: 245, handover_note: HANDOVER, resolution_due_at: at('17:00'), ...extra,
-  } as Partial<Ticket>);
-/** Her four live jobs: three on Caroline's card, and one raised alone, ten days late. */
-const S3_ROWS = [
-  mine(1, 'Leaking tap or pipe', 'Mekatilili', 'Room 12', 'in_progress'),
-  mine(2, 'Leaking tap or pipe', 'Mekatilili', 'Room 14', 'in_progress'),
-  mine(3, 'Blocked toilet, sink or drain', 'Administration Block', 'GF washroom', 'assigned'),
-  job('TKT-NRB-00036', 'Faulty cistern', 'Conference Centre', '', {
-    id: 4036, status: 'in_progress', assigned_to: ESTHER, by: PETER, minutes: 60 * 24 * 12, is_breaching: true,
-    resolution_due_at: new Date(PANEL_NOW - 10 * 86_400_000).toISOString(),
-  } as Partial<Ticket>),
-];
-/** Her part of the card: the three above, and the burst pipe she finished this morning. */
-const S3_CARD = [...S3_ROWS.slice(0, 3), mine(4, 'Burst pipe', 'Main Kitchen', 'Under the sink', 'resolved', { pri: 'High', resolved_at: at('10:20') } as Partial<Ticket>)];
-/** A tab's count, by what it narrows to. */
-const S3_COUNTS: Record<string, number> = { 'assigned,in_progress': 4, 'resolved,closed': 36, open: 3, pending: 1, escalated: 2, overdue: 1, all: 41 };
-
-const S3_DETAIL = {
-  ...(S3_ROWS[0] as object),
-  description: 'Drips all night.',
-  contact_phone: '+254712345678',
-  priority: { name: 'Medium', resolution_minutes: 495 },
-  service_item: 'Leaking tap or pipe',
-  created_at: at('08:45'), clock_started_at: at('08:45'),
-  sla_outcome: null, viewer_is_requester: false,
+const overview = (me: SessionUser, q: URLSearchParams): OverviewEnvelope => ({
+  period_label: '27 October to 25 November', target_pct: 80, totals: { ...TOTALS, met: 52, measurable: 61, missed: 9, overdue: 3, on_hold: 2 }, trend: { bucket: 'week', rows: trend(5, 7) },
+  tables: me.role === 'technician' ? { service_item: BY_ISSUE } : everyCampus(me) ? { trade: BY_SECTION, ...(!q.get('campus') && { campus: BY_CAMPUS }) } : { trade: BY_SECTION, technician: BY_TECHNICIAN.slice(0, 3) },
+});
+const dashboard = (me: SessionUser): DashboardEnvelope => ({
+  live: { waiting: 7, overdue: 3 }, this_week: { ...TOTALS, total: 19, settled: 16, rating_count: 9 }, last_week: { total: 22, settled: 18, resolution_sla_pct: 82 },
+  trend: trend(14, 1), target_pct: 80, table: everyCampus(me) ? BY_CAMPUS : BY_SECTION,
+  notes: [
+    { kind: 'unassigned', title: '7 tickets have no technician', line: 'The oldest has waited 5 days' },
+    { kind: 'overdue_trade', title: 'Plumbing has overdue tickets', line: '1 of 7 open', trade: 4 },
+    { kind: 'behind', title: 'Moses Kariuki is behind', line: '2 of 7 jobs overdue' },
+    { kind: 'repeat', title: 'Wamalwa keeps needing plumbing', line: '5 jobs in 30 days', facility: 1 },
+  ],
+  upkeep: me.role !== 'admin' ? null : {
+    fixes: [
+      { kind: 'left_behind', user: FELIX.id, jobs: 2, title: '2 jobs left behind', line: 'Felix Onyango' }, { kind: 'account', user: 14, title: 'No section', line: 'Mary Atieno' },
+      { kind: 'gap', campus: 3, trade: 1, title: 'No Carpentry technician', line: 'Baringo' }, { kind: 'post', campus: 3, role: 'hos', title: 'No HOS', line: 'Baringo' },
+    ],
+    escalation: { state: 'running', last_run_at: at(-8), every_minutes: 15 }, emails_on: true, issues: 205,
+  },
+});
+const HOTSPOTS: HotspotsEnvelope = {
+  period_label: '27 October to 25 November', with_repeats: 3, with_tickets: 9, busiest: { name: 'Wamalwa', campus: 'Nairobi', count: 12 }, most_reported: { name: TAP, count: 17 },
+  buildings: FACILITIES.slice(0, 8).map((f, i) => ({ id: f.id, name: f.name, campus: f.campus_name, tickets: 12 - i, top_issue: { name: [TAP, 'Blocked · Toilet'][i % 2], count: 5 - Math.floor(i / 2) } })),
+  repeats: [[2, 4, 6], [3, 4, 4], [8, 5, 3]].map(([f, t, count]) => ({ facility: f, building: FACILITIES[f - 1].name, campus: FACILITIES[f - 1].campus_name, trade_id: t, trade: SECTIONS[t - 1].name, count })),
+  grid: { types: TYPES.map((t) => t.name), rows: SECTIONS.map((s, i) => ({ trade: s.name, counts: TYPES.map((_, j) => (i * 3 + j * 5) % 11) })) },
 };
 
-export const S3: Handler[] = [shell(ESTHER, 2), (path, q) => {
-  if (path === '/tickets/filter-options/') return { trades: [{ id: PLUMBING.id, name: PLUMBING.name }], pending_reasons: [] };
-  if (path === '/tickets/4201/') return S3_DETAIL;
-  if (path === '/tickets/4201/logs/') return paged(S2_LOGS.slice(1) as unknown as Ticket[]);
-  if (path === '/tickets/4201/attachments/') return S2_PHOTOS.slice(0, 1);
-  if (path === '/tickets/4201/comments/') return paged([{ id: 1, author: ref(PETER), body: 'Parts are in the store.', created_at: at('09:10') }] as unknown as Ticket[]);
-  if (path !== '/tickets/') return undefined;
-  if (q.get('search') === 'JC-NRB-00042') return paged(S3_CARD);
-  if (q.get('page_size') === '1') {
-    const key = q.get('waiting') ? 'waiting' : q.get('overdue') ? 'overdue' : q.get('escalated') ? 'escalated' : q.get('status') ?? 'all';
-    return paged([], S3_COUNTS[key] ?? 0);
+const SAID = ['Quick and clean work', '', 'It leaks again after two days', 'He explained what was wrong', '', 'Thank you'];
+const RATINGS: TicketFeedbackRow[] = SAID.map((comment, i) => ({
+  id: 104 + i, ticket_no: `JC-NRB-000${20 + i}/1`, service_item: [TAP, 'Key not opening · Door lock', 'Blocked · Toilet'][i % 3], assigned_to: ref([ESTHER, ANTHONY][i % 2]),
+  requester: [CAROLINE, BRIAN][i % 2].full_name, facility: 'Wamalwa', rating: [5, 4, 2, 5, 4, 5][i], comment, created_at: at(-(i * 1.4 + 0.1) * DAY),
+}));
+const cell = (average: number | null, count: number) => ({ average, count });
+const ratingSummary = (me: SessionUser): FeedbackSummary => ({
+  count: 38, average: 4.4, low: 3, rated_pct: 62, waiting: 5, stars: [22, 11, 2, 2, 1].map((count, i) => ({ stars: 5 - i, count })),
+  ...(me.role !== 'technician' && { technicians: TECHNICIANS.slice(0, 5).map((t, i) => ({ id: t.id, full_name: t.full_name, trade: t.trade_names.join(', '), campus: t.home_campus_name!, count: 12 - 2 * i, average: 4.7 - i * 0.3, low: i })) }),
+  ...(everyCampus(me) && { grid: { campuses: CAMPUSES.map((c) => c.name), rows: SECTIONS.map((s, i) => ({ trade: s.name, cells: CAMPUSES.map((_, j) => ((i + j) % 6 === 5 ? cell(null, 0) : cell(3.5 + ((i * 2 + j * 3) % 14) / 10, 1 + ((i * 3 + j * 2) % 9)))), all: cell(4.1 + i / 10, 20) })) } }),
+});
+
+const PLACES = SHOWN_IN.map((s) => s.code);
+const ISSUES: [string, string, string, number | null][] = [
+  ['Tap dripping', 'Hand wash basin', 'Plumbing', 2], ['Tap loose', 'Hand wash basin', 'Plumbing', null], ['Blocked', 'Toilet', 'Plumbing', 3], ['Shower tap leaking', 'Shower', 'Plumbing', 2],
+  ['Burst pipe', 'Water pipes', 'Plumbing', 4], ['Lighting fault', 'Corridor light', 'Electrical', 2], ['Socket not working', 'Socket', 'Electrical', 3],
+  ['Key not opening', 'Door lock', 'Carpentry', 3], ['Broken', 'Window hinge', 'Carpentry', 1], ['Plaster damaged', 'Wall', 'Masonry', 1], ['Peeling paint', 'Wall', 'Painting', 1],
+];
+const TRADES: Trade[] = SECTIONS.map((s) => {
+  const mine = ISSUES.map((issue, i) => ({ issue, id: 401 + i })).filter(({ issue }) => issue[2] === s.name);
+  const items = [...new Set(mine.map(({ issue }) => issue[1]))].map((name, i) => ({ id: s.id * 100 + i, name, shown_in: i % 3 === 2 ? PLACES.slice(0, 2) : PLACES }));
+  return {
+    ...s, catalogue_items: items,
+    items: mine.map(({ issue: [name, item,, priority], id }) => ({ id, name, item, is_active: name !== 'Tap loose', default_priority: priority, jobs_total: id % 3, item_id: items.find((x) => x.name === item)!.id, shown_in: items.find((x) => x.name === item)!.shown_in, asks_description: false })),
+  };
+});
+
+const message = (id: number, minutes: number, event_type: AppNotification['event_type'], title: string, body: string, extra: Partial<AppNotification> = {}): AppNotification => ({
+  id, event_type, title, body, ticket_id: 101, note: '', read: true, created_at: at(-minutes), to_status: null, card_no: null, jobs: [], to_rate: 0, ...extra,
+});
+const FEED = [
+  message(6, 25, 'ticket_resolved', 'JC-NRB-00042 2 jobs have been resolved', 'Wamalwa, Administration Block', {
+    read: false, card_no: 'JC-NRB-00042', to_rate: 2, jobs: [{ no: '/4', item: 'Key not opening · Door lock', where: 'Office 3', note: 'Fitted a new cylinder.' }, { no: '/5', item: TAP, where: 'GF washroom', note: '' }],
+  }),
+  message(5, 95, 'ticket_status_changed', 'JC-NRB-00042/1 Work has started', `${TAP}, Wamalwa, Room 12`, { read: false, to_status: 'in_progress' }),
+  message(4, 20 * HOUR, 'ticket_status_changed', 'JC-NRB-00038/1 is on hold', 'Awaiting material · Socket not working, Administration Block, Office 12', { to_status: 'pending', note: 'The socket comes on Friday.' }),
+  message(3, 26 * HOUR, 'ticket_assigned', 'JC-NRB-00042 2 jobs have been assigned', 'Wamalwa', { card_no: 'JC-NRB-00042' }),
+  message(2, 4 * DAY, 'feedback_replied', 'Your feedback has a reply', 'You said: “Let me rate several at once.”', { ticket_id: null, note: 'Good idea. It is on the list.' }),
+];
+const OPINIONS: SystemFeedbackEntry[] = ([['problem', 'The list jumps to the top when I go back.', 'new'], ['idea', 'Show the technician’s phone on the ticket.', 'new'], ['praise', 'Much faster than the paper form.', 'answered']] as const).map(([category, text, status], i) => ({
+  id: i + 1, category, message: text, page: '/user/tickets', device: i ? 'computer' : 'phone', screenshot_url: null, status, reply: status === 'answered' ? 'Thank you.' : '', replied_at: null,
+  created_at: at(-(i * 30 + 1) * HOUR), author_name: [CAROLINE, BRIAN, IRENE][i].full_name, author_role: 'user', author_campus: [CAROLINE, BRIAN, IRENE][i].home_campus_name,
+}));
+const CHECK: EscalationStatus = {
+  state: 'running', interval_minutes: 15, stale_after_minutes: 45,
+  runs: [[8, 1, 0], [23, 0, 0], [38, 2, 1]].map(([minutes, to_hos, to_hod], i) => ({ id: 9 - i, scheduled: i !== 1, outcome: 'finished', started_at: at(-minutes), started_by: i === 1 ? ADMIN.full_name : null, to_hos, to_hod, error: '' })),
+};
+const GAPS: Gap[] = [{ campus_id: 3, campus: 'Baringo', trade_id: 1, trade: 'Carpentry', open: 2 }, { campus_id: 4, campus: 'Embu', trade_id: 3, trade: 'Painting', open: 0 }];
+
+/** What the API answers `me` for `path`. */
+function answer(me: SessionUser, path: string, q: URLSearchParams): unknown {
+  const mine = <T extends { campus?: number; home_campus_id?: number | null }>(all: T[]) => (everyCampus(me) ? all : all.filter((x) => (x.campus ?? x.home_campus_id) === me.home_campus_id));
+  const one = path.match(/^\/tickets\/(\d+)\/(\w*)/);
+  if (one) {
+    const t = TICKETS.find((x) => x.id === Number(one[1]))!;
+    if (one[2] === 'logs') return paged(logs(t));
+    if (one[2] === 'comments') return paged(t.assigned_to ? [{ id: 2, author: ref(ESTHER), body: 'Thank you, I have them.', created_at: at(-100) }, { id: 1, author: ref(PETER), body: 'The washers are in the store.', created_at: at(-120) }] : []);
+    if (one[2] === 'attachments') return [{ id: 1, original_name: 'tap.jpg', mime_type: 'image/jpeg', url: photo('#78716c', '#a8a29e'), stage: 'before' }];
+    return detail(t, me);
   }
-  return ['active', 'assigned,in_progress'].includes(q.get('status') ?? '') ? paged(S3_ROWS) : paged([]);
-}];
+  switch (path) {
+    case '/auth/me/': return me;
+    case '/notifications/': return { results: q.get('unread') ? FEED.filter((n) => !n.read) : FEED, unread_count: 2, has_more: false };
+    case '/tickets/': return paged(listed(me, q), q);
+    case '/tickets/filter-options/': return { trades: SECTIONS.map(({ id, name }) => ({ id, name })), pending_reasons: [{ value: 'awaiting_material', label: 'Awaiting material' }, { value: 'other', label: 'Other' }] };
+    case '/tickets/feedback/': return paged(RATINGS);
+    case '/tickets/feedback/summary/': return ratingSummary(me);
+    case '/analytics/dashboard/': return dashboard(me);
+    case '/analytics/overview/': return overview(me, q);
+    case '/analytics/hotspots/': return HOTSPOTS;
+    case '/analytics/gaps/': return mine(GAPS.map((g) => ({ ...g, campus: g.campus_id, name: g.campus }))).map(({ name, ...g }) => ({ ...g, campus: name }));
+    case '/analytics/standing/': return STANDING[q.get('by') as StandingBy];
+    case '/catalog/': return TRADES.map((t) => ({ ...t, items: t.items?.filter((i) => i.is_active) }));
+    case '/trades/': return TRADES;
+    case '/catalog/counts/': return { 401: 38, 404: 14 };
+    case '/facility-types/': return TYPES;
+    case '/facilities/': return mine(FACILITIES);
+    case '/campuses/': return CAMPUSES;
+    case '/priorities/': return PRIORITIES;
+    case '/technicians/': return mine(TECHNICIANS).filter((t) => !q.get('campus') || String(t.home_campus_id) === q.get('campus')).map((t): Technician => ({ ...t, role: 'technician', campus_ids: [t.home_campus_id!], active: BY_TECHNICIAN.find((s) => s.key === t.id)!.open_now, primary_campus_name: t.home_campus_name }));
+    case '/users/': return USERS as User[];
+    case '/system-feedback/': return paged(OPINIONS.filter((o) => !q.get('status') || o.status === q.get('status')));
+    case '/escalations/': return CHECK;
+    default: return undefined;
+  }
+}
 
-
-/** Signs `user` in from storage, freezes the clock, and answers every API call from `handlers`, in order. */
-export async function serve(page: Page, handlers: Handler[], now = NOW) {
-  const user = handlers[0]('/auth/me/', new URLSearchParams()) as SessionUser;
-  await page.clock.install({ time: now });
-  await page.addInitScript((u) => {
-    localStorage.setItem('authToken', 'visual-fixture');
-    localStorage.setItem('currentUser', JSON.stringify(u));
-  }, user);
+/** Opens `path` signed in as `who`, or as nobody, once everything it asked for is drawn. */
+export async function open(page: Page, who: Who | null, path: string) {
+  await page.clock.install({ time: NOW });
+  const unanswered: string[] = [];
+  if (who) {
+    await page.addInitScript((u) => {
+      localStorage.setItem('authToken', 'visual-fixture');
+      localStorage.setItem('currentUser', JSON.stringify(u));
+    }, AS[who]);
+  }
   await page.route(`${API}/**`, (route) => {
     const url = new URL(route.request().url());
-    const path = url.pathname.replace('/api/v1', '');
-    for (const handle of handlers) {
-      const body = handle(path, url.searchParams);
-      if (body !== undefined) return route.fulfill({ json: body });
-    }
-    return route.fulfill({ json: path === '/tickets/' ? paged([]) : [] });
+    const body = who ? answer(AS[who], url.pathname.replace('/api/v1', ''), url.searchParams) : undefined;
+    if (body === undefined) unanswered.push(url.pathname);
+    return route.fulfill({ json: body ?? [] });
   });
-}
-
-/** Stops the page's clock where it is, so a countdown holds still for the screenshot. */
-export async function still(page: Page) {
-  // Far enough ahead that a busy machine has not already passed it.
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 2000));
-}
-
-/** Opens a route once the page and its fonts have settled. */
-export async function open(page: Page, path: string) {
   await page.goto(path);
   await page.evaluate(() => document.fonts.ready);
   await page.waitForLoadState('networkidle');
+  await expect(page.getByText(/^Loading/)).toHaveCount(0);
+  expect(unanswered, 'the fixtures answer everything the page asks for').toEqual([]);
 }
 
-// ── The requester: Caroline's new request (S5, S5b, R5, R3) and her job card (S6, R4) ──
-
-const CATALOG = ([
-  [4, 'Plumbing', 'PLUMB', ['Leaking tap or pipe', 'Blocked toilet, sink or drain', 'Burst pipe', 'No water supply']],
-  [5, 'Electrical', 'ELEC', ['Lighting fault', 'Power outage in room', 'Faulty appliance', 'Socket not working']],
-  [1, 'Carpentry', 'CARP', ['Broken door handle', 'Loose window hinge']],
-  [2, 'Masonry', 'MAS', ['Plaster repair', 'Cracked floor tile']],
-  [3, 'Painting', 'PAINT', ['Peeling paint']],
-] as const).map(([id, name, code, items]) => ({
-  id, name, code, items: items.map((item, i) => ({ id: id * 100 + i, name: item, item: null, shown_in: null, asks_description: false })),
-}));
-
-const FACILITY_TYPE: Record<string, [number, string]> = {
-  hostel: [1, 'Hostel'], office_block: [2, 'Office Block'], building: [3, 'Building'], residential: [4, 'Staff Quarters'], grounds: [6, 'Grounds / Field'],
-};
-const place = (id: number, name: string, code: string, extra: { detail?: string; last_used_at?: string } = {}) => ({
-  id, name, campus: 1, campus_name: 'Nairobi', facility_type: FACILITY_TYPE[code][0], facility_type_code: code, facility_type_name: FACILITY_TYPE[code][1], ...extra,
-});
-/** Nairobi's 46 facilities: the ones the screens name, and offices to make up the register. */
-const FACILITIES = [
-  place(11, 'Mekatilili', 'hostel', { detail: '96 rooms' }), place(12, 'Wamalwa', 'hostel', { detail: '80 rooms' }),
-  place(13, 'Administration Block', 'office_block'), place(14, 'Main Kitchen', 'building', { last_used_at: ago(60 * 24 * 2) }),
-  place(15, 'Conference Centre', 'building'), place(16, 'Lower Staff Estate', 'residential'),
-  place(17, 'Staff Canteen Kitchen', 'building', { detail: 'Block C' }), place(18, 'Kibaki Hostel', 'hostel', { detail: '120 rooms' }),
-  place(19, 'Kilimanjaro House', 'hostel', { detail: '64 rooms' }), place(20, 'Kitengela Gate', 'grounds', { detail: 'North entrance' }),
-  ...Array.from({ length: 36 }, (_, i) => place(30 + i, `Annex ${i + 1}`, 'office_block')),
-];
-
-const requesterShell: Handler = (path) => {
-  if (path === '/catalog/') return CATALOG;
-  if (path === '/facilities/') return FACILITIES;
-  if (path === '/job-cards/') return { card_no: 'JC-NRB-00042', jobs: Array.from({ length: 12 }, (_, i) => ({ id: 4201 + i, ticket_no: `JC-NRB-00042/${i + 1}` })) };
-  return undefined;
-};
-
-export const S5: Handler[] = [shell({ ...CAROLINE, phone: '+254712345678' }, 4), requesterShell];
-
-// ── S5d: the issue field searching the catalogue at Mekatilili ──
-
-const HOSTEL_ROOMS = ['hostel', 'office_block', 'building', 'residential'];
-const problem = (id: number, name: string, item: string) => ({
-  id, name, item, shown_in: HOSTEL_ROOMS, asks_description: false,
-});
-const S5D_CATALOG = CATALOG.map((t) => (t.code !== 'PLUMB' ? t : {
-  ...t,
-  items: [
-    problem(401, 'Tap dripping', 'Hand wash basin'), problem(402, 'Tap loose', 'Hand wash basin'), problem(403, 'Tap blocked', 'Hand wash basin'),
-    problem(404, 'Shower tap leaking', 'Shower'), problem(405, 'Hot water tap dry', 'Hot water'),
-    problem(406, 'Tap faulty or dripping', 'Laundry sink'), problem(407, 'Bathroom or room flooding', 'Leaks & flooding'),
-  ],
-}));
-export const S5D: Handler[] = [shell({ ...CAROLINE, phone: '+254712345678' }, 4), (path, q) => {
-  if (path === '/catalog/') return S5D_CATALOG;
-  // How often each was raised at Mekatilili.
-  if (path === '/catalog/counts/') return q.get('facility') === '11' ? { 401: 38, 404: 14 } : {};
-  return undefined;
-}, requesterShell];
-
-/** One job on Caroline's card, as her job card lists it. */
-const cardJob = (n: number, issue: string, trade: typeof PLUMBING, facility: string, detail: string, status: Ticket['status'], who: User | null, extra: Partial<Ticket> = {}) =>
-  job(`JC-NRB-00042/${n}`, issue, facility, detail, { id: 4200 + n, trade, status, assigned_to: who, created_at: at('21:40'), ...extra } as Partial<Ticket>);
-const [, ELECTRICAL, CARPENTRY, MASONRY, PAINTING] = TRADES;
-
-/** S6: the card well under way, four jobs waiting for a rating. */
-const S6_JOBS = [
-  cardJob(1, 'Leaking tap or pipe', PLUMBING, 'Mekatilili', 'Room 12', 'resolved', ESTHER),
-  cardJob(2, 'Leaking tap or pipe', PLUMBING, 'Mekatilili', 'Room 14', 'resolved', ESTHER),
-  cardJob(3, 'Blocked toilet, sink or drain', PLUMBING, 'Admin Block', 'GF washroom', 'in_progress', ESTHER),
-  cardJob(4, 'Burst pipe', PLUMBING, 'Main Kitchen', 'Under the sink', 'closed', ESTHER, { rating: 5 }),
-  cardJob(5, 'Lighting fault', ELECTRICAL, 'Mekatilili', 'Room 14', 'resolved', KEVIN),
-  cardJob(6, 'Power outage in room', ELECTRICAL, 'Admin Block', 'Office 3', 'resolved', KEVIN),
-  cardJob(7, 'Faulty appliance', ELECTRICAL, 'Main Kitchen', 'Cooking area', 'in_progress', KEVIN),
-  cardJob(8, 'Broken door handle', CARPENTRY, 'Wamalwa', 'Room 4', 'closed', KEVIN, { rating: 4 }),
-  cardJob(9, 'Loose window hinge', CARPENTRY, 'Wamalwa', 'Room 6', 'closed', KEVIN, { rating: 5 }),
-  cardJob(10, 'Plaster repair', MASONRY, 'Main Kitchen', 'Store', 'assigned', KEVIN),
-  cardJob(11, 'Cracked floor tile', MASONRY, 'Main Kitchen', 'Store', 'assigned', KEVIN),
-  cardJob(12, 'Peeling paint', PAINTING, 'Admin Block', 'Office 3', 'assigned', KEVIN),
-];
-
-/** R4: the morning it was sent, Carpentry still waiting for its section head. */
-const R4_JOBS = [
-  cardJob(1, 'Leaking tap or pipe', PLUMBING, 'Mekatilili', 'Room 12', 'closed', ESTHER, { created_at: at('08:45') }),
-  cardJob(2, 'Leaking tap or pipe', PLUMBING, 'Mekatilili', 'Room 14', 'in_progress', ESTHER),
-  cardJob(3, 'Blocked toilet, sink or drain', PLUMBING, 'Admin Block', 'GF washroom', 'in_progress', ESTHER),
-  cardJob(4, 'Lighting fault', ELECTRICAL, 'Mekatilili', 'Room 14', 'assigned', KEVIN),
-  cardJob(5, 'Power outage in room', ELECTRICAL, 'Admin Block', 'Office 3', 'assigned', KEVIN),
-  cardJob(6, 'Faulty appliance', ELECTRICAL, 'Main Kitchen', 'Cooking area', 'assigned', KEVIN),
-  cardJob(7, 'Plaster repair', MASONRY, 'Main Kitchen', 'Store', 'in_progress', KEVIN),
-  cardJob(8, 'Broken door handle', CARPENTRY, 'Wamalwa', 'Room 4', 'open', null),
-  cardJob(9, 'Loose window hinge', CARPENTRY, 'Wamalwa', 'Room 6', 'open', null),
-  cardJob(10, 'Cracked floor tile', MASONRY, 'Main Kitchen', 'Store', 'in_progress', KEVIN),
-  cardJob(11, 'Cracked floor tile', MASONRY, 'Main Kitchen', 'Kitchen door', 'in_progress', KEVIN),
-];
-
-const cardOf = (jobs: Ticket[]): Handler => (path, q) =>
-  (path === '/tickets/' && q.get('search') === 'JC-NRB-00042' ? paged(jobs) : undefined);
-export const S6: Handler[] = [shell(CAROLINE, 4), requesterShell, cardOf(S6_JOBS)];
-export const R4: Handler[] = [shell(CAROLINE, 4), requesterShell, cardOf(R4_JOBS)];
-
-/** Takes the focus off whatever was last typed in, as a screen at rest has it. */
-export async function rest(page: Page) {
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.mouse.move(0, 0);
+/** Compares what is on screen with its baseline, the pointer and the clock still. */
+export async function matches(page: Page, name: string) {
+  await page.mouse.move(0, page.viewportSize()!.height - 1);
+  // Far enough ahead that a busy machine has not already passed it.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 2000));
+  await expect(page).toHaveScreenshot(`${name}.png`);
 }
-
-// ── Caroline's notifications (S7): one message per card per update ──
-
-const note = (id: number, minutes: number, event_type: string, title: string, body: string, extra: Record<string, unknown> = {}) => ({
-  id, event_type, title, body, ticket_id: 4201, note: '', read: true, created_at: ago(minutes), to_status: null, card_no: null, jobs: [], to_rate: 0, ...extra,
-});
-const S7_FEED = [
-  note(5, 5, 'ticket_resolved', 'JC-NRB-00042 3 jobs have been resolved', 'Mekatilili, Administration Block', {
-    read: false, card_no: 'JC-NRB-00042', to_rate: 3, jobs: [
-      { no: '/1', item: 'Leaking tap', where: 'Room 12', note: 'Replaced the washer and tested.' },
-      { no: '/5', item: 'Lighting fault', where: 'Room 14', note: 'Replaced the bulb holder.' },
-      { no: '/6', item: 'Power outage', where: 'Office 3', note: 'Socket rewired.' },
-    ],
-  }),
-  note(4, 40, 'ticket_status_changed', 'JC-NRB-00042/2 has been put on hold', 'Material not in store · Leaking tap, Mekatilili, Room 14', { note: 'Expected on Friday.', read: false, to_status: 'pending', card_no: 'JC-NRB-00042' }),
-  note(3, 60, 'ticket_status_changed', 'JC-NRB-00042 7 jobs are being worked on', 'Mekatilili, Administration Block', { to_status: 'in_progress', card_no: 'JC-NRB-00042' }),
-  note(2, 120, 'ticket_assigned', 'JC-NRB-00042 12 jobs have been assigned', 'Mekatilili, Administration Block, Main Kitchen, Wamalwa', { card_no: 'JC-NRB-00042' }),
-  note(1, 60 * 24, 'ticket_resolved', 'JC-NRB-00036/1 has been resolved', 'Water heater fault, Wamalwa, Room 9', { ticket_id: 611, to_rate: 1 }),
-];
-export const S7: Handler[] = [shell(CAROLINE, 4, S7_FEED)];
-
-// ── Peter's Ratings page (R1): the last 90 days on his campus ──
-
-const stars = (counts: number[]) => counts.map((count, i) => ({ stars: 5 - i, count }));
-const rated = (id: number, name: [string, string], rating: number, comment: string, ticket_no: string, minutes: number) => ({
-  id, ticket_no, service_item: 'Fault', assigned_to: { id: 40 + id, full_name: name.join(' ') },
-  rating, comment, created_at: ago(minutes),
-});
-const R1_TECHNICIANS = ([
-  [7, 'Esther Wairimu', 'Plumbing', 64, 4.7, [0, 1, 2, 9, 52], 0],
-  [9, 'Kevin Barasa', 'Electrical', 58, 4.5, [1, 1, 3, 14, 39], 1],
-  [11, 'James Mutua', 'Carpentry', 31, 4.2, [0, 2, 3, 9, 17], 1],
-  [12, 'Ann Otieno', 'Masonry', 27, 3.9, [1, 2, 4, 8, 12], 1],
-  [13, 'David Kiprop', 'Painting', 32, 4.1, [0, 1, 5, 12, 14], 0],
-] as const).map(([id, full_name, trade, count, average, dist, low]) => ({ id, full_name, trade, count, average, stars: dist, low }));
-
-export const R1: Handler[] = [shell(PETER, 3), (path, q) => {
-  // The page asks for two periods: 90 days for its figures, 30 for the low ratings.
-  const days = Number(q.get('days'));
-  if (path === '/tickets/feedback/summary/') {
-    return days > 30
-      ? { count: 212, average: 4.4, commented: 61, stars: stars([150, 40, 12, 6, 4]), rated_pct: 86, waiting: { count: 14, oldest_days: 9 }, technicians: R1_TECHNICIANS }
-      : { count: 70, average: 4.5, commented: 20, stars: stars([50, 12, 5, 2, 1]) };
-  }
-  if (path === '/tickets/feedback/') {
-    return paged([
-      rated(1, ['Esther', 'Wairimu'], 5, 'Came within the hour and cleaned up after.', 'JC-NRB-00042/4', 120),
-      rated(2, ['Ann', 'Otieno'], 2, 'The crack is back after two days.', 'TKT-NRB-00598', 60 * 20),
-      rated(3, ['Kevin', 'Barasa'], 5, 'Quick and polite.', 'JC-NRB-00042/5', 60 * 22),
-    ] as unknown as Ticket[]);
-  }
-  return undefined;
-}];
-
-// ── Wanjiku, the manager: her dashboard (A1) ──
-
-const WANJIKU = person(5, 'Wanjiku', 'Kamau', 'manager');
-const hm = (h: number, m: number) => (h * 60 + m) * 60;
-const campusRow = (key: number, label: string, total: number, open_now: number, overdue: number, sla: number, secs: number, rating: number | null) =>
-  ({ key, label, total, settled: Math.max(0, total - open_now), open_now, overdue, at_hod: 0, resolution_sla_pct: sla, resolution_seconds_avg: secs, rating_avg: rating });
-const A1_DASHBOARD = {
-  live: { overdue: 18, at_hod: 17 },
-  this_week: { total: 128, settled: 85, resolution_sla_pct: 70.6, rating_avg: 4.1, rating_count: 41 },
-  last_week: { total: 86, settled: 75, resolution_sla_pct: 70.7, resolution_seconds_avg: hm(32, 42) },
-  trend: { bucket: 'day', rows: ([[14, 17], [17, 15], [24, 16], [18, 18], [24, 13], [11, 20], [20, 10]] as const).map(([raised, resolved], i) => ({ start: `2026-11-${19 + i}T00:00:00+03:00`, raised, resolved })) },
-  target_pct: 60,
-  open_work: ([['Baringo', 6, 4, 1], ['Embu', 2, 5, 1], ['Matuga', 5, 4, 1], ['Mombasa', 4, 1, 0], ['Nairobi', 0, 13, 7]] as const)
-    .map(([label, waiting, with_technician, on_hold], key) => ({ key, label, waiting, with_technician, on_hold, open_now: waiting + with_technician + on_hold })),
-  table: [
-    campusRow(1, 'Baringo', 14, 11, 6, 80, hm(17, 32), null), campusRow(2, 'Embu', 23, 8, 3, 52.9, hm(32, 30), 4.1),
-    campusRow(3, 'Matuga', 19, 10, 4, 71.4, hm(26, 10), 4.3), campusRow(4, 'Mombasa', 12, 5, 1, 75, hm(22, 5), 3.9),
-    campusRow(5, 'Nairobi', 60, 20, 4, 74.2, hm(28, 54), 4.4),
-  ],
-};
-export const A1: Handler[] = [shell(WANJIKU, 3), (path) => (path === '/analytics/dashboard/' ? A1_DASHBOARD : undefined)];
-
-// ── Wanjiku's Tickets, every campus, read only (A4) ──
-
-const CAMPUS: Record<string, { id: number; name: string; code: string }> = {
-  NRB: NAIROBI, EMB: { id: 2, name: 'Embu', code: 'EMB' }, BAR: { id: 5, name: 'Baringo', code: 'BAR' }, MSA: { id: 3, name: 'Mombasa', code: 'MSA' },
-};
-const at4 = (no: string, issue: string, trade: typeof PLUMBING, code: string, facility: string, detail: string, status: Ticket['status'], who: User | null, minutes: number, extra: Partial<Ticket> = {}) =>
-  job(no, issue, facility, detail, { trade, status, assigned_to: who, minutes, requester_campus: CAMPUS[code], ...extra } as Partial<Ticket>);
-const JOSEPH = person(23, 'Joseph', 'Mwangi', 'user');
-const A4_ROWS = [
-  at4('JC-NRB-00042/1', 'Leaking tap or pipe', PLUMBING, 'NRB', 'Mekatilili', 'Room 12', 'in_progress', ESTHER, 1440),
-  at4('JC-NRB-00042/5', 'Lighting fault', TRADES[1], 'NRB', 'Mekatilili', 'Room 14', 'in_progress', KEVIN, 1440),
-  at4('JC-NRB-00042/10', 'Plaster repair', TRADES[3], 'NRB', 'Main Kitchen', 'Store', 'open', null, 1440),
-  at4('JC-EMB-00017/1', 'Broken door handle', TRADES[2], 'EMB', 'Hostel A', 'Room 7', 'assigned', person(31, 'John', 'Mutiso', 'technician'), 180, { raised_by: JOSEPH } as Partial<Ticket>),
-  at4('JC-EMB-00017/2', 'No water supply', PLUMBING, 'EMB', 'Hostel A', 'Block B', 'open', null, 180, { raised_by: JOSEPH, is_breaching: true, resolution_due_at: ago(60), current_level: 'hos' } as Partial<Ticket>),
-  at4('TKT-BAR-00211', 'Ceiling board repair', TRADES[3], 'BAR', 'Staff Quarters', 'Unit 4', 'open', null, 60 * 24 * 4, { is_breaching: true, resolution_due_at: ago(60 * 24 * 3), current_level: 'hod' }),
-  at4('TKT-MSA-00098', 'Socket sparks', TRADES[1], 'MSA', 'Library', 'Ground floor', 'in_progress', person(32, 'Samuel', 'Njoroge', 'technician'), 360),
-];
-const A4_COUNTS: Record<string, number> = { all: 263, open: 31, 'assigned,in_progress': 96, pending: 22, overdue: 18, escalated: 21, resolved: 12, 'resolved,closed': 114 };
-
-export const A4: Handler[] = [shell(WANJIKU, 3), (path, q) => {
-  if (path === '/tickets/filter-options/') return { trades: TRADES.map(({ id, name }) => ({ id, name })), pending_reasons: [] };
-  if (path === '/catalog/') return TRADES.map((t) => ({ ...t, items: [] }));
-  if (path !== '/tickets/') return undefined;
-  const key = q.get('overdue') ? 'overdue' : q.get('escalated') ? 'escalated' : q.get('status') ?? 'all';
-  if (q.get('page_size') === '1') return paged([], A4_COUNTS[key] ?? 0);
-  return paged(A4_ROWS, A4_COUNTS[key]);
-}];
-
-// ── Peter's Reports for the last 90 days (A2), the HOS's and HOD's ──
-
-const A2_OVERVIEW = {
-  period_label: '28 August to 25 November', previous_label: '30 May to 27 August up to 14:20',
-  target_pct: 60,
-  current: { total: 333, settled: 279, resolution_sla_pct: 72.4, resolution_seconds_avg: hm(32, 28), rating_avg: 4.1, rating_count: 177 },
-  previous: { total: 78, settled: 78, resolution_sla_pct: 61.5, resolution_seconds_avg: hm(36, 29) },
-  insights: [
-    { kind: 'trade', text: 'Masonry resolved 54.2% on time, the lowest of 5 sections with 10 or more resolved jobs.' },
-    { kind: 'staffing', text: 'Nobody covers painting here, and 3 painting jobs are open.' },
-    { kind: 'facility', text: 'Staff Quarters: ceiling board repair 3 times this month.' },
-    { kind: 'escalated', text: '6 jobs are with the HOD.' },
-  ],
-  trades: ([['Plumbing', 96, 88, 78.1, 4.4], ['Electrical', 81, 70, 74, 4.3], ['Carpentry', 62, 49, 69.4, 4.1], ['Masonry', 48, 34, 54.2, 3.9], ['Painting', 46, 38, 73.9, 4.2]] as const)
-    .map(([label, total, settled, sla, rating], key) => ({ key, label, total, settled, resolution_sla_pct: sla, rating_avg: rating })),
-  trend: ([[71, 60], [84, 70], [92, 77], [86, 72]] as const).map(([total, settled], i) => ({ bucket: `2026-11-0${1 + i}T00:00:00+03:00`, total, settled })),
-  bottlenecks: [{ key: 'parts', label: 'Parts', total: 6, since: null, trades: [] }, { key: 'access', label: 'Access', total: 4, since: null, trades: [] }],
-};
-export const A2: Handler[] = [shell(PETER, 3), (path) => (path === '/analytics/overview/' ? A2_OVERVIEW : undefined), hosTickets];
-
-// ── Wanjiku's Service quality for July to September (M1) ──
-
-const CAMPUSES_M1 = [NAIROBI, CAMPUS.EMB, CAMPUS.MSA, { id: 4, name: 'Matuga', code: 'MTG' }, CAMPUS.BAR];
-const quality = (key: number, label: string, requests: number, resolved: number, within: number, late: number, rating: number, ratings: number) => ({
-  key, label, requests, resolved, within_pct: within, open_late: late, rating_avg: rating, rating_count: ratings,
-});
-const M1_QUALITY = {
-  period_label: 'July to September 2026', previous_label: 'April to June 2026', target_pct: 75,
-  cards: {
-    requests: 312, resolved: 287, open: 25, met: 218, measurable: 287, within_pct: 76, within_pct_before: 69,
-    late: 69, late_median_seconds: 86_400, overdue: 9, overdue_oldest_seconds: 12 * 86_400,
-    rating_avg: 4.2, rating_count: 241, rated_pct: 84,
-  },
-  months: ([['July', 98, 64, 24], ['August', 104, 74, 22], ['September', 110, 80, 23]] as const).map(([label, total, met, missed]) => ({
-    label, total, met, missed, resolution_sla_pct: Math.round((met / (met + missed)) * 100),
-  })),
-  sections: [
-    quality(4, 'Plumbing', 98, 92, 82, 2, 4.4, 81), quality(5, 'Electrical', 86, 80, 79, 1, 4.3, 70), quality(1, 'Carpentry', 61, 55, 70, 3, 4.0, 44),
-    quality(2, 'Masonry', 39, 33, 58, 3, 3.8, 26), quality(3, 'Painting', 28, 27, 81, 0, 4.2, 20),
-  ],
-  campuses: CAMPUSES_M1.map((c, i) => quality(c.id, c.name, [96, 54, 70, 48, 44][i], [90, 49, 62, 45, 41][i], [81, 74, 66, 78, 77][i], [2, 1, 3, 2, 1][i], [4.3, 4.2, 4.0, 4.3, 4.1][i], [72, 40, 55, 39, 35][i])),
-  findings: [
-    { kind: 'improving', text: 'Resolved within target rose to 76%, from 69% in April to June 2026; September was the best month at 78%.' },
-    { kind: 'below_target', text: 'Masonry resolved 58% within target, against a target of 75%, the lowest of the sections with 10 or more resolved jobs; most late jobs were at Mombasa and Matuga.' },
-    { kind: 'satisfaction', text: 'Ratings average 4.2 from 241 ratings. Carpentry at Matuga averages 2.9 from 7 ratings, the lowest of any section at a campus with 5 or more, under the 3.8 line.' },
-    { kind: 'unrated', text: '16% of resolved jobs are not yet rated.' },
-  ],
-  trade: null,
-};
-// ── Wanjiku's facilities and recurring issues for July to September (M2) ──
-
-const hotspot = (id: number, name: string, type: string, campus: string, jobs: number, issue: string, count: number, repeats: number, trend: number[]) => ({
-  id, name, type, campus, jobs, issue: { name: issue, count }, repeats, trend,
-});
-const M2_HOTSPOTS = {
-  period_label: 'July to September 2026',
-  cards: {
-    facilities_with_repeats: 11, facilities_with_jobs: 68, repeat_pct: 23,
-    busiest: { name: 'Administration Block', campus: 'Baringo', jobs: 14 },
-    issue: { name: 'Leaking tap or pipe', jobs: 41, facilities: 9 },
-  },
-  facilities: [
-    hotspot(1, 'Administration Block', 'Office Block', 'Baringo', 14, 'Blocked toilet, sink or drain', 5, 3, [2, 3, 4, 5]),
-    hotspot(2, 'Ultra Modern', 'Building', 'Mombasa', 9, 'Cracked wall', 3, 3, [1, 2, 2, 4]),
-    hotspot(3, 'Staff Quarters', 'Staff Quarters', 'Matuga', 9, 'Leaking tap or pipe', 4, 2, [3, 2, 2, 2]),
-    hotspot(4, 'Mekatilili', 'Hostel', 'Nairobi', 8, 'Lighting fault', 3, 1, [4, 2, 1, 1]),
-    hotspot(5, 'Main Kitchen', 'Building', 'Nairobi', 7, 'Burst pipe', 2, 1, [1, 1, 2, 3]),
-    hotspot(6, 'Water Pump', 'Equipment', 'Mombasa', 6, 'No water supply', 4, 2, [1, 1, 2, 2]),
-  ],
-  cases: [
-    { issue: 'Blocked toilet, sink or drain', facility: 'Administration Block', campus: 'Baringo', location: 'Ground floor washroom', count: 5, span: '5 times in 74 days', note: 'Suggested: plumbing overhaul.' },
-    { issue: 'Cracked wall', facility: 'Ultra Modern', campus: 'Mombasa', location: 'East wall', count: 3, span: '3 times in 60 days', note: 'Suggested: masonry and drainage works.' },
-    { issue: 'No water supply', facility: 'Water Pump', campus: 'Mombasa', location: 'Pump house', count: 4, span: '4 times in 88 days', note: 'Suggested: plumbing overhaul.' },
-  ],
-  case_count: 3,
-  trend_months: ['June', 'July', 'August', 'September'],
-  grid: {
-    types: ['Hostel', 'Office Block', 'Staff Quarters', 'Building', 'Grounds / Field'],
-    rows: ([['Plumbing', [18, 9, 11, 7, 2]], ['Electrical', [14, 8, 5, 6, 3]], ['Carpentry', [9, 6, 4, 3, 1]], ['Masonry', [2, 4, 3, 6, 2]], ['Painting', [3, 2, 2, 1, 0]]] as const)
-      .map(([trade, counts]) => ({ trade, jobs: Object.fromEntries(['Hostel', 'Office Block', 'Staff Quarters', 'Building', 'Grounds / Field'].map((t, i) => [t, counts[i]]).filter(([, n]) => n)) })),
-  },
-};
-export const M2: Handler[] = [shell(WANJIKU, 3), (path) => {
-  if (path === '/analytics/hotspots/') return M2_HOTSPOTS;
-  if (path === '/catalog/') return TRADES.map((t) => ({ ...t, items: [] }));
-  if (path === '/trades/') return TRADES;
-  return undefined;
-}];
-
-export const M1: Handler[] = [shell(WANJIKU, 3), (path) => {
-  if (path === '/analytics/quality/') return M1_QUALITY;
-  if (path === '/catalog/') return TRADES.map((t) => ({ ...t, items: [] }));
-  if (path === '/trades/') return TRADES;
-  return undefined;
-}];
-
-// ── Jeremy, the admin: the Users setup page with Esther's form open (A3) ──
-
-const JEREMY = person(1, 'Jeremy', 'Mwangi', 'admin');
-const CAMPUSES = [NAIROBI, CAMPUS.EMB, CAMPUS.MSA, { id: 4, name: 'Matuga', code: 'MTG' }, CAMPUS.BAR];
-const account = (id: number, first: string, last: string, role: User['role'], campus: { id: number; name: string } | null, extra: Partial<User> = {}): User => ({
-  ...register(person(id, first, last, role)), home_campus_id: campus?.id ?? null, home_campus_name: campus?.name ?? null, ...extra,
-});
-const A3_USERS = [
-  account(10, 'Esther', 'Wairimu', 'technician', NAIROBI, { trade_ids: [PLUMBING.id], trade_names: ['Plumbing'], last_login: at('08:12') }),
-  account(11, 'Kevin', 'Barasa', 'technician', NAIROBI, { trade_ids: [TRADES[1].id], trade_names: ['Electrical'] }),
-  account(12, 'Peter', 'Kimani', 'hos', NAIROBI),
-  account(13, 'Ann', 'Njeri', 'hod', CAMPUS.EMB),
-  account(14, 'Caroline', 'Wafula', 'user', NAIROBI),
-  account(15, 'Wanjiku', 'Kamau', 'manager', NAIROBI),
-  account(16, 'Brian', 'Ochieng', 'technician', NAIROBI, { trade_ids: [TRADES[4].id], trade_names: ['Painting'], is_active: false }),
-];
-export const A3: Handler[] = [shell(JEREMY, 3), (path) => {
-  if (path === '/users/') return A3_USERS;
-  if (path === '/campuses/') return CAMPUSES;
-  if (path === '/trades/') return TRADES;
-  if (path === '/system-feedback/') return { count: 2, next: null, previous: null, results: [] };
-  return undefined;
-}];
-
-// ── Jeremy reads the ratings by section and campus this quarter (R2) ──
-
-const R2_SECTIONS = {
-  period_label: '28 August to 25 November', average: 4.3, count: 1046,
-  best: { trade: 'Plumbing', average: 4.4 },
-  worst: { trade: 'Masonry', campus: 'Mombasa', average: 3.6, count: 18 },
-  waiting: { count: 61, campuses: 5 },
-  campuses: ['Nairobi', 'Embu', 'Mombasa', 'Matuga', 'Baringo'].map((name, i) => ({ id: i + 1, name })),
-  rows: ([
-    [PLUMBING, [[4.7, 96], [4.4, 41], [4.1, 38], [4.5, 22], [4.3, 19]]], [TRADES[1], [[4.5, 88], [4.6, 37], [3.8, 30], [4.2, 17], [4.4, 15]]],
-    [TRADES[2], [[4.2, 64], [4.0, 26], [4.3, 21], [3.9, 12], [4.1, 9]]],
-    [TRADES[3], [[3.9, 41], [4.2, 14], [3.6, 18], [2.0, 1], null]], [TRADES[4], [[4.1, 52], [4.3, 22], [4.0, 19], [4.4, 11], [4.2, 3]]],
-  ] as const).map(([trade, cells]) => {
-    // The row's average weights each campus by how many rated, as the server's does.
-    const rated = cells.map((c) => (c ? { average: c[0], count: c[1] } : null)).filter((c) => c);
-    const count = rated.reduce((n, c) => n + c!.count, 0);
-    const average = Math.round((rated.reduce((n, c) => n + c!.average * c!.count, 0) / count) * 100) / 100;
-    return { trade, cells: cells.map((c) => (c ? { average: c[0], count: c[1] } : null)), average, count };
-  }),
-  below: 3.8,
-  enough: 5,
-  low_technicians: [
-    { id: 53, full_name: 'Peter Wekesa', trade: 'Masonry', campus: 'Mombasa', average: 3.4, count: 15, low: 4 },
-    { id: 50, full_name: 'Samuel Njoroge', trade: 'Electrical', campus: 'Mombasa', average: 3.7, count: 22, low: 3 },
-  ],
-};
-export const R2: Handler[] = [shell(JEREMY, 3), A3[1], (path) => (path === '/tickets/feedback/sections/' ? R2_SECTIONS : undefined)];
-
-
-// ── Caroline's dashboard (U1): her card under way, a ticket raised alone, two fixes to rate ──
-
-const ADMIN_BLOCK = 'Administration Block';
-const U1_CARD = [
-  cardJob(1, 'Leaking tap or pipe', PLUMBING, 'Mekatilili', 'Room 12', 'resolved', ESTHER, { created_at: at('08:45') }),
-  cardJob(2, 'Leaking tap or pipe', PLUMBING, 'Mekatilili', 'Room 14', 'resolved', ESTHER, { created_at: at('08:45') }),
-  cardJob(3, 'Blocked toilet, sink or drain', PLUMBING, ADMIN_BLOCK, 'GF washroom', 'in_progress', ESTHER, { created_at: at('08:45') }),
-  cardJob(4, 'Burst pipe', PLUMBING, 'Main Kitchen', 'Under the sink', 'closed', ESTHER, { created_at: at('08:45'), rating: 5 }),
-  cardJob(5, 'Lighting fault', ELECTRICAL, 'Mekatilili', 'Room 14', 'closed', KEVIN, { created_at: at('08:45'), rating: 4 }),
-  cardJob(6, 'Power outage in room', ELECTRICAL, ADMIN_BLOCK, 'Office 3', 'in_progress', KEVIN, { created_at: at('08:45') }),
-  cardJob(7, 'Faulty appliance', ELECTRICAL, 'Main Kitchen', 'Cooking area', 'assigned', KEVIN, { created_at: at('08:45') }),
-  cardJob(8, 'Broken door handle', CARPENTRY, 'Wamalwa', 'Room 4', 'closed', KEVIN, { created_at: at('08:45'), rating: 5 }),
-  cardJob(9, 'Loose window hinge', CARPENTRY, 'Wamalwa', 'Room 6', 'assigned', KEVIN, { created_at: at('08:45') }),
-  cardJob(10, 'Plaster repair', MASONRY, 'Main Kitchen', 'Store', 'open', null, { created_at: at('08:45') }),
-  cardJob(11, 'Cracked floor tile', MASONRY, 'Main Kitchen', 'Store', 'open', null, { created_at: at('08:45') }),
-  cardJob(12, 'Peeling paint', PAINTING, ADMIN_BLOCK, 'Office 3', 'open', null, { created_at: at('08:45') }),
-];
-const U1_SINGLE = job('TKT-NRB-00187', 'Socket sparks', 'Lower Staff Estate', 'House 7', {
-  trade: ELECTRICAL, status: 'assigned', assigned_to: KEVIN, created_at: new Date('2026-11-22T10:00:00+03:00').toISOString(),
-});
-const U1_FEED = [
-  note(13, 0, 'ticket_resolved', 'JC-NRB-00042 2 jobs have been resolved', '', { created_at: at('11:25'), read: false }),
-  note(12, 0, 'ticket_status_changed', 'JC-NRB-00042/5 Work has started', '', { created_at: at('10:52'), to_status: 'in_progress' }),
-  note(11, 0, 'ticket_assigned', 'JC-NRB-00042 5 jobs have been assigned', '', { created_at: at('09:05') }),
-];
-export const U1: Handler[] = [shell(CAROLINE, 4, U1_FEED), requesterShell, (path, q) => {
-  if (path !== '/tickets/') return undefined;
-  if (q.get('search') === 'JC-NRB-00042') return paged(U1_CARD);
-  if (q.get('status') === 'active') return paged([...U1_CARD.filter((t) => ['open', 'assigned', 'in_progress', 'pending'].includes(t.status)), U1_SINGLE]);
-  if (q.get('status') === 'resolved') return paged(U1_CARD.filter((t) => t.status === 'resolved'));
-  return undefined;
-}];
-
-// ── Caroline's My Tickets (N2): two cards and two tickets raised alone ──
-
-// /5 back in progress and /9 done in its place, so the card still reads 5 of 12.
-const N2_CARD_42 = U1_CARD.map((t, i) => (i === 4 ? { ...t, status: 'in_progress', rating: null } as Ticket : i === 8 ? { ...t, status: 'closed', rating: 5 } as Ticket : t));
-const NOV_2 = new Date('2026-11-02T10:00:00+03:00').toISOString();
-const N2_CARD_31 = [1, 2, 3, 4].map((n) => job(`JC-NRB-00031/${n}`, 'Fault', 'Wamalwa', 'Room 2', {
-  status: 'closed', rating: 5, assigned_to: KEVIN, created_at: NOV_2,
-} as Partial<Ticket>));
-const N2_ROWS = [
-  N2_CARD_42[0], N2_CARD_42[4], N2_CARD_42[9], ...N2_CARD_31, U1_SINGLE,
-  job('TKT-NRB-00142', 'Door lock stuck', ADMIN_BLOCK, 'Office 12', { trade: CARPENTRY, status: 'closed', rating: 4, assigned_to: KEVIN }),
-];
-const N2_COUNTS: Record<string, number> = { all: 19, active: 8, resolved: 2, closed: 9, cancelled: 1 };
-export const N2: Handler[] = [shell(CAROLINE, 4), requesterShell, (path, q) => {
-  if (path !== '/tickets/') return undefined;
-  if (q.get('page_size') === '1') return paged([], N2_COUNTS[q.get('status') ?? 'all'] ?? 0);
-  return paged(N2_ROWS, 19);
-}];
-
-// ── Caroline's profile (N9) ──
-export const N9: Handler[] = [shell({ ...CAROLINE, phone: '+254712345678' }, 4)];
-
-
-// ── Jeremy's System Feedback inbox, Caroline's message open (N8) ──
-
-const said = (id: number, who: [string, string, User['role'], string], category: string, message: string, minutes: number, extra: Record<string, unknown> = {}) => ({
-  id, category, message, page: '/user', device: 'computer', screenshot_url: null, status: 'new', reply: '', replied_at: null,
-  created_at: ago(minutes), author_name: `${who[0]} ${who[1]}`, author_role: who[2], author_campus: who[3], ...extra,
-});
-const N8_FEEDBACK = [
-  said(1, ['Caroline', 'Wafula', 'user', 'Nairobi'], 'problem', 'The Rate all button does nothing on my phone.', 10, {
-    page: '/user/tickets', device: 'phone', screenshot_url: photo('#a1a1aa', '#d4d4d8'),
-  }),
-  said(2, ['Esther', 'Wairimu', 'technician', 'Nairobi'], 'idea', 'Let me add a second photo after resolving.', 120),
-  said(3, ['Peter', 'Kimani', 'hos', 'Nairobi'], 'question', 'Can I move a job to another section?', 60 * 24),
-  said(4, ['Ann', 'Njeri', 'hod', 'Embu'], 'praise', 'Bulk assign saved my morning.', 60 * 24 * 3),
-  ...Array.from({ length: 36 }, (_, i) => said(10 + i, ['Brian', 'Ochieng', 'user', 'Nairobi'], 'idea', 'An older note.', 60 * 24 * (5 + i), {
-    status: i < 5 ? 'answered' : 'closed',
-  })),
-];
-export const N8: Handler[] = [shell(JEREMY, 3), (path, q) => {
-  if (path !== '/system-feedback/') return undefined;
-  if (q.get('status') === 'new') return { count: 4, next: null, previous: null, results: [] };
-  return { count: N8_FEEDBACK.length, next: null, previous: null, results: N8_FEEDBACK };
-}];
-
-// ── Jeremy's SLA Rules (N4): the four targets, the share on time, and the check running ──
-
-const N4_PRIORITIES = ([
-  ['Low', 1, 1440, 4320, 5760, 7200], ['Medium', 2, 240, 1440, 2160, 2880],
-  ['High', 3, 60, 480, 600, 720], ['Critical', 4, 30, 240, 300, 360],
-] as const).map(([name, rank, response_minutes, resolution_minutes, escalate_to_hos_minutes, escalate_to_hod_minutes]) => ({
-  id: rank, name, rank, response_minutes, resolution_minutes, escalate_to_hos_minutes, escalate_to_hod_minutes,
-}));
-const N4_ON_TIME = [[1, 'Low', 83], [2, 'Medium', 74], [3, 'High', 68], [4, 'Critical', 61]].map(([key, label, pct]) => ({ key, label, resolution_sla_pct: pct }));
-const N4_RUN = { id: 1, started_at: at('08:44'), finished_at: at('08:45'), scheduled: true, started_by: null, to_hos: 0, to_hod: 0, seconds: 0.4, error: '', outcome: 'finished' };
-export const N4: Handler[] = [shell(JEREMY, 3), A3[1], (path) => {
-  if (path === '/priorities/') return N4_PRIORITIES;
-  if (path === '/analytics/') return { totals: {}, previous: {}, breakdown: N4_ON_TIME, trend: [] };
-  if (path === '/escalations/') return { state: 'running', interval_minutes: 15, stale_after_minutes: 45, last_run: N4_RUN, due: { hos: 0, hod: 0 }, runs: [N4_RUN] };
-  return undefined;
-}];
-
-// ── Jeremy's Service Catalogue (N3): the maintenance team's catalogue, Bathroom or room flooding open ──
-
-/** The catalogue CSV the backend imports, read as it stands: every count on the page is the real one. */
-function catalogueRows(): { trade: string; item: string; problem: string; shown_in: FacilityTypeValue[] }[] {
-  const text = readFileSync(new URL('../../../backend/apps/org/data/issue_catalogue.csv', import.meta.url), 'utf-8');
-  const cells = (line: string) => [...line.matchAll(/("([^"]*)"|[^,]*)(,|$)/g)].map((m) => m[2] ?? m[1]).slice(0, 5);
-  const codes = new Map(SHOWN_IN.map((s) => [s.label.toLowerCase(), s.code]));
-  const code = (label: string) => {
-    const found = codes.get(label.trim().toLowerCase());
-    if (!found) throw new Error(`The catalogue CSV shows an item in ${label}, which Shown in does not name`);
-    return found;
-  };
-  return text.trim().split(/\r?\n/).slice(1).map((line) => {
-    const [, trade, item, problem, shown] = cells(line);
-    return { trade, item, problem, shown_in: shown.split(',').map(code) };
-  });
-}
-/** As `/trades/` serves it: kinds of work, items and problems by name, each numbered in the CSV's order as the import adds them. */
-const N3_TRADES = (() => {
-  const rows = catalogueRows();
-  const itemNames = [...new Set(rows.map((r) => `${r.trade}|${r.item}`))];
-  const itemId = new Map(itemNames.map((k, i) => [k, 700 + i]));
-  const priorityOf = (problem: string, item: string) => (problem === 'Bathroom or room flooding' ? 3 : item.toLowerCase().includes('seat') ? 1 : 2);
-  return [...TRADES].sort((a, b) => a.name.localeCompare(b.name)).map((t) => {
-    const mine = rows.filter((r) => r.trade === t.name);
-    return {
-      ...t,
-      catalogue_items: [...new Set(mine.map((r) => r.item))].sort().map((name) => ({ id: itemId.get(`${t.name}|${name}`)!, name, shown_in: mine.find((r) => r.item === name)!.shown_in })),
-      items: mine.map((r, n) => ({
-        id: t.id * 1000 + n, name: r.problem, is_active: true, default_priority: priorityOf(r.problem, r.item),
-        jobs_total: 9, item_id: itemId.get(`${t.name}|${r.item}`)!,
-        asks_description: r.item.startsWith('Other'),
-      })).sort((x, y) => x.name.localeCompare(y.name)),
-    };
-  });
-})();
-/** The flooding problem the design opens in the side form. */
-export const N3_OPEN = N3_TRADES.flatMap((t) => t.items).find((i) => i.name === 'Bathroom or room flooding')!.id;
-export const N3: Handler[] = [shell(JEREMY, 3), (path) => {
-  if (path === '/trades/') return N3_TRADES;
-  if (path === '/priorities/') return N4_PRIORITIES;
-  return undefined;
-}, A3[1]];
-
-// ── Esther's My Reports for the last 90 days (N5) ──
-
-const figures = (settled: number, sla: number, secs: number, rating: number | null, rated: number) =>
-  ({ total: settled + 4, settled, open_backlog: 4, overdue: 0, resolution_sla_pct: sla, resolution_seconds_avg: secs, rating_avg: rating, rating_count: rated });
-const byIssue = (key: number, label: string, settled: number, sla: number, secs: number, rating: number) =>
-  ({ key, label, total: settled, settled, open: 0, resolution_sla_pct: sla, resolution_seconds_avg: secs, rating_avg: rating });
-export const N5: Handler[] = [shell(ESTHER, 2), (path, q) => {
-  if (path === '/tickets/filter-options/') return { trades: [{ id: PLUMBING.id, name: PLUMBING.name }], pending_reasons: [] };
-  if (path !== '/analytics/') return undefined;
-  if (q.get('group_by') === 'service_item') {
-    return { totals: {}, previous: {}, trend: [], target_pct: 75, breakdown: [
-      byIssue(1, 'Leaking tap or pipe', 14, 93, hm(4, 5), 4.8), byIssue(2, 'Blocked toilet, sink or drain', 11, 82, hm(5, 30), 4.6),
-      byIssue(3, 'Burst pipe', 4, 75, hm(3, 10), 4.9), byIssue(4, 'No water supply', 5, 60, hm(9, 40), 4.4),
-      byIssue(5, 'Water heater not working', 4, 75, hm(12, 5), 4.5),
-    ] };
-  }
-  return {
-    period_label: '28 August to 25 November', previous_label: '30 May to 27 August up to 14:20',
-    totals: figures(38, 84, hm(6, 12), 4.7, 29), previous: { total: 35, settled: 31, resolution_sla_pct: 76, resolution_seconds_avg: hm(8, 40) }, breakdown: [],
-    trend: ([[9, 8], [11, 10], [10, 9], [12, 11]] as const).map(([total, settled], i) => ({ bucket: `2026-11-0${1 + i * 7}T00:00:00+03:00`, total, settled })),
-  };
-}];
-
-// ── Esther's My Feedback for the last 30 days (N6) ──
-
-const N6_ROWS = [
-  { id: 1, ticket_no: 'JC-NRB-00042/4', service_item: 'Burst pipe', rating: 5, comment: 'Came within the hour and cleaned up after.', requester: 'Caroline Wafula', facility: 'Main Kitchen', created_at: ago(120) },
-  { id: 2, ticket_no: 'TKT-NRB-00179', service_item: 'Leaking tap or pipe', rating: 5, comment: '', requester: 'Peter Kimani', facility: 'Wamalwa', created_at: ago(60 * 24) },
-  { id: 3, ticket_no: 'TKT-NRB-00171', service_item: 'No water supply', rating: 3, comment: 'Fixed, but it took two visits.', requester: 'Ann Njeri', facility: 'Hostel B', created_at: ago(60 * 24 * 3) },
-  { id: 4, ticket_no: 'TKT-NRB-00166', service_item: 'Broken cistern or flush', rating: 5, comment: 'Very polite.', requester: 'John Otieno', facility: 'Lower Staff Estate', created_at: ago(60 * 24 * 5) },
-].map((r) => ({ ...r, assigned_to: ref(ESTHER) }));
-export const N6: Handler[] = [shell(ESTHER, 2), (path) => {
-  if (path === '/tickets/feedback/summary/') {
-    return { count: 29, average: 4.7, commented: 11, stars: stars([22, 5, 1, 1, 0]), trades: [{ trade: 'Plumbing', average: 4.4, count: 64 }] };
-  }
-  if (path === '/tickets/feedback/') return paged(N6_ROWS as unknown as Ticket[], 29);
-  return undefined;
-}];

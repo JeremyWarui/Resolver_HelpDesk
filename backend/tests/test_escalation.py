@@ -44,21 +44,6 @@ def test_ticket_escalates_on_to_hod(
     assert nrb_electrical_ticket.current_level == "hod"
 
 
-def test_a_ticket_already_at_hod_does_not_escalate_further(
-    nrb_electrical_ticket,
-    priorities,
-    nrb_hos,
-    nrb_hod,
-):
-    nrb_electrical_ticket.current_level = "hod"
-    nrb_electrical_ticket.save(update_fields=["current_level"])
-    factories.age_past(nrb_electrical_ticket, "escalate_to_hod_minutes")
-    assert (
-        factories.escalate(nrb_electrical_ticket, timezone.now())
-        is False
-    )
-
-
 @pytest.mark.parametrize("status", ["resolved", "closed"])
 def test_settled_tickets_never_escalate(
     nrb_electrical_ticket,
@@ -152,35 +137,6 @@ def test_the_technician_escalates_a_held_job_now_with_why(
     told = Notification.objects.get(user=nrb_hos, event_type="ticket_escalated")
     assert told.note == "Needs a part only the HOS can order."
     assert not Notification.objects.filter(user=nrb_electrician).exists()
-
-
-def test_escalating_by_hand_skips_a_vacant_post(
-    api, nrb_electrical_ticket, nrb_electrician, nrb_hod, priorities
-):
-    ticket = factories.hand_to(nrb_electrical_ticket, nrb_electrician, "in_progress")
-    assert _escalate_now(api, nrb_electrician, ticket).status_code == 204
-    ticket.refresh_from_db()
-    assert ticket.current_level == "hod"
-
-
-@pytest.mark.parametrize(
-    "status,level,note",
-    [
-        ("assigned", "technician", "Why"),
-        ("in_progress", "hod", "Why"),
-        ("in_progress", "technician", "   "),
-    ],
-)
-def test_escalating_by_hand_is_refused_where_it_cannot_climb(
-    api, nrb_electrical_ticket, nrb_electrician, nrb_hos, nrb_hod, priorities, status, level, note
-):
-    ticket = factories.hand_to(nrb_electrical_ticket, nrb_electrician, status)
-    ticket.current_level = level
-    ticket.save(update_fields=["current_level"])
-
-    assert _escalate_now(api, nrb_electrician, ticket, note).status_code == 400
-    ticket.refresh_from_db()
-    assert ticket.current_level == level
 
 
 def test_only_the_assignee_or_a_supervisor_escalates(

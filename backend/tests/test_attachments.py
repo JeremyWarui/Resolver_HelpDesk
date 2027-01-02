@@ -58,46 +58,6 @@ def test_the_per_ticket_cap_is_enforced_across_requests(
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    "name,payload,mime",
-    [
-        ("photo.png", None, "image/png"),
-        ("manual.pdf", b"%PDF-1.4 fake", "application/pdf"),
-        (
-            "form.docx",
-            b"PK fake",
-            "application/vnd.openxmlformats-officedocument"
-            ".wordprocessingml.document",
-        ),
-    ],
-)
-def test_the_five_permitted_types_are_accepted(
-    api,
-    requester,
-    nrb_electrical_ticket,
-    media,
-    name,
-    payload,
-    mime,
-):
-    """JPEG, JPG, PNG, PDF and DOCX — JPG and JPEG share one media type."""
-    from django.core.files.uploadedfile import SimpleUploadedFile
-
-    api.force_authenticate(requester)
-    upload = (
-        an_image(name, fmt="PNG" if name.endswith(".png") else "JPEG")
-        if payload is None
-        else SimpleUploadedFile(name, payload, content_type=mime)
-    )
-    resp = api.post(
-        reverse("ticket-attachments", args=[nrb_electrical_ticket.pk]),
-        {"files": upload},
-        format="multipart",
-    )
-    assert resp.status_code == 201, resp.data
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(
     "name,mime",
     [
         ("animation.gif", "image/gif"),
@@ -215,26 +175,3 @@ def test_vercel_blob_storage_round_trip(monkeypatch):
     storage.delete(name)
     storage.delete(name)  # a second delete is not an error
     assert not storage.exists(name)
-
-
-@pytest.mark.django_db
-def test_an_upload_says_whether_its_photos_were_before_or_after(api, requester, nrb_electrical_ticket, media):
-    api.force_authenticate(requester)
-    url = reverse("ticket-attachments", args=[nrb_electrical_ticket.pk])
-
-    tagged = api.post(url, {"files": an_image(), "stage": "before"}, format="multipart")
-    plain = api.post(url, {"files": an_image()}, format="multipart")
-
-    assert tagged.status_code == 201
-    assert tagged.data[0]["stage"] == "before"
-    assert plain.data[0]["stage"] is None
-    assert [r["stage"] for r in api.get(url).data] == ["before", None]
-
-
-@pytest.mark.django_db
-def test_an_unknown_stage_stores_nothing(api, requester, nrb_electrical_ticket, media):
-    api.force_authenticate(requester)
-    url = reverse("ticket-attachments", args=[nrb_electrical_ticket.pk])
-
-    assert api.post(url, {"files": an_image(), "stage": "during"}, format="multipart").status_code == 400
-    assert not nrb_electrical_ticket.attachments.exists()

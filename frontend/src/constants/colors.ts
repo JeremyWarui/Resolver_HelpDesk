@@ -1,35 +1,15 @@
-/** The colours an icon can take. `tile` is a pale square behind the icon; `ink` is the icon alone. */
+/** The colours an icon can take. `tile` is a pale square with the icon on it. */
 export const TONE = {
-  blue:   { tile: 'bg-tone-blue/8 text-tone-blue', ink: 'text-tone-blue' },
-  amber:  { tile: 'bg-tone-amber/8 text-tone-amber', ink: 'text-tone-amber' },
-  violet: { tile: 'bg-tone-violet/8 text-tone-violet', ink: 'text-tone-violet' },
-  red:    { tile: 'bg-tone-red/8 text-tone-red', ink: 'text-tone-red' },
-  green:  { tile: 'bg-tone-green/8 text-tone-green', ink: 'text-tone-green' },
-  gold:   { tile: 'bg-tone-gold/8 text-tone-gold', ink: 'text-tone-gold' },
-  slate:  { tile: 'bg-tone-slate/8 text-tone-slate', ink: 'text-tone-slate' },
-  pink:   { tile: 'bg-tone-pink/8 text-tone-pink', ink: 'text-tone-pink' },
-  grey:   { tile: 'bg-tone-grey/8 text-tone-grey', ink: 'text-tone-grey' },
-  teal:   { tile: 'bg-tone-teal/8 text-tone-teal', ink: 'text-tone-teal' },
+  blue: { tile: 'bg-tile-blue-bg text-tile-blue' },
+  amber: { tile: 'bg-tile-amber-bg text-tile-amber' },
+  violet: { tile: 'bg-tile-violet-bg text-tile-violet' },
+  red: { tile: 'bg-tile-red-bg text-tile-red' },
+  green: { tile: 'bg-tile-green-bg text-tile-green' },
+  gold: { tile: 'bg-tile-gold-bg text-tile-gold' },
+  slate:  { tile: 'bg-tone-slate/8 text-tone-slate' },
+  pink:   { tile: 'bg-tone-pink/8 text-tone-pink' },
+  grey: { tile: 'bg-tile-grey-bg text-tile-grey' },
+  teal: { tile: 'bg-tile-teal-bg text-tile-teal' },
 } as const;
 
 export type Tone = keyof typeof TONE;
-
-
-/** Who someone is to the job, for the colour of their initials: the reader, its technician, its requester, or other staff. */
-export type Relation = 'you' | 'technician' | 'requester' | 'staff';
-
-/** The colours a person's initials can wear. Read them through `personColour`. */
-const PERSON = ['bg-tone-teal', 'bg-amber-ink', 'bg-tone-violet', 'bg-tone-slate', 'bg-tone-pink'] as const;
-
-/** A person's colour, the same on every page: by their id, or by their name where no id is served. */
-export function personColour(who: number | string): (typeof PERSON)[number] {
-  const n = typeof who === 'number' ? who : [...who].reduce((sum, c) => sum + c.charCodeAt(0), 0);
-  return PERSON[n % PERSON.length];
-}
-
-export const AVATAR: Record<Relation, string> = {
-  you: 'bg-pill-resolved-bg text-action',
-  technician: 'bg-tone-teal text-white',
-  requester: 'bg-tone-violet text-white',
-  staff: 'bg-subtle text-text-label',
-};

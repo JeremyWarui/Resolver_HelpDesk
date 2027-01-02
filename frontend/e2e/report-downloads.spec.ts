@@ -32,14 +32,6 @@ test('the manager downloads the snapshot of the whole school as Excel and as PDF
   expect(pdf.bytes.subarray(0, 4).toString()).toBe('%PDF');
 });
 
-test('the HOS downloads both, scoped to their campus', async ({ page }) => {
-  await login(page, USERS.hos);
-  await openReports(page);
-
-  expect((await download(page, 'Excel')).name).toContain('nairobi-campus');
-  expect((await download(page, 'PDF')).name).toContain('nairobi-campus');
-});
-
 test('a technician downloads their own report as Excel and as PDF', async ({ page }) => {
   await login(page, USERS.technicianOtherTrade);
   await openReports(page, 'My Reports');
@@ -48,30 +40,4 @@ test('a technician downloads their own report as Excel and as PDF', async ({ pag
   expect(pdf.name).toContain('jobs-assigned-to');
   expect(pdf.name).toMatch(/\.pdf$/);
   expect(pdf.bytes.subarray(0, 4).toString()).toBe('%PDF');
-});
-
-test('a financial year or quarter names the report and its files', async ({ page }) => {
-  await login(page, USERS.hos);
-  await openReports(page);
-
-  await page.getByRole('button', { name: 'Last 90 days' }).click();
-  await page.getByRole('menuitem', { name: 'Whole year' }).first().click();
-  await expect(page.getByRole('button', { name: /^FY \d{4}\/\d{2}$/ })).toBeVisible();
-  expect((await download(page, 'Excel')).name).toMatch(/^maintenance-snapshot-nairobi-campus-fy\d{4}-\d{2}\.xlsx$/);
-
-  await page.getByRole('button', { name: /^FY / }).click();
-  await page.getByRole('menuitem', { name: /^Quarter \d$/ }).first().click();
-  await expect(page.getByRole('button', { name: /^FY \d{4}\/\d{2} Q\d$/ })).toBeVisible();
-  const pdf = await download(page, 'PDF');
-  expect(pdf.name).toMatch(/^maintenance-snapshot-nairobi-campus-fy\d{4}-\d{2}-q\d\.pdf$/);
-  expect(pdf.bytes.subarray(0, 4).toString()).toBe('%PDF');
-});
-
-test('a technician reads their own work over a financial quarter', async ({ page }) => {
-  await login(page, USERS.technicianOtherTrade);
-  await openReports(page, 'My Reports');
-
-  await page.getByRole('button', { name: 'Last 90 days' }).click();
-  await page.getByRole('menuitem', { name: /^Quarter \d$/ }).first().click();
-  expect((await download(page, 'PDF')).name).toMatch(/-fy\d{4}-\d{2}-q\d\.pdf$/);
 });

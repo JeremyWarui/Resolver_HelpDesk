@@ -30,7 +30,7 @@ export default function ReportDownloads({ role, params }: { role: UserRole; para
   return (
     <div className="flex items-center gap-2">
       {FORMATS.map(({ format, label }) => (
-        <Button key={format} variant="outline" className="h-8 gap-1.5 px-3 text-ui font-semibold" disabled={busy !== null}
+        <Button key={format} variant="outline" disabled={busy !== null}
           onClick={() => download(format)} aria-label={`Download ${label} report`}>
           {busy === format ? <Loader2 className="size-3.5 animate-spin" /> : <FileText className="size-3.5" />}
           {label}

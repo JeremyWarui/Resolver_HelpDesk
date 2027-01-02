@@ -224,15 +224,21 @@ export async function raiseTicket(
   return card.jobs[0];
 }
 
-/** As the technician, with the job's panel open on a job under way: resolve it with `note`. */
-export async function resolveFromSheet(page: Page, note: string): Promise<void> {
-  const panel = page.getByRole('dialog').first();
-  await expect(panel.getByRole('radio', { name: 'Resolve' })).toHaveAttribute('aria-checked', 'true');
-  await panel.getByLabel('What was done').fill(note);
+/** The ticket open over the page. */
+export const ticketPopup = (page: Page) => page.getByRole('dialog').first();
+
+/** Waits for the open ticket to read `status` beside its number. */
+export const expectStatus = (page: Page, status: string) =>
+  expect(ticketPopup(page).locator('header').getByText(status, { exact: true })).toBeVisible({ timeout: 20_000 });
+
+/** As the technician, with their own job open and under way: resolves it with `note`. */
+export async function resolveOpen(page: Page, note: string): Promise<void> {
+  const popup = ticketPopup(page);
+  await popup.getByLabel('What was done').fill(note);
   const saved = page.waitForResponse((r) => r.url().includes('/status/') && r.request().method() === 'POST');
-  await panel.getByRole('button', { name: /^Resolve( only)?$/ }).click();
+  await popup.getByRole('button', { name: 'Resolve', exact: true }).click();
   expect((await saved).status(), 'in progress must move to resolved').toBe(204);
-  await expect(panel.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Resolved');
+  await expectStatus(page, 'Resolved');
 }
 
 /** Where e2e/backend.mjs has Django write each email, one file per send. */
@@ -260,8 +266,8 @@ export function latestResetLink(email: string): string | null {
   return null;
 }
 
-/** Every job row in the ticket table on screen; a job card's header row is not one. */
-export const jobRows = (page: Page) => page.locator('[role="row"][data-job]');
+/** Every record's row in the tables on screen; a group's heading is not one. */
+export const jobRows = (page: Page | Locator) => page.locator('tr[data-row]');
 
 /** Opens a ticket list already searched for `q`, as the top bar's search leaves it. */
 export async function openSearched(page: Page, path: string, q: string): Promise<void> {
@@ -272,12 +278,6 @@ export async function openSearched(page: Page, path: string, q: string): Promise
 /** A tab above a ticket table, by the words before its count. */
 export const ticketTab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name}( \\(\\d+\\))?$`) });
 
-/** What a tab says it holds, once it has counted. */
-export async function tabCount(page: Page, name: string): Promise<number> {
-  await expect(ticketTab(page, name)).toHaveText(/\(\d+\)$/, { timeout: 20_000 });
-  return Number((await ticketTab(page, name).innerText()).match(/\((\d+)\)$/)![1]);
-}
-
 /** Gathers the ticket table's rows under what the Group by menu offers. */
 export async function groupBy(page: Page, by: 'Nothing' | 'Job card' | 'Building' | 'Section'): Promise<void> {
   await page.getByRole('button', { name: /^Group by:/ }).click();
@@ -285,11 +285,15 @@ export async function groupBy(page: Page, by: 'Nothing' | 'Job card' | 'Building
   await expect(page.getByRole('button', { name: `Group by: ${by}` })).toBeVisible();
 }
 
-/** The technician's My Jobs on one of its tabs, searched for `q` when given, with that job's row shown. */
-export async function myJobs(page: Page, tab: 'My work' | 'Available' | 'On hold' | 'Escalated' | 'Done' | 'All', q?: string): Promise<void> {
-  await page.goto(q ? `/tech?search=${encodeURIComponent(q)}` : '/tech');
-  await ticketTab(page, tab).click();
-  if (q) await expect(jobRows(page).filter({ hasText: q }).first()).toBeVisible({ timeout: 20_000 });
+/** One of the two tables on the technician's first page. */
+export const jobTable = (page: Page, name: 'My jobs' | 'Free to claim') => page.locator(`table[aria-label="${name}"]`);
+
+/** Opens the technician's first page and returns a ticket's row in one of its tables, once it shows. */
+export async function findJob(page: Page, name: 'My jobs' | 'Free to claim', ticketNo: string): Promise<Locator> {
+  await page.goto('/tech');
+  const row = jobRows(jobTable(page, name)).filter({ hasText: ticketNo });
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  return row;
 }
 
 /** Ticks a job in the table; the strip of actions appears with it. */
@@ -329,8 +333,14 @@ export async function setPriority(page: Page, ticketNo: string, priority: string
   await expect(page.getByRole('combobox', { name: `Priority of ${ticketNo}` })).toHaveText(priority);
 }
 
-/** A row's job number cell, wherever the row's tick box puts it. */
+/** A row's ticket number cell, wherever the row's tick box puts it. */
 export const jobCell = (row: Locator) => row.getByRole('cell').filter({ hasText: /^(TKT|JC)-/ }).first();
+
+/** Chooses in a form's dropdown. */
+export async function choose(page: Page, within: Locator, label: string, option: string | RegExp): Promise<void> {
+  await within.getByRole('combobox', { name: label, exact: true }).click();
+  await page.getByRole('option', { name: option, ...(typeof option === 'string' ? { exact: true } : {}) }).first().click();
+}
 
 /** Raises a job card, one job per room, and returns its number and its jobs. The requester sends it unless `sender` says who. */
 export async function raiseCard(request: APIRequestContext, trade: { trade: string; item: string }, rooms: string[], sender: string = USERS.requester) {

@@ -56,7 +56,7 @@ export async function createServiceItem(payload: ProblemInput): Promise<void> {
   await apiClient.post('/service-items/', payload);
 }
 
-export async function updateServiceItem(id: number, payload: ProblemInput): Promise<void> {
+export async function updateServiceItem(id: number, payload: Partial<ProblemInput>): Promise<void> {
   await apiClient.patch(`/service-items/${id}/`, payload);
 }
 

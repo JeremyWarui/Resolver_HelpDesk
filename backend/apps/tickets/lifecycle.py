@@ -10,7 +10,6 @@ from datetime import timedelta
 from django.db import transaction
 from django.http import Http404
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
 from rest_framework.exceptions import PermissionDenied
 
 from apps.accounts.identity import display_name
@@ -62,9 +61,6 @@ MOVED_FIELDS = [
     "pending_reason",
     "resolution_due_at",
     "resolved_at",
-    "rating",
-    "rating_comment",
-    "rated_at",
     "updated_at",
 ]
 
@@ -81,12 +77,14 @@ class AlreadyRated(TransitionError):
 def transition_status(ticket, new_status, actor, reason="", pending_reason="", notify=True):
     """Move a ticket to `new_status`: check the move, carry the clock with it, log it, tell people.
 
-    `reason` is the free-text note, required to reopen. `pending_reason` is one of the six codes, required to go on hold.
+    `reason` is the free-text note, required to reopen; a rated ticket is never reopened. `pending_reason` is one of the six codes, required to go on hold.
     `notify` is off when the caller sends one message for several moves.
     """
     reason, pending_reason = (reason or "").strip(), (pending_reason or "").strip()
     if ticket.status == "pending" and new_status == "pending":
         return _change_hold_reason(ticket, actor, reason, pending_reason)
+    if new_status == "open" and ticket.rated_at is not None:
+        raise TransitionError("It has been rated. Raise a new ticket if it breaks again.")
     _check_move(ticket.status, new_status, reason, pending_reason)
 
     old_status, previous_assignee_id = ticket.status, ticket.assigned_to_id
@@ -144,7 +142,7 @@ def _end_hold(ticket, now):
 
 
 def _start_over(ticket, now):
-    """Reopen: nobody has it, at the technician level, on a fresh clock and with no rating.
+    """Reopen: nobody has it, at the technician level, on a fresh clock.
 
     The response was made the first time, so its target stays where it was.
     """
@@ -154,7 +152,6 @@ def _start_over(ticket, now):
     _, ticket.resolution_due_at = ticket.priority.due_dates(now)
     ticket.accumulated_pause = timedelta(0)
     ticket.resolved_at = None
-    ticket.rating, ticket.rating_comment, ticket.rated_at = None, "", None
 
 
 @transaction.atomic
@@ -249,8 +246,8 @@ def can_take(technician, ticket) -> bool:
 
 
 @transaction.atomic
-def assign_ticket(ticket, assignee, actor, priority=None, note=""):
-    """Hand a live ticket to `assignee`, optionally setting its real priority.
+def assign_ticket(ticket, assignee, actor, note=""):
+    """Hand a live ticket to `assignee`.
 
     Reassigning is the same call: `ticket.assigned_to` must still be whoever had it.
     """
@@ -258,8 +255,6 @@ def assign_ticket(ticket, assignee, actor, priority=None, note=""):
         reopen = " Reopen it first." if ticket.status in TERMINAL_STATUSES else ""
         raise TransitionError(f"Cannot assign a ticket that is '{ticket.status}'.{reopen}")
 
-    if priority is not None and priority.pk != ticket.priority_id:
-        _set_priority(ticket, priority, actor)
     previous_assignee = ticket.assigned_to
     ticket.assigned_to = assignee
     if ticket.status == "open":
@@ -280,20 +275,16 @@ def assign_ticket(ticket, assignee, actor, priority=None, note=""):
 
 @transaction.atomic
 def set_priority(ticket, priority, actor):
-    """Change a live ticket's priority on its own, whoever has it. The same priority again changes nothing."""
-    if ticket.status not in ACTIVE_STATUSES:
-        raise TransitionError(f"Cannot change the priority of a ticket that is '{ticket.status}'.")
-    if priority.pk != ticket.priority_id:
-        _set_priority(ticket, priority, actor)
-
-
-def _set_priority(ticket, priority, actor):
-    """Give the ticket its real priority and the targets that go with it, and log it.
+    """Give a live ticket a priority and the targets that go with it, whoever has it, and log it. The same one again changes nothing.
 
     Targets count from the clock's start, so time spent waiting is not handed back, and holds already
     taken still push the resolution target out. Once anyone has had the job its response is made, and
     that target stays.
     """
+    if ticket.status not in ACTIVE_STATUSES:
+        raise TransitionError(f"Cannot change the priority of a ticket that is '{ticket.status}'.")
+    if priority.pk == ticket.priority_id:
+        return
     old_priority = ticket.priority
     response_due, resolution_due = priority.due_dates(ticket.clock_started_at)
     ticket.priority = priority
@@ -307,18 +298,6 @@ def _set_priority(ticket, priority, actor):
     )
 
 
-def snapshot(ticket) -> dict:
-    """What undoing an assignment puts back on the ticket."""
-    return {
-        "ticket": ticket.pk,
-        "assigned_to": ticket.assigned_to_id,
-        "status": ticket.status,
-        "priority": ticket.priority_id,
-        "response_due_at": ticket.response_due_at.isoformat(),
-        "resolution_due_at": ticket.resolution_due_at.isoformat(),
-    }
-
-
 def _refusal(ticket, seen_holder, assignee, force):
     """Why this job is left alone, or None to assign it."""
     holder = ticket.assigned_to
@@ -329,7 +308,7 @@ def _refusal(ticket, seen_holder, assignee, force):
     return None
 
 
-def _assign_one(fetch, seen, actor, priority, note, force):
+def _assign_one(fetch, seen, actor, note, force):
     """Assign one job in its own transaction: its result, and what it was before when it changed."""
     assignee = seen["assigned_to"]
     try:
@@ -340,9 +319,9 @@ def _assign_one(fetch, seen, actor, priority, note, force):
                 result = _job_result(seen, ticket.ticket_no, refusal)
                 result["holder"] = _person(ticket.assigned_to) if ticket.assigned_to else None
                 return result, None
-            before = snapshot(ticket)
-            assign_ticket(ticket, assignee, actor, priority=priority, note=note)
-            before.update(assignee=assignee.pk, left_priority=ticket.priority_id)
+            # What an undo puts back, and who it must still be with.
+            before = {"ticket": ticket.pk, "assigned_to": ticket.assigned_to_id, "status": ticket.status, "assignee": assignee.pk}
+            assign_ticket(ticket, assignee, actor, note=note)
     except TransitionError as exc:
         return _job_result(seen, None, str(exc)), None
     except (PermissionDenied, Http404):
@@ -358,7 +337,7 @@ def _person(user) -> dict:
     return {"id": user.pk, "full_name": display_name(user)}
 
 
-def bulk_assign(fetch, jobs, actor, priority=None, note="", force=False) -> dict:
+def bulk_assign(fetch, jobs, actor, note="", force=False) -> dict:
     """Assign every job in `jobs` ({id, holder, assigned_to}) to the technician it names, and say what became of each.
 
     `fetch(pk)` returns the ticket locked and in the caller's scope, or raises. A job someone else took
@@ -368,7 +347,7 @@ def bulk_assign(fetch, jobs, actor, priority=None, note="", force=False) -> dict
     token = uuid.uuid4()
     until = timezone.now() + timedelta(seconds=UNDO_SECONDS)
     with held(token, until), mailing.together():
-        outcomes = [_assign_one(fetch, seen, actor, priority, note, force) for seen in jobs]
+        outcomes = [_assign_one(fetch, seen, actor, note, force) for seen in jobs]
     answer = {"jobs": [result for result, _ in outcomes]}
     before = [was for _, was in outcomes if was]
     if before:
@@ -386,17 +365,11 @@ def _as_left(ticket, before) -> bool:
 
 
 def _restore(ticket, before, actor):
-    """Put one job back as it was before the bulk assign, and log it. A priority set since stays, with its targets."""
+    """Put one job back as it was before the bulk assign, and log it."""
     moved_from = ticket.assigned_to
     ticket.assigned_to_id = before["assigned_to"]
     ticket.status = before["status"]
-    if ticket.priority_id == before["left_priority"]:
-        ticket.priority_id = before["priority"]
-        ticket.response_due_at = parse_datetime(before["response_due_at"])
-        ticket.resolution_due_at = parse_datetime(before["resolution_due_at"])
-    ticket.save(
-        update_fields=["assigned_to", "status", "priority", "response_due_at", "resolution_due_at", "updated_at"]
-    )
+    ticket.save(update_fields=["assigned_to", "status", "updated_at"])
     ticket.refresh_from_db(fields=["assigned_to"])
     TicketLog.objects.create(
         ticket=ticket, actor=actor, event_type="unassigned",

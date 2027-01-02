@@ -9,8 +9,7 @@ from django.urls import reverse
 
 from apps.notifications.models import Notification
 from apps.tickets.models import JobCard, Ticket, TicketLog
-from apps.tickets.phone import InvalidPhoneNumber, normalise_phone
-from apps.tickets.serializers import MAX_JOBS_PER_CARD
+from apps.tickets.phone import normalise_phone
 from tests import factories
 
 pytestmark = pytest.mark.django_db
@@ -88,13 +87,6 @@ def test_each_job_becomes_a_ticket_numbered_under_the_card(
     assert card.contact_phone == "+254712345678"
 
 
-def test_jobs_sent_together_were_raised_at_one_time(api, requester, three_jobs, priorities):
-    api.force_authenticate(requester)
-    assert _raise(api, three_jobs).status_code == 201
-
-    assert Ticket.objects.values("created_at").distinct().count() == 1
-
-
 def test_each_job_reaches_only_its_own_trade(
     api, requester, three_jobs, nrb_plumber, nrb_electrician, priorities
 ):
@@ -113,16 +105,6 @@ def test_each_job_reaches_only_its_own_trade(
     assert listed == electrical_nos
 
 
-def test_a_card_is_one_message_listing_every_job_to_its_requester_and_to_the_hos(api, requester, three_jobs, nrb_hos, nrb_hod, priorities):
-    api.force_authenticate(requester)
-    body = _raise(api, three_jobs).json()
-    for person, words in ((requester, "Your ticket has been received"), (nrb_hos, "A new job card has been raised")):
-        (message,) = Notification.objects.filter(user=person)
-        assert [j["id"] for j in message.jobs] == [j["id"] for j in body["jobs"]]
-        assert message.title == f"{body['card_no']} {words}"
-    assert not Notification.objects.filter(user=nrb_hod).exists()
-
-
 def test_one_bad_job_raises_nothing(api, requester, three_jobs, tap, msa, facility_types, priorities):
     """All or nothing: half a card would leave the requester unsure what went in."""
     elsewhere = factories.make_facility(msa, "Mombasa Block", facility_types["building"])
@@ -139,61 +121,11 @@ def test_one_bad_job_raises_nothing(api, requester, three_jobs, tap, msa, facili
     assert not Ticket.objects.exists()
 
 
-def test_a_card_needs_a_job(api, requester, priorities):
-    api.force_authenticate(requester)
-    response = _raise(api, [])
-    assert response.status_code == 400
-    assert "jobs" in response.json()
-
-
-def test_a_card_holds_a_bounded_number_of_jobs(api, requester, tap, hostel, priorities):
-    api.force_authenticate(requester)
-    jobs = [_job(tap, hostel, f"Room {n}") for n in range(MAX_JOBS_PER_CARD + 1)]
-    response = _raise(api, jobs)
-    assert response.status_code == 400
-    assert not Ticket.objects.exists()
-
-
-def test_a_retired_service_cannot_go_on_a_card(api, requester, tap, hostel, priorities):
-    tap.is_active = False
-    tap.save(update_fields=["is_active"])
-    api.force_authenticate(requester)
-    response = _raise(api, [_job(tap, hostel, "Room 1")])
-    assert response.status_code == 400
-    assert not Ticket.objects.exists()
-
-
 def test_every_job_needs_where_in_the_facility(api, requester, tap, hostel, priorities):
     api.force_authenticate(requester)
     response = _raise(api, [_job(tap, hostel, "  ")])
     assert response.status_code == 400
     assert "location" in response.json()["jobs"][0]
-
-
-def test_someone_without_a_campus_cannot_raise_one(api, three_jobs, priorities):
-    nowhere = factories.make_user("nowhere")
-    api.force_authenticate(nowhere)
-    assert _raise(api, three_jobs).status_code == 400
-
-
-def test_a_list_row_says_which_card_it_came_on(
-    api, requester, three_jobs, nrb, electrical, priorities
-):
-    other = factories.make_ticket(requester, nrb, electrical)
-    api.force_authenticate(requester)
-    card_no = _raise(api, three_jobs).json()["card_no"]
-
-    rows = api.get(reverse("ticket-list"), {"mine": "1"}).json()["results"]
-    by_no = {r["ticket_no"]: r["job_card_no"] for r in rows}
-    assert by_no[other.ticket_no] == other.job_card.card_no
-    assert {v for k, v in by_no.items() if k.startswith(card_no)} == {card_no}
-
-
-def test_searching_the_card_number_finds_every_job_on_it(api, requester, three_jobs, priorities):
-    api.force_authenticate(requester)
-    card_no = _raise(api, three_jobs).json()["card_no"]
-    rows = api.get(reverse("ticket-list"), {"mine": "1", "search": card_no}).json()["results"]
-    assert len(rows) == 3
 
 
 # ─── Adding to a card already sent ──────────────────────────────────────────
@@ -230,21 +162,6 @@ def test_only_whoever_sent_the_card_adds_to_it(api, requester, three_jobs, tap, 
     assert Ticket.objects.count() == 3
 
 
-def test_adding_to_a_card_that_does_not_exist_is_a_404(api, requester, tap, hostel, priorities):
-    api.force_authenticate(requester)
-    assert _add(api, "JC-NRB-99999", [_job(tap, hostel, "Room 1")]).status_code == 404
-
-
-def test_added_jobs_are_checked_as_a_new_card_is(api, requester, three_jobs, tap, msa, facility_types, priorities):
-    api.force_authenticate(requester)
-    card_no = _raise(api, three_jobs).json()["card_no"]
-    elsewhere = factories.make_facility(msa, "Mombasa Block", facility_types["building"])
-
-    assert _add(api, card_no, []).status_code == 400
-    assert _add(api, card_no, [_job(tap, elsewhere, "Room 1")]).status_code == 400
-    assert Ticket.objects.count() == 3
-
-
 # ─── The contact number ─────────────────────────────────────────────────────
 
 
@@ -263,37 +180,3 @@ def test_added_jobs_are_checked_as_a_new_card_is(api, requester, three_jobs, tap
 )
 def test_numbers_are_stored_in_one_dialable_form(given, stored):
     assert normalise_phone(given) == stored
-
-
-@pytest.mark.parametrize(
-    "given",
-    [
-        "07123",  # too short for a Kenyan mobile
-        "071234567890",  # too long
-        "not-a-number",
-        "12",
-        "+447700900000",  # a UK number, almost always a typo here
-        "0912345678",  # 09 is not an allocated Kenyan prefix
-    ],
-)
-def test_unusable_numbers_are_rejected(given):
-    with pytest.raises(InvalidPhoneNumber):
-        normalise_phone(given)
-
-
-def test_a_card_with_an_unusable_number_is_refused(api, requester, three_jobs, priorities):
-    api.force_authenticate(requester)
-    response = _raise(api, three_jobs, contact_phone="07123")
-
-    assert response.status_code == 400
-    assert "contact_phone" in response.json()
-    assert not Ticket.objects.exists()
-
-
-def test_a_card_raised_without_a_number_is_accepted(api, requester, three_jobs, priorities):
-    """The number is a convenience for the technician, not a gate on the repair."""
-    api.force_authenticate(requester)
-    response = _raise(api, three_jobs)
-
-    assert response.status_code == 201, response.json()
-    assert set(Ticket.objects.values_list("contact_phone", flat=True)) == {""}

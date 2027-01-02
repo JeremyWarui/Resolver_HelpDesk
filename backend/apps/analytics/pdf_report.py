@@ -65,7 +65,7 @@ def _technician(data):
         *_letterhead(data, f"{data['name']}, {campuses or 'no campus'}"),
         *section(1, "Overview", _technician_overview(data, campuses)),
         *section(2, "Areas of work", _areas(data["areas"])),
-        *_jobs(data["tickets"], data["by_status"]),
+        *_jobs(data["tickets"], data["totals"], data["by_status"]["pending"]),
         *section(4, "Achievements and outcomes", text(data["summary"])),
         *_by_issue(data["by_issue"]),
         *section(5, "Challenges encountered", text("On hold now, by reason", SUBHEADING), space(1.5),
@@ -104,15 +104,14 @@ def _areas(areas):
                  ("BOTTOMPADDING", (0, 0), (-1, -1), 6))
 
 
-def _jobs(jobs, by_status):
+def _jobs(jobs, totals, on_hold):
     rows = [
         [short_date(job["raised"]), job["ticket_no"], job["service"], f"{job['facility']}, {job['campus']}",
          Pill(job["status"], STATUS_TONES[job["status_code"]]), job_outcome(job)]
         for job in jobs[:JOB_ROWS]
     ]
-    finished = by_status["resolved"] + by_status["closed"]
-    counts = (f"Jobs raised in the period: {len(jobs)}. Finished: {finished}. "
-              f"Still open: {len(jobs) - finished}, of them {by_status['pending']} on hold.")
+    counts = (f"Jobs raised in the period: {totals['total']}. Finished in it: {totals['settled']}. "
+              f"Raised in it and still open: {totals['open']}, of them {on_hold} on hold.")
     if len(jobs) > JOB_ROWS:
         counts += f" The first {JOB_ROWS} are shown; the workbook lists all {len(jobs)}."
     return section(

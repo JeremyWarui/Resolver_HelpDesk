@@ -22,7 +22,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           description: 'text-gray-900 dark:text-gray-100 font-medium',
-          toast: 'group toast group-[.toaster]:shadow-lg',
+          toast: 'group toast pointer-events-auto! group-[.toaster]:shadow-lg',
           success: 'bg-[--success-bg] text-[--success-text] border-[--success-border]',
           error: 'bg-[--error-bg] text-[--error-text] border-[--error-border]'
         }

@@ -6,10 +6,10 @@ import { ESCALATION_LEVEL } from '@/constants/roles';
 import type { Priority, Ticket } from '@/types';
 
 type PillProps = { className?: string } & (
-  | { tone: PillTone; shape?: keyof typeof PILL_SHAPE; children?: ReactNode; title?: string }
+  | { tone: PillTone; children?: ReactNode; title?: string }
   | { priority: Pick<Priority, 'name'> | null | undefined }
   | { level: Ticket['current_level'] }
-  | { colours: string | undefined; shape?: keyof typeof PILL_SHAPE; children: ReactNode }
+  | { colours: string | undefined; children: ReactNode }
 );
 
 /**
@@ -22,7 +22,7 @@ export function Pill(props: PillProps) {
     return <Shape tone={priorityTone(props.priority.name)} className={props.className}>{props.priority.name}</Shape>;
   }
   if ('colours' in props) {
-    return <Shape shape={props.shape ?? 'status'} colours={props.colours} className={props.className}>{props.children}</Shape>;
+    return <Shape shape="status" colours={props.colours} className={props.className}>{props.children}</Shape>;
   }
   if ('level' in props) {
     if (!props.level || props.level === 'technician') return null;
@@ -34,7 +34,7 @@ export function Pill(props: PillProps) {
       </Shape>
     );
   }
-  return <Shape tone={props.tone} shape={props.shape} title={props.title} className={props.className}>{props.children ?? PILL[props.tone].label}</Shape>;
+  return <Shape tone={props.tone} title={props.title} className={props.className}>{props.children ?? PILL[props.tone].label}</Shape>;
 }
 
 function Shape({ tone, shape, colours, title, className, children }: {

@@ -152,9 +152,9 @@ def filename(data, extension):
 
 
 def ticket_rows(qs, window):
-    """One row per ticket raised in the window, oldest first."""
+    """One row per ticket raised or resolved in the window, oldest first."""
     tickets = (
-        metrics.measured(metrics.raised_in(qs, window))
+        metrics.measured(metrics.raised_or_resolved_in(qs, window))
         .select_related(
             "requester_campus", "trade", "service_item__item", "facility",
             "raised_by", "assigned_to", "priority",
@@ -202,9 +202,9 @@ def technician_summary(data):
     """Section 4's paragraph of a technician's report, written from their figures."""
     t, name = data["totals"], data["name"]
     if not t["total"]:
-        lines = [f"No jobs raised in the period were assigned to {name}."]
+        lines = [f"No jobs raised in the period were assigned to {name}{f', who finished {t['settled']} raised earlier' if t['settled'] else ''}."]
     else:
-        lines = [f"{name} was assigned {plural(t['total'], 'job')} raised in the period and finished {t['settled']}."]
+        lines = [f"{name} was assigned {plural(t['total'], 'job')} raised in the period, and finished {t['settled']} in it."]
     if t["resolution_sla_pct"] is not None:
         lines.append(f"{format_value(t['resolution_sla_pct'], 'pct')} of finished jobs met their deadline "
                      f"and {t['missed']} missed it, against a target of {metrics.SLA_TARGET_PCT}% on time.")

@@ -1,74 +1,42 @@
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { CardProgress } from '@/components/shared/data/CardProgress';
-import { cardNote, doneOf, type Group } from '@/components/shared/data/groups';
-import type { ViewConfig } from '@/constants/ticketColumns';
-import type { CardTotals } from '@/types';
+import { kept, type Group } from '@/components/shared/data/groups';
+import { isDone } from '@/constants/tickets';
+import type { Ticket } from '@/types';
 import { plural } from '@/utils/format';
 
-/** What a group's line says beside its name, by table. */
-type Mode = NonNullable<ViewConfig['groups']>;
-
-const join = (parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' · ');
-
-/** The line for rows with no job card: raised alone, or gathered by building or section. */
-function plainLine(group: Group, mode: Mode): string {
-  const n = group.jobs.length;
-  if (mode !== 'campus') return plural(n, 'job');
-  const campuses = new Set(group.jobs.map((t) => t.requester_campus?.name)).size;
-  return join([plural(campuses, 'campus', 'campuses'), plural(n, 'job')]);
-}
-
-/** The line for a job card. `tradeName` is the trade the table is narrowed to. */
-function cardLine(group: Group, mode: Mode, totals?: CardTotals, tradeName?: string): string {
-  if (mode === 'handover') return cardNote(group, totals);
-
-  const shown = group.jobs.length;
-  const size = plural(totals?.jobs ?? shown, 'job');
-  if (mode === 'campus') return join([totals?.requester, group.jobs[0]?.requester_campus?.name, size]);
-  if (!totals) return size;
-
-  const facilities = totals.facilities > 1 && `${totals.facilities} facilities`;
-  const onlyTrade = totals.trades.length === 1 && totals.trades[0];
-  const partShown = tradeName && totals.jobs > shown && `showing ${shown} ${tradeName}`;
-  return join([totals.requester, size, facilities, onlyTrade || partShown]);
-}
-
-/** The heading row over one group's jobs, which folds them away. */
-export function GroupHeader({ group, name, mode, totals, tradeName, open, onToggle, ticked, onTick }: {
+/** The heading over one group's rows, which folds them away. A job card's says who sent it and how far it has got. */
+export function GroupHeader({ group, card, withCampus, open, onToggle, ticked, onTick }: {
   group: Group;
-  name: string;
-  mode: Mode;
-  totals?: CardTotals;
-  /** The trade the table is narrowed to. */
-  tradeName?: string;
+  /** Every job on the card, the ones on other pages too. */
+  card?: Ticket[];
+  /** The table covers several campuses, so a card says whose it is. */
+  withCampus: boolean;
   open: boolean;
   onToggle: () => void;
-  /** Undefined when the table does not tick rows. */
+  /** Undefined when nothing in it can be ticked. */
   ticked?: boolean | 'indeterminate';
   onTick: (on: boolean) => void;
 }) {
-  const line = group.card ? cardLine(group, mode, totals, tradeName) : plainLine(group, mode);
-  const progress = totals && { done: totals.done, of: totals.kept };
+  const all = card && kept(card);
+  const buildings = new Set(all?.map((t) => t.facility)).size;
+  const line = all
+    ? [card[0].raised_by.full_name, withCampus && card[0].requester_campus.name, plural(all.length, 'job'), buildings > 1 && `${buildings} buildings`].filter(Boolean).join(', ')
+    : plural(group.jobs.length, 'job');
+  const done = all?.filter(isDone).length ?? 0;
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
-    <div role="row" data-group className="box-content flex h-10 items-center gap-3 border-t border-card-border bg-row-group px-5 text-cell">
-      <span role="cell" className="flex min-w-0 flex-1 items-center gap-3">
-        {ticked !== undefined && (
-          <Checkbox checked={ticked} onCheckedChange={(on) => onTick(on === true)} aria-label={`Select all on ${name}`} />
-        )}
-        <button type="button" onClick={onToggle} aria-expanded={open} aria-label={open ? `Collapse ${name}` : `Expand ${name}`} className="text-text-muted">
-          <Chevron className="size-3.5" />
-        </button>
-        <span className="font-semibold">{name}</span>
-        <span className="truncate text-text-muted">{line}</span>
-        {progress && (
-          <span className="ml-auto flex shrink-0 items-center gap-2">
-            <span className="text-xs tabular-nums text-text-muted">{doneOf(progress)}</span>
-            <CardProgress done={progress.done} of={progress.of} className="w-22.5" />
-          </span>
-        )}
-      </span>
+    <div data-group className="flex items-center gap-2.5 max-sm:flex-wrap max-sm:gap-y-0.5">
+      {ticked !== undefined && <Checkbox className="max-sm:hidden" checked={ticked} onCheckedChange={(on) => onTick(on === true)} aria-label={`Select all on ${group.name}`} />}
+      <button type="button" onClick={onToggle} aria-expanded={open} className="inline-flex min-h-8.5 items-center gap-2 font-semibold whitespace-nowrap">
+        <Chevron className="size-3.5 text-text-muted" aria-hidden />{group.name}
+      </button>
+      <span className="min-w-0 flex-1 truncate text-sm text-text-muted max-sm:order-3 max-sm:basis-full">{line}</span>
+      {all && <>
+        <span className="text-ui text-text-muted tabular-nums max-sm:ml-auto">{done} of {all.length} done</span>
+        <CardProgress done={done} of={all.length} className="w-22.5 max-sm:w-15" />
+      </>}
     </div>
   );
 }

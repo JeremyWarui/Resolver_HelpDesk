@@ -28,7 +28,7 @@ export function CellSelect({ label, value, onPick, busy = false, onOpenChange, o
     <span onClick={(e) => e.stopPropagation()}>
       <Select value={value} onValueChange={(next) => !busy && onPick(next)} onOpenChange={onOpenChange}>
         <SelectTrigger aria-label={label} aria-busy={busy}
-          className={cn('-mx-1.75 h-8 w-[calc(100%+0.875rem)] justify-start gap-1 rounded-sm border-transparent bg-transparent px-1.5 text-cell shadow-none hover:border-control-border hover:bg-card data-[size=default]:h-8 [&>svg]:size-3.5', className)}>
+          className={cn('-mx-1.25 w-[calc(100%+0.625rem)] justify-start gap-1 rounded-sm border-transparent bg-transparent px-1 text-[1em] shadow-none in-[tr:hover]:border-control-border in-[tr:hover]:bg-card data-[size=default]:h-8.5 max-sm:border-control-border max-sm:text-sm [&>svg]:size-3.5', className)}>
           {shown}
         </SelectTrigger>
         <SelectContent onCloseAutoFocus={onCloseAutoFocus}>{children}</SelectContent>
@@ -38,7 +38,7 @@ export function CellSelect({ label, value, onPick, busy = false, onOpenChange, o
 }
 
 /** Who has the ticket; picking someone assigns it to them. */
-export function AssigneeSelect({ ticket, onResult }: { ticket: Ticket; onResult: (result: BulkResult) => void }) {
+export function AssigneeSelect({ ticket, onResult, className }: { ticket: Ticket; onResult: (result: BulkResult) => void; className?: string }) {
   const [opened, setOpened] = useState(false);
   const { fit, loading } = useFitTechnicians(ticket, opened);
   const { assign, busy } = useBulkAssign();
@@ -51,7 +51,7 @@ export function AssigneeSelect({ ticket, onResult }: { ticket: Ticket; onResult:
   };
 
   return (
-    <CellSelect label={`Assign ${ticket.ticket_no}`} value={who ? String(who.id) : ''} onPick={pick} busy={busy}
+    <CellSelect label={`Assign ${ticket.ticket_no}`} value={who ? String(who.id) : ''} onPick={pick} busy={busy} className={className}
       onOpenChange={(open) => open && setOpened(true)}
       shown={<span title={who?.full_name} className={who ? 'truncate' : 'truncate text-text-muted'}>{who?.full_name ?? 'Assign to'}</span>}>
       {fit.length > 0 ? <TechnicianOptions technicians={fit} /> : (

@@ -9,21 +9,18 @@ import { plural } from '@/utils/format';
 
 const KEYS = ['1', '2', '3', '4', '5'] as const;
 
-const SIZE = { sm: 'size-3.5', md: 'size-4.5', lg: 'size-5.5' } as const;
-
-export function Stars({ value = 0, onRate, label, size = 'md', disabled = false }: {
+export function Stars({ value = 0, onRate, label, disabled = false }: {
   value?: number;
   /** Makes the stars a choice, made on press; `value` is the one chosen. */
   onRate?: (stars: number) => void;
   /** What is being rated, for screen readers. */
   label?: string;
-  size?: keyof typeof SIZE;
   disabled?: boolean;
 }) {
   const [shown, setShown] = useState(0);
   const lit = shown || value;
   const star = (n: number) => (
-    <Star aria-hidden className={cn(SIZE[size], n <= lit ? 'fill-tone-gold text-tone-gold' : 'fill-none text-control-border')} strokeWidth={1.5} />
+    <Star aria-hidden className={cn(onRate ? 'size-5.25 sm:in-[table]:size-4.5' : 'size-4.25', n <= lit ? 'fill-tone-gold text-tone-gold' : 'fill-none text-control-border')} strokeWidth={1.5} />
   );
 
   if (!onRate) {
@@ -53,22 +50,12 @@ export function Stars({ value = 0, onRate, label, size = 'md', disabled = false 
               const at = shown || value;
               rovingKeyDown(e, KEYS, at ? String(at) as typeof KEYS[number] : back ? '1' : '5', (key) => setShown(Number(key)));
             }}
-            className="rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className="inline-flex h-10 w-8 items-center justify-center rounded-sm sm:in-[table]:h-8.5 sm:in-[table]:w-5.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             {star(n)}
           </button>
         );
       })}
-    </span>
-  );
-}
-
-/** An average to one place with its rounded stars: "4.4 ★★★★☆". */
-export function Average({ value }: { value: number }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span className="text-sm font-bold tabular-nums">{value.toFixed(1)}</span>
-      <Stars value={Math.round(value)} size="sm" />
     </span>
   );
 }

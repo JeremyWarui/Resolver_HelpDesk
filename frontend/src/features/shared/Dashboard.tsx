@@ -1,92 +1,122 @@
 import { useState } from 'react';
-import { Clock, UserPlus } from 'lucide-react';
-import { StatCardRow, periodFigures, type StatCardItem } from '@/components/shared/data/StatCard';
-import { Panel } from '@/components/shared/data/Panel';
-import { DayBars } from '@/components/shared/data/DayBars';
-import { OpenWorkBars } from '@/components/shared/data/OpenWorkBars';
-import { FigureTable, OnTime, type FigureColumn } from '@/components/shared/data/FigureTable';
-import HeaderSelect from '@/components/shared/data/HeaderSelect';
-import { EmptyState } from '@/components/shared/feedback/EmptyState';
+import { Button } from '@/components/ui/button';
+import { Columns, Stack } from '@/components/layout/Columns';
+import { PageBody } from '@/components/layout/PageHeader';
+import { Figures, type Figure } from '@/components/shared/data/Figures';
+import { Panel, PanelEmpty, PanelRow } from '@/components/shared/data/Panel';
+import { StandingTable } from '@/components/shared/data/StandingTable';
+import { ThingsToNote } from '@/components/shared/data/ThingsToNote';
+import { TrendChart } from '@/components/shared/data/TrendChart';
+import { LoadFailed, SkeletonRows } from '@/components/shared/feedback/EmptyState';
+import { Pill } from '@/components/shared/ticket/Pill';
+import { FeedbackPanel } from '@/features/admin/FeedbackPanel';
+import { AppointPanel } from '@/features/shared/people/AppointPanel';
+import { LeftBehindPanel } from '@/features/shared/people/LeftBehindPanel';
+import { UserPanel } from '@/features/shared/people/UserPanel';
 import { sectionHref } from '@/constants/roleNav';
-import { EVERY_CAMPUS_ROLES } from '@/constants/roles';
+import { ESCALATION_SCHEDULE, EVERY_CAMPUS_ROLES } from '@/constants/roles';
+import { kindOf } from '@/constants/systemFeedback';
 import { useDashboard } from '@/hooks/useAnalytics';
+import { useCampuses } from '@/hooks/useOrganizations';
+import { useRecord } from '@/hooks/useRecord';
+import { useSystemFeedbackList } from '@/hooks/useSystemFeedback';
+import { useUsers } from '@/hooks/useUsers';
 import { useRole } from '@/lib/auth/permissions';
-import { cn } from '@/lib/utils';
-import { bucketLabel, duration } from '@/utils/date';
-import { formatRating } from '@/utils/format';
-import type { DashboardEnvelope, DashboardPeriod, FigureRow } from '@/types';
+import type { DashboardEnvelope, Fix, SystemFeedbackEntry, UserRole } from '@/types';
+import { moment } from '@/utils/date';
+import { belowTarget, formatRating, plural, roundPct } from '@/utils/format';
 
-const PERIODS = [7, 30, 90] as const;
-const PERIOD_LABEL: Record<DashboardPeriod, string> = { 7: 'Last 7 days', 30: 'Last 30 days', 90: 'Last 90 days' };
-
-/**
- * The dashboard of the admin, manager, HOD and HOS: work right now, and the last seven days against the seven before.
- * The admin and manager see a row per campus; the HOD and HOS a row per section.
- */
+/** The first page of the admin, manager, HOD and HOS: the last seven days, the work open now, and what needs looking at. */
 export default function Dashboard() {
   const role = useRole() ?? 'hos';
-  const [trendDays, setTrendDays] = useState<DashboardPeriod>(7);
-  const { data, loading, error } = useDashboard({ trend_days: trendDays });
-  const byCampus = EVERY_CAMPUS_ROLES.includes(role);
-  const rows = data?.table ?? null;
-  const trend = data?.trend;
-
-  if (error) {
-    return <div className="px-5 py-4"><EmptyState kind="error" title="The dashboard could not be loaded" body="Try again in a moment." /></div>;
+  const { data, error, refetch } = useDashboard();
+  if (!data) {
+    return error ? <LoadFailed title="Could not load the dashboard" retry={refetch} /> : <SkeletonRows label="Loading the dashboard…" />;
   }
+  const many = EVERY_CAMPUS_ROLES.includes(role);
+  const admin = data.upkeep != null;
+  const chart = (height: 'tall' | 'fill') => (
+    <Panel title="Raised and resolved, last 14 days" className="flex-1"><TrendChart rows={data.trend} bucket="day" height={height} /></Panel>
+  );
+  const table = (
+    <Panel title={many ? 'Campuses' : 'Sections'} right={admin ? 'Last 30 days' : 'Last 30 days, open work right now'}>
+      <StandingTable openWork label={many ? 'Campuses' : 'Sections'} noun={many ? 'Campus' : 'Section'} rows={data.table} target={data.target_pct} />
+    </Panel>
+  );
   return (
-    <div className="flex flex-col gap-3.5 px-5 py-4">
-      <StatCardRow cards={cards(data, sectionHref(role, 'tickets'))} loading={loading} />
-      <div className="grid gap-3.5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Panel
-          title={trend?.bucket === 'week' ? 'Raised and resolved, week by week' : 'Raised and resolved, day by day'}
-          right={(
-            <HeaderSelect label="Raised and resolved period" value={String(trendDays)}
-              onChange={(v) => setTrendDays(Number(v) as DashboardPeriod)}
-              options={PERIODS.map((d) => ({ value: String(d), label: PERIOD_LABEL[d] }))} />
-          )}
-        >
-          <DayBars loading={loading}
-            bars={trend?.rows.map((r, i) => ({ label: bucketLabel(r.start, trend.bucket, i), raised: r.raised, resolved: r.resolved })) ?? null} />
-        </Panel>
-        <Panel title={`Open work by ${byCampus ? 'campus' : 'section'}`}>
-          <OpenWorkBars rows={data?.open_work ?? null} />
-        </Panel>
-      </div>
-      <Panel title={byCampus ? 'Campuses' : 'Sections'}
-        right={<span className="text-detail text-text-muted">Last seven days · open and overdue are right now</span>}>
-        <FigureTable label={byCampus ? 'Campuses' : 'Sections'} columns={columns(byCampus ? 'Campus' : 'Section', rows, data?.target_pct)}
-          rows={rows} rowKey={(r) => r.key} empty={{ title: 'Nothing raised yet', body: 'Each row fills in as jobs are raised.' }} />
-      </Panel>
-    </div>
+    <PageBody>
+      <Figures figures={figures(data, role)} />
+      {data.upkeep ? (
+        <Columns shape="wide left" height="same">
+          <Stack>{chart('fill')}{table}</Stack>
+          <Upkeep upkeep={data.upkeep} />
+        </Columns>
+      ) : (
+        <>
+          <Columns shape="wide left" height="as left">{chart('tall')}<ThingsToNote notes={data.notes} /></Columns>
+          {table}
+        </>
+      )}
+    </PageBody>
   );
 }
 
-/** The breakdown's columns. The row with most overdue, and an on-time share under target, read red. */
-function columns(first: string, rows: FigureRow[] | null, target: number | undefined): FigureColumn<FigureRow>[] {
-  const worst = Math.max(0, ...(rows ?? []).map((r) => r.overdue));
+function figures({ live, this_week: now, last_week: before, target_pct }: DashboardEnvelope, role: UserRole): Figure[] {
+  const late = belowTarget(now.resolution_sla_pct, target_pct, now.settled);
   return [
-    { header: first, track: 'minmax(0,1.2fr)', cell: (r) => <b className="font-bold">{r.label}</b> },
-    { header: 'Raised', track: 'minmax(0,1fr)', right: true, cell: (r) => r.total },
-    { header: 'Open', track: 'minmax(0,1fr)', right: true, cell: (r) => r.open_now },
-    { header: 'Overdue', track: 'minmax(0,1fr)', right: true, cell: (r) => <span className={cn(worst > 0 && r.overdue === worst && 'text-tone-red')}>{r.overdue}</span> },
-    { header: 'On time', track: 'minmax(0,1fr)', right: true, cell: (r) => <OnTime row={r} target={target} /> },
-    { header: 'Time to resolve', track: 'minmax(0,1fr)', right: true, cell: (r) => duration(r.resolution_seconds_avg) },
-    { header: 'Rating', track: '90px', right: true, cell: (r) => formatRating(r.rating_avg, false) },
+    { label: 'Unassigned', value: live.waiting, small: 'right now', to: sectionHref(role, 'tickets', { show: 'open' }) },
+    { label: 'Overdue', value: live.overdue, small: 'right now', alert: live.overdue > 0, to: sectionHref(role, 'tickets', { show: 'overdue' }) },
+    { label: 'Raised', value: now.total, small: `${before.total} the week before` },
+    { label: 'Resolved', value: now.settled, small: `${before.settled} the week before` },
+    { label: 'On time', value: roundPct(now.resolution_sla_pct), small: before.resolution_sla_pct == null ? 'none the week before' : `${roundPct(before.resolution_sla_pct)} the week before`, alert: late },
+    { label: 'Rating', value: formatRating(now.rating_avg), small: plural(now.rating_count, 'rating') },
   ];
 }
 
-/** What to act on now, each opening its jobs in the ticket table at `tickets`; then how the week went. */
-function cards(data: DashboardEnvelope | null, tickets: string): StatCardItem[] {
-  const live = data?.live;
-  const f = periodFigures(data?.this_week, data?.last_week, 'the week before');
-  const unassigned = (data?.open_work ?? []).reduce((sum, row) => sum + row.waiting, 0);
-  return [
-    { id: 'unassigned', label: 'Unassigned', value: unassigned, detail: unassigned ? 'waiting right now' : 'none right now', icon: UserPlus, tone: 'blue', to: `${tickets}?show=open` },
-    { id: 'overdue', label: 'Overdue now', value: live?.overdue ?? 0, detail: `${live?.at_hod ?? 0} with the HOD`, icon: Clock, tone: 'red', alert: !!live?.overdue, to: `${tickets}?show=overdue` },
-    f.raised,
-    f.resolved,
-    f.onTime,
-    f.rating,
-  ];
+const FIX_BUTTON = { left_behind: 'Reassign', account: 'Fix', gap: 'Add', post: 'Appoint' } as const;
+
+/** What the admin keeps going: what needs fixing, the system itself, and what people say about it. */
+function Upkeep({ upkeep }: { upkeep: NonNullable<DashboardEnvelope['upkeep']> }) {
+  const [fixing, setFixing] = useState<Fix | null>(null);
+  const [reading, setReading] = useState<SystemFeedbackEntry | null>(null);
+  const { record, close } = useRecord();
+  const waiting = useSystemFeedbackList().entries.filter((e) => e.status === 'new');
+  const { fixes, escalation: check } = upkeep;
+  const schedule = ESCALATION_SCHEDULE[check.state];
+  return (
+    <Stack>
+      <Panel title="Needs fixing" right={fixes.length > 0 && <Pill tone="overdue">{fixes.length}</Pill>}>
+        {fixes.map((f, i) => (
+          <PanelRow key={i} title={f.title} sub={f.line}
+            right={<Button size="sm" variant="outline" aria-label={`${FIX_BUTTON[f.kind]}: ${f.title}, ${f.line}`} onClick={() => setFixing(f)}>{FIX_BUTTON[f.kind]}</Button>} />
+        ))}
+        {fixes.length === 0 && <PanelEmpty>Nothing to fix.</PanelEmpty>}
+      </Panel>
+      <Panel title="System">
+        <PanelRow title="Escalation check" sub={check.last_run_at ? `Last run: ${moment(check.last_run_at)}, every ${check.every_minutes} minutes` : `Every ${check.every_minutes} minutes`}
+          right={<Pill tone={schedule.alert ? 'overdue' : 'resolved'}>{schedule.label}</Pill>} />
+        <PanelRow title="Emails" sub={upkeep.emails_on ? "Sent from the school's address" : 'Nobody gets one'} right={<Pill tone={upkeep.emails_on ? 'resolved' : 'overdue'}>{upkeep.emails_on ? 'On' : 'Off'}</Pill>} />
+        <PanelRow title="Catalogue" sub={plural(upkeep.issues, 'issue')} />
+      </Panel>
+      <Panel title="New feedback" right={`${waiting.length} to answer`}>
+        {waiting.slice(0, 3).map((e) => <PanelRow key={e.id} wrap title={<span className="line-clamp-3">{e.message}</span>} sub={e.author_name} right={<Pill tone="closed">{kindOf(e)}</Pill>} onClick={() => setReading(e)} />)}
+        {waiting.length === 0 && <PanelEmpty>Nothing to answer.</PanelEmpty>}
+      </Panel>
+      {fixing && <FixPanel fix={fixing} onClose={() => setFixing(null)} />}
+      {reading && <FeedbackPanel entry={reading} onClose={() => setReading(null)} />}
+      {record === 'new' && <UserPanel user={null} onClose={close} />}
+    </Stack>
+  );
+}
+
+/** The panel that puts one problem right. */
+function FixPanel({ fix, onClose }: { fix: Fix; onClose: () => void }) {
+  const user = useUsers().data?.find((u) => 'user' in fix && u.id === fix.user);
+  const campus = useCampuses().campuses.find((c) => 'campus' in fix && c.id === fix.campus);
+  switch (fix.kind) {
+    case 'left_behind': return <LeftBehindPanel userId={fix.user} name={fix.line} onClose={onClose} />;
+    case 'account': return user ? <UserPanel user={user} onClose={onClose} /> : null;
+    case 'gap': return <UserPanel user={null} start={{ role: 'technician', campusId: fix.campus, tradeIds: [fix.trade] }} onClose={onClose} />;
+    case 'post': return campus ? <AppointPanel role={fix.role} campus={campus} onClose={onClose} /> : null;
+  }
 }

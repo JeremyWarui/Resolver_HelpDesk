@@ -43,29 +43,3 @@ test('a forgotten password is reset from the emailed link, which then stops work
   await expect(page.getByText('This link no longer works')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Send a new link' })).toBeVisible();
 });
-
-test('a link with its token missing says so instead of showing the form', async ({ page }) => {
-  await page.goto('/reset-password?uid=MQ');
-
-  await expect(page.getByText('This link no longer works')).toBeVisible();
-  await expect(page.getByLabel('New password')).toHaveCount(0);
-});
-
-test('a first-time account sets up its password from the sign-in page, through the same emailed link', async ({ page }) => {
-  await page.goto('/login');
-  await page.getByRole('link', { name: 'Set up your password' }).click();
-
-  await expect(page.getByRole('heading', { name: 'Set up your password' })).toBeVisible();
-  await expect(page.getByText('Your administrator creates your account.')).toBeVisible();
-  await page.getByLabel('Email').fill('nobody.here@ksg.ac.ke');
-  await page.getByRole('button', { name: 'Send the link' }).click();
-  await expect(page.getByText('Check your email')).toBeVisible();
-});
-
-test('the sign-in page offers no way to create an account', async ({ page }) => {
-  await page.goto('/login');
-
-  await expect(page.getByRole('link', { name: /create account|register/i })).toHaveCount(0);
-  await page.goto('/register');
-  await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
-});

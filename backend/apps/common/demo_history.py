@@ -85,7 +85,7 @@ class DemoHistory:
             emit_ticket_assigned(self.ticket, self.technician, claimed=True)
 
     def _handed_over(self, at):
-        """As `assign_ticket` does it: the HOS sets the real priority as they hand the job over."""
+        """The HOS sets the real priority, then hands the job over."""
         note = self.rng.choice(HANDOVER_NOTES) if self.rng.random() < 0.5 else ""
         priority = self.ticket.priority.name
         if priority != "Low":

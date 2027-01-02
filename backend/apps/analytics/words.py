@@ -2,7 +2,7 @@
 
 from django.utils import timezone
 
-from .metrics import REPORT_TZ, previous_window
+from .metrics import REPORT_TZ
 
 
 def plural(n, word, many=None):
@@ -41,12 +41,6 @@ def period_label(window, years=False) -> str:
         return last
     first = f"{start.day}" if same_month else f"{start.day} {start:%B}{start_year}"
     return f"{first} to {last}"
-
-
-def period_labels(window) -> dict:
-    """The period a report covers and the one it is set against, as its header line says them."""
-    now, before = compared(window, previous_window(window))
-    return {"period_label": now, "previous_label": before}
 
 
 def compared(window, previous) -> tuple[str, str]:

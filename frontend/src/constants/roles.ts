@@ -3,16 +3,6 @@
 
 import type { UserRole } from '@/types';
 
-/** A role's pill: its short name and colours, in the status pills' tokens. */
-export const ROLE_BADGE_STYLES: Record<UserRole, string> = {
-  user: 'bg-pill-closed-bg text-pill-closed',
-  technician: 'bg-pill-assigned-bg text-pill-assigned',
-  hos: 'bg-pill-hold-bg text-pill-hold',
-  hod: 'bg-pill-hold-bg text-pill-hold',
-  manager: 'bg-pill-open-bg text-pill-open',
-  admin: 'bg-pill-overdue-bg text-pill-overdue',
-};
-
 /** A role as a pill or a filter says it. */
 export const ROLE_SHORT: Record<UserRole, string> = {
   user: 'Requester', technician: 'Technician', hos: 'HOS', hod: 'HOD', manager: 'Manager', admin: 'Admin',

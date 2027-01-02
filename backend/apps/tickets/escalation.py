@@ -184,17 +184,6 @@ def _tally(run_pk, level):
     EscalationRun.objects.filter(pk=run_pk).update(**{field: F(field) + 1})
 
 
-def preview():
-    """What a run would move now, as (ticket, from_level, to_level). Writes nothing."""
-    now = timezone.now()
-    moves = []
-    for ticket in _climbable().select_related("priority", "requester_campus"):
-        step = next_step(ticket, now)
-        if step:
-            moves.append((ticket, ticket.current_level, step[0]))
-    return moves
-
-
 def overdue_after():
     """How long a run may go without finishing before it is taken to have stopped."""
     return timedelta(minutes=settings.ESCALATION_INTERVAL_MINUTES * MISSED_RUNS_BEFORE_STALE)

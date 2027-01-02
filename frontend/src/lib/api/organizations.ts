@@ -11,7 +11,7 @@ export function getCampusRoster(): Promise<CampusRosterRow[]> {
   return fetchAll<CampusRosterRow>('/campus-roster/');
 }
 
-export async function createCampus(payload: { name: string; code: string; location: string }): Promise<Campus> {
+export async function createCampus(payload: { name: string; code: string }): Promise<Campus> {
   const { data } = await apiClient.post<Campus>('/campuses/', payload);
   return data;
 }

@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { apiGet, login, myJobs, uniqueSuffix, USERS, PLUMBING, NRB_OFFICE_BLOCK, jobRows, openSearched, resolveFromSheet, startRequest, fillRow, sendRequest } from './helpers';
+import { apiGet, expectStatus, findJob, login, uniqueSuffix, USERS, PLUMBING, NRB_OFFICE_BLOCK, jobRows, openSearched, resolveOpen, startRequest, fillRow, sendRequest, ticketPopup } from './helpers';
 
 // A requester raises a job on the New Ticket page; the technician it routes to claims and works it; the requester rates it.
 
@@ -18,16 +18,15 @@ async function myTicketRow(page: Page): Promise<Locator> {
   return jobRows(page).filter({ hasText: ticketNo });
 }
 
-/** Open the ticket from the requester's My Tickets and wait for the detail sheet. */
+/** Open the ticket from the requester's My Tickets and wait for it. */
 async function openTicket(page: Page): Promise<void> {
   await (await myTicketRow(page)).click();
   await expect(page.getByRole('dialog').getByText(ticketNo)).toBeVisible();
 }
 
-/** Open the ticket from the technician's My Jobs, under the tab it sits under. */
-async function openJob(page: Page, tab: 'Available' | 'My work'): Promise<void> {
-  await myJobs(page, tab, ticketNo);
-  await jobRows(page).filter({ hasText: ticketNo }).first().click();
+/** Open the ticket from the technician's first page. */
+async function openJob(page: Page, table: 'Free to claim' | 'My jobs'): Promise<void> {
+  await (await findJob(page, table, ticketNo)).click();
   await expect(page.getByRole('dialog').getByText(ticketNo)).toBeVisible();
 }
 
@@ -66,15 +65,14 @@ test('a requester raises a plumbing ticket with an office-block location', async
 test('the ticket reaches the plumbing technician at that campus', async ({ page }) => {
   // Scope is pairwise (campus AND trade), so this asserts more than "a list
   // rendered": Esther Wairimu is linked to (Nairobi, Plumbing) and the ticket
-  // routed to exactly that pair. It waits under Available for someone to claim.
+  // routed to exactly that pair. It waits under Free to claim for someone to claim.
   await login(page, USERS.technician);
-  await openJob(page, 'Available');
+  await openJob(page, 'Free to claim');
 
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByText(DESCRIPTION)).toBeVisible();
   await expect(sheet.getByRole('button', { name: 'Claim' })).toBeVisible();
   // The photo the requester attached reaches the person doing the work.
-  await sheet.getByRole('tab', { name: /^Photos/ }).click();
   await expect(sheet.getByRole('img', { name: EVIDENCE_NAME })).toBeVisible();
 });
 
@@ -83,42 +81,39 @@ test('claiming drives it from open straight to in progress', async ({ page }) =>
   // logged. The technician should not have to press twice to start work they
   // just volunteered for.
   await login(page, USERS.technician);
-  await openJob(page, 'Available');
+  await openJob(page, 'Free to claim');
 
   const sheet = page.getByRole('dialog');
   await sheet.getByRole('button', { name: 'Claim' }).click();
 
   await expect(sheet.getByRole('button', { name: 'Claim' })).toBeHidden();
-  await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Started');
+  await expectStatus(page, 'In Progress');
 
-  // The assignee logs what they found, from the box under the Comments tab.
-  await sheet.getByRole('tab', { name: /^Comments/ }).click();
-  await sheet.getByPlaceholder('Add a comment…').fill(COMMENT);
+  // The assignee logs what they found, under the details.
+  await sheet.getByRole('textbox', { name: 'Comment' }).fill(COMMENT);
   await sheet.getByRole('button', { name: 'Send' }).click();
   await expect(sheet.getByText(COMMENT)).toBeVisible();
 });
 
-test('while it is in progress the requester sees the trail but not the comments', async ({ page }) => {
+test('while it is in progress the requester sees the history but not the comments', async ({ page }) => {
   await login(page, USERS.requester);
   await openTicket(page);
 
   const sheet = page.getByRole('dialog');
-  await expect(sheet.getByRole('list', { name: 'Activity' })).toBeVisible();
+  await expect(sheet.getByRole('region', { name: 'What happened' }).getByText('Work started')).toBeVisible();
   await expect(sheet.getByText(COMMENT)).toHaveCount(0);
-  await expect(sheet.getByRole('tab', { name: /^Comments/ })).toHaveCount(0);
+  await expect(sheet.getByRole('region', { name: 'Comments' })).toHaveCount(0);
 });
 
 test('the assignee resolves it, and the requester sees it resolved', async ({ page }) => {
   await login(page, USERS.technician);
-  await openJob(page, 'My work');
+  await openJob(page, 'My jobs');
 
-  const sheet = page.getByRole('dialog');
-  // The moves are the Update tab's choices. Only the transitions
-  // `VALID_NEXT_STATUS` allows are offered, so this also asserts that in_progress →
-  // resolved is offered at all.
-  await expect(sheet.getByRole('radio')).toHaveText(['Hold', 'Resolve', 'Escalate']);
-  // Resolve is the common move, so the tab opens on it.
-  await resolveFromSheet(page, 'Replaced the washer and tested the tap.');
+  // A job under way can be resolved, held or escalated, and resolving needs a word on what was done.
+  const sheet = ticketPopup(page);
+  for (const move of ['Put on hold', 'Escalate to the head of section']) await expect(sheet.getByRole('button', { name: move })).toBeEnabled();
+  await expect(sheet.getByRole('button', { name: 'Resolve', exact: true })).toBeDisabled();
+  await resolveOpen(page, 'Replaced the washer and tested the tap.');
 
   // And the requester sees the result, the half that matters to them, on the
   // list row.
@@ -129,10 +124,9 @@ test('the assignee resolves it, and the requester sees it resolved', async ({ pa
   // Resolved, the requester can read what the technician wrote, but not reply.
   await row.getByText(ticketNo).click();
   const detail = page.getByRole('dialog');
-  await detail.getByRole('tab', { name: /^Comments/ }).click();
   await expect(detail.getByText(COMMENT)).toBeVisible();
-  await expect(detail.getByPlaceholder('Add a comment…')).toHaveCount(0);
-  await expect(detail.getByRole('region', { name: 'Rate this fix' })).toBeVisible();
+  await expect(detail.getByRole('textbox', { name: 'Comment' })).toHaveCount(0);
+  await expect(detail.getByText('Rate the work')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(detail).toBeHidden();
 

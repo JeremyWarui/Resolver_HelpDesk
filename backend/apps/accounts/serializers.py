@@ -1,5 +1,7 @@
 """Neither create nor update takes a name: the email is the identity."""
 
+import secrets
+
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
@@ -24,15 +26,23 @@ class CampusRosterSerializer(CampusSerializer):
     """
 
     hos_name = serializers.SerializerMethodField()
+    hod_name = serializers.SerializerMethodField()
     technician_count = serializers.IntegerField(read_only=True)
+    facility_count = serializers.IntegerField(read_only=True)
 
     class Meta(CampusSerializer.Meta):
-        fields = CampusSerializer.Meta.fields + ["hos_name", "technician_count"]
+        fields = CampusSerializer.Meta.fields + ["hos_name", "hod_name", "technician_count", "facility_count"]
 
     def get_hos_name(self, campus):
-        """None when the post is vacant."""
-        posts = campus.hos_posts
-        return display_name(posts[0].user) if posts else None
+        return _head(campus, "hos")
+
+    def get_hod_name(self, campus):
+        return _head(campus, "hod")
+
+
+def _head(campus, role):
+    """Who holds the post, or None while it is empty. `heads` is prefetched by `CampusRosterView`."""
+    return next((display_name(post.user) for post in campus.heads if post.role == role), None)
 
 
 class UserMinSerializer(serializers.Serializer):
@@ -120,6 +130,15 @@ PROBLEMS = {
 }
 
 
+def account_problems(user) -> list:
+    """What keeps this account from working, in PROBLEMS order; empty when nothing does."""
+    found = {
+        "no_home_campus": user.campus_id is None,
+        "technician_without_trade": user.role == "technician" and not user.technician_trades.all(),
+    }
+    return [{"code": c, "label": label, "effect": effect} for c, (label, effect) in PROBLEMS.items() if found[c]]
+
+
 class UserAdminSerializer(UserMinSerializer, serializers.ModelSerializer):
     """An account as the admin's register lists it. `home_campus_*` is where the person is based, which
     routes the tickets they raise.
@@ -155,12 +174,7 @@ class UserAdminSerializer(UserMinSerializer, serializers.ModelSerializer):
         return obj.role or "user"
 
     def get_problems(self, obj):
-        """What keeps this account from working, in PROBLEMS order; empty when nothing does."""
-        found = {
-            "no_home_campus": obj.campus_id is None,
-            "technician_without_trade": obj.role == "technician" and not obj.technician_trades.all(),
-        }
-        return [{"code": c, "label": label, "effect": effect} for c, (label, effect) in PROBLEMS.items() if found[c]]
+        return account_problems(obj)
 
     def get_trade_ids(self, obj):
         return [trade.pk for trade in _trades(obj)]
@@ -206,8 +220,9 @@ def _email_must_carry_a_name(value):
 
 
 class UserCreateSerializer(serializers.Serializer):
+    """A new account. Its owner sets the first password, through the link `send_welcome` emails."""
+
     email = serializers.EmailField()
-    password = serializers.CharField(write_only=True)
     campus_id = serializers.IntegerField()
 
     def validate_email(self, value):
@@ -226,7 +241,8 @@ class UserCreateSerializer(serializers.Serializer):
                     user = User.objects.create_user(
                         username=username,
                         email=email,
-                        password=validated_data["password"],
+                        # Known to nobody. Without one, no password link would be sent to the account.
+                        password=secrets.token_urlsafe(32),
                         first_name=first_name,
                         last_name=last_name,
                         campus_id=validated_data["campus_id"],

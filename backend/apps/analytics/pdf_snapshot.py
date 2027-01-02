@@ -29,7 +29,7 @@ def layout(data):
     return [
         text(data["title"], TITLE),
         text(f"Kenya School of Government. {data['scope']}. {data['period']['title']}.", PLACE),
-        text(f"{as_at(data)} Every figure is of the requests raised in the period.", NOTE),
+        text(f"{as_at(data)} Resolved counts every job finished in the period, whenever it was raised.", NOTE),
         space(1.5), rule(), space(2.5),
         headline(data["headline"]), space(2.5),
         _request_band(data), space(3.5),

@@ -13,9 +13,11 @@ export interface Campus {
 
 /** A campus and who staffs it. Mirrors CampusRosterSerializer. */
 export interface CampusRosterRow extends Campus {
-  /** The head of section's name, or null when the post is vacant. */
+  /** The head of section and the head of department, or null where the post is vacant. */
   hos_name: string | null;
+  hod_name: string | null;
   technician_count: number;
+  facility_count: number;
 }
 
 /** A registered place. Mirrors FacilitySerializer.Meta.fields. */

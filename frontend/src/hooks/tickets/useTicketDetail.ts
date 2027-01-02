@@ -1,12 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 import { getTicketById, getTicketTimeline, getAttachments, getComments } from '@/lib/api/tickets';
 import type { TicketAttachmentRow, TicketComment } from '@/lib/api/tickets';
+import { loadOf, type Load } from '@/hooks/load';
 import type { Ticket, TicketTimelineEvent } from '@/types';
 
-interface UseTicketDetailResult {
+interface UseTicketDetailResult extends Load {
   ticket: Ticket | null;
-  loading: boolean;
-  error: Error | null;
+  /** There is no such ticket, or it is outside what the viewer may open. */
+  missing: boolean;
 }
 
 interface UseTicketTimelineResult {
@@ -15,7 +17,7 @@ interface UseTicketTimelineResult {
 }
 
 export function useTicketDetail(ticketId: number | null): UseTicketDetailResult {
-  const { data, isLoading, error } = useQuery<Ticket>({
+  const query = useQuery<Ticket>({
     queryKey: ['ticket', ticketId],
     queryFn: () => getTicketById(ticketId!),
     enabled: ticketId != null,
@@ -23,9 +25,9 @@ export function useTicketDetail(ticketId: number | null): UseTicketDetailResult 
   });
 
   return {
-    ticket: data ?? null,
-    loading: isLoading,
-    error: error as Error | null,
+    ticket: query.data ?? null,
+    missing: isAxiosError(query.error) && [403, 404].includes(query.error.response?.status ?? 0),
+    ...loadOf(query),
   };
 }
 
@@ -55,7 +57,7 @@ export function useTicketAttachments(ticketId: number | null) {
 export function useTicketComments(ticketId: number | null) {
   const { data, isLoading } = useQuery<TicketComment[]>({
     queryKey: ['ticket-comments', ticketId],
-    queryFn: async () => (await getComments(ticketId!)).results,
+    queryFn: () => getComments(ticketId!),
     enabled: ticketId != null,
     staleTime: 60 * 1000,
   });
@@ -71,8 +73,9 @@ export function useTicketInvalidate() {
     // A prefix: the ticket, its timeline and its attachments.
     queryClient.invalidateQueries({ queryKey: ['ticket', ...which] });
     queryClient.invalidateQueries({ queryKey: ['ticket-comments', ...which] });
-    // Every list, the sidebar counts with them, and the figures.
+    // Every list, the sidebar counts with them, the figures, and how many jobs each technician has.
     queryClient.invalidateQueries({ queryKey: ['tickets'] });
     queryClient.invalidateQueries({ queryKey: ['analytics'] });
+    queryClient.invalidateQueries({ queryKey: ['technicians'] });
   };
 }

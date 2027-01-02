@@ -79,8 +79,6 @@ const SUPERVISOR_ITEMS: NavItem[] = [
   MY_REQUESTS,
   STAFF_NEW_TICKET,
   card('myRequests'),
-  // For a visual test only; left out of the build.
-  ...(import.meta.env.DEV ? [{ id: 'bulkResult', path: 'bulk-result', label: 'Tickets', icon: ClipboardList, parent: 'tickets' }] : []),
 ];
 
 export const ROLE_NAV: Record<UserRole, RoleNav> = {
@@ -104,8 +102,6 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
       MY_REQUESTS,
       STAFF_NEW_TICKET,
       card('myRequests'),
-      // For a visual test only; left out of the build.
-      ...(import.meta.env.DEV ? [{ id: 'states', path: 'states', label: 'My Jobs', icon: Wrench, parent: 'dashboard' }] : []),
     ],
     search: 'section',
   },
@@ -159,10 +155,11 @@ export const ROLE_NAV: Record<UserRole, RoleNav> = {
   },
 };
 
-/** A section's address under the role's base path. */
-export function sectionHref(role: UserRole, id: string): string {
+/** A section's address under the role's base path, with what it opens narrowed to. */
+export function sectionHref(role: UserRole, id: string, query: Record<string, string | number | undefined> = {}): string {
   const path = ROLE_NAV[role].items.find((item) => item.id === id)?.path;
-  return ROLE_BASE[role] + (path ? `/${path}` : '');
+  const search = new URLSearchParams(Object.entries(query).flatMap(([key, value]) => (value == null ? [] : [[key, String(value)]])));
+  return ROLE_BASE[role] + (path ? `/${path}` : '') + (search.size ? `?${search}` : '');
 }
 
 /** One job card's address under the role's base path. */

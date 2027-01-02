@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getCatalog, getCatalogCounts, getFacilityTypes, getTrades, type CatalogTrade } from '@/lib/api/catalogue';
+import { loadOf } from '@/hooks/load';
 import type { CodeRef, Trade } from '@/types';
 
 /** Every active trade with its problems. It is the same at every campus. */
@@ -23,12 +24,6 @@ export function useCatalogCounts(facilityId: number | null) {
   }).data;
 }
 
-/** Finds a trade's code from its name, for figures that carry only the name. */
-export function useTradeCodes() {
-  const catalog = useCatalog().data ?? [];
-  return (name: string) => catalog.find((t) => t.name === name)?.code;
-}
-
 const TRADES_KEY = ['trades'] as const;
 
 /** Every trade with its whole catalogue, retired problems included. */
@@ -42,7 +37,7 @@ export function useTrades() {
 
   return {
     trades: query.data ?? [],
-    loading: query.isLoading,
+    ...loadOf(query),
     /** Call after a catalogue change: reloads this list and the one New Ticket offers. */
     invalidate: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: TRADES_KEY }),
@@ -53,11 +48,11 @@ export function useTrades() {
 
 /** The facility types with their ids, for the facility form. */
 export function useFacilityTypes() {
-  const { data, isLoading } = useQuery<CodeRef[]>({
+  const { data } = useQuery<CodeRef[]>({
     queryKey: ['facility-types'],
     queryFn: getFacilityTypes,
     staleTime: Infinity,
   });
 
-  return { facilityTypes: data ?? [], loading: isLoading };
+  return { facilityTypes: data ?? [] };
 }

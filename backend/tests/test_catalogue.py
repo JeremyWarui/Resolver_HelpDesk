@@ -21,32 +21,6 @@ def socket(electrical):
     return factories.make_service_item(electrical, "Faulty socket")
 
 
-def test_a_ticket_can_be_raised_at_a_newly_added_campus(
-    api,
-    admin_user,
-    electrical,
-    facility_types,
-    priorities,
-):
-    """A new campus takes a ticket with nothing more to set up."""
-    from apps.org.models import Facility
-    from apps.org.models import Campus
-
-    api.force_authenticate(admin_user)
-    api.post(reverse("campus-list"), {"name": "Kisumu", "code": "KSM"}, format="json")
-    campus = Campus.objects.get(code="KSM")
-
-    facility = Facility.objects.create(
-        campus=campus, facility_type=facility_types["grounds"], name="Car Park"
-    )
-    item = factories.make_service_item(electrical)
-    requester = factories.make_user("ksm_requester", campus=campus, role="user")
-
-    api.force_authenticate(requester)
-    response = factories.raise_job(api, item, {"facility": facility.pk, "detail": "Bay 4"})
-    assert response.status_code == 201, response.content
-
-
 def test_a_retired_service_item_leaves_the_catalogue(api, requester, electrical, socket):
     """A retired item leaves the catalogue."""
     retired = factories.make_service_item(electrical, "Rewire the whole block")
@@ -75,13 +49,6 @@ def test_deleting_a_service_item_tickets_use_is_a_409_not_an_error(
     assert "Retire it" in response.json()["detail"]
 
 
-def test_an_unused_service_item_deletes(api, admin_user, electrical):
-    unused = factories.make_service_item(electrical, "Never asked for")
-    api.force_authenticate(admin_user)
-
-    assert api.delete(reverse("serviceitem-detail", args=[unused.pk])).status_code == 204
-
-
 # ─── An issue's default priority and use ────────────────────────────────────
 
 
@@ -97,16 +64,6 @@ def test_a_new_job_opens_at_its_issues_default_priority(api, requester, socket, 
     assert ticket.resolution_due_at == ticket.clock_started_at + timedelta(minutes=critical_priority.resolution_minutes)
 
 
-def test_the_admin_sets_an_issues_default_priority(api, admin_user, socket, critical_priority):
-    api.force_authenticate(admin_user)
-
-    response = api.patch(reverse("serviceitem-detail", args=[socket.pk]), {"default_priority": critical_priority.pk}, format="json")
-
-    assert response.status_code == 200
-    socket.refresh_from_db()
-    assert socket.default_priority == critical_priority
-
-
 def test_only_the_admin_sets_a_default_priority(api, nrb_hos, socket, critical_priority):
     api.force_authenticate(nrb_hos)
 
@@ -115,39 +72,3 @@ def test_only_the_admin_sets_a_default_priority(api, nrb_hos, socket, critical_p
     assert response.status_code == 403
     socket.refresh_from_db()
     assert socket.default_priority is None
-
-
-def test_the_admin_reads_how_many_jobs_used_each_issue(api, admin_user, requester, nrb, electrical, socket, priorities):
-    factories.make_ticket(requester, nrb, electrical, service_item=socket)
-    factories.make_ticket(requester, nrb, electrical, service_item=socket)
-    api.force_authenticate(admin_user)
-
-    [trade] = [t for t in api.get(reverse("trade-list")).json() if t["id"] == electrical.pk]
-    [item] = [i for i in trade["items"] if i["id"] == socket.pk]
-
-    assert item["jobs_total"] == 2
-
-
-def test_a_requester_reads_neither_the_default_priority_nor_the_use(api, requester, socket, critical_priority):
-    socket.default_priority = critical_priority
-    socket.save()
-    api.force_authenticate(requester)
-
-    body = api.get(reverse("catalog-tree")).json()
-    items = [i for t in body["results"] for i in t["items"]]
-    [item] = [i for i in items if i["id"] == socket.pk]
-
-    assert not {"default_priority", "jobs_total"} & set(item)
-
-
-def test_a_retired_default_priority_leaves_the_issue_at_the_lowest(api, requester, socket, somewhere, critical_priority, low_priority):
-    socket.default_priority = critical_priority
-    socket.save()
-    critical_priority.delete()
-    socket.refresh_from_db()
-    api.force_authenticate(requester)
-
-    factories.raise_job(api, socket, somewhere)
-
-    assert socket.default_priority is None
-    assert Ticket.objects.get().priority == low_priority

@@ -1,7 +1,7 @@
 import type { Bucket, Ticket } from '@/types';
 import { isDone } from '@/constants/tickets';
+import { plural } from '@/utils/format';
 
-const MINUTE = 60_000;
 const DAY = 86_400_000;
 
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
@@ -11,11 +11,11 @@ function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
-/** "25 Nov", or "25 Nov 2025" when it is not this year or `withYear` asks for it: every date the app shows. */
+/** "25 Nov", or "25 Nov 2025" from eleven months back, when a day alone could be either year's, or when `withYear` asks for it. */
 export function formatDate(iso: string, withYear = false): string {
   const d = new Date(iso);
-  const thisYear = !withYear && d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(thisYear ? {} : { year: 'numeric' }) });
+  const recent = !withYear && Math.abs(Date.now() - d.getTime()) < 335 * DAY;
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(recent ? {} : { year: 'numeric' }) });
 }
 
 /** "25 Nov", or "Nov 2025" from eleven months back, when a day alone could be either year's: a date in a narrow column. */
@@ -29,15 +29,9 @@ export function formatDateTime(iso: string): string {
   return `${formatDate(iso)}, ${formatTime(iso)}`;
 }
 
-/** "11:25" today, otherwise its date; with `withTime`, "24 Nov, 11:25". */
-export function clockTime(iso: string, withTime = false): string {
-  if (sameDay(new Date(iso), new Date())) return formatTime(iso);
-  return withTime ? formatDateTime(iso) : formatDate(iso);
-}
-
 /** A length of time: "40m", "2h 15m" or "3d 4h". Matches `duration` in `analytics/report_format.py`. */
 export function duration(seconds: number | null | undefined): string {
-  if (seconds == null) return '—';
+  if (seconds == null) return '-';
   const minutes = Math.max(0, Math.round(seconds / 60));
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
@@ -47,57 +41,43 @@ export function duration(seconds: number | null | undefined): string {
   return h % 24 ? `${d}d ${h % 24}h` : `${d}d`;
 }
 
-/** How long ago, as the app says every one: "just now", "5m ago", "2h ago", "3d ago", then the date from a week. */
-export function ago(iso: string, now: number = Date.now()): string {
-  const mins = Math.floor((now - new Date(iso).getTime()) / MINUTE);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  if (mins < 1440) return `${Math.floor(mins / 60)}h ago`;
-  if (mins < 7 * 1440) return `${Math.floor(mins / 1440)}d ago`;
-  return formatDate(iso);
+/** A length of time in words: "30 minutes", "12 hours" or "1 day 6 hours". */
+export function inWords(minutes: number): string {
+  const parts = [[Math.floor(minutes / 1440), 'day'], [Math.floor((minutes % 1440) / 60), 'hour'], [minutes % 60, 'minute']] as const;
+  return parts.flatMap(([n, unit]) => (n ? [plural(n, unit)] : [])).join(' ');
 }
 
-/** A chart's label for one bar: "Week 2" for the second week, "Nov" for a month, "19 Nov" for a day. */
-export function bucketLabel(iso: string, bucket: Bucket, index: number): string {
-  if (bucket === 'week') return `Week ${index + 1}`;
+/** A chart's label for one bar: "Nov" for a month, or the day a day or a week starts, "19 Nov". */
+export function bucketLabel(iso: string, bucket: Bucket): string {
   return bucket === 'month' ? new Date(iso).toLocaleDateString('en-GB', { month: 'short' }) : formatDate(iso);
 }
 
-/** "Today" or "Tomorrow"; null for any other day. */
+/** "Yesterday", "Today" or "Tomorrow"; null for any other day. */
 function nearDay(iso: string, now: number): string | null {
   const d = new Date(iso);
   if (sameDay(d, new Date(now))) return 'Today';
   if (sameDay(d, new Date(now + DAY))) return 'Tomorrow';
-  return null;
+  return sameDay(d, new Date(now - DAY)) ? 'Yesterday' : null;
 }
 
-/** A deadline in a sentence: "today, 17:00", "tomorrow, 09:00" or "28 Nov, 17:00". */
-export function dueWhen(iso: string, now: number = Date.now()): string {
-  return `${nearDay(iso, now)?.toLowerCase() ?? formatDate(iso)}, ${formatTime(iso)}`;
+/** When something happened or is to: "Today, 09:08", "Yesterday, 14:30" or "25 Nov, 14:30". */
+export function moment(iso: string): string {
+  return `${dayOf(iso)}, ${formatTime(iso)}`;
 }
 
-/** A job's target in a table cell: "Done 10:20", "Today 17:00", "28 Nov", or "Overdue 2d", which is `late`. */
-export function dueLabel(t: Pick<Ticket, 'status' | 'resolved_at' | 'paused_at' | 'resolution_due_at' | 'is_breaching'>): { text: string; late: boolean } {
-  if (isDone(t)) return { text: t.resolved_at ? `Done ${clockTime(t.resolved_at)}` : 'Done', late: false };
-  if (t.paused_at) return { text: 'On hold', late: false };
-  if (!t.resolution_due_at) return { text: '—', late: false };
+/** When something happened, in a list: "Today, 09:08", then "Yesterday" and "25 Nov". */
+export const lately = (iso: string) => (sameDay(new Date(iso), new Date()) ? moment(iso) : dayOf(iso));
 
+/** "Today", "Yesterday" or "25 Nov". */
+export const dayOf = (iso: string) => nearDay(iso, Date.now()) ?? formatDate(iso);
+
+/** A job's target in a table cell: "Today, 17:00", "Tomorrow", "28 Nov", or "Due 25 Nov" once it is `late`. */
+export function dueLabel(t: Pick<Ticket, 'status' | 'resolved_at' | 'paused_at' | 'resolution_due_at' | 'is_breaching' | 'pending_reason_display'>): { text: string; late: boolean } {
+  if (isDone(t)) return { text: t.resolved_at ? `Done ${sameDay(new Date(t.resolved_at), new Date()) ? formatTime(t.resolved_at) : formatDate(t.resolved_at)}` : 'Done', late: false };
+  if (t.paused_at) return { text: t.pending_reason_display || 'On hold', late: false };
+  if (!t.resolution_due_at || t.status === 'cancelled') return { text: '-', late: false };
   const due = t.resolution_due_at;
-  const now = Date.now();
-  if (t.is_breaching) {
-    // At least a minute, in case this computer's clock is behind the server's.
-    const seconds = Math.max(60, (now - new Date(due).getTime()) / 1000);
-    return { text: `Overdue ${duration(seconds).split(' ')[0]}`, late: true };
-  }
-  const day = nearDay(due, now);
-  return { text: day ? `${day} ${formatTime(due)}` : formatDate(due), late: false };
-}
-
-/** A day's heading in a list by day: "Today", "Yesterday", or "Mon 24 Nov". */
-export function dayHeading(iso: string): string {
-  const now = Date.now();
-  const d = new Date(iso);
-  if (sameDay(d, new Date(now))) return 'Today';
-  if (sameDay(d, new Date(now - DAY))) return 'Yesterday';
-  return `${d.toLocaleDateString('en-GB', { weekday: 'short' })} ${formatDate(iso)}`;
+  const day = nearDay(due, Date.now());
+  if (t.is_breaching) return { text: `Due ${day === 'Today' ? formatTime(due) : formatDate(due)}`, late: true };
+  return { text: day === 'Today' ? `Today, ${formatTime(due)}` : day ?? formatDate(due), late: false };
 }

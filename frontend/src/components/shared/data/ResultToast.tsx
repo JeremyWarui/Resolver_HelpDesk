@@ -48,7 +48,7 @@ export function ResultToast({ result: { jobs, until }, onRetried, onUndone, onDo
   return (
     <div role="status" className={cn(
       // Centred on the page beside the sidebar; on a phone it clears the strip of bulk actions.
-      'fixed bottom-6 left-1/2 z-40 flex w-163 max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col gap-2.5 rounded-[14px] border border-control-border bg-card px-4 py-3.5 text-ui leading-natural text-text shadow-float max-sm:bottom-20',
+      'fixed bottom-6 left-1/2 z-40 flex w-163 max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col gap-2.5 rounded-xl border border-control-border bg-card px-4 py-3.5 text-ui leading-natural text-text shadow-float max-sm:bottom-20',
       sidebarOpen ? 'sm:ml-30.75' : 'sm:ml-9',
     )}>
       <div className="flex items-center gap-3">
@@ -66,7 +66,7 @@ export function ResultToast({ result: { jobs, until }, onRetried, onUndone, onDo
         )}
       </div>
       {failed.map((job) => (
-        <div key={job.id} className="flex items-center gap-3 rounded-[10px] bg-subtle px-3 py-2.5">
+        <div key={job.id} className="flex items-center gap-3 rounded-lg bg-subtle px-3 py-2.5">
           <Info className="size-4 shrink-0 text-tone-red" aria-hidden />
           <span className="flex-1 text-text-body">
             {job.ticket_no || 'A ticket'} was not changed. {job.reason}

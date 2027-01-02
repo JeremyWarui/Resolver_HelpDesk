@@ -1,20 +1,16 @@
-// What system feedback can be, said once: the dialog that sends it and the
-// admin page that reads it both draw from here.
+// What system feedback can be: the pop-up that sends it and the admin page that reads it both draw from here.
 
-import type { SystemFeedbackCategory, SystemFeedbackStatus } from '@/types';
+import type { SystemFeedbackCategory, SystemFeedbackEntry, SystemFeedbackStatus } from '@/types';
 
-/** In the dialog's order. Matches `SystemFeedback.CATEGORIES` in `notifications/models.py`. */
-export const FEEDBACK_CATEGORIES: {
-  key: SystemFeedbackCategory;
-  label: string;
-  /** The inbox's pill. */
-  tint: string;
-}[] = [
-  { key: 'idea', label: 'Idea', tint: 'bg-pill-open-bg text-pill-open' },
-  { key: 'problem', label: 'Problem', tint: 'bg-pill-overdue-bg text-pill-overdue' },
-  { key: 'praise', label: 'Praise', tint: 'bg-pill-resolved-bg text-pill-resolved' },
-  { key: 'question', label: 'Question', tint: 'bg-pill-progress-bg text-pill-progress' },
+/** In the order they are offered. Matches `SystemFeedback.CATEGORIES` in `notifications/models.py`. */
+export const FEEDBACK_KINDS: { id: SystemFeedbackCategory; name: string }[] = [
+  { id: 'idea', name: 'Idea' },
+  { id: 'problem', name: 'Problem' },
+  { id: 'praise', name: 'Praise' },
+  { id: 'question', name: 'Question' },
 ];
+
+export const kindOf = (e: Pick<SystemFeedbackEntry, 'category'>) => FEEDBACK_KINDS.find((k) => k.id === e.category)?.name ?? e.category;
 
 /** Mirrors `SystemFeedback.STATUSES`. */
 export const FEEDBACK_STATUS: Record<SystemFeedbackStatus, string> = { new: 'New', answered: 'Answered', closed: 'Closed' };

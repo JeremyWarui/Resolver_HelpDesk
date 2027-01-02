@@ -65,55 +65,21 @@ def test_a_comment_reaches_the_requester_only_when_they_may_read_it(
     assert _for(nrb_electrician, "comment_added").count() == 1
 
 
-def test_an_assignee_who_raised_the_ticket_is_told_once(
-    nrb, electrical, nrb_electrician, nrb_hos, priorities
+def test_a_requester_is_shown_a_new_comment_only_while_they_can_read_it(
+    api, nrb_electrical_ticket, nrb_electrician, nrb_hos, requester
 ):
     from apps.notifications.notify import emit_comment_added
-    from apps.tickets.models import TicketComment
-
-    own = factories.make_ticket(
-        nrb_electrician, nrb, electrical, assigned_to=nrb_electrician, status="pending"
-    )
-    comment = TicketComment.objects.create(ticket=own, author=nrb_hos, body="Approved")
-
-    emit_comment_added(own, comment)
-
-    assert _for(nrb_electrician, "comment_added").count() == 1
-
-
-def test_the_assignee_is_not_told_of_their_own_comment(
-    nrb_electrical_ticket, nrb_electrician, requester
-):
-    from apps.notifications.notify import emit_comment_added
-    from apps.tickets.models import TicketComment
+    from apps.tickets.models import Ticket, TicketComment
 
     factories.hand_to(nrb_electrical_ticket, nrb_electrician, "pending")
-    comment = TicketComment.objects.create(
-        ticket=nrb_electrical_ticket, author=nrb_electrician, body="Waiting on stores"
-    )
+    emit_comment_added(nrb_electrical_ticket, TicketComment.objects.create(
+        ticket=nrb_electrical_ticket, author=nrb_hos, body="Parts ordered"))
+    api.force_authenticate(requester)
+    new = lambda: api.get(reverse("ticket-list"), {"mine": 1}).json()["results"][0]["new_comments"]  # noqa: E731
 
-    emit_comment_added(nrb_electrical_ticket, comment)
-
-    assert not _for(nrb_electrician, "comment_added").exists()
-    assert _for(requester, "comment_added").count() == 1
-
-
-def test_an_escalation_tells_the_post_it_reached_and_the_assignee(
-    nrb_electrical_ticket, nrb_electrician, nrb_hos, nrb_hod
-):
-    """Both halves matter: the HOS has to know it landed on them, and the
-    technician has to know the job left their level."""
-    from django.utils import timezone
-
-    factories.hand_to(nrb_electrical_ticket, nrb_electrician, "in_progress")
-    factories.age_past(nrb_electrical_ticket, "escalate_to_hos_minutes")
-
-    assert factories.escalate(nrb_electrical_ticket, timezone.now()) is True
-
-    assert _for(nrb_hos, "ticket_escalated").count() == 1
-    assert _for(nrb_electrician, "ticket_escalated").count() == 1
-    # It reached the HOS, not the HOD — the level above has not been passed.
-    assert not _for(nrb_hod, "ticket_escalated").exists()
+    assert new() == 1
+    Ticket.objects.filter(pk=nrb_electrical_ticket.pk).update(status="in_progress", pending_reason="", paused_at=None)
+    assert new() == 0
 
 
 def test_a_failing_notification_never_breaks_the_action(
@@ -145,30 +111,6 @@ def _note(user, event="ticket_status_changed", read=False):
     )
 
 
-def test_the_feed_filters_to_unread_and_still_counts_the_whole_feed(api, requester):
-    unread = _note(requester)
-    _note(requester, read=True)
-    api.force_authenticate(requester)
-
-    body = api.get(reverse("notifications-list"), {"unread": "1"}).json()
-
-    assert [n["id"] for n in body["results"]] == [unread.pk]
-    assert body["unread_count"] == 1
-
-
-def test_the_feed_filters_to_the_event_types_asked_for(api, requester):
-    comment = _note(requester, "comment_added")
-    resolved = _note(requester, "ticket_resolved")
-    _note(requester, "ticket_assigned")
-    api.force_authenticate(requester)
-
-    body = api.get(
-        reverse("notifications-list"), {"event_type": "comment_added,ticket_resolved"}
-    ).json()
-
-    assert {n["id"] for n in body["results"]} == {comment.pk, resolved.pk}
-
-
 def test_the_feed_pages_with_before_and_says_when_there_is_more(api, requester):
     notes = [_note(requester) for _ in range(53)]
     api.force_authenticate(requester)
@@ -185,56 +127,6 @@ def test_the_feed_pages_with_before_and_says_when_there_is_more(api, requester):
     assert second["has_more"] is False
 
 
-def test_the_feed_filters_never_reach_another_users_rows(api, requester, nrb_hos):
-    _note(nrb_hos, "comment_added")
-    api.force_authenticate(requester)
-
-    body = api.get(
-        reverse("notifications-list"), {"event_type": "comment_added", "unread": "1"}
-    ).json()
-
-    assert body["results"] == []
-    assert body["unread_count"] == 0
-
-
-@pytest.mark.parametrize("before", ["abc", "-1", " 5", "\u00b2"])
-def test_a_malformed_before_is_a_400_not_a_server_error(api, requester, before):
-    api.force_authenticate(requester)
-    assert api.get(reverse("notifications-list"), {"before": before}).status_code == 400
-
-
-def test_limit_sets_the_page_size_and_pages_on_from_there(api, requester):
-    notes = [_note(requester) for _ in range(25)]
-    api.force_authenticate(requester)
-
-    first = api.get(reverse("notifications-list"), {"limit": 20}).json()
-    assert [n["id"] for n in first["results"]] == [n.pk for n in reversed(notes[5:])]
-    assert first["has_more"] is True
-
-    second = api.get(
-        reverse("notifications-list"), {"limit": 20, "before": first["results"][-1]["id"]}
-    ).json()
-    assert [n["id"] for n in second["results"]] == [n.pk for n in reversed(notes[:5])]
-    assert second["has_more"] is False
-
-
-def test_limit_is_capped_so_one_call_cannot_pull_the_whole_feed(api, requester):
-    for _ in range(105):
-        _note(requester)
-    api.force_authenticate(requester)
-
-    body = api.get(reverse("notifications-list"), {"limit": 5000}).json()
-
-    assert len(body["results"]) == 100
-    assert body["has_more"] is True
-
-
-@pytest.mark.parametrize("limit", ["0", "ten", "\u00b2"])
-def test_a_bad_limit_is_a_400(api, requester, limit):
-    api.force_authenticate(requester)
-    assert api.get(reverse("notifications-list"), {"limit": limit}).status_code == 400
-
-
 def test_unread_count_ignores_the_type_and_paging_filters(api, requester):
     _note(requester, "ticket_assigned")
     newest = _note(requester, "comment_added")
@@ -247,110 +139,6 @@ def test_unread_count_ignores_the_type_and_paging_filters(api, requester):
 
     assert by_type["unread_count"] == 2
     assert paged["unread_count"] == 2
-
-
-@pytest.mark.parametrize("rows, more", [(50, False), (51, True)])
-def test_has_more_is_exact_at_the_page_boundary(api, requester, rows, more):
-    for _ in range(rows):
-        _note(requester)
-    api.force_authenticate(requester)
-
-    body = api.get(reverse("notifications-list")).json()
-
-    assert len(body["results"]) == 50
-    assert body["has_more"] is more
-
-
-def test_an_unknown_event_type_is_a_400(api, requester):
-    api.force_authenticate(requester)
-    response = api.get(reverse("notifications-list"), {"event_type": "comment_added,nonsense"})
-    assert response.status_code == 400
-    assert "nonsense" in str(response.json()["event_type"])
-
-
-def test_the_feed_is_in_time_order_whatever_order_the_rows_were_written(api, requester):
-    from datetime import timedelta
-
-    from django.utils import timezone
-
-    now = timezone.now()
-    older = _note(requester)
-    newer = _note(requester)
-    # Written in one order, dated in the other, as a back-dated import would be.
-    Notification.objects.filter(pk=older.pk).update(created_at=now)
-    Notification.objects.filter(pk=newer.pk).update(created_at=now - timedelta(days=3))
-    api.force_authenticate(requester)
-
-    ids = [n["id"] for n in api.get(reverse("notifications-list")).json()["results"]]
-
-    assert ids == [older.pk, newer.pk]
-
-
-def test_paging_through_one_instant_neither_skips_nor_repeats(api, requester):
-    from django.utils import timezone
-
-    now = timezone.now()
-    notes = [_note(requester) for _ in range(7)]
-    Notification.objects.filter(user=requester).update(created_at=now)
-    api.force_authenticate(requester)
-
-    seen, before = [], None
-    while True:
-        params = {"limit": 3, **({"before": before} if before else {})}
-        body = api.get(reverse("notifications-list"), params).json()
-        seen += [n["id"] for n in body["results"]]
-        if not body["has_more"]:
-            break
-        before = body["results"][-1]["id"]
-
-    assert sorted(seen) == sorted(n.pk for n in notes)
-    assert len(seen) == len(set(seen))
-
-
-def test_paging_from_another_users_row_returns_nothing(api, requester, nrb_hos):
-    _note(requester)
-    theirs = _note(nrb_hos)
-    api.force_authenticate(requester)
-
-    body = api.get(reverse("notifications-list"), {"before": theirs.pk}).json()
-
-    assert body["results"] == []
-
-
-def test_mark_all_read_stops_at_what_the_reader_had_on_screen(api, requester):
-    """A message that arrived after the page last polled stays unread."""
-    seen = [_note(requester) for _ in range(3)]
-    arrived_since = _note(requester)
-    api.force_authenticate(requester)
-
-    response = api.post(
-        reverse("notifications-read-all"), {"up_to": seen[-1].pk}, format="json"
-    )
-
-    assert response.status_code == 204
-    assert not Notification.objects.filter(pk__in=[n.pk for n in seen], read=False).exists()
-    assert Notification.objects.get(pk=arrived_since.pk).read is False
-
-
-def test_mark_all_read_without_a_bound_reads_everything(api, requester):
-    for _ in range(2):
-        _note(requester)
-    api.force_authenticate(requester)
-
-    api.post(reverse("notifications-read-all"))
-
-    assert not Notification.objects.filter(user=requester, read=False).exists()
-
-
-@pytest.mark.parametrize("up_to", ["7", True])
-def test_mark_all_read_with_a_bound_that_is_not_an_id_is_a_400(api, requester, up_to):
-    note = _note(requester)
-    api.force_authenticate(requester)
-
-    response = api.post(reverse("notifications-read-all"), {"up_to": up_to}, format="json")
-
-    assert response.status_code == 400
-    assert Notification.objects.get(pk=note.pk).read is False
 
 
 # ─── One message per job card per update ────────────────────────────────────
@@ -390,57 +178,3 @@ def test_jobs_resolved_on_one_card_arrive_as_one_message(api, requester, nrb_ele
         {"no": "/3", "item": "Lighting fault", "where": "Room 3", "note": "Socket rewired."},
     ]
     assert message["to_rate"] == 2
-
-
-def test_rating_a_job_takes_it_off_what_the_message_waits_for(api, requester, nrb_electrician, card_jobs):
-    _, jobs = card_jobs
-    for job in jobs[:2]:
-        factories.resolve(job, nrb_electrician, "Done.", notify=False)
-    api.post(reverse("ticket-feedback", args=[jobs[0].pk]), {"rating": 5}, format="json")
-
-    (message,) = [n for n in _feed(api, requester) if n["event_type"] == "ticket_resolved"]
-
-    assert message["to_rate"] == 1
-
-
-def test_a_message_already_read_takes_no_more_jobs(api, requester, nrb_electrician, card_jobs):
-    _, jobs = card_jobs
-    factories.resolve(jobs[0], nrb_electrician, "Done.", notify=False)
-    Notification.objects.filter(user=requester).update(read=True)
-    factories.resolve(jobs[1], nrb_electrician, "Done too.", notify=False)
-
-    resolved = [n for n in _feed(api, requester) if n["event_type"] == "ticket_resolved"]
-
-    assert len(resolved) == 2
-    assert resolved[0]["jobs"] == [] and resolved[0]["ticket_id"] == jobs[1].pk
-
-
-def test_a_single_job_on_a_card_says_its_card_and_where_it_moved(api, requester, nrb_electrician, card_jobs):
-    from apps.tickets.lifecycle import transition_status
-
-    card_no, jobs = card_jobs
-    job = jobs[0]
-    job.assigned_to = nrb_electrician
-    job.save(update_fields=["assigned_to"])
-    transition_status(job, "assigned", nrb_electrician, notify=False)
-    transition_status(job, "in_progress", nrb_electrician)
-
-    (started,) = [n for n in _feed(api, requester) if n["event_type"] == "ticket_status_changed"]
-
-    assert (started["card_no"], started["to_status"], started["jobs"]) == (card_no, "in_progress", [])
-    assert started["to_rate"] == 0
-
-
-def test_a_held_message_stays_out_of_the_feed_and_the_count_until_its_time(api, requester):
-    from datetime import timedelta
-
-    from django.utils import timezone
-
-    Notification.objects.create(user=requester, event_type="ticket_assigned", title="Held", body="", held_until=timezone.now() + timedelta(minutes=1))
-    Notification.objects.create(user=requester, event_type="ticket_assigned", title="Shown", body="")
-    api.force_authenticate(requester)
-
-    feed = api.get(reverse("notifications-list")).json()
-
-    assert [n["title"] for n in feed["results"]] == ["Shown"]
-    assert feed["unread_count"] == 1

@@ -56,7 +56,7 @@ const App = () => {
         </Routes>
       </Suspense>
       {/* Left of centre, clear of the side panel on a computer; on a phone, below the panel's buttons. */}
-      <Toaster richColors position="top-center" mobileOffset={{ top: 60 }} className="sm:-ml-20!" />
+      <Toaster richColors position="top-center" mobileOffset={{ top: 68 }} className="sm:-ml-20!" />
     </Router>
   );
 };

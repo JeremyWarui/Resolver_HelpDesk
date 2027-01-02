@@ -39,10 +39,9 @@ interface AccountProblem {
   effect: string;
 }
 
-/** The server makes the username and name from the email. */
+/** The server makes the username and name from the email, and emails the link that sets a password. */
 export interface CreateUserPayload {
   email: string;
-  password: string;
   campus_id: number;
 }
 
@@ -81,4 +80,6 @@ export interface Technician extends User {
   active: number;
   /** The campus their post covers. */
   primary_campus_name: string | null;
+  /** E.164; empty when they gave none. */
+  phone: string;
 }

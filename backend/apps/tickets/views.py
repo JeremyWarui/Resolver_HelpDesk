@@ -15,7 +15,6 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.generics import get_object_or_404
 
 import re
-from collections import Counter
 
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -27,6 +26,7 @@ from django.utils import timezone
 from apps.tickets import escalation
 from apps.tickets.models import (
     ACTIVE_STATUSES,
+    TERMINAL_STATUSES,
     ESCALATED_LEVELS,
     PENDING_REASONS,
     REQUESTER_COMMENT_STATUSES,
@@ -73,6 +73,7 @@ from apps.tickets.scope import (
     ticket_base_qs,
     waiting_for,
     with_handover_note,
+    with_new_comments,
 )
 from apps.tickets.sla import q_overdue
 from apps.analytics import metrics, sections
@@ -132,12 +133,13 @@ class TicketStatusView(APIView):
     """POST /tickets/{pk}/status/ — move a ticket, if this caller is allowed to.
 
     The work moves (start, hold, resume, resolve) are the assigned technician's alone; a supervisor assigns,
-    sets priority and escalates instead. The requester closes or reopens their own.
+    sets priority and escalates instead. The requester closes their own; they or a supervisor reopen it until it is rated.
     """
 
     permission_classes = [IsAuthenticated]
 
     REQUESTER_TARGETS = ("closed", "open")
+    WORK_TARGETS = ("in_progress", "pending", "resolved")
 
     def post(self, request, pk):
         """Apply the transition, or 403 if this caller may not make it."""
@@ -148,9 +150,13 @@ class TicketStatusView(APIView):
             return self._apply(request, ticket, serializer.validated_data)
 
     def _apply(self, request, ticket, data):
-        works_it = resolve_role(request) == "technician" and ticket.assigned_to_id == request.user.pk
+        works_it = (
+            data["status"] in self.WORK_TARGETS
+            and resolve_role(request) == "technician" and ticket.assigned_to_id == request.user.pk
+        )
         raised_it = ticket.raised_by_id == request.user.pk
-        if not (works_it or (raised_it and data["status"] in self.REQUESTER_TARGETS)):
+        directs_it = data["status"] == "open" and resolve_role(request) in TICKET_SUPERVISOR_ROLES
+        if not (works_it or directs_it or (raised_it and data["status"] in self.REQUESTER_TARGETS)):
             raise PermissionDenied("You do not have permission to change this ticket's status.")
         try:
             transition_status(
@@ -189,7 +195,7 @@ class TicketBulkAssignView(APIView):
         data = serializer.validated_data
         return Response(bulk_assign(
             _supervisor_fetch(request), data["jobs"], request.user,
-            priority=data.get("priority"), note=data["note"], force=data["force"],
+            note=data["note"], force=data["force"],
         ))
 
 
@@ -444,7 +450,7 @@ class TicketListView(generics.ListAPIView):
     search_fields = ["ticket_no", "issue", "description", "facility__name", "location_detail",
                      "raised_by__first_name", "raised_by__last_name", "assigned_to__first_name", "assigned_to__last_name"]
     ordering_fields = ["ticket_no", "issue", "trade__name", "facility__name", "raised_by", "priority", "assigned_to",
-                       "status", "created_at", "resolution_due_at", "job_card", "campus"]
+                       "status", "created_at", "resolution_due_at", "resolved_at", "job_card", "campus"]
     ordering = ["-updated_at"]
     serializer_class = TicketReadSerializer
     ID_FILTERS = {
@@ -457,7 +463,8 @@ class TicketListView(generics.ListAPIView):
     def get_queryset(self):
         """Scope first, then the filters, which only ever narrow it."""
         params = self.request.query_params
-        qs = self._narrow(self._scoped(), params)
+        as_requester = params.get("mine") == "1" or resolve_role(self.request) in (None, "user")
+        qs = with_new_comments(self._narrow(self._scoped(), params), self.request.user, as_requester)
         # Only a search reads the issue's label, and it joins two more tables.
         return qs.annotate(issue=problem_label()) if params.get("search") else qs
 
@@ -487,6 +494,11 @@ class TicketListView(generics.ListAPIView):
             qs = qs.filter(current_level__in=ESCALATED_LEVELS, status__in=ACTIVE_STATUSES)
         if params.get("overdue") == "1":
             qs = qs.filter(q_overdue())
+        # Finished in the last so many days, rated or not.
+        if params.get("resolved_days"):
+            days = params["resolved_days"]
+            since = metrics.last_days(int(days))["from"] if is_an_id(days) and int(days) <= metrics.MAX_DAYS else None
+            qs = qs.filter(status__in=TERMINAL_STATUSES, resolved_at__gte=since) if since else qs.none()
         if params.get("waiting") == "1":
             qs = waiting_for(qs, resolve_role(self.request))
         return qs
@@ -637,13 +649,13 @@ class TicketAttachmentView(APIView):
 FEEDBACK_ROLES = ("admin", "manager", "hod", "hos", "technician")
 
 
-def feedback_scope(request, roles=FEEDBACK_ROLES):
+def feedback_scope(request):
     """The caller's role, the tickets their ratings cover, and the requested period.
 
     The period is the Reports page's, measured on when the rating was given.
     """
     role = resolve_role(request)
-    if role not in roles:
+    if role not in FEEDBACK_ROLES:
         raise PermissionDenied("These ratings are not available to your role.")
     return role, reporting_ticket_qs(request.user, role), metrics.resolve_window(request.query_params)
 
@@ -681,8 +693,8 @@ class TicketFeedbackListView(generics.ListAPIView):
 class TicketFeedbackSummaryView(APIView):
     """GET /tickets/feedback/summary/: the period's figures, over every rating in it, whatever `?rating=` says.
 
-    A technician also gets each of their trades' average, to set their own against. Anyone else gets
-    the share of resolved jobs rated, the jobs waiting for a rating now, and a row per technician.
+    Everyone but a technician also gets a row per technician; the admin and manager, each section's average at
+    each campus.
     """
 
     permission_classes = [IsAuthenticated]
@@ -690,88 +702,54 @@ class TicketFeedbackSummaryView(APIView):
     def get(self, request):
         role, qs, window = feedback_scope(request)
         rated = metrics.rated_in(qs, window)
-        data = metrics.ratings(rated)
-        if role == "technician":
-            section = metrics.rated_in(listed_ticket_qs(request.user, role), window)
-            data["trades"] = metrics.trade_averages(section)
-        else:
-            waiting = metrics.waiting_for_rating(qs)
+        data = {
+            **metrics.ratings(rated),
+            "rated_pct": metrics.rated_share(qs, window),
+            "waiting": qs.filter(status="resolved", rated_at__isnull=True).count(),
+        }
+        if role != "technician":
             rows = metrics.technician_ratings(rated)
             labels = sections.technician_labels([r["id"] for r in rows])
-            data["rated_pct"] = metrics.rated_share(qs, window)
-            data["waiting"] = {"count": waiting["count"], "oldest_days": waiting["oldest_days"]}
-            data["technicians"] = [{**r, "trade": labels.get(r["id"], ("", ""))[0]} for r in rows]
+            data["technicians"] = [
+                {**r, **dict(zip(("trade", "campus"), labels.get(r["id"], ("", ""))))} for r in rows
+            ]
+        if role in EVERY_CAMPUS_ROLES:
+            data["grid"] = sections.grid(rated)
         return Response(data)
-
-
-class TicketFeedbackSectionsView(APIView):
-    """GET /tickets/feedback/sections/: each trade's average at each campus, for the admin and manager."""
-
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request):
-        _, qs, window = feedback_scope(request, roles=EVERY_CAMPUS_ROLES)
-        return Response(sections.build(qs, window))
 
 
 # ─── The escalation check ───────────────────────────────────────────────────
 
-RECENT_RUNS = 10
+RECENT_RUNS = 4
 
 
 def _run_row(run):
     """One escalation run as the SLA Rules page lists it."""
-    took = (run.finished_at - run.started_at).total_seconds() if run.finished_at else None
     return {
         "outcome": escalation.run_outcome(run, timezone.now()),
         "id": run.pk,
         "started_at": run.started_at,
-        "finished_at": run.finished_at,
         "started_by": display_name(run.started_by) if run.started_by else None,
         "scheduled": run.scheduled,
         "to_hos": run.to_hos,
         "to_hod": run.to_hod,
-        "seconds": round(took, 1) if took is not None else None,
         "error": run.error,
     }
 
 
-def _move_row(ticket, before, after):
-    return {
-        "id": ticket.pk,
-        "ticket_no": ticket.ticket_no,
-        "campus": ticket.requester_campus.name,
-        "from_level": before,
-        "to_level": after,
-    }
-
-
 class EscalationStatusView(APIView):
-    """GET /escalations/: whether the scheduled check is alive, what it would move now, recent runs."""
+    """GET /escalations/: whether the scheduled check is alive, and its recent runs."""
 
     permission_classes = [IsAdminGroup]
 
     def get(self, request):
-        state, last = escalation.schedule_state()
-        due = Counter(after for _, _, after in escalation.preview())
+        state, _ = escalation.schedule_state()
         return Response({
             "state": state,
             "interval_minutes": settings.ESCALATION_INTERVAL_MINUTES,
             "stale_after_minutes": int(escalation.overdue_after().total_seconds() // 60),
-            "last_run": _run_row(last) if last else None,
-            "due": {"hos": due["hos"], "hod": due["hod"]},
             "runs": [_run_row(r) for r in EscalationRun.objects.select_related("started_by")[:RECENT_RUNS]],
         })
-
-
-class EscalationPreviewView(APIView):
-    """GET /escalations/preview/: every ticket the check would move now. Writes nothing."""
-
-    permission_classes = [IsAdminGroup]
-
-    def get(self, request):
-        moves = escalation.preview()
-        return Response({"count": len(moves), "tickets": [_move_row(*m) for m in moves]})
 
 
 class EscalationRunView(APIView):

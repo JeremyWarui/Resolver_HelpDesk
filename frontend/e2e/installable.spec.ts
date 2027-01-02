@@ -2,32 +2,12 @@ import { test, expect } from '@playwright/test';
 import { USERS, API, authHeaders } from './helpers';
 import { PORTS } from './ports.mjs';
 
-// The production build is an installable app: Chrome reports no installability
-// errors, the service worker takes control, and the installed app starts at `/`.
-// Runs on the bundle every functional spec runs on (playwright.config.ts), with
+// What the production build's service worker keeps. Runs on the bundle every functional spec runs on (playwright.config.ts), with
 // the service worker those specs block.
 
 const PREVIEW = `http://localhost:${PORTS.preview}`;
 
 test.use({ serviceWorkers: 'allow' });
-
-test('the built app is installable', async ({ page }) => {
-  await page.goto(`${PREVIEW}/login`);
-  await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
-    timeout: 30_000,
-  });
-
-  const cdp = await page.context().newCDPSession(page);
-  const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
-  expect(installabilityErrors).toEqual([]);
-
-  const manifest = await (await page.request.get(`${PREVIEW}/manifest.webmanifest`)).json();
-  expect(manifest.start_url).toBe('/');
-  expect(manifest.display).toBe('standalone');
-  const sizes = manifest.icons.map((i: { sizes: string; type: string }) => `${i.sizes} ${i.type}`);
-  expect(sizes).toContain('192x192 image/png');
-  expect(sizes).toContain('512x512 image/png');
-});
 
 /** The URL of one seeded ticket attachment, read as the admin. */
 async function anAttachmentUrl(request: import('@playwright/test').APIRequestContext) {

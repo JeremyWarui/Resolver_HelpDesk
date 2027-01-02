@@ -9,7 +9,7 @@ export function TicketNo({ no, level }: { no: string; level?: 'hos' | 'hod' | nu
   const [, kind, campus, rest] = /^(\w+-)(\w+-)(.+)$/.exec(no) ?? [null, '', '', no];
   const went = level && `Escalated to ${ESCALATION_LEVEL[level].short}`;
   return (
-    <span className="flex items-center gap-0.5 text-ui font-semibold whitespace-nowrap text-text">
+    <span className="flex items-center gap-0.5 font-semibold whitespace-nowrap text-text">
       <span title={no} className="hover:underline">{kind}<span className="sr-only">{campus}</span>{rest}</span>
       {went && <span role="img" aria-label={went} title={went} className="shrink-0 text-pill-high"><ArrowUpRight className="size-3.5" aria-hidden /></span>}
     </span>

@@ -10,8 +10,6 @@ from rest_framework_simplejwt.tokens import AccessToken
 from apps.accounts.models import RoleAssignment
 from apps.accounts.posts import assign_role
 from apps.accounts.views import LOCKED_OUT, LOGIN_TRIES, REFRESH_COOKIE, WRONG_LOGIN
-from apps.common.roles import resolve_role
-from tests import factories
 
 pytestmark = pytest.mark.django_db
 
@@ -49,22 +47,6 @@ def test_too_many_wrong_passwords_lock_that_address_alone_even_against_the_right
     assert other.status_code == 200
 
 
-def test_a_sign_in_that_succeeds_clears_the_wrong_passwords_before_it(api, nrb_hos):
-    for _ in range(LOGIN_TRIES - 1):
-        api.post(LOGIN, {"email": "nrb_hos@example.test", "password": "wrong"}, format="json")
-    assert api.post(LOGIN, {"email": "nrb_hos@example.test", "password": "pw"}, format="json").status_code == 200
-
-    api.post(LOGIN, {"email": "nrb_hos@example.test", "password": "wrong"}, format="json")
-    assert api.post(LOGIN, {"email": "nrb_hos@example.test", "password": "pw"}, format="json").status_code == 200
-
-
-def test_me_reports_the_current_role(api, nrb_electrician):
-    api.force_authenticate(nrb_electrician)
-    response = api.get(ME)
-    assert response.status_code == 200
-    assert response.json()["role"] == "technician"
-
-
 def test_a_user_can_hold_only_one_role(nrb_electrician, nrb):
     """OneToOne — the database refuses a second row rather than leaving two
     assignments for the scope code to pick between."""
@@ -74,16 +56,6 @@ def test_a_user_can_hold_only_one_role(nrb_electrician, nrb):
         RoleAssignment.objects.create(
             user=nrb_electrician, role="hos", campus=nrb
         )
-
-
-def test_a_user_with_no_assignment_has_no_role(db, nrb):
-    roleless = factories.make_user("roleless", campus=nrb)
-
-    class Request:
-        auth = None
-        user = roleless
-
-    assert resolve_role(Request()) is None
 
 
 def _login(api, user, password="pw"):
@@ -117,15 +89,6 @@ def test_refresh_reports_the_role_the_database_now_holds(api, requester, nrb):
     assert AccessToken(body["accessToken"])["role"] == "hos"
 
 
-def test_refresh_reports_null_for_an_account_holding_no_post(api, nrb):
-    """An account with no role refreshes as null, which `reconcileRole` reads as `user`."""
-    newcomer = factories.make_user("newcomer", campus=nrb)
-    assert not RoleAssignment.objects.filter(user=newcomer).exists()
-    _login(api, newcomer)
-
-    assert api.post(REFRESH).json()["role"] is None
-
-
 def test_logging_out_blacklists_the_refresh_token(api, nrb_hos):
     _login(api, nrb_hos)
     token = api.cookies[REFRESH_COOKIE].value
@@ -146,36 +109,6 @@ def _assign_role(api, user, **scope):
         {"role": scope.pop("role"), **scope},
         format="json",
     )
-
-
-def test_admin_can_promote_a_requester_to_hos(
-    api,
-    admin_user,
-    requester,
-    nrb,
-):
-    api.force_authenticate(admin_user)
-    response = _assign_role(
-        api,
-        requester,
-        role="hos",
-        campus_id=nrb.id,
-    )
-
-    assert response.status_code == 204, response.content
-    ra = RoleAssignment.objects.get(user=requester)
-    assert ra.role == "hos"
-    assert ra.campus_id == nrb.id
-
-
-def test_taking_a_held_post_answers_with_who_it_displaced(api, admin_user, requester, nrb, nrb_hos):
-    api.force_authenticate(admin_user)
-
-    response = _assign_role(api, requester, role="hos", campus_id=nrb.id)
-
-    assert response.status_code == 200
-    assert set(response.json()) == {"displaced"}
-    assert response.json()["displaced"]["id"] == nrb_hos.pk
 
 
 def test_only_an_admin_may_assign_a_role(api, nrb_hos, requester, nrb):

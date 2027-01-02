@@ -1,17 +1,17 @@
 import { cn } from '@/lib/utils';
 
-/** One choice of a few, side by side, as a radio group: the job panel's next step, a problem's default priority. */
-export function Segmented<T extends string | number>({ label, options, value, onChange }: {
+/** What a card shows, one of a few, side by side in its heading. */
+export function Segmented<T extends string>({ label, options, value, onChange }: {
   label: string;
-  options: { value: T; label: string }[];
-  value: T | null;
+  options: readonly { key: T; label: string }[];
+  value: T;
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex gap-0.5 rounded-lg bg-subtle p-0.75">
+    <div role="group" aria-label={label} className="flex rounded-md bg-subtle p-0.75">
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
-          className={cn('flex-1 rounded-md py-1.5 text-ui font-semibold', o.value === value ? 'bg-card text-text shadow-segment' : 'text-text-muted hover:text-text')}>
+        <button key={o.key} type="button" aria-pressed={o.key === value} onClick={() => onChange(o.key)}
+          className={cn('h-8 rounded-sm px-2.75 text-ui', o.key === value ? 'bg-card font-bold text-action shadow-segment' : 'font-medium text-text-body hover:text-text')}>
           {o.label}
         </button>
       ))}

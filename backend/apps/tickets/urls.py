@@ -9,7 +9,6 @@ from django.urls import path
 
 from apps.tickets.attachments import attachment_file
 from apps.tickets.views import (
-    EscalationPreviewView,
     EscalationRunView,
     EscalationStatusView,
     JobCardCreateView,
@@ -24,7 +23,6 @@ from apps.tickets.views import (
     TicketCommentListCreateView,
     TicketDetailView,
     TicketFeedbackListView,
-    TicketFeedbackSectionsView,
     TicketFeedbackSummaryView,
     TicketFeedbackView,
     TicketFilterOptionsView,
@@ -35,7 +33,6 @@ from apps.tickets.views import (
 
 urlpatterns = [
     path("escalations/", EscalationStatusView.as_view(), name="escalation-status"),
-    path("escalations/preview/", EscalationPreviewView.as_view(), name="escalation-preview"),
     path("escalations/run/", EscalationRunView.as_view(), name="escalation-run"),
     path("job-cards/", JobCardCreateView.as_view(), name="job-card-create"),
     path("job-cards/<str:card_no>/jobs/", JobCardJobsView.as_view(), name="job-card-jobs"),
@@ -56,11 +53,6 @@ urlpatterns = [
         "tickets/feedback/summary/",
         TicketFeedbackSummaryView.as_view(),
         name="ticket-feedback-summary",
-    ),
-    path(
-        "tickets/feedback/sections/",
-        TicketFeedbackSectionsView.as_view(),
-        name="ticket-feedback-sections",
     ),
     path("tickets/<int:pk>/", TicketDetailView.as_view(), name="ticket-detail"),
     path("tickets/<int:pk>/status/", TicketStatusView.as_view(), name="ticket-status"),

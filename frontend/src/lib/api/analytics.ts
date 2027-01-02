@@ -1,39 +1,33 @@
 import apiClient from './client';
-import type { AnalyticsEnvelope, AnalyticsParams, CoverEnvelope, DashboardEnvelope, DashboardParams, ReportParams, HotspotsEnvelope, OverviewEnvelope, OverviewParams, QualityEnvelope, QualityParams } from '@/types';
+import type { DashboardEnvelope, Gap, HotspotsEnvelope, OverviewEnvelope, ReportParams, StandingBy, StandingRow } from '@/types';
 
-/** The totals, trend and breakdown for a period. The server decides what the caller covers. */
-export async function getAnalytics(params?: AnalyticsParams): Promise<AnalyticsEnvelope> {
-  const { data } = await apiClient.get<AnalyticsEnvelope>('/analytics/', { params });
-  return data;
-}
-
-/** The overview report: the HOD's and HOS's Reports page, and the admin's and manager's Overview tab. */
-export async function getOverview(params: OverviewParams): Promise<OverviewEnvelope> {
+/** A report over a period: the Overview and Service quality tabs, and a technician's own. */
+export async function getOverview(params: ReportParams): Promise<OverviewEnvelope> {
   const { data } = await apiClient.get<OverviewEnvelope>('/analytics/overview/', { params });
   return data;
 }
 
-/** The admin's and manager's Service quality report. */
-export async function getQuality(params: QualityParams): Promise<QualityEnvelope> {
-  const { data } = await apiClient.get<QualityEnvelope>('/analytics/quality/', { params });
-  return data;
-}
-
-/** The admin's and manager's Facilities and recurring issues report. */
-export async function getHotspots(params: QualityParams): Promise<HotspotsEnvelope> {
+/** The admin's and manager's Buildings and repeats tab. */
+export async function getHotspots(params: ReportParams): Promise<HotspotsEnvelope> {
   const { data } = await apiClient.get<HotspotsEnvelope>('/analytics/hotspots/', { params });
   return data;
 }
 
-/** The dashboard: work right now, this week's figures, and the chart over its own period. */
-export async function getDashboard(params: DashboardParams): Promise<DashboardEnvelope> {
-  const { data } = await apiClient.get<DashboardEnvelope>('/analytics/dashboard/', { params });
+/** The dashboard of the admin, manager, HOD and HOS. */
+export async function getDashboard(): Promise<DashboardEnvelope> {
+  const { data } = await apiClient.get<DashboardEnvelope>('/analytics/dashboard/');
   return data;
 }
 
-/** Technicians per (campus, trade) over the caller's campuses, and the gaps. */
-export async function getCover(): Promise<CoverEnvelope> {
-  const { data } = await apiClient.get<CoverEnvelope>('/analytics/cover/');
+/** How each campus, section, technician, building, issue or priority stands: open work now, and the last 30 days. */
+export async function getStanding(by: StandingBy, facility?: number): Promise<StandingRow[]> {
+  const { data } = await apiClient.get<StandingRow[]>('/analytics/standing/', { params: { by, facility } });
+  return data;
+}
+
+/** The sections with no technician, by campus. */
+export async function getGaps(): Promise<Gap[]> {
+  const { data } = await apiClient.get<Gap[]>('/analytics/gaps/');
   return data;
 }
 

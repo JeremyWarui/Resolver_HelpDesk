@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { assignTicked, jobRows, login, myJobs, CARPENTRY, openSearched, USERS, openAssign, raiseTicket, resolveFromSheet, setPriority, tickJob, uniqueSuffix, API, bearer } from './helpers';
+import { assignTicked, choose, expectStatus, findJob, jobRows, login, CARPENTRY, openSearched, USERS, openAssign, raiseTicket, resolveOpen, setPriority, tickJob, ticketPopup, uniqueSuffix, API, bearer } from './helpers';
 
 // A job held by one trade stays out of another trade's queue and reach.
 
@@ -14,12 +14,13 @@ const HOLD_NOTE = 'Hinge set is out of stock; requisition raised with stores.';
 let ticketNo = '';
 let ticketId = 0;
 
-/** Open the ticket from the list at `path`, or the carpenter's My Jobs, searched for it, and wait for the sheet. */
+/** Open the ticket from the list at `path`, or the carpenter's My Jobs, and wait for it. */
 async function openTicket(page: Page, path?: string): Promise<void> {
-  if (path) await openSearched(page, path, ticketNo);
-  else await myJobs(page, 'All', ticketNo);
-  await jobRows(page).filter({ hasText: ticketNo }).first().click();
-  await expect(page.getByRole('dialog').first().getByText(ticketNo)).toBeVisible();
+  if (path) {
+    await openSearched(page, path, ticketNo);
+    await jobRows(page).filter({ hasText: ticketNo }).first().click();
+  } else await (await findJob(page, 'My jobs', ticketNo)).click();
+  await expect(ticketPopup(page).getByText(ticketNo)).toBeVisible();
 }
 
 test('a requester raises a carpentry ticket, which routes on the item, not on them', async ({ page }) => {
@@ -60,7 +61,7 @@ test('the plumber cannot see it, and is refused it by id', async ({ page }) => {
   // row but an absent one.
   await page.goto(`/tech/section?search=${ticketNo}`);
   // The search ran and found nothing: the list says so, rather than still loading.
-  await expect(page.getByText('No tickets match')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Nothing matches.')).toBeVisible({ timeout: 20_000 });
   await expect(jobRows(page)).toHaveCount(0);
 
   // Then by id, because the pk is client-supplied and a list that omits a row
@@ -84,79 +85,78 @@ test('the carpenter starts work and puts it on hold with a reason from the list'
   await login(page, USERS.technicianOtherTrade);
   await openTicket(page);
 
-  const sheet = page.getByRole('dialog').first();
-  await sheet.getByRole('button', { name: 'Start work' }).click();
-  await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('Started', {
-    timeout: 20_000,
-  });
+  const popup = ticketPopup(page);
+  await popup.getByRole('button', { name: 'Start', exact: true }).click();
+  await expectStatus(page, 'In Progress');
 
-  // Holding is one of the Update tab's moves.
-  await sheet.getByRole('radio', { name: 'Hold' }).click();
-  await sheet.getByLabel('Details').fill('Stripped the frame; cannot refit without new hinges.');
+  await popup.getByRole('button', { name: 'Put on hold' }).click();
+  const ask = page.getByRole('dialog', { name: 'Put on hold' });
+  await ask.getByLabel('Note, if it helps').fill('Stripped the frame; cannot refit without new hinges.');
 
   // The reason is a code from PENDING_REASONS, served by /tickets/filter-options/.
   // Free text here would make the hold uncountable, which is why the select is
   // the only way to set one and the button stays disabled without it.
-  await expect(sheet.getByRole('button', { name: 'Put on hold' })).toBeDisabled();
-  await sheet.getByRole('combobox', { name: 'Waiting for' }).click();
-  await page.getByRole('option', { name: HOLD_REASON }).click();
+  await expect(ask.getByRole('button', { name: 'Put on hold' })).toBeDisabled();
+  await choose(page, ask, 'What is it waiting for?', HOLD_REASON);
 
   const held = page.waitForResponse(
     (r) => r.url().includes(`/tickets/${ticketId}/status/`) && r.request().method() === 'POST',
   );
-  await sheet.getByRole('button', { name: 'Put on hold' }).click();
+  await ask.getByRole('button', { name: 'Put on hold' }).click();
   expect((await held).status(), 'the hold must be accepted').toBe(204);
-  await expect(sheet.getByRole('list', { name: 'Progress' }).locator('[aria-current="step"]')).toContainText('On Hold');
+  await expect(ask).toHaveCount(0);
+  await expectStatus(page, 'On Hold');
 });
 
-test('while it is held, the requester reads why and the technician’s note', async ({ page }) => {
+test('while it is held, the requester and the HOS read why, and the technician’s comment', async ({ page }) => {
   await login(page, USERS.technicianOtherTrade);
   await openTicket(page);
-  const sheet = page.getByRole('dialog').first();
-  // The box to write in sits under every tab but Update.
-  await sheet.getByRole('tab', { name: /^Comments/ }).click();
-  await sheet.getByPlaceholder('Add a comment…').fill(HOLD_NOTE);
-  await sheet.getByRole('button', { name: 'Send' }).click();
-  await expect(sheet.getByText(HOLD_NOTE)).toBeVisible();
+  const popup = ticketPopup(page);
+  await popup.getByRole('textbox', { name: 'Comment' }).fill(HOLD_NOTE);
+  await popup.getByRole('button', { name: 'Send' }).click();
+  await expect(popup.getByText(HOLD_NOTE)).toBeVisible();
 
-  await login(page, USERS.requester);
-  await openTicket(page, '/user/tickets');
-  const detail = page.getByRole('dialog').first();
-  await expect(detail.getByText(`Clock paused · ${HOLD_REASON}`).first()).toBeVisible();
-  await expect(detail.getByText(/stripped the frame/i).first()).toBeVisible();
-  await detail.getByRole('tab', { name: /^Comments/ }).click();
-  await expect(detail.getByText(HOLD_NOTE)).toBeVisible();
-  await expect(detail.getByPlaceholder('Add a comment…')).toHaveCount(0);
+  for (const [who, path, writes] of [[USERS.requester, '/user/tickets', 0], [USERS.hos, '/hos/tickets', 1]] as const) {
+    await login(page, who);
+    await openTicket(page, path);
+    await expect(popup.getByText('Paused', { exact: true }), 'its clock is stopped').toBeVisible();
+    await expect(popup.getByText(HOLD_REASON).first()).toBeVisible();
+    await expect(popup.getByRole('region', { name: 'What happened' }).getByText(/Stripped the frame/)).toBeVisible();
+    await expect(popup.getByRole('region', { name: 'Comments' }).getByText(HOLD_NOTE)).toBeVisible();
+    await expect(popup.getByRole('textbox', { name: 'Comment' }), 'the HOS can answer, the requester only reads').toHaveCount(writes);
+  }
 });
 
-test('the held job is under On hold in My Jobs, its clock stopped', async ({ page }) => {
+test('a comment marks its ticket new for the HOS until they open it', async ({ page }) => {
+  // The technician writes again, after the HOS read the last one.
   await login(page, USERS.technicianOtherTrade);
-  await myJobs(page, 'On hold', ticketNo);
-  await expect(jobRows(page).filter({ hasText: ticketNo }).first()).toContainText('On Hold');
+  await openTicket(page);
+  await ticketPopup(page).getByRole('textbox', { name: 'Comment' }).fill('Stores say Monday.');
+  await ticketPopup(page).getByRole('button', { name: 'Send' }).click();
+  await expect(ticketPopup(page).getByText('Stores say Monday.')).toBeVisible();
+
+  await login(page, USERS.hos);
+  await openSearched(page, '/hos/tickets', ticketNo);
+  const row = jobRows(page).filter({ hasText: ticketNo });
+  await expect(row.getByTitle('New comment')).toBeVisible();
+  await row.click();
+  await expect(ticketPopup(page).getByText('Stores say Monday.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(row.getByTitle('New comment')).toHaveCount(0);
 });
 
-test('resuming it and resolving it settles the ticket', async ({ page }) => {
+test('resuming it from its row and resolving it settles the ticket', async ({ page }) => {
   await login(page, USERS.technicianOtherTrade);
-  await myJobs(page, 'On hold', ticketNo);
+  const row = await findJob(page, 'My jobs', ticketNo);
+  await expect(row).toContainText('On Hold');
 
-  const row = jobRows(page).filter({ hasText: ticketNo }).first();
-  await row.getByRole('button', { name: `Resume ${ticketNo}` }).click();
-
-  // The row's button opens the job's panel with Resume chosen on its Update tab.
-  const resume = page.getByRole('dialog').first();
-  await expect(resume.getByRole('radio', { name: 'Resume' })).toHaveAttribute('aria-checked', 'true');
-  await resume.getByLabel('What changed').fill('Hinges collected from stores; refitting now.');
   const resumed = page.waitForResponse(
     (r) => r.url().includes(`/tickets/${ticketId}/status/`) && r.request().method() === 'POST',
   );
-  await resume.getByRole('button', { name: 'Resume work' }).click();
+  await row.getByRole('button', { name: `Resume ${ticketNo}, ${CARPENTRY.item}` }).click();
   expect((await resumed).status(), 'pending must return to in progress').toBe(204);
-
-  // Off the held queue, because it is no longer held.
-  await expect(jobRows(page).filter({ hasText: ticketNo })).toHaveCount(0, {
-    timeout: 20_000,
-  });
+  await expect(row).toContainText('In Progress');
 
   await openTicket(page);
-  await resolveFromSheet(page, 'New hinges fitted, frame packed out, door latches.');
+  await resolveOpen(page, 'New hinges fitted, frame packed out, door latches.');
 });
